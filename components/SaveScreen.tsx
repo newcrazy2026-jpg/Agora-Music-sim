@@ -1,0 +1,316 @@
+import React, { useRef, useState } from 'react';
+import { ChevronRight, Disc3 } from 'lucide-react';
+import { SaveSlotData, ArtistProfile } from '../types';
+import { Icons } from '../constants';
+import { downloadSaveFile, parseSaveFile } from '../src/utils/saveUtils';
+
+interface SaveScreenProps {
+  slots: SaveSlotData[];
+  onSelectSlot: (slotId: number) => void;
+  onImportSlot: (slotId: number, profile: ArtistProfile) => void;
+  onDeleteSlot: (slotId: number) => void;
+  isLoadingSlots?: boolean;
+}
+
+const SaveScreen: React.FC<SaveScreenProps> = ({
+  slots,
+  onSelectSlot,
+  onImportSlot,
+  onDeleteSlot,
+  isLoadingSlots = false,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const activeImportSlot = useRef<number | null>(null);
+  const [slotToDelete, setSlotToDelete] = useState<SaveSlotData | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 4000);
+  };
+
+  const handleExport = async (e: React.MouseEvent, profile: ArtistProfile, compress?: boolean) => {
+    e.stopPropagation();
+    try {
+      showToast('Packaging save file...');
+      const result = await downloadSaveFile(profile, { compress });
+      if (result.success) {
+        if (result.copiedToClipboard) {
+          showToast(`Save file "${result.filename}" copied to clipboard!`);
+        } else {
+          const typeLabel = result.isCompressed ? 'Compressed (.json.gz)' : 'JSON (.json)';
+          showToast(`Saved ${typeLabel} file "${result.filename}" downloaded!`);
+        }
+      } else {
+        showToast(`Error saving file: ${result.error || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      showToast(`Error saving file: ${err?.message || 'Failed'}`);
+    }
+  };
+
+  const triggerImport = (e: React.MouseEvent, slotId: number) => {
+    e.stopPropagation();
+    activeImportSlot.current = slotId;
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && activeImportSlot.current !== null) {
+      const slotNum = activeImportSlot.current;
+      try {
+        showToast('Reading and restoring save file...');
+        const profile = await parseSaveFile(file);
+        if (profile && (profile.name || profile.stats || profile.songs)) {
+          onImportSlot(slotNum, profile);
+          showToast(`Imported save file for "${profile.name || 'Artist'}" into Slot 0${slotNum + 1}!`);
+        } else {
+          showToast('Invalid save file format.');
+        }
+      } catch (err: any) {
+        console.error('Save import error:', err);
+        showToast(`Error parsing save file: ${err?.message || 'Invalid file format'}`);
+      }
+    }
+    e.target.value = '';
+  };
+
+  const confirmDelete = () => {
+    if (slotToDelete !== null) {
+      onDeleteSlot(slotToDelete.id);
+      showToast(`Slot 0${slotToDelete.id + 1} deleted.`);
+      setSlotToDelete(null);
+    }
+  };
+
+  const activeCount = slots.filter((s) => !s.isEmpty && s.artist).length;
+
+  return (
+    <div className="min-h-full w-full max-w-md mx-auto px-4 pt-8 pb-10 flex flex-col justify-between relative">
+      <input
+        type="file"
+        ref={fileInputRef}
+        className="hidden"
+        accept=".json,.gz,.json.gz,.agora,application/json,application/gzip"
+        onChange={handleFileChange}
+      />
+
+      {/* Mobile Brand Header */}
+      <div className="flex flex-col items-center text-center pt-2 pb-6 space-y-2.5 animate-in fade-in slide-in-from-top-4 duration-500">
+        <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shadow-lg shadow-indigo-950/50">
+          <Disc3 className="w-6 h-6" />
+        </div>
+        <h1 className="text-4xl font-extrabold tracking-tight uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-indigo-200 via-white to-purple-200">
+          AGORA <span className="text-indigo-400">MUSIC</span>
+        </h1>
+        <p className="text-zinc-400 text-xs font-medium tracking-wide">
+          Artist Career Simulator
+        </p>
+      </div>
+
+      {/* Save Slots Stack */}
+      <div className="flex-1 flex flex-col justify-center space-y-3 my-2">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-xs font-semibold text-zinc-400">Career Save Slots</h2>
+          <span className="text-xs text-zinc-500 tabular-nums">
+            {activeCount} / {slots.length} Active
+          </span>
+        </div>
+
+        {isLoadingSlots ? (
+          <div className="flex flex-col items-center justify-center py-14 space-y-4 bg-zinc-900/60 border border-white/10 rounded-3xl">
+            <div className="w-9 h-9 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+            <p className="text-xs font-semibold text-zinc-400">Loading saved careers...</p>
+            <button
+              type="button"
+              onClick={() => onSelectSlot(0)}
+              className="min-h-[44px] px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            >
+              Continue Offline
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3.5 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            {slots.map((slot) => (
+              <div
+                key={slot.id}
+                className="bg-zinc-900/75 backdrop-blur-xl border border-white/10 rounded-3xl overflow-hidden shadow-xl transition-colors hover:border-indigo-500/35"
+              >
+                {slot.isEmpty || !slot.artist ? (
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => onSelectSlot(slot.id)}
+                      className="flex-1 min-w-0 min-h-[88px] p-4 flex items-center gap-3.5 text-left active:bg-white/[0.04] transition-colors cursor-pointer"
+                    >
+                      <div className="w-14 h-14 rounded-2xl border border-dashed border-zinc-700 bg-white/[0.02] flex items-center justify-center shrink-0 text-zinc-400">
+                        <Icons.Plus size={20} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-medium text-zinc-500">
+                          Slot 0{slot.id + 1}
+                        </p>
+                        <h3 className="text-base font-bold text-white truncate">
+                          New Career
+                        </h3>
+                        <p className="text-xs text-zinc-400 truncate">
+                          Tap to start an artist
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => triggerImport(e, slot.id)}
+                      className="min-h-[44px] px-3.5 mr-3.5 rounded-xl bg-white/5 hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-500/30 text-zinc-300 hover:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                      title="Import Save File (.json / .json.gz)"
+                    >
+                      <Icons.Upload size={14} />
+                      <span>Import</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectSlot(slot.id)}
+                      className="w-full min-h-[92px] p-4 flex items-center gap-3.5 text-left active:bg-white/[0.04] transition-colors cursor-pointer"
+                    >
+                      <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                        {slot.artist.profilePic ? (
+                          <img
+                            src={slot.artist.profilePic}
+                            className="w-full h-full object-cover"
+                            alt={slot.artist.name}
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <Icons.User className="text-zinc-500" size={26} />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                          <span>Slot 0{slot.id + 1}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">Year {slot.artist.currentYear}</span>
+                        </div>
+                        <h3 className="text-lg font-bold text-white truncate mt-0.5">
+                          {slot.artist.name}
+                        </h3>
+                        <p className="text-xs text-zinc-400 truncate mt-0.5">
+                          {slot.artist.mainGenre} Artist
+                          {slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}
+                        </p>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-zinc-500 shrink-0" />
+                    </button>
+
+                    <div className="border-t border-white/5 px-3 py-2 bg-black/25 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => handleExport(e, slot.artist!)}
+                        className="flex-1 min-h-[44px] px-3 rounded-xl bg-white/5 hover:bg-indigo-500/20 text-zinc-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        title="Save Career File (.json.gz / .json)"
+                      >
+                        <Icons.Download size={14} />
+                        <span>Save File</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => triggerImport(e, slot.id)}
+                        className="flex-1 min-h-[44px] px-3 rounded-xl bg-white/5 hover:bg-emerald-500/20 text-zinc-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        title="Import Save File (.json / .json.gz)"
+                      >
+                        <Icons.Upload size={14} />
+                        <span>Import</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSlotToDelete(slot);
+                        }}
+                        className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                        title="Delete Career"
+                        aria-label={`Delete ${slot.artist.name}`}
+                      >
+                        <Icons.Trash size={15} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <p className="text-center text-[11px] text-zinc-500 pt-4">
+        Progress saves automatically on this device
+      </p>
+
+      {/* Mobile Bottom Sheet Delete Confirmation */}
+      {slotToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+          onClick={() => setSlotToDelete(null)}
+        >
+          <div
+            className="w-full max-w-md bg-zinc-900 border-t sm:border border-red-500/30 rounded-t-3xl sm:rounded-3xl p-6 pb-8 sm:pb-6 shadow-2xl space-y-5 relative overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden" />
+
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center shrink-0 text-red-400">
+                <Icons.Trash size={22} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-red-400">Delete Career Save</p>
+                <h3 className="text-lg font-bold text-white truncate">
+                  Slot 0{slotToDelete.id + 1}: {slotToDelete.artist?.name || 'Artist'}
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-sm text-zinc-300 leading-relaxed">
+              Are you sure you want to delete the career for{' '}
+              <strong className="text-white font-semibold">"{slotToDelete.artist?.name}"</strong>?
+              This permanently erases all songs, awards, charts, and progression.
+            </p>
+
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setSlotToDelete(null)}
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold shadow-lg shadow-red-600/25 transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
+              >
+                <Icons.Trash size={15} />
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Notification Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-5 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-sm z-50 px-4 py-3.5 rounded-2xl bg-indigo-600 border border-indigo-400/40 text-white font-semibold text-xs shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-bottom duration-300">
+          <Icons.Check size={16} className="shrink-0" />
+          <span className="leading-snug">{toastMessage}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default React.memo(SaveScreen);

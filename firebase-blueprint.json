@@ -1,0 +1,39 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile in the application",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid"]
+    },
+    "SaveSlot": {
+      "title": "SaveSlot",
+      "description": "A game save slot containing the artist profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "isEmpty": { "type": "boolean" },
+        "artist": { "type": "object" },
+        "lastPlayed": { "type": "string" }
+      },
+      "required": ["id", "isEmpty"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User documents containing profile information"
+    },
+    "/users/{userId}/slots/{slotId}": {
+      "schema": "SaveSlot",
+      "description": "The user's individual game save slots"
+    }
+  }
+}

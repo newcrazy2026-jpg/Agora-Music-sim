@@ -1,0 +1,219 @@
+/**
+ * Image Asset Pointer Deduplication
+ * 
+ * Replaces repetitive and massive base64 image strings (album covers, single art, 
+ * profile avatars, banner headers, chart history entry covers, social media attachments) 
+ * with compact pointer references (#img_1, #img_2, etc.) stored in a single internal 
+ * media map dictionary (_mediaMap).
+ * 
+ * When loaded or imported, restoreDeduplicatedImages seamlessly reconstructs 100% of 
+ * original image data across every song, chart week, and tweet with bit-for-bit fidelity.
+ */
+
+export interface DeduplicationStats {
+  uniqueImages: number;
+  replacedPointers: number;
+  estimatedBytesSaved: number;
+}
+
+/**
+ * Checks if a string represents an image or heavy media asset suitable for deduplication.
+ */
+function isMediaString(val: unknown, key?: string): boolean {
+  if (typeof val !== 'string' || !val) return false;
+  if (val.startsWith('#img_')) return false;
+
+  // Explicit base64 data URLs (images, audio, blobs)
+  if (
+    val.startsWith('data:image/') ||
+    val.startsWith('blob:') ||
+    val.startsWith('data:audio/') ||
+    val.startsWith('data:video/') ||
+    (val.startsWith('data:') && val.includes(';base64,'))
+  ) {
+    return true;
+  }
+
+  // Cover art, profile pics, headers, media fields with URLs > 80 chars
+  const isImageKey = key && [
+    'coverArt',
+    'originalCoverArt',
+    'profilePic',
+    'headerPic',
+    'media',
+    'headerMedia',
+    'authorAvatar',
+    'image',
+    'photoUrl',
+    'bannerUrl',
+    'audioUrl',
+    'previewUrl'
+  ].includes(key);
+
+  if (isImageKey && val.length > 80 && (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('data:'))) {
+    return true;
+  }
+
+  // Any other large inline string with base64 signature
+  if (val.length > 512 && val.includes(';base64,')) {
+    return true;
+  }
+
+  return false;
+}
+
+export interface DeduplicateOptions {
+  mutateInPlace?: boolean;
+}
+
+/**
+ * Deduplicates all image assets across an ArtistProfile.
+ * Returns a profile with pointers and the attached _mediaMap dictionary.
+ * Pass { mutateInPlace: true } when the caller already owns an isolated clone (such as inside a Web Worker).
+ */
+export function deduplicateProfileImages(
+  profile: any,
+  options?: DeduplicateOptions
+): { 
+  profile: any; 
+  mediaMap: Record<string, string>;
+  stats: DeduplicationStats;
+} {
+  if (!profile || typeof profile !== 'object') {
+    return { profile, mediaMap: {}, stats: { uniqueImages: 0, replacedPointers: 0, estimatedBytesSaved: 0 } };
+  }
+
+  let workingCopy: any;
+  if (options?.mutateInPlace) {
+    workingCopy = profile;
+  } else {
+    // Deep clone working copy to ensure the active React state is never mutated
+    try {
+      workingCopy = structuredClone(profile);
+    } catch {
+      try {
+        workingCopy = JSON.parse(JSON.stringify(profile));
+      } catch {
+        workingCopy = { ...profile };
+      }
+    }
+  }
+
+  const imageToId = new Map<string, string>();
+  const mediaMap: Record<string, string> = {};
+  let counter = 0;
+  let replacedCount = 0;
+  let savedBytes = 0;
+
+  const getOrAssignPointer = (val: string): string => {
+    let pointer = imageToId.get(val);
+    if (!pointer) {
+      counter++;
+      pointer = `#img_${counter}`;
+      imageToId.set(val, pointer);
+      mediaMap[pointer] = val;
+    } else {
+      replacedCount++;
+      savedBytes += val.length - pointer.length;
+    }
+    return pointer;
+  };
+
+  // Stack-based traversal to safely handle deeply nested structures without recursion limits
+  const stack: { obj: any; parentKey?: string }[] = [{ obj: workingCopy }];
+  const seen = new Set<any>([workingCopy]);
+
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!item || !item.obj || typeof item.obj !== 'object') continue;
+    const current = item.obj;
+
+    if (Array.isArray(current)) {
+      for (let i = 0; i < current.length; i++) {
+        const val = current[i];
+        if (typeof val === 'string' && isMediaString(val, item.parentKey)) {
+          current[i] = getOrAssignPointer(val);
+        } else if (val && typeof val === 'object' && !seen.has(val)) {
+          seen.add(val);
+          stack.push({ obj: val, parentKey: item.parentKey });
+        }
+      }
+    } else {
+      for (const key of Object.keys(current)) {
+        if (key === '_mediaMap' || key === '__mediaMap') continue;
+        const val = current[key];
+        if (typeof val === 'string' && isMediaString(val, key)) {
+          current[key] = getOrAssignPointer(val);
+        } else if (val && typeof val === 'object' && !seen.has(val)) {
+          seen.add(val);
+          stack.push({ obj: val, parentKey: key });
+        }
+      }
+    }
+  }
+
+  if (counter > 0) {
+    workingCopy._mediaMap = mediaMap;
+  }
+
+  return {
+    profile: workingCopy,
+    mediaMap,
+    stats: {
+      uniqueImages: counter,
+      replacedPointers: replacedCount,
+      estimatedBytesSaved: savedBytes
+    }
+  };
+}
+
+/**
+ * Restores all deduplicated image pointers (#img_X) back to their full bit-for-bit
+ * base64 / URL strings from the embedded _mediaMap dictionary.
+ */
+export function restoreDeduplicatedImages<T = any>(data: T): T {
+  if (!data || typeof data !== 'object') return data;
+  const target: any = data;
+  const mediaMap = target._mediaMap || target.__mediaMap;
+
+  if (!mediaMap || typeof mediaMap !== 'object') {
+    return data;
+  }
+
+  // Stack-based non-recursive traversal
+  const stack: any[] = [target];
+  const seen = new Set<any>([target]);
+
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || typeof current !== 'object') continue;
+
+    if (Array.isArray(current)) {
+      for (let i = 0; i < current.length; i++) {
+        const val = current[i];
+        if (typeof val === 'string' && val.startsWith('#img_') && mediaMap[val]) {
+          current[i] = mediaMap[val];
+        } else if (val && typeof val === 'object' && !seen.has(val)) {
+          seen.add(val);
+          stack.push(val);
+        }
+      }
+    } else {
+      for (const key of Object.keys(current)) {
+        if (key === '_mediaMap' || key === '__mediaMap') continue;
+        const val = current[key];
+        if (typeof val === 'string' && val.startsWith('#img_') && mediaMap[val]) {
+          current[key] = mediaMap[val];
+        } else if (val && typeof val === 'object' && !seen.has(val)) {
+          seen.add(val);
+          stack.push(val);
+        }
+      }
+    }
+  }
+
+  delete target._mediaMap;
+  delete target.__mediaMap;
+
+  return target;
+}
