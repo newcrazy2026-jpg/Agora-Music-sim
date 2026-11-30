@@ -945,7 +945,7 @@ const App: React.FC = () => {
       const hasArtist = parsedSlotId !== null && initialSlots.some(s => s.id === parsedSlotId && !s.isEmpty && s.artist);
       if (saved === 'CREATION') return 'CREATION';
       if (saved && (saved === 'HOME' || saved === 'CONTRACT') && hasArtist) {
-        return saved;
+        return 'HOME';
       }
     } catch (e) {}
     return 'SAVES';
@@ -1036,7 +1036,7 @@ const App: React.FC = () => {
             activeSlotIdRef.current = targetSlotId;
             const targetView = idbView || localView || 'HOME';
             if (targetView === 'HOME' || targetView === 'CONTRACT') {
-              setView(targetView);
+              setView('HOME');
             }
           }
         }
@@ -3146,11 +3146,7 @@ const App: React.FC = () => {
       const activeSlot = updatedSlots.find(s => s.id === activeSlotId);
       if (activeSlot) saveUserSlot(userRef.current.uid, activeSlotId, activeSlot).catch(() => {});
     }
-    if (profileWithCharts.contract) {
-      setView('CONTRACT');
-    } else {
-      setView('HOME');
-    }
+    setView('HOME');
   };
 
   const handleUpdateArtist = (updatedProfile: ArtistProfile) => {
