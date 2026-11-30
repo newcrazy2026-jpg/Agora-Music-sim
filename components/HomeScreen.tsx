@@ -38,7 +38,7 @@ const IHeartAwardsApp = React.lazy(() => import('./IHeartAwardsApp'));
 const AMAsApp = React.lazy(() => import('./AMAsApp'));
 const JunoAwardsApp = React.lazy(() => import('./JunoAwardsApp'));
 const CountryPopularityApp = React.lazy(() => import('./CountryPopularityApp'));
-const BrandDealsApp = React.lazy(() => import('../src/components/BrandDealsApp').then(m => ({ default: m.BrandDealsApp })));
+const BrandDealsApp = React.lazy(() => import('./BrandDealsApp').then(m => ({ default: m.BrandDealsApp })));
 const EmailApp = React.lazy(() => import('./EmailApp').then(m => ({ default: m.EmailApp })));
 const MamaAwardsApp = React.lazy(() => import('./MamaAwardsApp').then(m => ({ default: m.MamaAwardsApp })));
 const GoldenDiscAwardsApp = React.lazy(() => import('./GoldenDiscAwardsApp').then(m => ({ default: m.GoldenDiscAwardsApp })));
