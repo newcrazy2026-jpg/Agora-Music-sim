@@ -107,6 +107,26 @@ export const VevoLogo = ({
   </svg>
 );
 
+const OfficialArtistNoteIcon = ({ className = "w-3.5 h-3.5" }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={`inline-block shrink-0 ${className}`} aria-label="Official Artist Channel">
+    <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+  </svg>
+);
+
+const MoreVerticalIcon = ({ size = 20, className = "" }: { size?: number; className?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}>
+    <circle cx="12" cy="5" r="1.75" />
+    <circle cx="12" cy="12" r="1.75" />
+    <circle cx="12" cy="19" r="1.75" />
+  </svg>
+);
+
+const PencilIcon = ({ size = 18, className = "" }: { size?: number; className?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+  </svg>
+);
+
 export const TRENDING_EXTERNAL_SOUNDS: ExternalTrendingSound[] = [
   {
     id: "ext-1",
@@ -193,10 +213,43 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<
     "Home" | "Videos" | "Shorts" | "Live" | "Releases" | "Playlists" | "Community"
-  >("Videos");
+  >("Home");
   const [filter, setFilter] = useState<"Latest" | "Popular" | "Oldest">(
     "Latest",
   );
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [channelSearchQuery, setChannelSearchQuery] = useState("");
+  const [showAboutSheet, setShowAboutSheet] = useState(false);
+  const [showCreateSheet, setShowCreateSheet] = useState(false);
+  const [showChannelMenuSheet, setShowChannelMenuSheet] = useState(false);
+  const [isManageMode, setIsManageMode] = useState(false);
+  const [isSubscribedChannel, setIsSubscribedChannel] = useState(false);
+  const [videoMenuTarget, setVideoMenuTarget] = useState<YouTubeVideo | null>(null);
+  const [selectedReleaseSheet, setSelectedReleaseSheet] = useState<{
+    id: string;
+    title: string;
+    type: string;
+    year: number;
+    coverArt: string | null;
+    tracks: ArtistProfile["songs"];
+  } | null>(null);
+  const [communityDraft, setCommunityDraft] = useState("");
+  const [customCommunityPosts, setCustomCommunityPosts] = useState<
+    Array<{ id: string; text: string; time: string; likes: number; liked?: boolean }>
+  >([]);
+  const [likedCommunityIds, setLikedCommunityIds] = useState<Record<string, boolean>>({});
+  const [channelToast, setChannelToast] = useState<string | null>(null);
+
+  // Watch page interactive states
+  const [watchLiked, setWatchLiked] = useState(false);
+  const [watchDisliked, setWatchDisliked] = useState(false);
+  const [showFullWatchDesc, setShowFullWatchDesc] = useState(false);
+  const [showWatchCommentsSheet, setShowWatchCommentsSheet] = useState(false);
+  const [watchCommentDraft, setWatchCommentDraft] = useState("");
+  const [userWatchComments, setUserWatchComments] = useState<
+    Array<{ user: string; text: string; likes: string; time: string; isOwner?: boolean }>
+  >([]);
+
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [selectedSongId, setSelectedSongId] = useState("");
   const [selectedVideoType, setSelectedVideoType] = useState<VideoType>(
@@ -209,6 +262,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
   const [isVevoBranded, setIsVevoBranded] = useState(false);
   const [playingVideo, setPlayingVideo] = useState<YouTubeVideo | null>(null);
   const thumbnailInputRef = useRef<HTMLInputElement>(null);
+  const channelScrollRef = useRef<HTMLDivElement>(null);
 
   // Shorts state
   const [activeShortFilter, setActiveShortFilter] = useState<string>("All");
@@ -256,6 +310,13 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
   const [editHeaderPic, setEditHeaderPic] = useState<string | null>(null);
   const ytProfileInputRef = useRef<HTMLInputElement>(null);
   const ytHeaderInputRef = useRef<HTMLInputElement>(null);
+
+  const showToastMessage = (msg: string) => {
+    setChannelToast(msg);
+    setTimeout(() => {
+      setChannelToast((prev) => (prev === msg ? null : prev));
+    }, 2400);
+  };
 
   const openCustomizeModal = () => {
     setEditBio(
@@ -1495,6 +1556,13 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     return num.toLocaleString();
   };
 
+  const artistHandle = artist.name.replace(/[^a-zA-Z0-9._]/g, "").toLowerCase() || "artist";
+  const channelAvatar = artist.youtubeProfilePic || artist.profilePic || null;
+  const channelBanner = artist.youtubeHeaderPic || artist.headerPic || null;
+  const channelBioText =
+    artist.youtubeBio ||
+    `Official YouTube Channel of ${artist.name}. Subscribe for the latest music videos, live performances, and behind-the-scenes.`;
+
   const sortedVideos = [...(artist.youtubeVideos || [])].sort((a, b) => {
     const dateA =
       a.uploadDate.year * 365 + a.uploadDate.month * 30 + a.uploadDate.day;
@@ -1510,294 +1578,574 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     return dateB - dateA;
   });
 
+  const normalizedQuery = channelSearchQuery.trim().toLowerCase();
+
+  const displayedVideos = useMemo(() => {
+    if (!normalizedQuery) return sortedVideos;
+    return sortedVideos.filter((v) =>
+      v.title.toLowerCase().includes(normalizedQuery) ||
+      v.type.toLowerCase().includes(normalizedQuery)
+    );
+  }, [sortedVideos, normalizedQuery]);
+
+  const displayedShorts = useMemo(() => {
+    if (!normalizedQuery) return filteredShorts;
+    return filteredShorts.filter(
+      (s) =>
+        s.title.toLowerCase().includes(normalizedQuery) ||
+        s.soundTitle.toLowerCase().includes(normalizedQuery) ||
+        s.category.toLowerCase().includes(normalizedQuery)
+    );
+  }, [filteredShorts, normalizedQuery]);
+
+  const liveVideos = useMemo(() => {
+    return displayedVideos.filter(
+      (v) => v.type === "Performance Video" || v.type === "Live Performance" || v.type === "Choreography Version"
+    );
+  }, [displayedVideos]);
+
+  const channelReleases = useMemo(() => {
+    const releasedSongs = (artist.songs || []).filter((s) => s.status === "Released");
+    const albumGroups = new Map<
+      string,
+      {
+        id: string;
+        title: string;
+        type: string;
+        year: number;
+        coverArt: string | null;
+        tracks: typeof releasedSongs;
+      }
+    >();
+    const singles: typeof releasedSongs = [];
+
+    releasedSongs.forEach((song) => {
+      const projTitle = song.projectTitle?.trim();
+      if (projTitle && song.releaseType !== "Single") {
+        const existing = albumGroups.get(projTitle);
+        if (existing) {
+          existing.tracks.push(song);
+          if (!existing.coverArt && song.coverArt) existing.coverArt = song.coverArt;
+        } else {
+          albumGroups.set(projTitle, {
+            id: `rel-alb-${projTitle}`,
+            title: projTitle,
+            type: song.releaseType === "EP" ? "EP" : "Album",
+            year: song.releaseDate?.year || artist.currentYear,
+            coverArt: song.coverArt || null,
+            tracks: [song],
+          });
+        }
+      } else {
+        singles.push(song);
+      }
+    });
+
+    const singleEntries = singles.map((s) => ({
+      id: `rel-sng-${s.id}`,
+      title: s.title,
+      type: "Single",
+      year: s.releaseDate?.year || artist.currentYear,
+      coverArt: s.coverArt || null,
+      tracks: [s],
+    }));
+
+    const combined = [...Array.from(albumGroups.values()), ...singleEntries].sort(
+      (a, b) => b.year - a.year
+    );
+
+    if (!normalizedQuery) return combined;
+    return combined.filter(
+      (r) =>
+        r.title.toLowerCase().includes(normalizedQuery) ||
+        r.tracks.some((t) => t.title.toLowerCase().includes(normalizedQuery))
+    );
+  }, [artist.songs, artist.currentYear, normalizedQuery]);
+
+  const channelPlaylists = useMemo(() => {
+    const vids = artist.youtubeVideos || [];
+    const mvs = vids.filter((v) => v.type === "Official Music Video");
+    const visualizersAndLyrics = vids.filter(
+      (v) =>
+        v.type === "Official Lyric Video" ||
+        v.type === "Official Visualizer" ||
+        v.type === "Official Audio"
+    );
+    const extras = vids.filter(
+      (v) =>
+        v.type === "MV Teaser" ||
+        v.type === "Behind The Scenes" ||
+        v.type === "Choreography Version" ||
+        v.type === "Performance Video"
+    );
+
+    const lists: Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      videos: YouTubeVideo[];
+    }> = [];
+
+    if (mvs.length > 0) {
+      lists.push({
+        id: "pl-mvs",
+        title: "Official Music Videos",
+        subtitle: `Playlist · Updated today`,
+        videos: mvs,
+      });
+    }
+    if (visualizersAndLyrics.length > 0) {
+      lists.push({
+        id: "pl-audio",
+        title: "Lyrics, Visualizers & Audio",
+        subtitle: `Playlist · ${artist.name}`,
+        videos: visualizersAndLyrics,
+      });
+    }
+    if (extras.length > 0) {
+      lists.push({
+        id: "pl-extras",
+        title: "Performances, Teasers & BTS",
+        subtitle: `Playlist · Exclusive`,
+        videos: extras,
+      });
+    }
+
+    return lists;
+  }, [artist.youtubeVideos, artist.name]);
+
+  const totalChannelViews = useMemo(() => {
+    const vidViews = (artist.youtubeVideos || []).reduce(
+      (sum, v) => sum + getVideoStats(v).views,
+      0
+    );
+    const shortViews = allShorts.reduce((sum, s) => sum + (s.views || 0), 0);
+    return vidViews + shortViews;
+  }, [artist.youtubeVideos, allShorts]);
+
+  const communityPosts = useMemo(() => {
+    const generated: Array<{
+      id: string;
+      text: string;
+      time: string;
+      likes: number;
+      comments: number;
+      attachedVideo?: YouTubeVideo;
+      isOwnerPost?: boolean;
+    }> = customCommunityPosts.map((p) => ({
+      id: p.id,
+      text: p.text,
+      time: p.time,
+      likes: p.likes,
+      comments: 14,
+      isOwnerPost: true,
+    }));
+
+    const latestMV = sortedVideos.find((v) => v.type === "Official Music Video") || sortedVideos[0];
+    if (latestMV) {
+      const stats = getVideoStats(latestMV);
+      generated.push({
+        id: `comm-vid-${latestMV.id}`,
+        text: `Thank you for watching "${latestMV.title}"! Keep streaming everywhere and let me know your favorite scene in the comments ❤️`,
+        time: getRelativeDate(latestMV.uploadDate),
+        likes: Math.max(1200, Math.floor(stats.likes * 0.45)),
+        comments: Math.max(85, Math.floor(stats.comments * 0.25)),
+        attachedVideo: latestMV,
+      });
+    }
+
+    if (artist.stats.youtubeSubscribers >= 100000) {
+      generated.push({
+        id: "comm-subs-milestone",
+        text: `We just crossed ${formatNumber(artist.stats.youtubeSubscribers)} subscribers on YouTube! So grateful for everyone riding with ${artist.name} since ${artist.startYear}. More visuals & live sessions on the way.`,
+        time: "2 weeks ago",
+        likes: Math.max(3200, Math.floor(artist.stats.youtubeSubscribers * 0.04)),
+        comments: Math.max(240, Math.floor(artist.stats.youtubeSubscribers * 0.003)),
+      });
+    }
+
+    return generated;
+  }, [customCommunityPosts, sortedVideos, artist.stats.youtubeSubscribers, artist.name, artist.startYear]);
+
+  const openVideoWatch = (video: YouTubeVideo) => {
+    setWatchLiked(false);
+    setWatchDisliked(false);
+    setShowFullWatchDesc(false);
+    setShowWatchCommentsSheet(false);
+    setUserWatchComments([]);
+    setPlayingVideo(video);
+  };
+
+  const handleDeleteVideo = (videoId: string) => {
+    onUpdateArtist({
+      ...artist,
+      youtubeVideos: (artist.youtubeVideos || []).filter((v) => v.id !== videoId),
+    });
+    setVideoMenuTarget(null);
+    if (playingVideo?.id === videoId) setPlayingVideo(null);
+    showToastMessage("Video removed from channel");
+  };
+
+  const handlePublishCommunityPost = () => {
+    const trimmed = communityDraft.trim();
+    if (!trimmed) return;
+    setCustomCommunityPosts((prev) => [
+      {
+        id: `comm-custom-${Date.now()}`,
+        text: trimmed,
+        time: "just now",
+        likes: Math.max(120, Math.floor((artist.stats.youtubeSubscribers || 5000) * 0.015)),
+      },
+      ...prev,
+    ]);
+    setCommunityDraft("");
+    showToastMessage("Post published to Community");
+  };
+
   if (playingVideo) {
     const song = artist.songs.find((s) => s.id === playingVideo.songId);
-    const { views, likes, dislikes, comments } = getVideoStats(playingVideo);
+    const { views, likes, comments } = getVideoStats(playingVideo);
+    const displayLikes = likes + (watchLiked ? 1 : 0);
+    const allWatchComments = [
+      ...userWatchComments,
+      {
+        user: "musiclover99",
+        text: "This is literally on repeat! The production and visuals are unreal.",
+        likes: "2.4K",
+        time: "2 hours ago",
+      },
+      {
+        user: `${artistHandle}archive`,
+        text: "Best era yet. The bridge hits completely different with headphones.",
+        likes: "842",
+        time: "5 hours ago",
+      },
+      {
+        user: "vibecheckdaily",
+        text: `Nobody is doing it like ${artist.name} right now 🔥`,
+        likes: "1.1K",
+        time: "12 hours ago",
+      },
+    ];
 
     return (
       <div className="h-full w-full bg-black flex justify-center overflow-hidden">
-        <div className="h-full w-full max-w-[430px] mx-auto bg-[#0f0f0f] text-white flex flex-col overflow-hidden border-x border-white/10 shadow-2xl animate-in fade-in duration-500">
-          {/* Header */}
-          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#0f0f0f] shrink-0 sticky top-0 z-50 border-b border-white/5">
-            <div className="flex items-center gap-2 shrink-0">
+        <div className="h-full w-full max-w-[430px] mx-auto bg-[#0f0f0f] text-[#f1f1f1] flex flex-col overflow-hidden border-x border-white/10 shadow-2xl animate-in fade-in duration-300 relative">
+          {/* Sticky 16:9 Mobile Video Player */}
+          <div className="aspect-video w-full bg-black overflow-hidden relative group shrink-0">
+            {playingVideo.thumbnail ? (
+              <img
+                src={playingVideo.thumbnail}
+                referrerPolicy="no-referrer"
+                alt={playingVideo.title}
+                className="w-full h-full object-cover"
+              />
+            ) : song?.coverArt ? (
+              <img
+                src={song.coverArt}
+                referrerPolicy="no-referrer"
+                alt={playingVideo.title}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center bg-zinc-900 text-white/30">
+                <Icons.Play size={48} />
+              </div>
+            )}
+
+            {/* Top Player Controls Overlay */}
+            <div className="absolute inset-x-0 top-0 p-2.5 flex items-center justify-between bg-gradient-to-b from-black/75 to-transparent">
               <button
                 onClick={() => setPlayingVideo(null)}
-                className="p-1.5 hover:bg-white/10 rounded-full transition-colors"
+                aria-label="Minimize video"
+                className="w-9 h-9 rounded-full bg-black/45 hover:bg-black/70 flex items-center justify-center text-white transition-colors"
               >
-                <Icons.ArrowLeft />
+                <Icons.ChevronDown size={22} />
               </button>
-              <div
-                className="flex items-center gap-1 font-bold text-base tracking-tighter cursor-pointer"
-                onClick={() => setPlayingVideo(null)}
-              >
-                <div className="w-7 h-5 bg-red-600 rounded-sm flex items-center justify-center">
-                  <Icons.Play size={12} />
-                </div>
-                <span className="text-sm">YouTube</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`https://youtu.be/${playingVideo.id}`).catch(() => {});
+                    showToastMessage("Video link copied");
+                  }}
+                  aria-label="Share video"
+                  className="w-9 h-9 rounded-full bg-black/45 hover:bg-black/70 flex items-center justify-center text-white transition-colors"
+                >
+                  <Icons.Share size={16} />
+                </button>
               </div>
             </div>
 
-            <div className="flex-1 min-w-0 flex items-center">
-              <input
-                type="text"
-                placeholder="Search"
-                className="w-full bg-[#121212] border border-white/10 rounded-l-full py-1.5 pl-3 pr-2 text-xs focus:border-blue-500 outline-none"
-              />
-              <button className="bg-white/10 border border-l-0 border-white/10 rounded-r-full px-3 py-1.5 hover:bg-white/20 transition-colors shrink-0">
-                <Icons.Search size={16} />
-              </button>
+            {/* Center Play Visual */}
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="w-14 h-14 bg-black/50 backdrop-blur-sm rounded-full flex items-center justify-center border border-white/15">
+                <Icons.Play size={26} fill="white" className="ml-0.5 text-white" />
+              </div>
             </div>
 
-            <div className="w-7 h-7 rounded-full bg-indigo-500 flex items-center justify-center font-bold text-xs overflow-hidden border border-white/10 shrink-0">
-              {artist.youtubeProfilePic || artist.profilePic ? (
-                <img
-                  src={artist.youtubeProfilePic || artist.profilePic || ""}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                artist.name[0]
-              )}
+            {playingVideo.isVevo && (
+              <div className="absolute bottom-3 left-3 z-20 pointer-events-none">
+                <VevoLogo className="h-5 text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]" />
+              </div>
+            )}
+
+            {/* Timestamp & Red Scrubber Bar */}
+            <div className="absolute bottom-2 right-2.5 bg-black/75 px-1.5 py-0.5 rounded text-[11px] font-medium tabular-nums">
+              1:48 / {song?.duration || "3:14"}
+            </div>
+            <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-white/25">
+              <div className="h-full bg-[#ff0000] w-[58%] relative">
+                <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-[#ff0000] rounded-full" />
+              </div>
             </div>
           </div>
 
+          {/* Scrollable Watch Details */}
           <div className="flex-1 overflow-y-auto custom-scroll bg-[#0f0f0f]">
-            <div className="w-full flex flex-col gap-4">
-              {/* Player Area */}
-              <div className="space-y-4">
-                <div className="aspect-video w-full bg-black overflow-hidden relative group shadow-2xl border-b border-white/10">
-                  {playingVideo.thumbnail ? (
-                    <img
-                      src={playingVideo.thumbnail}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : song?.coverArt ? (
-                    <img
-                      src={song.coverArt}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center opacity-20">
-                      <Icons.Play size={48} />
-                    </div>
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-500">
-                    <div className="w-14 h-14 bg-white/10 backdrop-blur-xl rounded-full flex items-center justify-center transition-all hover:scale-110 cursor-pointer border border-white/20 shadow-2xl">
-                      <div className="text-white ml-0.5">
-                        <Icons.Play className="fill-current" />
-                      </div>
-                    </div>
-                  </div>
-                  {playingVideo.isVevo && (
-                    <div className="absolute bottom-3 left-3 p-1 z-20 pointer-events-none">
-                      <VevoLogo className="h-6 text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)]" />
-                    </div>
-                  )}
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10">
-                    <div className="h-full bg-red-600 w-[72%] relative">
-                      <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-red-600 rounded-full scale-0 group-hover:scale-100 transition-transform shadow-[0_0_15px_rgba(220,38,38,0.8)]" />
-                    </div>
-                  </div>
+            <div className="px-4 pt-3.5 pb-4 space-y-3">
+              {/* Video Title + Expand Description */}
+              <div
+                onClick={() => setShowFullWatchDesc((prev) => !prev)}
+                className="cursor-pointer space-y-1"
+              >
+                <h1 className="text-[18px] font-bold leading-snug tracking-tight text-white">
+                  {playingVideo.title}
+                </h1>
+                <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-[#aaaaaa] tabular-nums">
+                  <span>{formatNumber(views)} views</span>
+                  <span>·</span>
+                  <span>{getRelativeDate(playingVideo.uploadDate)}</span>
+                  <span className="text-[#f1f1f1] font-medium ml-1">
+                    {showFullWatchDesc ? "less" : "...more"}
+                  </span>
                 </div>
+              </div>
 
-                <div className="px-4 space-y-4">
-                  <h1 className="text-lg font-black leading-tight tracking-tight text-zinc-100">
-                    {playingVideo.title}
-                  </h1>
-
-                  <div className="flex flex-col gap-3 py-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className="w-10 h-10 rounded-full bg-zinc-800 shrink-0 overflow-hidden cursor-pointer border border-white/10"
-                          onClick={() => setPlayingVideo(null)}
-                        >
-                      {artist.youtubeProfilePic || artist.profilePic ? (
-                        <img
-                          src={
-                            artist.youtubeProfilePic || artist.profilePic || ""
-                          }
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <Icons.User size={20} />
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <p
-                          className="font-black text-sm hover:text-zinc-300 cursor-pointer transition-colors truncate"
-                          onClick={() => setPlayingVideo(null)}
-                        >
-                          {artist.name}
-                        </p>
-                        <div className="text-blue-500 shrink-0">
-                          <Icons.Verified size={14} />
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-zinc-400 font-medium">
-                        {formatNumber(artist.stats.youtubeSubscribers)}{" "}
-                        subscribers
-                      </p>
-                    </div>
-                      </div>
-                    <button className="bg-white text-black px-4 py-1.5 rounded-full text-xs font-black hover:bg-zinc-200 transition-all active:scale-95 shadow-lg shrink-0">
-                      Subscribe
-                    </button>
+              {showFullWatchDesc && (
+                <div className="p-3 bg-[#212121] rounded-xl text-xs text-[#f1f1f1] space-y-2 leading-relaxed">
+                  <div className="flex flex-wrap items-center gap-2 font-semibold">
+                    <span className="tabular-nums">{views.toLocaleString()} views</span>
+                    <span>·</span>
+                    <span>{MONTHS[(playingVideo.uploadDate.month - 1) % 12]} {playingVideo.uploadDate.day}, {playingVideo.uploadDate.year}</span>
                   </div>
-
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                    <div className="flex bg-white/5 hover:bg-white/10 rounded-full overflow-hidden shrink-0 border border-white/10 transition-colors">
-                      <button className="px-3.5 py-2 hover:bg-white/10 flex items-center gap-1.5 border-r border-white/10 text-xs font-black transition-colors">
-                        <Icons.TrendUp size={15} />
-                        {formatNumber(likes)}
-                      </button>
-                      <button className="px-3 py-2 hover:bg-white/10 text-xs font-black transition-colors">
-                        <Icons.TrendDown size={15} className="rotate-180" />
-                      </button>
-                    </div>
-                    <button className="px-3.5 py-2 bg-white/5 hover:bg-white/10 rounded-full text-xs font-black flex items-center gap-1.5 shrink-0 transition-all border border-white/10 active:scale-95">
-                      <Icons.Share size={15} /> Share
-                    </button>
-                    <button className="px-3.5 py-2 bg-white/5 hover:bg-white/10 rounded-full text-xs font-black flex items-center gap-1.5 shrink-0 transition-all border border-white/10 active:scale-95">
-                      <Icons.Download size={15} /> Download
-                    </button>
-                    <button className="w-8 h-8 bg-white/5 hover:bg-white/10 rounded-full flex items-center justify-center font-bold shrink-0 transition-all border border-white/10 active:scale-95">
-                      <Icons.More size={15} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-white/5 rounded-2xl text-xs leading-relaxed space-y-2.5 hover:bg-white/10 transition-all cursor-pointer border border-white/10 shadow-inner">
-                  <div className="flex flex-wrap items-center gap-2 font-black text-zinc-100">
-                    <span>{formatNumber(views)} views</span>
-                    <span>{getRelativeDate(playingVideo.uploadDate)}</span>
-                    {playingVideo.directorType && (
-                      <span className="text-purple-400 px-2 py-0.5 bg-purple-500/10 rounded-md border border-purple-500/20 text-[10px]">
-                        Directed by {playingVideo.directorType} Director
-                      </span>
-                    )}
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className="text-blue-400 hover:underline">
-                        #NewMusic
-                      </span>
-                      <span className="text-blue-400 hover:underline">
-                        #{artist.mainGenre.replace(/\s+/g, "")}
-                      </span>
-                      <span className="text-blue-400 hover:underline">
-                        #{artist.name.replace(/\s+/g, "")}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-zinc-300 font-medium leading-relaxed text-[11px]">
-                    Official distribution via Agora Independent. Available on
-                    all streaming platforms now. Experience the latest visual
-                    journey from {artist.name}. Directed by Agora Creative.
-                    <br />
-                    <br />
-                    Follow {artist.name}:
-                    <br />
-                    Instagram: @{artist.name.replace(/\s+/g, "").toLowerCase()}
-                    <br />
-                    Twitter: @{artist.name.replace(/\s+/g, "").toLowerCase()}
+                  {playingVideo.directorType && (
+                    <p className="text-[#aaaaaa]">
+                      Production: {playingVideo.directorType} Director · {playingVideo.type}
+                    </p>
+                  )}
+                  <p className="text-[#cccccc]">
+                    Official release by {artist.name} ({artist.recordLabel || "Independent"}). Stream "{song?.title || playingVideo.title}" on all platforms.
                   </p>
-                  <div className="pt-1 text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em] hover:text-white transition-colors">
-                    Show more
+                  <div className="flex flex-wrap gap-1.5 text-[#3ea6ff] font-medium">
+                    <span>#{artistHandle}</span>
+                    <span>#{artist.mainGenre.replace(/\s+/g, "")}</span>
+                    <span>#MusicVideo</span>
                   </div>
                 </div>
+              )}
 
-                {/* Comments Section */}
-                <div className="pt-3 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-base font-black tracking-tight">
-                      {formatNumber(comments)} Comments
-                    </h2>
-                    <button className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-zinc-400 hover:text-white transition-colors">
-                      <Icons.List size={14} /> Sort by
-                    </button>
+              {/* Channel Row */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <div
+                  onClick={() => setPlayingVideo(null)}
+                  className="flex items-center gap-2.5 min-w-0 cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-full bg-[#272727] shrink-0 overflow-hidden">
+                    {channelAvatar ? (
+                      <img
+                        src={channelAvatar}
+                        referrerPolicy="no-referrer"
+                        alt={artist.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-sm font-bold text-white">
+                        {artist.name[0]}
+                      </div>
+                    )}
                   </div>
-                  <div className="flex gap-3">
-                    <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-white/10 shadow-lg">
-                      {artist.youtubeProfilePic || artist.profilePic ? (
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
+                      <span className="font-semibold text-[14px] text-white truncate">
+                        {artist.name}
+                      </span>
+                      <OfficialArtistNoteIcon className="w-3.5 h-3.5 text-[#aaaaaa]" />
+                    </div>
+                    <p className="text-xs text-[#aaaaaa] tabular-nums">
+                      {formatNumber(artist.stats.youtubeSubscribers)} subscribers
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsSubscribedChannel((prev) => !prev)}
+                  className={`px-4 h-8 rounded-full text-xs font-semibold transition-colors shrink-0 ${
+                    isSubscribedChannel
+                      ? "bg-[#272727] text-white hover:bg-[#3f3f3f]"
+                      : "bg-white text-[#0f0f0f] hover:bg-zinc-200"
+                  }`}
+                >
+                  {isSubscribedChannel ? "Subscribed" : "Subscribe"}
+                </button>
+              </div>
+
+              {/* Mobile YouTube Horizontal Action Pills */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
+                <div className="flex items-center bg-[#272727] rounded-full overflow-hidden shrink-0 h-9">
+                  <button
+                    onClick={() => {
+                      setWatchLiked((prev) => !prev);
+                      if (watchDisliked) setWatchDisliked(false);
+                    }}
+                    className={`px-3.5 h-full flex items-center gap-1.5 text-xs font-medium border-r border-white/10 transition-colors ${
+                      watchLiked ? "text-white bg-white/10" : "text-[#f1f1f1] hover:bg-white/10"
+                    }`}
+                  >
+                    <ThumbsUpIcon className="w-4 h-4" filled={watchLiked} />
+                    <span className="tabular-nums">{formatNumber(displayLikes)}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setWatchDisliked((prev) => !prev);
+                      if (watchLiked) setWatchLiked(false);
+                    }}
+                    aria-label="Dislike"
+                    className={`px-3 h-full flex items-center justify-center transition-colors ${
+                      watchDisliked ? "text-white bg-white/10" : "text-[#f1f1f1] hover:bg-white/10"
+                    }`}
+                  >
+                    <ThumbsDownIcon className="w-4 h-4" filled={watchDisliked} />
+                  </button>
+                </div>
+
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`https://youtu.be/${playingVideo.id}`).catch(() => {});
+                    showToastMessage("Link copied to clipboard");
+                  }}
+                  className="h-9 px-3.5 bg-[#272727] hover:bg-[#3f3f3f] rounded-full text-xs font-medium flex items-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
+                >
+                  <Icons.Share size={15} /> Share
+                </button>
+
+                <button
+                  onClick={() => showToastMessage("Saved to Offline Videos")}
+                  className="h-9 px-3.5 bg-[#272727] hover:bg-[#3f3f3f] rounded-full text-xs font-medium flex items-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
+                >
+                  <Icons.Download size={15} /> Download
+                </button>
+
+                <button
+                  onClick={() => setVideoMenuTarget(playingVideo)}
+                  className="h-9 px-3.5 bg-[#272727] hover:bg-[#3f3f3f] rounded-full text-xs font-medium flex items-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
+                >
+                  <Icons.Bookmark size={14} /> Save
+                </button>
+              </div>
+
+              {/* Compact Mobile Comments Preview Card */}
+              <div
+                onClick={() => setShowWatchCommentsSheet((prev) => !prev)}
+                className="p-3 bg-[#212121] hover:bg-[#272727] rounded-xl cursor-pointer transition-colors space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-white">Comments</span>
+                    <span className="text-xs text-[#aaaaaa] tabular-nums">
+                      {formatNumber(comments + userWatchComments.length)}
+                    </span>
+                  </div>
+                  <Icons.ChevronDown
+                    size={16}
+                    className={`text-[#aaaaaa] transition-transform ${showWatchCommentsSheet ? "rotate-180" : ""}`}
+                  />
+                </div>
+                {!showWatchCommentsSheet && (
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
+                      M
+                    </div>
+                    <p className="text-xs text-[#f1f1f1] line-clamp-1">
+                      {allWatchComments[0].text}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {showWatchCommentsSheet && (
+                <div className="bg-[#181818] rounded-xl p-3 space-y-3 border border-white/10">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-full bg-[#272727] overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold">
+                      {channelAvatar ? (
                         <img
-                          src={
-                            artist.youtubeProfilePic || artist.profilePic || ""
-                          }
+                          src={channelAvatar}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
                       ) : (
                         artist.name[0]
                       )}
                     </div>
-                    <div className="flex-1 border-b border-white/10 pb-1.5 group">
-                      <input
-                        type="text"
-                        placeholder="Add a comment..."
-                        className="w-full bg-transparent outline-none text-xs py-1 placeholder:text-zinc-500"
-                      />
-                      <div className="h-0.5 w-0 bg-white group-focus-within:w-full transition-all duration-300" />
-                    </div>
-                  </div>
-
-                  {/* Mock Comments for Realism */}
-                  <div className="space-y-4 pt-2">
-                    {[
-                      {
-                        user: "MusicLover99",
-                        text: "This is literally on repeat! The production is insane.",
-                        likes: "2.4K",
-                        time: "2 hours ago",
-                      },
-                      {
-                        user: "AgoraFan",
-                        text: "The visuals match the vibe perfectly. Best release this year so far.",
-                        likes: "842",
-                        time: "5 hours ago",
-                      },
-                      {
-                        user: "VibeCheck",
-                        text: "Can't wait for the album if this is the lead single! 🔥🔥🔥",
-                        likes: "1.1K",
-                        time: "12 hours ago",
-                      },
-                    ].map((comment, i) => (
-                      <div
-                        key={i}
-                        className="flex gap-3 animate-in fade-in slide-in-from-bottom-2 duration-500"
-                        style={{ animationDelay: `${i * 100}ms` }}
+                    <input
+                      type="text"
+                      value={watchCommentDraft}
+                      onChange={(e) => setWatchCommentDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && watchCommentDraft.trim()) {
+                          setUserWatchComments((prev) => [
+                            {
+                              user: artistHandle,
+                              text: watchCommentDraft.trim(),
+                              likes: "1",
+                              time: "just now",
+                              isOwner: true,
+                            },
+                            ...prev,
+                          ]);
+                          setWatchCommentDraft("");
+                        }
+                      }}
+                      placeholder="Add a comment..."
+                      className="flex-1 bg-transparent border-b border-white/15 focus:border-white py-1 text-xs text-white placeholder:text-[#888888] outline-none"
+                    />
+                    {watchCommentDraft.trim() && (
+                      <button
+                        onClick={() => {
+                          setUserWatchComments((prev) => [
+                            {
+                              user: artistHandle,
+                              text: watchCommentDraft.trim(),
+                              likes: "1",
+                              time: "just now",
+                              isOwner: true,
+                            },
+                            ...prev,
+                          ]);
+                          setWatchCommentDraft("");
+                        }}
+                        className="text-xs font-semibold text-[#3ea6ff] px-2 py-1"
                       >
-                        <div className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center font-bold text-xs shrink-0 border border-white/5">
-                          {comment.user[0]}
+                        Post
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-3 pt-1">
+                    {allWatchComments.map((c, idx) => (
+                      <div key={idx} className="flex gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-[#272727] flex items-center justify-center text-[11px] font-bold shrink-0 uppercase">
+                          {c.user[0]}
                         </div>
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-black text-zinc-100">
-                              @{comment.user.toLowerCase()}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#aaaaaa]">
+                            <span className={c.isOwner ? "bg-[#272727] text-white px-1.5 py-0.5 rounded-full font-medium" : ""}>
+                              @{c.user}
                             </span>
-                            <span className="text-[10px] text-zinc-500 font-medium">
-                              {comment.time}
-                            </span>
+                            <span>·</span>
+                            <span>{c.time}</span>
                           </div>
-                          <p className="text-xs text-zinc-300 leading-relaxed">
-                            {comment.text}
-                          </p>
-                          <div className="flex items-center gap-4 pt-0.5">
-                            <div className="flex items-center gap-1 text-zinc-400 hover:text-white cursor-pointer transition-colors">
-                              <Icons.TrendUp size={13} />
-                              <span className="text-[10px] font-black">
-                                {comment.likes}
-                              </span>
-                            </div>
-                            <div className="text-zinc-400 hover:text-white cursor-pointer transition-colors">
-                              <Icons.TrendDown
-                                size={13}
-                                className="rotate-180"
-                              />
-                            </div>
-                            <span className="text-[10px] font-black text-zinc-400 hover:text-white cursor-pointer transition-colors">
-                              Reply
+                          <p className="text-xs text-[#f1f1f1] leading-snug">{c.text}</p>
+                          <div className="flex items-center gap-3 pt-0.5 text-[11px] text-[#aaaaaa]">
+                            <span className="flex items-center gap-1">
+                              <ThumbsUpIcon className="w-3.5 h-3.5" /> {c.likes}
                             </span>
                           </div>
                         </div>
@@ -1805,84 +2153,93 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                     ))}
                   </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Recommendations Sidebar */}
-            <div className="w-full shrink-0 space-y-4 px-4 pb-8 pt-2 border-t border-white/5">
-              <div className="flex gap-2 pb-1 overflow-x-auto no-scrollbar bg-[#0f0f0f]">
-                {[
-                  "All",
-                  "From " + artist.name,
-                  "Music",
-                  "Related",
-                  "Recently uploaded",
-                  "Watched",
-                ].map((chip) => (
+            {/* Up Next Feed */}
+            <div className="pt-2 pb-8 space-y-4 border-t border-white/10">
+              <div className="flex gap-2 px-4 pt-3 overflow-x-auto no-scrollbar">
+                {["All", `From ${artist.name}`, "Music videos", "Related"].map((chip, idx) => (
                   <button
                     key={chip}
-                    className="px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-xl text-[11px] font-black whitespace-nowrap transition-all border border-white/10 active:scale-95"
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                      idx === 0
+                        ? "bg-white text-[#0f0f0f]"
+                        : "bg-[#272727] text-[#f1f1f1] hover:bg-[#3f3f3f]"
+                    }`}
                   >
                     {chip}
                   </button>
                 ))}
               </div>
-              <div className="space-y-3.5">
+
+              <div className="space-y-4">
                 {sortedVideos
                   .filter((v) => v.id !== playingVideo.id)
-                  .map((video, i) => {
-                    const vSong = artist.songs.find(
-                      (s) => s.id === video.songId,
-                    );
+                  .map((video) => {
+                    const vSong = artist.songs.find((s) => s.id === video.songId);
                     const vStats = getVideoStats(video);
                     return (
                       <div
                         key={video.id}
-                        className="flex gap-3 group cursor-pointer animate-in fade-in duration-500"
-                        style={{ animationDelay: `${i * 50}ms` }}
-                        onClick={() => {
-                          setPlayingVideo(video);
-                          window.scrollTo(0, 0);
-                        }}
+                        onClick={() => openVideoWatch(video)}
+                        className="cursor-pointer group"
                       >
-                        <div className="relative w-36 aspect-video rounded-xl overflow-hidden bg-zinc-900 shrink-0 shadow-lg ring-1 ring-white/5">
-                          {video.thumbnail ? (
+                        <div className="relative aspect-video w-full bg-[#212121] overflow-hidden">
+                          {video.thumbnail || vSong?.coverArt ? (
                             <img
-                              src={video.thumbnail}
-                              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                              src={video.thumbnail || vSong?.coverArt || ""}
+                              referrerPolicy="no-referrer"
+                              alt={video.title}
+                              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
                             />
                           ) : (
-                            <img
-                              src={vSong?.coverArt || ""}
-                              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                            />
+                            <div className="w-full h-full flex items-center justify-center text-white/20">
+                              <Icons.Play size={32} />
+                            </div>
                           )}
-                          <div className="absolute bottom-1.5 right-1.5 bg-black/90 px-1 py-0.5 rounded text-[9px] font-black z-10 shadow-lg">
-                            {vSong?.duration || "3:00"}
+                          <div className="absolute bottom-2 right-2 bg-black/80 px-1.5 py-0.5 rounded text-[11px] font-medium text-white tabular-nums">
+                            {vSong?.duration || "3:14"}
                           </div>
                           {video.isVevo && (
-                            <div className="absolute bottom-1.5 left-1.5 z-20 pointer-events-none">
-                              <VevoLogo className="h-2.5 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]" />
+                            <div className="absolute bottom-2 left-2 z-10 pointer-events-none">
+                              <VevoLogo className="h-3 text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]" />
                             </div>
                           )}
-                          <div className="absolute inset-0 bg-white/0 group-hover:bg-white/5 transition-colors duration-300" />
                         </div>
-                        <div className="flex flex-col min-w-0 py-0.5">
-                          <h3 className="text-xs font-black line-clamp-2 leading-tight group-hover:text-blue-400 transition-colors text-zinc-100">
-                            {video.title}
-                          </h3>
-                          <div className="flex items-center gap-1 mt-1 text-zinc-400">
-                            <p className="text-[11px] font-bold hover:text-zinc-200 transition-colors truncate">
-                              {artist.name}
-                            </p>
-                            <div className="text-zinc-500 shrink-0">
-                              <Icons.Verified size={10} />
-                            </div>
+                        <div className="flex gap-3 px-4 pt-2.5 items-start">
+                          <div className="w-9 h-9 rounded-full bg-[#272727] overflow-hidden shrink-0">
+                            {channelAvatar ? (
+                              <img
+                                src={channelAvatar}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-xs font-bold">
+                                {artist.name[0]}
+                              </div>
+                            )}
                           </div>
-                          <p className="text-[10px] text-zinc-500 font-medium mt-0.5">
-                            {formatNumber(vStats.views)} views •{" "}
-                            {getRelativeDate(video.uploadDate)}
-                          </p>
+                          <div className="flex-1 min-w-0">
+                            <h3 className="text-[14px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
+                              {video.title}
+                            </h3>
+                            <p className="text-xs text-[#aaaaaa] mt-0.5 tabular-nums truncate">
+                              {artist.name} · {formatNumber(vStats.views)} views ·{" "}
+                              {getRelativeDate(video.uploadDate)}
+                            </p>
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setVideoMenuTarget(video);
+                            }}
+                            aria-label="Video options"
+                            className="p-1.5 text-[#aaaaaa] hover:text-white shrink-0"
+                          >
+                            <MoreVerticalIcon size={18} />
+                          </button>
                         </div>
                       </div>
                     );
@@ -1890,7 +2247,60 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
               </div>
             </div>
           </div>
-        </div>
+
+          {videoMenuTarget && (
+            <div
+              onClick={() => setVideoMenuTarget(null)}
+              className="absolute inset-0 z-[95] bg-black/60 flex items-end justify-center"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full bg-[#212121] rounded-t-2xl p-3 pb-6 space-y-1 border-t border-white/10"
+              >
+                <div className="px-3 py-2 border-b border-white/10 mb-1">
+                  <p className="text-xs font-semibold text-white line-clamp-1">
+                    {videoMenuTarget.title}
+                  </p>
+                  <p className="text-[11px] text-[#aaaaaa] tabular-nums">
+                    {formatNumber(getVideoStats(videoMenuTarget).views)} views · {videoMenuTarget.type}
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    const target = videoMenuTarget;
+                    setVideoMenuTarget(null);
+                    openVideoWatch(target);
+                  }}
+                  className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-sm text-white"
+                >
+                  <Icons.Play size={18} /> Watch video
+                </button>
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`https://youtu.be/${videoMenuTarget.id}`).catch(() => {});
+                    setVideoMenuTarget(null);
+                    showToastMessage("Video link copied");
+                  }}
+                  className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-sm text-white"
+                >
+                  <Icons.Share size={18} /> Share video link
+                </button>
+                <button
+                  onClick={() => handleDeleteVideo(videoMenuTarget.id)}
+                  className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-red-500/15 text-sm text-red-400"
+                >
+                  <Icons.Close size={18} /> Delete from channel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {channelToast && (
+            <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[200] bg-[#212121] border border-white/15 text-white px-4 py-2 rounded-lg shadow-2xl text-xs font-medium flex items-center gap-2">
+              <Icons.Check size={14} className="text-emerald-400 shrink-0" />
+              <span>{channelToast}</span>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1898,576 +2308,1464 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
 
   return (
     <div className="h-full w-full bg-black flex justify-center overflow-hidden">
-      <div className="h-full w-full max-w-[430px] mx-auto bg-[#0f0f0f] text-white flex flex-col overflow-hidden border-x border-white/10 shadow-2xl animate-in fade-in duration-300 relative">
-        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#0f0f0f] border-b border-white/5 shrink-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={onBack}
-              className="p-1.5 hover:bg-white/10 rounded-full transition-colors"
-            >
-              <Icons.ArrowLeft />
-            </button>
-            <div className="flex items-center gap-1 font-bold text-base tracking-tighter">
-              <div className="w-7 h-5 bg-red-600 rounded-md flex items-center justify-center">
-                <Icons.Play size={12} />
-              </div>
-              <span className="text-sm">YouTube</span>
-              <span className="text-[9px] font-medium text-zinc-500 self-start mt-0.5">
-                PK
-              </span>
-            </div>
-          </div>
-        <div className="flex-1 min-w-0 flex items-center">
-          <input
-            type="text"
-            placeholder="Search"
-            className="w-full bg-[#121212] border border-white/10 rounded-l-full py-1.5 pl-3 pr-2 text-xs focus:border-blue-500 outline-none"
-          />
-          <button className="bg-white/10 border border-l-0 border-white/10 rounded-r-full px-3 py-1.5 hover:bg-white/20 transition-colors shrink-0">
-            <Icons.Search size={16} />
-          </button>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => setShowUploadModal(true)}
-            className="p-1.5 hover:bg-white/10 rounded-full"
-          >
-            <Icons.Upload />
-          </button>
-          <div className="w-7 h-7 rounded-full bg-indigo-500 flex items-center justify-center font-bold text-xs overflow-hidden">
-            {artist.youtubeProfilePic || artist.profilePic ? (
-              <img
-                src={artist.youtubeProfilePic || artist.profilePic || ""}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              artist.name[0]
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto custom-scroll bg-[#0f0f0f]">
-        <div className="w-full px-4 pt-3">
-          <div className="w-full aspect-[4/1] rounded-xl overflow-hidden relative">
-            {artist.youtubeHeaderPic || artist.headerPic ? (
-              <img
-                src={artist.youtubeHeaderPic || artist.headerPic || ""}
-                className="w-full h-full object-cover"
-                alt="Banner"
-              />
-            ) : (
-              <div className="w-full h-full bg-zinc-800" />
-            )}
-          </div>
-
-          <div className="mt-3 flex flex-col items-start gap-3">
-            <div className="w-20 h-20 rounded-full overflow-hidden shrink-0 border-4 border-[#0f0f0f] relative -mt-12 shadow-2xl ring-1 ring-white/10">
-              {artist.youtubeProfilePic || artist.profilePic ? (
-                <img
-                  src={artist.youtubeProfilePic || artist.profilePic || ""}
-                  className="w-full h-full object-cover"
-                  alt="Profile"
-                />
-              ) : (
-                <div className="w-full h-full bg-zinc-800 flex items-center justify-center">
-                  <Icons.User size={28} />
-                </div>
-              )}
-            </div>
-            <div className="space-y-2 w-full">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-black tracking-tight text-zinc-100 truncate">
-                  {artist.name}
-                </h1>
-                <div className="text-blue-500 shrink-0">
-                  <Icons.Verified size={18} />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center text-xs text-zinc-400 gap-x-2 gap-y-0.5 font-medium">
-                <span className="text-zinc-100 font-black">
-                  @{artist.name.replace(/\s+/g, "").toLowerCase()}
-                </span>
-                <span className="text-zinc-600">•</span>
-                <span className="text-zinc-300">
-                  {formatNumber(artist.stats.youtubeSubscribers)} subscribers
-                </span>
-                <span className="text-zinc-600">•</span>
-                <span className="text-zinc-300">
-                  {(artist.youtubeVideos || []).length} videos
-                </span>
-                <span className="text-zinc-600">•</span>
-                <span className="text-zinc-300">
-                  {allShorts.length} shorts
-                </span>
-              </div>
-              <div className="text-xs text-zinc-400 cursor-pointer hover:text-white line-clamp-2 leading-relaxed transition-colors">
-                {artist.youtubeBio ||
-                  `Official YouTube Channel of ${artist.name}. Subscribe for the latest music videos, performances, and behind-the-scenes.`}{" "}
-                <span className="text-zinc-100 font-black">...more</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  onClick={() => setShowUploadModal(true)}
-                  className="bg-white text-black px-3 py-2 rounded-full text-xs font-black flex items-center justify-center gap-1.5 hover:bg-zinc-200 transition-all active:scale-95 shadow-lg"
-                >
-                  <Icons.Upload size={14} /> Upload Video
-                </button>
-                <button
-                  onClick={() => setShowCreateShortModal(true)}
-                  className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-full text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-95 shadow-lg shadow-red-950/40"
-                >
-                  <YouTubeShortsLogo size={14} /> Create Short
-                </button>
-                <button
-                  onClick={openCustomizeModal}
-                  className="bg-white/5 hover:bg-white/10 px-3 py-2 rounded-full text-xs font-black transition-all border border-white/10 active:scale-95 text-center"
-                >
-                  Customize channel
-                </button>
-                <button className="bg-white/5 hover:bg-white/10 px-3 py-2 rounded-full text-xs font-black transition-all border border-white/10 active:scale-95 text-center">
-                  Manage videos
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="px-4 mt-4 border-b border-white/10">
-          <div className="flex gap-5 overflow-x-auto no-scrollbar">
-            {[
-              "Home",
-              "Videos",
-              "Shorts",
-              "Live",
-              "Releases",
-              "Playlists",
-              "Community",
-            ].map((tab) => (
+      <div className="h-full w-full max-w-[430px] mx-auto bg-[#0f0f0f] text-[#f1f1f1] flex flex-col overflow-hidden border-x border-white/10 shadow-2xl animate-in fade-in duration-300 relative">
+        {/* AUTHENTIC MOBILE YOUTUBE CHANNEL TOP BAR */}
+        <div className="h-12 px-2 flex items-center justify-between gap-2 bg-[#0f0f0f]/95 backdrop-blur-md shrink-0 z-40">
+          {isSearchOpen ? (
+            <div className="flex items-center gap-1.5 w-full">
               <button
-                key={tab}
-                onClick={() => setActiveSubTab(tab as any)}
-                className={`pb-2.5 text-xs font-bold tracking-wide transition-all relative whitespace-nowrap ${
-                  activeSubTab === tab
-                    ? "text-white"
-                    : "text-zinc-400 hover:text-white"
-                }`}
+                onClick={() => {
+                  setIsSearchOpen(false);
+                  setChannelSearchQuery("");
+                }}
+                aria-label="Close search"
+                className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-white/10 text-white shrink-0"
               >
-                {tab}
-                {activeSubTab === tab && (
-                  <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white rounded-t-full" />
-                )}
+                <Icons.ArrowLeft size={20} />
               </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="px-4 py-4 space-y-5">
-          {activeSubTab === "Shorts" ? (
-            /* DEDICATED YOUTUBE SHORTS FEED */
-            <div className="space-y-4">
-              {/* Viral Audio Trends Bar */}
-              <div className="bg-gradient-to-r from-red-950/40 via-zinc-900 to-zinc-900/80 border border-red-500/20 rounded-2xl p-3.5 flex flex-col items-start gap-3 shadow-xl">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-red-600/20 border border-red-500/30 flex items-center justify-center shrink-0">
-                    <YouTubeShortsLogo size={18} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-black text-white">
-                        YouTube Shorts
-                      </h2>
-                      <span className="bg-red-500/20 text-red-400 text-[9px] font-black px-2 py-0.5 rounded-full border border-red-500/30 uppercase tracking-wider">
-                        Trending Audio
-                      </span>
-                    </div>
-                    {(() => {
-                      const topSong = artist.songs && artist.songs.length > 0 ? artist.songs[0] : null;
-                      const soundUsage = topSong ? getSoundUsageCount(topSong.id) : 1200000;
-                      return (
-                        <p className="text-[11px] text-zinc-300 mt-0.5 leading-snug">
-                          {topSong ? (
-                            <>
-                              🔥 Top sound: <span className="text-white font-bold cursor-pointer hover:underline" onClick={() => setSelectedSoundModal({ soundTitle: topSong.title, soundArtist: artist.name, count: soundUsage, songId: topSong.id })}>'{topSong.title}'</span> has <span className="text-red-400 font-black">{formatNumber(soundUsage)} Shorts made with this sound</span>.
-                            </>
-                          ) : (
-                            <>
-                              🔥 Post vertical shorts to trending sounds to trigger algorithmic viral spikes and grow channel subscribers!
-                            </>
-                          )}
-                        </p>
-                      );
-                    })()}
-                  </div>
-                </div>
-
-                <div className="w-full">
+              <div className="flex-1 flex items-center bg-[#272727] rounded-full px-3.5 h-9">
+                <input
+                  type="text"
+                  autoFocus
+                  value={channelSearchQuery}
+                  onChange={(e) => setChannelSearchQuery(e.target.value)}
+                  placeholder={`Search ${artist.name}`}
+                  className="w-full bg-transparent text-sm text-white placeholder:text-[#aaaaaa] outline-none"
+                />
+                {channelSearchQuery && (
                   <button
-                    onClick={() => setShowCreateShortModal(true)}
-                    className="w-full bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-full text-xs font-black flex items-center justify-center gap-2 transition-all active:scale-95 shadow-lg shadow-red-950/40"
+                    onClick={() => setChannelSearchQuery("")}
+                    aria-label="Clear search"
+                    className="p-1 text-[#aaaaaa] hover:text-white"
                   >
-                    <YouTubeShortsLogo size={14} /> Create Short
+                    <Icons.Close size={16} />
                   </button>
-                </div>
-              </div>
-
-              {/* Filter Chips */}
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                {[
-                  "All",
-                  "Dance Challenge",
-                  "Chorus Lip-Sync",
-                  "Studio Teaser",
-                  "Tour Bloopers",
-                  "Acoustic Jam",
-                  "Meme / Trend",
-                  "Viral Spikes 🔥",
-                ].map((cat) => (
-                  <button
-                    key={cat}
-                    onClick={() => setActiveShortFilter(cat)}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all whitespace-nowrap ${
-                      activeShortFilter === cat
-                        ? "bg-white text-black shadow-md"
-                        : "bg-white/5 text-zinc-300 hover:bg-white/10 border border-white/10"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-
-              {/* 9:16 Shorts Grid */}
-              {filteredShorts.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2.5">
-                  {filteredShorts.map((short, i) => (
-                    <div
-                      key={short.id}
-                      onClick={() => handleOpenShort(short)}
-                      className="group relative aspect-[9/16] rounded-2xl overflow-hidden cursor-pointer bg-zinc-900 border border-white/10 hover:border-red-500/50 shadow-xl transition-all duration-300 hover:scale-[1.03] hover:shadow-2xl hover:shadow-red-950/40 flex flex-col justify-between p-3 select-none"
-                    >
-                      {/* Background Visual */}
-                      {short.thumbnail ? (
-                        <img
-                          src={short.thumbnail}
-                          alt={short.title}
-                          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      ) : (
-                        <div
-                          className={`absolute inset-0 bg-gradient-to-b ${
-                            short.backdropGradient || "from-indigo-900 via-neutral-900 to-black"
-                          }`}
-                        >
-                          <div className="absolute inset-0 opacity-20 flex items-center justify-center">
-                            <Icons.Music size={64} className="text-white animate-pulse" />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Vignette gradients */}
-                      <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/80 via-black/30 to-transparent pointer-events-none" />
-                      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black via-black/80 to-transparent pointer-events-none" />
-
-                      {/* Top Badges */}
-                      <div className="relative z-10 flex items-start justify-between gap-1">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-zinc-200 border border-white/10 truncate max-w-[110px]">
-                          {short.category}
-                        </span>
-                        {short.isViralSpike && (
-                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-md animate-pulse shrink-0">
-                            🔥 VIRAL
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Center Play Icon Hover */}
-                      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-10">
-                        <div className="w-12 h-12 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center text-white transform group-hover:scale-110 transition-transform">
-                          <Icons.Play size={20} fill="white" className="ml-0.5" />
-                        </div>
-                      </div>
-
-                      {/* Bottom Info Overlay */}
-                      <div className="relative z-10 flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5 text-xs font-black text-white drop-shadow-md">
-                          <Icons.Play size={12} fill="white" />
-                          <span>{formatNumber(short.views)}</span>
-                        </div>
-
-                        <p className="text-xs font-bold line-clamp-2 text-zinc-100 group-hover:text-red-400 transition-colors leading-tight drop-shadow-md">
-                          {short.title}
-                        </p>
-
-                        <div className="flex items-center gap-1 text-[10px] text-zinc-300 truncate mt-0.5">
-                          <Icons.Music size={10} className="text-red-400 shrink-0" />
-                          <span className="truncate">
-                            {short.soundTitle} • {formatNumber(short.soundShortsCount)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-24 text-center space-y-4 border-2 border-dashed border-white/10 rounded-[2rem]">
-                  <div className="w-16 h-16 bg-red-600/10 rounded-full flex items-center justify-center mx-auto text-red-400">
-                    <YouTubeShortsLogo size={32} />
-                  </div>
-                  <p className="text-zinc-400 text-sm font-bold">
-                    No Shorts found in category "{activeShortFilter}".
-                  </p>
-                  <button
-                    onClick={() => setShowCreateShortModal(true)}
-                    className="bg-white text-black px-5 py-2 rounded-full text-xs font-black hover:bg-zinc-200 transition-colors"
-                  >
-                    Create a Short
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : activeSubTab === "Home" ? (
-            /* YOUTUBE CHANNEL HOME WITH SHORTS SHELF */
-            <div className="space-y-6">
-              {/* Featured / Hero Video */}
-              {sortedVideos.length > 0 && (
-                <div
-                  onClick={() => setPlayingVideo(sortedVideos[0])}
-                  className="relative rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 cursor-pointer group shadow-2xl p-3.5 flex flex-col items-start gap-3"
-                >
-                  <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black shrink-0">
-                    {sortedVideos[0].thumbnail ? (
-                      <img
-                        src={sortedVideos[0].thumbnail}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-zinc-800">
-                        <Icons.Play size={36} className="text-white/40" />
-                      </div>
-                    )}
-                    <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors" />
-                    <div className="absolute bottom-2 right-2 bg-black/90 px-2 py-0.5 rounded text-[10px] font-bold text-white">
-                      Featured
-                    </div>
-                  </div>
-                  <div className="w-full space-y-1.5">
-                    <span className="text-red-500 font-black text-[10px] uppercase tracking-widest">
-                      Latest Release
-                    </span>
-                    <h2 className="text-lg font-black text-white group-hover:text-red-400 transition-colors leading-tight">
-                      {sortedVideos[0].title}
-                    </h2>
-                    <p className="text-xs text-zinc-400 font-medium">
-                      {formatNumber(getVideoStats(sortedVideos[0]).views)} views •{" "}
-                      {getRelativeDate(sortedVideos[0].uploadDate)}
-                    </p>
-                    <button className="bg-white text-black px-4 py-2 rounded-full font-bold text-xs hover:bg-zinc-200 transition-colors flex items-center gap-1.5 mt-1">
-                      <Icons.Play size={12} fill="black" /> Watch Video
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Shorts Shelf */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <YouTubeShortsLogo size={18} />
-                    <h2 className="text-base font-black text-white">Shorts</h2>
-                  </div>
-                  <button
-                    onClick={() => setActiveSubTab("Shorts")}
-                    className="text-xs font-bold text-red-400 hover:text-red-300 transition-colors"
-                  >
-                    View all ({allShorts.length}) →
-                  </button>
-                </div>
-
-                <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
-                  {allShorts.slice(0, 8).map((short) => (
-                    <div
-                      key={short.id}
-                      onClick={() => handleOpenShort(short)}
-                      className="group relative w-[135px] aspect-[9/16] rounded-2xl overflow-hidden shrink-0 cursor-pointer bg-zinc-900 border border-white/10 hover:border-red-500/50 shadow-lg hover:scale-105 transition-all p-2.5 flex flex-col justify-between select-none"
-                    >
-                      {short.thumbnail ? (
-                        <img
-                          src={short.thumbnail}
-                          className="absolute inset-0 w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div
-                          className={`absolute inset-0 bg-gradient-to-b ${
-                            short.backdropGradient || "from-purple-900 to-black"
-                          }`}
-                        />
-                      )}
-                      <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/80 to-transparent pointer-events-none" />
-                      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black via-black/80 to-transparent pointer-events-none" />
-
-                      <div className="relative z-10 flex justify-between items-center">
-                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-black/60 text-zinc-300 backdrop-blur-sm">
-                          {short.category}
-                        </span>
-                        {short.isViralSpike && (
-                          <span className="text-[9px] font-black text-amber-400">🔥</span>
-                        )}
-                      </div>
-
-                      <div className="relative z-10 space-y-1">
-                        <div className="flex items-center gap-1 text-[11px] font-black text-white">
-                          <Icons.Play size={10} fill="white" />
-                          <span>{formatNumber(short.views)}</span>
-                        </div>
-                        <p className="text-xs font-bold line-clamp-2 text-zinc-100 group-hover:text-red-400 transition-colors leading-tight">
-                          {short.title}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Recent Videos Section */}
-              <div className="space-y-3">
-                <h2 className="text-base font-black text-white">Videos</h2>
-                <div className="grid grid-cols-1 gap-4">
-                  {sortedVideos.slice(0, 8).map((video) => {
-                    const song = artist.songs.find((s) => s.id === video.songId);
-                    const { views } = getVideoStats(video);
-                    return (
-                      <div
-                        key={video.id}
-                        onClick={() => setPlayingVideo(video)}
-                        className="flex flex-col gap-2.5 group cursor-pointer"
-                      >
-                        <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-900">
-                          {video.thumbnail ? (
-                            <img
-                              src={video.thumbnail}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            />
-                          ) : (
-                            <img
-                              src={song?.coverArt || ""}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            />
-                          )}
-                          <div className="absolute bottom-2 right-2 bg-black/90 px-1.5 py-0.5 rounded text-[10px] font-bold">
-                            {song?.duration || "3:00"}
-                          </div>
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-white group-hover:text-blue-400 line-clamp-2">
-                            {video.title}
-                          </h3>
-                          <p className="text-xs text-zinc-400 mt-1">
-                            {formatNumber(views)} views • {getRelativeDate(video.uploadDate)}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                )}
               </div>
             </div>
           ) : (
-            /* VIDEOS & OTHER TABS */
-            <div className="space-y-4">
-              <div className="flex gap-2">
-                {["Latest", "Popular", "Oldest"].map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setFilter(f as any)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      filter === f
-                        ? "bg-white text-black"
-                        : "bg-white/10 text-white hover:bg-white/20"
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
+            <>
+              <div className="flex items-center gap-1 min-w-0">
+                <button
+                  onClick={onBack}
+                  aria-label="Back to Home"
+                  className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors shrink-0"
+                >
+                  <Icons.ArrowLeft size={20} />
+                </button>
+                <span className="text-[17px] font-semibold tracking-tight text-white truncate">
+                  {artist.name}
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-5">
-                {sortedVideos.length > 0 ? (
-                  sortedVideos.map((video, i) => {
-                    const song = artist.songs.find((s) => s.id === video.songId);
-                    const { views } = getVideoStats(video);
-                    return (
-                      <div
-                        key={video.id}
-                        className="flex flex-col gap-2.5 group cursor-pointer animate-in fade-in slide-in-from-bottom-4 duration-500"
-                        style={{ animationDelay: `${i * 50}ms` }}
-                        onClick={() => setPlayingVideo(video)}
-                      >
-                        <div className="relative aspect-video rounded-2xl overflow-hidden bg-zinc-900 shadow-xl ring-1 ring-white/5">
-                          {video.thumbnail ? (
-                            <img
-                              src={video.thumbnail}
-                              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                            />
-                          ) : song?.coverArt ? (
-                            <img
-                              src={song.coverArt}
-                              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center opacity-20">
-                              <Icons.Play size={32} />
-                            </div>
-                          )}
+              <div className="flex items-center shrink-0">
+                <button
+                  onClick={() => setIsSearchOpen(true)}
+                  aria-label="Search channel"
+                  className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors text-[#f1f1f1]"
+                >
+                  <Icons.Search size={20} />
+                </button>
+                <button
+                  onClick={() => setShowChannelMenuSheet(true)}
+                  aria-label="Channel options"
+                  className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors text-[#f1f1f1]"
+                >
+                  <MoreVerticalIcon size={20} />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
 
-                          <div className="absolute bottom-2 right-2 bg-black/90 px-1.5 py-0.5 rounded text-[11px] font-black z-10 shadow-lg">
-                            {song?.duration || "3:00"}
+        {/* MAIN SCROLLABLE CHANNEL BODY */}
+        <div ref={channelScrollRef} className="flex-1 overflow-y-auto custom-scroll bg-[#0f0f0f]">
+          {/* MOBILE YOUTUBE CHANNEL HEADER (NON-OVERLAPPING BANNER + IDENTITY ROW) */}
+          <div className="px-4 pt-1">
+            {/* 16:4 Rounded Mobile Banner */}
+            <div
+              onClick={openCustomizeModal}
+              className="w-full aspect-[4/1] rounded-xl overflow-hidden bg-gradient-to-r from-[#272727] via-[#1f1f24] to-[#272727] relative cursor-pointer group"
+            >
+              {channelBanner ? (
+                <img
+                  src={channelBanner}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                  alt={`${artist.name} channel banner`}
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-tr from-[#18181b] via-[#27272a] to-[#3f1d28] text-white/30 text-xs font-medium">
+                  Tap to add channel banner
+                </div>
+              )}
+            </div>
+
+            {/* Channel Avatar Left + Metadata Stacked Right */}
+            <div className="pt-3.5 flex items-center gap-3.5">
+              <button
+                type="button"
+                onClick={openCustomizeModal}
+                className="w-[72px] h-[72px] rounded-full overflow-hidden shrink-0 bg-[#272727] ring-1 ring-white/10"
+              >
+                {channelAvatar ? (
+                  <img
+                    src={channelAvatar}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                    alt={artist.name}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-2xl font-bold text-white/80">
+                    {artist.name[0]}
+                  </div>
+                )}
+              </button>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <h1 className="text-[22px] font-bold tracking-tight text-white leading-tight truncate">
+                    {artist.name}
+                  </h1>
+                  <OfficialArtistNoteIcon className="w-4 h-4 text-[#aaaaaa]" />
+                </div>
+                <p className="text-xs font-medium text-[#f1f1f1] mt-0.5 truncate">
+                  @{artistHandle}
+                </p>
+                <p className="text-xs text-[#aaaaaa] mt-0.5 tabular-nums truncate">
+                  {formatNumber(artist.stats.youtubeSubscribers)} subscribers ·{" "}
+                  {(artist.youtubeVideos || []).length + allShorts.length} videos
+                </p>
+              </div>
+            </div>
+
+            {/* Clickable 1-Line Bio + ...more & Links */}
+            <button
+              type="button"
+              onClick={() => setShowAboutSheet(true)}
+              className="w-full text-left mt-3 space-y-1 group"
+            >
+              <div className="flex items-baseline gap-1 text-xs text-[#aaaaaa] group-hover:text-[#f1f1f1] transition-colors">
+                <span className="truncate">{channelBioText}</span>
+                <span className="text-[#f1f1f1] font-semibold shrink-0">...more</span>
+              </div>
+              <div className="flex items-center gap-1 text-xs">
+                <span className="text-[#3ea6ff] font-medium truncate">
+                  music.youtube.com/{artistHandle}
+                </span>
+                <span className="text-[#aaaaaa] shrink-0">
+                  and 1 more link
+                </span>
+              </div>
+            </button>
+
+            {/* Real Mobile YouTube Creator / Channel Pill Action Bar */}
+            <div className="mt-3.5 flex items-center gap-2">
+              <button
+                onClick={() => setShowUploadModal(true)}
+                className="flex-1 h-9 bg-white hover:bg-zinc-200 text-[#0f0f0f] rounded-full text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] whitespace-nowrap"
+              >
+                <Icons.Plus size={16} /> Upload video
+              </button>
+              <button
+                onClick={() => {
+                  setIsManageMode((prev) => !prev);
+                  setActiveSubTab("Videos");
+                  showToastMessage(
+                    !isManageMode ? "Manage videos mode enabled" : "Manage mode closed"
+                  );
+                }}
+                className={`flex-1 h-9 rounded-full text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] whitespace-nowrap ${
+                  isManageMode
+                    ? "bg-white/20 text-white ring-1 ring-white/30"
+                    : "bg-[#272727] hover:bg-[#3f3f3f] text-white"
+                }`}
+              >
+                Manage videos
+              </button>
+              <button
+                onClick={() => setShowCreateShortModal(true)}
+                aria-label="Create Short"
+                title="Create Short"
+                className="w-9 h-9 rounded-full bg-[#272727] hover:bg-[#3f3f3f] flex items-center justify-center shrink-0 transition-colors active:scale-95"
+              >
+                <YouTubeShortsLogo size={17} />
+              </button>
+              <button
+                onClick={openCustomizeModal}
+                aria-label="Edit channel"
+                title="Edit channel"
+                className="w-9 h-9 rounded-full bg-[#272727] hover:bg-[#3f3f3f] text-white flex items-center justify-center shrink-0 transition-colors active:scale-95"
+              >
+                <PencilIcon size={16} />
+              </button>
+            </div>
+          </div>
+
+          {/* STICKY CHANNEL SUB-TABS */}
+          <div className="sticky top-0 z-30 bg-[#0f0f0f]/95 backdrop-blur-md border-b border-white/10 mt-3.5">
+            <div className="flex gap-5 px-4 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  "Home",
+                  "Videos",
+                  "Shorts",
+                  "Live",
+                  "Releases",
+                  "Playlists",
+                  "Community",
+                ] as const
+              ).map((tab) => {
+                const isActive = activeSubTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => setActiveSubTab(tab)}
+                    className={`py-3 text-[14px] font-medium transition-colors relative whitespace-nowrap shrink-0 ${
+                      isActive ? "text-white" : "text-[#aaaaaa] hover:text-white"
+                    }`}
+                  >
+                    {tab}
+                    {isActive && (
+                      <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-t-full" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* CHANNEL TAB CONTENTS */}
+          <div className="pb-6">
+            {activeSubTab === "Home" ? (
+              /* REAL MOBILE YOUTUBE ARTIST HOME TAB */
+              <div className="space-y-6 pt-3">
+                {/* Featured / For You Latest Video */}
+                {displayedVideos.length > 0 ? (
+                  <div className="space-y-2.5">
+                    <div className="px-4 flex items-center justify-between">
+                      <h2 className="text-[16px] font-bold text-white tracking-tight">
+                        For You
+                      </h2>
+                      <span className="text-[11px] text-[#aaaaaa] font-medium">
+                        Latest release
+                      </span>
+                    </div>
+                    {(() => {
+                      const feat = displayedVideos[0];
+                      const featSong = artist.songs.find((s) => s.id === feat.songId);
+                      const featStats = getVideoStats(feat);
+                      return (
+                        <div
+                          onClick={() => openVideoWatch(feat)}
+                          className="cursor-pointer group px-4 space-y-2.5"
+                        >
+                          <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-[#212121]">
+                            {feat.thumbnail || featSong?.coverArt ? (
+                              <img
+                                src={feat.thumbnail || featSong?.coverArt || ""}
+                                referrerPolicy="no-referrer"
+                                alt={feat.title}
+                                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-white/25">
+                                <Icons.Play size={40} />
+                              </div>
+                            )}
+                            <div className="absolute bottom-2 right-2 bg-black/80 px-1.5 py-0.5 rounded text-[11px] font-medium text-white tabular-nums">
+                              {featSong?.duration || "3:14"}
+                            </div>
+                            {feat.isVevo && (
+                              <div className="absolute bottom-2 left-2 z-10 pointer-events-none">
+                                <VevoLogo className="h-3.5 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]" />
+                              </div>
+                            )}
                           </div>
-
-                          {video.isVevo && (
-                            <div className="absolute bottom-2 left-2 z-20 pointer-events-none">
-                              <VevoLogo className="h-4 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]" />
+                          <div className="flex items-start gap-3">
+                            <div className="w-9 h-9 rounded-full bg-[#272727] overflow-hidden shrink-0">
+                              {channelAvatar ? (
+                                <img
+                                  src={channelAvatar}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-xs font-bold">
+                                  {artist.name[0]}
+                                </div>
+                              )}
                             </div>
-                          )}
-                          <div className="absolute inset-0 bg-white/0 group-hover:bg-white/5 transition-colors duration-300" />
+                            <div className="flex-1 min-w-0">
+                              <h3 className="text-[14px] font-medium text-[#f1f1f1] leading-snug line-clamp-2">
+                                {feat.title}
+                              </h3>
+                              <p className="text-xs text-[#aaaaaa] mt-0.5 tabular-nums truncate">
+                                {formatNumber(featStats.views)} views ·{" "}
+                                {getRelativeDate(feat.uploadDate)}
+                              </p>
+                            </div>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setVideoMenuTarget(feat);
+                              }}
+                              aria-label="Video options"
+                              className="p-1.5 text-[#aaaaaa] hover:text-white shrink-0"
+                            >
+                              <MoreVerticalIcon size={18} />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex gap-3 items-start px-1">
-                          <div className="flex flex-col min-w-0 flex-1">
-                            <h3 className="text-sm font-black line-clamp-2 leading-tight text-zinc-100 group-hover:text-blue-400 transition-colors">
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <div className="mx-4 p-6 rounded-xl bg-[#181818] text-center space-y-3">
+                    <p className="text-sm font-semibold text-white">
+                      Upload your first music video
+                    </p>
+                    <p className="text-xs text-[#aaaaaa]">
+                      Share official music videos, teasers, and performances on your channel.
+                    </p>
+                    <button
+                      onClick={() => setShowUploadModal(true)}
+                      className="px-5 h-9 bg-white text-[#0f0f0f] rounded-full text-xs font-semibold hover:bg-zinc-200 transition-colors"
+                    >
+                      Upload video
+                    </button>
+                  </div>
+                )}
+
+                {/* Shorts Shelf */}
+                <div className="space-y-3">
+                  <div className="px-4 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <YouTubeShortsLogo size={20} />
+                      <h2 className="text-[16px] font-bold text-white tracking-tight">
+                        Shorts
+                      </h2>
+                    </div>
+                    <button
+                      onClick={() => setActiveSubTab("Shorts")}
+                      className="text-xs font-medium text-[#f1f1f1] bg-[#272727] hover:bg-[#3f3f3f] px-3 py-1.5 rounded-full transition-colors flex items-center gap-1"
+                    >
+                      View all
+                    </button>
+                  </div>
+
+                  <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-4">
+                    {displayedShorts.slice(0, 8).map((short) => (
+                      <div
+                        key={short.id}
+                        onClick={() => handleOpenShort(short)}
+                        className="group relative w-[134px] aspect-[9/16] rounded-xl overflow-hidden shrink-0 cursor-pointer bg-[#212121] select-none"
+                      >
+                        {short.thumbnail ? (
+                          <img
+                            src={short.thumbnail}
+                            referrerPolicy="no-referrer"
+                            alt={short.title}
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div
+                            className={`absolute inset-0 bg-gradient-to-b ${
+                              short.backdropGradient || "from-zinc-800 to-black"
+                            }`}
+                          />
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/90 via-black/45 to-transparent pointer-events-none" />
+                        <div className="absolute inset-x-2.5 bottom-2.5 space-y-1">
+                          <p className="text-xs font-medium text-white line-clamp-2 leading-snug drop-shadow">
+                            {short.title}
+                          </p>
+                          <p className="text-[11px] font-medium text-[#e5e5e5] tabular-nums drop-shadow">
+                            {formatNumber(short.views)} views
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Videos Shelf (Compact Horizontal Rows like Mobile YouTube) */}
+                {displayedVideos.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="px-4 flex items-center justify-between">
+                      <h2 className="text-[16px] font-bold text-white tracking-tight">
+                        Videos
+                      </h2>
+                      <button
+                        onClick={() => openVideoWatch(displayedVideos[0])}
+                        className="text-xs font-medium text-[#f1f1f1] bg-[#272727] hover:bg-[#3f3f3f] px-3 py-1.5 rounded-full transition-colors flex items-center gap-1"
+                      >
+                        <Icons.Play size={12} fill="currentColor" /> Play all
+                      </button>
+                    </div>
+                    <div className="px-4 space-y-3">
+                      {displayedVideos.slice(0, 6).map((video) => {
+                        const song = artist.songs.find((s) => s.id === video.songId);
+                        const { views } = getVideoStats(video);
+                        return (
+                          <div
+                            key={video.id}
+                            onClick={() => openVideoWatch(video)}
+                            className="flex gap-3 items-start cursor-pointer group"
+                          >
+                            <div className="relative w-[152px] aspect-video rounded-lg overflow-hidden bg-[#212121] shrink-0">
+                              {video.thumbnail || song?.coverArt ? (
+                                <img
+                                  src={video.thumbnail || song?.coverArt || ""}
+                                  referrerPolicy="no-referrer"
+                                  alt={video.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-white/25">
+                                  <Icons.Play size={24} />
+                                </div>
+                              )}
+                              <div className="absolute bottom-1 right-1 bg-black/80 px-1 py-0.5 rounded text-[10px] font-medium text-white tabular-nums">
+                                {song?.duration || "3:14"}
+                              </div>
+                              {video.isVevo && (
+                                <div className="absolute bottom-1 left-1 pointer-events-none">
+                                  <VevoLogo className="h-2.5 text-white drop-shadow" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex-1 min-w-0 pt-0.5">
+                              <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
+                                {video.title}
+                              </h3>
+                              <p className="text-[11px] text-[#aaaaaa] mt-1 tabular-nums">
+                                {formatNumber(views)} views · {getRelativeDate(video.uploadDate)}
+                              </p>
+                            </div>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setVideoMenuTarget(video);
+                              }}
+                              aria-label="Video options"
+                              className="p-1 text-[#aaaaaa] hover:text-white shrink-0"
+                            >
+                              <MoreVerticalIcon size={16} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Releases Shelf */}
+                {channelReleases.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="px-4 flex items-center justify-between">
+                      <h2 className="text-[16px] font-bold text-white tracking-tight">
+                        Releases
+                      </h2>
+                      <button
+                        onClick={() => setActiveSubTab("Releases")}
+                        className="text-xs font-medium text-[#f1f1f1] bg-[#272727] hover:bg-[#3f3f3f] px-3 py-1.5 rounded-full transition-colors"
+                      >
+                        View all
+                      </button>
+                    </div>
+                    <div className="flex gap-3 overflow-x-auto no-scrollbar px-4">
+                      {channelReleases.slice(0, 8).map((rel) => (
+                        <div
+                          key={rel.id}
+                          onClick={() => setSelectedReleaseSheet(rel)}
+                          className="w-[136px] shrink-0 cursor-pointer group space-y-1.5"
+                        >
+                          <div className="aspect-square w-full rounded-lg overflow-hidden bg-[#212121]">
+                            {rel.coverArt ? (
+                              <img
+                                src={rel.coverArt}
+                                referrerPolicy="no-referrer"
+                                alt={rel.title}
+                                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-white/30">
+                                <Icons.Disc size={32} />
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-[13px] font-medium text-[#f1f1f1] truncate">
+                              {rel.title}
+                            </p>
+                            <p className="text-[11px] text-[#aaaaaa] tabular-nums">
+                              {rel.type} · {rel.year}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : activeSubTab === "Shorts" ? (
+              /* REAL MOBILE YOUTUBE SHORTS 3-COLUMN GRID */
+              <div className="space-y-3 pt-3">
+                {/* Filter Chips */}
+                <div className="flex gap-2 overflow-x-auto no-scrollbar px-4">
+                  {[
+                    "All",
+                    "Dance Challenge",
+                    "Chorus Lip-Sync",
+                    "Studio Teaser",
+                    "Tour Bloopers",
+                    "Acoustic Jam",
+                    "Meme / Trend",
+                    "Viral Spikes 🔥",
+                  ].map((cat) => (
+                    <button
+                      key={cat}
+                      onClick={() => setActiveShortFilter(cat)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                        activeShortFilter === cat
+                          ? "bg-white text-[#0f0f0f]"
+                          : "bg-[#272727] text-[#f1f1f1] hover:bg-[#3f3f3f]"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Compact Sound & Create Row */}
+                <div className="mx-4 px-3.5 py-2.5 bg-[#1a1a1a] rounded-xl flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-2.5">
+                    <YouTubeShortsLogo size={18} />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-white truncate">
+                        {artist.songs?.[0]
+                          ? `Top sound: "${artist.songs[0].title}"`
+                          : "Post vertical 9:16 Shorts"}
+                      </p>
+                      <p className="text-[11px] text-[#aaaaaa] tabular-nums truncate">
+                        {artist.songs?.[0]
+                          ? `${formatNumber(getSoundUsageCount(artist.songs[0].id))} Shorts using sound`
+                          : "Boost discovery & gain subscribers"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setShowCreateShortModal(true)}
+                    className="px-3 h-8 bg-[#ff0000] hover:bg-red-700 text-white rounded-full text-xs font-semibold shrink-0 transition-colors"
+                  >
+                    + Create
+                  </button>
+                </div>
+
+                {/* Edge-to-Edge 3-Column Shorts Grid */}
+                {displayedShorts.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-[2px]">
+                    {displayedShorts.map((short) => (
+                      <div
+                        key={short.id}
+                        onClick={() => handleOpenShort(short)}
+                        className="group relative aspect-[9/16] overflow-hidden cursor-pointer bg-[#212121] select-none"
+                      >
+                        {short.thumbnail ? (
+                          <img
+                            src={short.thumbnail}
+                            referrerPolicy="no-referrer"
+                            alt={short.title}
+                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div
+                            className={`absolute inset-0 bg-gradient-to-b ${
+                              short.backdropGradient || "from-zinc-800 to-black"
+                            }`}
+                          />
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none" />
+                        {short.isViralSpike && (
+                          <span className="absolute top-1.5 right-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/70 text-amber-400">
+                            🔥
+                          </span>
+                        )}
+                        <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center gap-1 text-[11px] font-semibold text-white tabular-nums drop-shadow">
+                          <Icons.Play size={11} fill="white" className="shrink-0" />
+                          <span className="truncate">{formatNumber(short.views)}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mx-4 py-14 text-center space-y-3 bg-[#181818] rounded-xl">
+                    <YouTubeShortsLogo size={28} className="mx-auto" />
+                    <p className="text-sm font-medium text-[#aaaaaa]">
+                      No Shorts found for "{activeShortFilter}".
+                    </p>
+                    <button
+                      onClick={() => setShowCreateShortModal(true)}
+                      className="bg-white text-[#0f0f0f] px-4 h-9 rounded-full text-xs font-semibold hover:bg-zinc-200 transition-colors"
+                    >
+                      Create a Short
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : activeSubTab === "Videos" ? (
+              /* REAL MOBILE YOUTUBE VIDEOS TAB */
+              <div className="px-4 pt-3 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex gap-2">
+                    {(["Latest", "Popular", "Oldest"] as const).map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => setFilter(f)}
+                        className={`px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
+                          filter === f
+                            ? "bg-white text-[#0f0f0f]"
+                            : "bg-[#272727] text-[#f1f1f1] hover:bg-[#3f3f3f]"
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                  {isManageMode && (
+                    <button
+                      onClick={() => setIsManageMode(false)}
+                      className="text-xs font-semibold text-[#3ea6ff]"
+                    >
+                      Done
+                    </button>
+                  )}
+                </div>
+
+                {displayedVideos.length > 0 ? (
+                  <div className="space-y-3.5">
+                    {displayedVideos.map((video) => {
+                      const song = artist.songs.find((s) => s.id === video.songId);
+                      const { views } = getVideoStats(video);
+                      return (
+                        <div
+                          key={video.id}
+                          onClick={() => openVideoWatch(video)}
+                          className="flex gap-3 items-start cursor-pointer group"
+                        >
+                          <div className="relative w-[160px] aspect-video rounded-lg overflow-hidden bg-[#212121] shrink-0">
+                            {video.thumbnail || song?.coverArt ? (
+                              <img
+                                src={video.thumbnail || song?.coverArt || ""}
+                                referrerPolicy="no-referrer"
+                                alt={video.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-white/25">
+                                <Icons.Play size={26} />
+                              </div>
+                            )}
+                            <div className="absolute bottom-1.5 right-1.5 bg-black/80 px-1 py-0.5 rounded text-[10px] font-medium text-white tabular-nums">
+                              {song?.duration || "3:14"}
+                            </div>
+                            {video.isVevo && (
+                              <div className="absolute bottom-1.5 left-1.5 pointer-events-none">
+                                <VevoLogo className="h-2.5 text-white drop-shadow" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0 pt-0.5">
+                            <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
                               {video.title}
                             </h3>
-                            <div className="text-xs text-zinc-500 mt-1 flex flex-col font-medium">
-                              <div className="flex gap-1.5 items-center">
-                                <span className="text-zinc-400">
-                                  {formatNumber(views)} views
-                                </span>
-                                <span className="text-[10px] text-zinc-700">•</span>
-                                <span>{getRelativeDate(video.uploadDate)}</span>
+                            <p className="text-[11px] text-[#aaaaaa] mt-1 tabular-nums">
+                              {formatNumber(views)} views · {getRelativeDate(video.uploadDate)}
+                            </p>
+                            {isManageMode && (
+                              <p className="text-[11px] text-[#3ea6ff] mt-0.5 truncate">
+                                {video.type}
+                                {video.directorType ? ` · ${video.directorType}` : ""}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setVideoMenuTarget(video);
+                            }}
+                            aria-label="Video options"
+                            className="p-1 text-[#aaaaaa] hover:text-white shrink-0"
+                          >
+                            <MoreVerticalIcon size={17} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-14 text-center space-y-3 bg-[#181818] rounded-xl">
+                    <Icons.Play size={32} className="mx-auto text-[#aaaaaa]" />
+                    <p className="text-sm font-medium text-[#aaaaaa]">
+                      This channel doesn't have any videos yet.
+                    </p>
+                    <button
+                      onClick={() => setShowUploadModal(true)}
+                      className="px-5 h-9 bg-white text-[#0f0f0f] rounded-full text-xs font-semibold hover:bg-zinc-200 transition-colors"
+                    >
+                      Upload video
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : activeSubTab === "Live" ? (
+              /* LIVE & PERFORMANCE VIDEOS TAB */
+              <div className="px-4 pt-4 space-y-4">
+                {liveVideos.length > 0 ? (
+                  <div className="space-y-3.5">
+                    {liveVideos.map((video) => {
+                      const song = artist.songs.find((s) => s.id === video.songId);
+                      const { views } = getVideoStats(video);
+                      return (
+                        <div
+                          key={video.id}
+                          onClick={() => openVideoWatch(video)}
+                          className="flex gap-3 items-start cursor-pointer group"
+                        >
+                          <div className="relative w-[160px] aspect-video rounded-lg overflow-hidden bg-[#212121] shrink-0">
+                            {video.thumbnail || song?.coverArt ? (
+                              <img
+                                src={video.thumbnail || song?.coverArt || ""}
+                                referrerPolicy="no-referrer"
+                                alt={video.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-white/25">
+                                <Icons.Radio size={26} />
                               </div>
+                            )}
+                            <div className="absolute bottom-1.5 right-1.5 bg-black/80 px-1 py-0.5 rounded text-[10px] font-medium text-white tabular-nums">
+                              {song?.duration || "3:20"}
                             </div>
                           </div>
-                          <button className="p-1 text-zinc-500 hover:text-white transition-all">
-                            <Icons.More size={18} />
+                          <div className="flex-1 min-w-0 pt-0.5">
+                            <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
+                              {video.title}
+                            </h3>
+                            <p className="text-[11px] text-[#aaaaaa] mt-1 tabular-nums">
+                              {formatNumber(views)} views · {getRelativeDate(video.uploadDate)}
+                            </p>
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setVideoMenuTarget(video);
+                            }}
+                            aria-label="Video options"
+                            className="p-1 text-[#aaaaaa] hover:text-white shrink-0"
+                          >
+                            <MoreVerticalIcon size={17} />
                           </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-14 text-center space-y-3 bg-[#181818] rounded-xl px-4">
+                    <Icons.Radio size={32} className="mx-auto text-[#aaaaaa]" />
+                    <p className="text-sm font-semibold text-white">
+                      No live stages or performance videos
+                    </p>
+                    <p className="text-xs text-[#aaaaaa]">
+                      Film a Performance Video or Choreography Version for any released track.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setSelectedVideoType("Performance Video");
+                        setShowUploadModal(true);
+                      }}
+                      className="px-5 h-9 bg-white text-[#0f0f0f] rounded-full text-xs font-semibold hover:bg-zinc-200 transition-colors"
+                    >
+                      Upload performance
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : activeSubTab === "Releases" ? (
+              /* OFFICIAL ARTIST RELEASES TAB */
+              <div className="px-4 pt-3">
+                {channelReleases.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-3.5">
+                    {channelReleases.map((rel) => (
+                      <div
+                        key={rel.id}
+                        onClick={() => setSelectedReleaseSheet(rel)}
+                        className="cursor-pointer group space-y-1.5"
+                      >
+                        <div className="aspect-square w-full rounded-lg overflow-hidden bg-[#212121]">
+                          {rel.coverArt ? (
+                            <img
+                              src={rel.coverArt}
+                              referrerPolicy="no-referrer"
+                              alt={rel.title}
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-white/30">
+                              <Icons.Disc size={36} />
+                            </div>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-[13px] font-medium text-[#f1f1f1] truncate">
+                            {rel.title}
+                          </p>
+                          <p className="text-[11px] text-[#aaaaaa] tabular-nums">
+                            {rel.type} · {rel.year} · {rel.tracks.length}{" "}
+                            {rel.tracks.length === 1 ? "track" : "tracks"}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-14 text-center space-y-2 bg-[#181818] rounded-xl px-4">
+                    <Icons.Disc size={32} className="mx-auto text-[#aaaaaa]" />
+                    <p className="text-sm font-medium text-[#aaaaaa]">
+                      No music releases yet.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : activeSubTab === "Playlists" ? (
+              /* REAL MOBILE YOUTUBE PLAYLISTS TAB */
+              <div className="px-4 pt-3 space-y-3.5">
+                {channelPlaylists.length > 0 ? (
+                  channelPlaylists.map((pl) => {
+                    const thumbVideo = pl.videos[0];
+                    const thumbSong = artist.songs.find((s) => s.id === thumbVideo?.songId);
+                    return (
+                      <div
+                        key={pl.id}
+                        onClick={() => thumbVideo && openVideoWatch(thumbVideo)}
+                        className="flex gap-3 items-start cursor-pointer group"
+                      >
+                        <div className="relative w-[160px] aspect-video rounded-lg overflow-hidden bg-[#212121] shrink-0">
+                          {thumbVideo?.thumbnail || thumbSong?.coverArt ? (
+                            <img
+                              src={thumbVideo?.thumbnail || thumbSong?.coverArt || ""}
+                              referrerPolicy="no-referrer"
+                              alt={pl.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-white/25">
+                              <Icons.List size={26} />
+                            </div>
+                          )}
+                          <div className="absolute inset-y-0 right-0 w-14 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-0.5 text-white">
+                            <span className="text-xs font-bold tabular-nums">{pl.videos.length}</span>
+                            <Icons.List size={14} />
+                          </div>
+                        </div>
+                        <div className="flex-1 min-w-0 pt-0.5">
+                          <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
+                            {pl.title}
+                          </h3>
+                          <p className="text-[11px] text-[#aaaaaa] mt-1">{pl.subtitle}</p>
+                          <p className="text-[11px] text-[#aaaaaa] font-medium mt-1">
+                            View full playlist
+                          </p>
                         </div>
                       </div>
                     );
                   })
                 ) : (
-                  <div className="py-16 text-center space-y-3 border-2 border-dashed border-white/5 rounded-2xl">
-                    <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center mx-auto text-zinc-700">
-                      <Icons.Play size={24} />
-                    </div>
-                    <p className="text-zinc-500 text-xs font-black uppercase tracking-widest">
-                      This channel doesn't have any videos.
+                  <div className="py-14 text-center space-y-2 bg-[#181818] rounded-xl px-4">
+                    <Icons.List size={32} className="mx-auto text-[#aaaaaa]" />
+                    <p className="text-sm font-medium text-[#aaaaaa]">
+                      Playlists appear automatically as you upload videos.
                     </p>
                   </div>
                 )}
               </div>
-            </div>
-          )}
+            ) : (
+              /* COMMUNITY POSTS TAB */
+              <div className="px-4 pt-3 space-y-4">
+                {/* Post Composer */}
+                <div className="bg-[#181818] rounded-xl p-3 space-y-2.5 border border-white/10">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-[#272727] overflow-hidden shrink-0">
+                      {channelAvatar ? (
+                        <img
+                          src={channelAvatar}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-xs font-bold">
+                          {artist.name[0]}
+                        </div>
+                      )}
+                    </div>
+                    <span className="text-xs font-semibold text-white">{artist.name}</span>
+                  </div>
+                  <textarea
+                    value={communityDraft}
+                    onChange={(e) => setCommunityDraft(e.target.value)}
+                    placeholder="Share a channel update with your subscribers..."
+                    className="w-full bg-transparent text-xs text-white placeholder:text-[#888888] outline-none resize-none h-14"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      onClick={handlePublishCommunityPost}
+                      disabled={!communityDraft.trim()}
+                      className="px-4 h-8 bg-[#3ea6ff] disabled:opacity-40 text-[#0f0f0f] rounded-full text-xs font-semibold transition-opacity"
+                    >
+                      Post
+                    </button>
+                  </div>
+                </div>
+
+                {/* Posts Feed */}
+                {communityPosts.length > 0 ? (
+                  <div className="space-y-3">
+                    {communityPosts.map((post) => {
+                      const isLiked = !!likedCommunityIds[post.id];
+                      const displayLikes = post.likes + (isLiked ? 1 : 0);
+                      const attachedSong = post.attachedVideo
+                        ? artist.songs.find((s) => s.id === post.attachedVideo?.songId)
+                        : null;
+                      return (
+                        <div
+                          key={post.id}
+                          className="bg-[#181818] rounded-xl p-3.5 space-y-3 border border-white/5"
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-full bg-[#272727] overflow-hidden shrink-0">
+                                {channelAvatar ? (
+                                  <img
+                                    src={channelAvatar}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-xs font-bold">
+                                    {artist.name[0]}
+                                  </div>
+                                )}
+                              </div>
+                              <div>
+                                <div className="flex items-center gap-1">
+                                  <span className="text-xs font-semibold text-white">
+                                    {artist.name}
+                                  </span>
+                                  <OfficialArtistNoteIcon className="w-3 h-3 text-[#aaaaaa]" />
+                                </div>
+                                <span className="text-[11px] text-[#aaaaaa]">{post.time}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="text-[13px] text-[#f1f1f1] leading-relaxed">
+                            {post.text}
+                          </p>
+
+                          {post.attachedVideo && (
+                            <div
+                              onClick={() => openVideoWatch(post.attachedVideo!)}
+                              className="rounded-lg overflow-hidden bg-[#212121] cursor-pointer"
+                            >
+                              <div className="aspect-video w-full relative">
+                                {post.attachedVideo.thumbnail || attachedSong?.coverArt ? (
+                                  <img
+                                    src={post.attachedVideo.thumbnail || attachedSong?.coverArt || ""}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-white/25">
+                                    <Icons.Play size={32} />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="p-2.5">
+                                <p className="text-xs font-medium text-white line-clamp-1">
+                                  {post.attachedVideo.title}
+                                </p>
+                                <p className="text-[11px] text-[#aaaaaa] tabular-nums">
+                                  {formatNumber(getVideoStats(post.attachedVideo).views)} views
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-5 pt-0.5 text-xs text-[#aaaaaa]">
+                            <button
+                              onClick={() =>
+                                setLikedCommunityIds((prev) => ({
+                                  ...prev,
+                                  [post.id]: !prev[post.id],
+                                }))
+                              }
+                              className={`flex items-center gap-1.5 transition-colors ${
+                                isLiked ? "text-white" : "hover:text-white"
+                              }`}
+                            >
+                              <ThumbsUpIcon className="w-4 h-4" filled={isLiked} />
+                              <span className="tabular-nums">{formatNumber(displayLikes)}</span>
+                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <Icons.MessageCircle size={15} />
+                              <span className="tabular-nums">{formatNumber(post.comments)}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-12 text-center bg-[#181818] rounded-xl text-xs text-[#aaaaaa]">
+                    Share updates, teasers, and milestones with subscribers above.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+
+        {/* REAL MOBILE YOUTUBE BOTTOM NAVIGATION BAR */}
+        <div className="h-[52px] shrink-0 bg-[#0f0f0f]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-5 items-center px-1 z-40">
+          <button
+            onClick={() => {
+              setActiveSubTab("Home");
+              channelScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 h-full transition-colors ${
+              activeSubTab === "Home" ? "text-white" : "text-[#aaaaaa] hover:text-white"
+            }`}
+          >
+            <Icons.Home size={19} />
+            <span className="text-[10px] font-medium">Home</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveSubTab("Shorts");
+              channelScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 h-full transition-colors ${
+              activeSubTab === "Shorts" ? "text-white" : "text-[#aaaaaa] hover:text-white"
+            }`}
+          >
+            <YouTubeShortsLogo size={18} />
+            <span className="text-[10px] font-medium">Shorts</span>
+          </button>
+
+          <button
+            onClick={() => setShowCreateSheet(true)}
+            aria-label="Create content"
+            className="flex items-center justify-center h-full"
+          >
+            <div className="w-9 h-9 rounded-full bg-[#272727] hover:bg-[#3f3f3f] text-white flex items-center justify-center transition-colors">
+              <Icons.Plus size={20} />
+            </div>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveSubTab("Releases");
+              channelScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 h-full transition-colors ${
+              activeSubTab === "Releases" ? "text-white" : "text-[#aaaaaa] hover:text-white"
+            }`}
+          >
+            <Icons.Disc size={19} />
+            <span className="text-[10px] font-medium">Releases</span>
+          </button>
+
+          <button
+            onClick={() => setShowAboutSheet(true)}
+            className="flex flex-col items-center justify-center gap-0.5 h-full text-[#aaaaaa] hover:text-white transition-colors"
+          >
+            <div className="w-5 h-5 rounded-full overflow-hidden bg-[#272727] ring-1 ring-white/25">
+              {channelAvatar ? (
+                <img
+                  src={channelAvatar}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-white">
+                  {artist.name[0]}
+                </div>
+              )}
+            </div>
+            <span className="text-[10px] font-medium">You</span>
+          </button>
+        </div>
+
+        {/* CREATE ACTION BOTTOM SHEET */}
+        {showCreateSheet && (
+          <div
+            onClick={() => setShowCreateSheet(false)}
+            className="absolute inset-0 z-[90] bg-black/60 flex items-end justify-center"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full bg-[#212121] rounded-t-2xl p-4 pb-6 space-y-2 border-t border-white/10 animate-in slide-in-from-bottom duration-200"
+            >
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-base font-bold text-white">Create</span>
+                <button
+                  onClick={() => setShowCreateSheet(false)}
+                  aria-label="Close"
+                  className="p-1.5 text-[#aaaaaa] hover:text-white"
+                >
+                  <Icons.Close size={18} />
+                </button>
+              </div>
+              <button
+                onClick={() => {
+                  setShowCreateSheet(false);
+                  setShowCreateShortModal(true);
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#2f2f2f] flex items-center justify-center shrink-0">
+                  <YouTubeShortsLogo size={20} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-white">Create a Short</p>
+                  <p className="text-xs text-[#aaaaaa]">Post a 9:16 video with trending music</p>
+                </div>
+              </button>
+              <button
+                onClick={() => {
+                  setShowCreateSheet(false);
+                  setShowUploadModal(true);
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#2f2f2f] flex items-center justify-center text-white shrink-0">
+                  <Icons.Upload size={18} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-white">Upload a video</p>
+                  <p className="text-xs text-[#aaaaaa]">Music videos, teasers, lyrics & BTS</p>
+                </div>
+              </button>
+              <button
+                onClick={() => {
+                  setShowCreateSheet(false);
+                  setActiveSubTab("Community");
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#2f2f2f] flex items-center justify-center text-white shrink-0">
+                  <PencilIcon size={17} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-white">Create a post</p>
+                  <p className="text-xs text-[#aaaaaa]">Share an update in Community</p>
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* CHANNEL ABOUT / DESCRIPTION BOTTOM SHEET */}
+        {showAboutSheet && (
+          <div
+            onClick={() => setShowAboutSheet(false)}
+            className="absolute inset-0 z-[90] bg-black/65 flex items-end justify-center"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-h-[82%] overflow-y-auto bg-[#212121] rounded-t-2xl p-5 space-y-5 border-t border-white/10 custom-scroll"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-white">About</h2>
+                <button
+                  onClick={() => setShowAboutSheet(false)}
+                  aria-label="Close about"
+                  className="p-1.5 text-[#aaaaaa] hover:text-white"
+                >
+                  <Icons.Close size={20} />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#aaaaaa]">
+                  Description
+                </h3>
+                <p className="text-sm text-[#f1f1f1] leading-relaxed whitespace-pre-line">
+                  {channelBioText}
+                </p>
+              </div>
+
+              <div className="space-y-2.5 border-t border-white/10 pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#aaaaaa]">
+                  Links
+                </h3>
+                <div className="flex items-center gap-3 text-xs">
+                  <Icons.Music size={16} className="text-[#aaaaaa] shrink-0" />
+                  <div>
+                    <p className="font-medium text-white">YouTube Music</p>
+                    <p className="text-[#3ea6ff]">music.youtube.com/{artistHandle}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 text-xs">
+                  <Icons.Tag size={16} className="text-[#aaaaaa] shrink-0" />
+                  <div>
+                    <p className="font-medium text-white">Label</p>
+                    <p className="text-[#aaaaaa]">{artist.recordLabel || "Independent"}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-white/10 pt-4 text-xs text-[#f1f1f1]">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#aaaaaa]">
+                  More info
+                </h3>
+                <p className="flex items-center gap-3">
+                  <Icons.Globe size={16} className="text-[#aaaaaa]" />
+                  <span>youtube.com/@{artistHandle}</span>
+                </p>
+                <p className="flex items-center gap-3">
+                  <Icons.Users size={16} className="text-[#aaaaaa]" />
+                  <span className="tabular-nums">
+                    {(artist.stats.youtubeSubscribers || 0).toLocaleString()} subscribers
+                  </span>
+                </p>
+                <p className="flex items-center gap-3">
+                  <Icons.PlaySquare size={16} className="text-[#aaaaaa]" />
+                  <span className="tabular-nums">
+                    {(artist.youtubeVideos || []).length + allShorts.length} videos
+                  </span>
+                </p>
+                <p className="flex items-center gap-3">
+                  <Icons.BarChart size={16} className="text-[#aaaaaa]" />
+                  <span className="tabular-nums">
+                    {totalChannelViews.toLocaleString()} total views
+                  </span>
+                </p>
+                <p className="flex items-center gap-3">
+                  <Icons.Calendar size={16} className="text-[#aaaaaa]" />
+                  <span>Joined {artist.startYear}</span>
+                </p>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  onClick={() => {
+                    setShowAboutSheet(false);
+                    openCustomizeModal();
+                  }}
+                  className="flex-1 h-10 bg-white text-[#0f0f0f] rounded-full text-xs font-semibold hover:bg-zinc-200 transition-colors"
+                >
+                  Customize channel
+                </button>
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`https://youtube.com/@${artistHandle}`).catch(() => {});
+                    showToastMessage("Channel link copied");
+                  }}
+                  className="flex-1 h-10 bg-[#2f2f2f] text-white rounded-full text-xs font-semibold hover:bg-[#3f3f3f] transition-colors"
+                >
+                  Share channel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* CHANNEL MORE MENU SHEET */}
+        {showChannelMenuSheet && (
+          <div
+            onClick={() => setShowChannelMenuSheet(false)}
+            className="absolute inset-0 z-[90] bg-black/60 flex items-end justify-center"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full bg-[#212121] rounded-t-2xl p-3 pb-6 space-y-1 border-t border-white/10"
+            >
+              <button
+                onClick={() => {
+                  setShowChannelMenuSheet(false);
+                  navigator.clipboard?.writeText(`https://youtube.com/@${artistHandle}`).catch(() => {});
+                  showToastMessage("Channel link copied");
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-sm text-white"
+              >
+                <Icons.Share size={18} /> Share channel
+              </button>
+              <button
+                onClick={() => {
+                  setShowChannelMenuSheet(false);
+                  openCustomizeModal();
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-sm text-white"
+              >
+                <PencilIcon size={18} /> Customize channel
+              </button>
+              <button
+                onClick={() => {
+                  setShowChannelMenuSheet(false);
+                  setShowAboutSheet(true);
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-sm text-white"
+              >
+                <Icons.BarChart size={18} /> Channel analytics & info
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* VIDEO OPTIONS BOTTOM SHEET */}
+        {videoMenuTarget && (
+          <div
+            onClick={() => setVideoMenuTarget(null)}
+            className="absolute inset-0 z-[95] bg-black/60 flex items-end justify-center"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full bg-[#212121] rounded-t-2xl p-3 pb-6 space-y-1 border-t border-white/10"
+            >
+              <div className="px-3 py-2 border-b border-white/10 mb-1">
+                <p className="text-xs font-semibold text-white line-clamp-1">
+                  {videoMenuTarget.title}
+                </p>
+                <p className="text-[11px] text-[#aaaaaa] tabular-nums">
+                  {formatNumber(getVideoStats(videoMenuTarget).views)} views · {videoMenuTarget.type}
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  const target = videoMenuTarget;
+                  setVideoMenuTarget(null);
+                  openVideoWatch(target);
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-sm text-white"
+              >
+                <Icons.Play size={18} /> Watch video
+              </button>
+              <button
+                onClick={() => {
+                  navigator.clipboard?.writeText(`https://youtu.be/${videoMenuTarget.id}`).catch(() => {});
+                  setVideoMenuTarget(null);
+                  showToastMessage("Video link copied");
+                }}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/10 text-sm text-white"
+              >
+                <Icons.Share size={18} /> Share video link
+              </button>
+              <button
+                onClick={() => handleDeleteVideo(videoMenuTarget.id)}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-red-500/15 text-sm text-red-400"
+              >
+                <Icons.Close size={18} /> Delete from channel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* RELEASE TRACKLIST BOTTOM SHEET */}
+        {selectedReleaseSheet && (
+          <div
+            onClick={() => setSelectedReleaseSheet(null)}
+            className="absolute inset-0 z-[90] bg-black/65 flex items-end justify-center"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-h-[82%] overflow-y-auto bg-[#212121] rounded-t-2xl p-4 pb-6 space-y-4 border-t border-white/10 custom-scroll"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#2f2f2f] shrink-0">
+                  {selectedReleaseSheet.coverArt ? (
+                    <img
+                      src={selectedReleaseSheet.coverArt}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-white/30">
+                      <Icons.Disc size={24} />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-base font-bold text-white truncate">
+                    {selectedReleaseSheet.title}
+                  </h3>
+                  <p className="text-xs text-[#aaaaaa] tabular-nums">
+                    {artist.name} · {selectedReleaseSheet.type} · {selectedReleaseSheet.year}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelectedReleaseSheet(null)}
+                  className="p-1.5 text-[#aaaaaa] hover:text-white"
+                >
+                  <Icons.Close size={18} />
+                </button>
+              </div>
+
+              <div className="space-y-2 border-t border-white/10 pt-3">
+                {selectedReleaseSheet.tracks.map((track, idx) => {
+                  const trackVid = (artist.youtubeVideos || []).find(
+                    (v) => v.songId === track.id
+                  );
+                  return (
+                    <div
+                      key={track.id}
+                      onClick={() => {
+                        setSelectedReleaseSheet(null);
+                        if (trackVid) {
+                          openVideoWatch(trackVid);
+                        } else {
+                          setSelectedSongId(track.id);
+                          setSelectedVideoType("Official Music Video");
+                          setShowUploadModal(true);
+                        }
+                      }}
+                      className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-white/5 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-xs text-[#aaaaaa] w-4 text-center tabular-nums">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-white truncate">
+                            {track.title}
+                          </p>
+                          <p className="text-[11px] text-[#aaaaaa] tabular-nums">
+                            {trackVid
+                              ? `${formatNumber(getVideoStats(trackVid).views)} views · ${trackVid.type}`
+                              : `${formatNumber(track.streams || 0)} streams · Tap to upload video`}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-medium text-[#aaaaaa] shrink-0">
+                        {trackVid ? <Icons.Play size={16} /> : <Icons.Upload size={15} />}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {channelToast && (
+          <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[200] bg-[#212121] border border-white/15 text-white px-4 py-2 rounded-lg shadow-2xl text-xs font-medium flex items-center gap-2 max-w-[360px]">
+            <Icons.Check size={14} className="text-emerald-400 shrink-0" />
+            <span className="truncate">{channelToast}</span>
+          </div>
+        )}
 
       {showUploadModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3">

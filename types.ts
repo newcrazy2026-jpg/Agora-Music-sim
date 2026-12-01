@@ -151,6 +151,109 @@ export interface Tour {
   artistName?: string;
 }
 
+export type ConcertFilmProductionTier = 'multi_cam' | 'cinema_atmos' | 'imax_event';
+export type ConcertFilmMarketingTier = 'grassroots' | 'national_cinema' | 'global_blitz';
+export type ConcertFilmDistributor =
+  | 'AMC / Direct Exhibitor'
+  | 'Trafalgar Event Cinema'
+  | 'Universal Pictures Content'
+  | 'Direct-to-Streamer';
+export type ConcertFilmStreamer = 'Netflix' | 'Disney+' | 'Apple TV+' | 'Prime Video';
+export type ConcertFilmReleaseRoute = 'Theatrical' | 'Streaming';
+export type ConcertFilmPhase =
+  | 'In Theaters'
+  | 'Theatrical Complete'
+  | 'Streaming Exclusive'
+  | 'Theatrical + Streaming';
+
+export interface ConcertFilmDailyBoxOffice {
+  dayNumber: number;
+  dateStr: string;
+  domestic: number;
+  international: number;
+  total: number;
+  artistNet: number;
+  catalogSalesGain: number;
+  catalogStreamsGain: number;
+}
+
+export interface ConcertFilmStreamingOffer {
+  platform: ConcertFilmStreamer;
+  dealType: 'Direct Exclusive' | 'Post-Theatrical SVOD Window';
+  upfrontLicenseFee: number;
+  performanceBonusCap: number;
+  contractMonths: number;
+  projectedViews: number;
+  catalogBoostMultiplier: number;
+  territoryScope: string;
+  dealNote: string;
+  negotiated?: boolean;
+  walkedAway?: boolean;
+}
+
+export interface ConcertFilmStreamingDeal {
+  platform: ConcertFilmStreamer;
+  dealType: 'Direct Exclusive' | 'Post-Theatrical SVOD Window';
+  upfrontLicenseFee: number;
+  performanceBonusEarned: number;
+  totalPayout: number;
+  contractMonths: number;
+  projectedViews: number;
+  signedDate: { day: number; month: number; year: number };
+  signedTotalDay: number;
+  negotiated: boolean;
+}
+
+export interface ConcertFilm {
+  id: string;
+  tourId: string;
+  tourName: string;
+  tourType: TourType;
+  tourGross: number;
+  tourAttendance: number;
+  title: string;
+  subtitle?: string;
+  directorCredit?: string;
+  runtimeMinutes: number;
+  poster: string | null;
+  productionTier: ConcertFilmProductionTier;
+  marketingTier: ConcertFilmMarketingTier;
+  productionBudget: number;
+  masteringBudget: number;
+  marketingBudget: number;
+  totalBudgetPaid: number;
+  distributorName: ConcertFilmDistributor;
+  releaseRoute: ConcertFilmReleaseRoute;
+  phase: ConcertFilmPhase;
+  releaseDate: { day: number; month: number; year: number };
+  releaseTotalDay: number;
+  theatricalRunDays: number;
+  daysInTheatersElapsed: number;
+  exhibitorCutPct: number;
+  distributorFeePct: number;
+  openingWeekendDomestic: number;
+  openingWeekendInternational: number;
+  openingWeekendWorldwide: number;
+  openingWeekendPosted?: boolean;
+  domesticBoxOffice: number;
+  internationalBoxOffice: number;
+  worldwideBoxOffice: number;
+  exhibitorCutTotal: number;
+  distributorFeeTotal: number;
+  artistTheatricalNet: number;
+  streamingDeal?: ConcertFilmStreamingDeal;
+  streamingBoostDaysLeft: number;
+  catalogAlbumSalesBoosted: number;
+  catalogStreamsBoosted: number;
+  linkedAlbumTitles: string[];
+  setlistSongIds: string[];
+  milestonesTweeted: number[];
+  theatricalWrapTweetPosted?: boolean;
+  dailyBoxOfficeHistory: ConcertFilmDailyBoxOffice[];
+  peakScreens: number;
+  estimatedTicketsSold: number;
+}
+
 export interface MerchItem {
   id: string;
   name: string;
@@ -1098,6 +1201,7 @@ export interface ArtistProfile {
   playlistPlacements: PlaylistPlacement[];
   merch: MerchItem[];
   tours: Tour[];
+  concertFilms?: ConcertFilm[];
   energy?: number;
   vocalHealth?: number;
   instagramBio?: string;

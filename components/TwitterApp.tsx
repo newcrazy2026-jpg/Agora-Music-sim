@@ -240,7 +240,9 @@ const TweetMediaItem: React.FC<{
   tweetContent?: string; 
   tweetId?: string;
   className?: string; 
-}> = ({ src, artistName, tweetContent, tweetId, className = 'w-full h-full object-cover' }) => {
+  isArtistPhoto?: boolean;
+}> = ({ src, artistName, tweetContent, tweetId, className = 'w-full h-full object-cover', isArtistPhoto = false }) => {
+  const { artistProfilePic, artistHeaderPic } = React.useContext(TweetContext);
   if (!src) return null;
 
   if (isVideoMedia(src)) {
@@ -281,7 +283,9 @@ const TweetMediaItem: React.FC<{
     return <MerchMockup item={mockItem} artistName={artistName} projectName="SIS" className="w-full h-full" />;
   }
 
-  if (isMediaLogo(src, tweetId, tweetContent)) {
+  const isKnownArtistPic = isArtistPhoto || (Boolean(artistProfilePic) && src === artistProfilePic) || (Boolean(artistHeaderPic) && src === artistHeaderPic);
+
+  if (!isKnownArtistPic && isMediaLogo(src, tweetId, tweetContent)) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-zinc-950 p-2.5 sm:p-3 overflow-hidden">
         <img 
@@ -462,14 +466,15 @@ const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet
   if (leftPic && rightPic && mediaList.length <= 2) {
     return (
       <div className={containerClass}>
-        <div className="flex w-full aspect-[2/1] overflow-hidden">
-          <div className="w-1/2 relative border-r border-zinc-800 bg-zinc-950 overflow-hidden">
+        <div className="grid grid-cols-2 w-full aspect-[2/1] overflow-hidden">
+          <div className="relative w-full h-full border-r border-zinc-800 bg-zinc-950 overflow-hidden">
             <TweetMediaItem 
               src={leftPic} 
               artistName={tweet.authorName} 
               tweetContent={tweet.content}
               tweetId={tweet.id}
               className="w-full h-full object-cover" 
+              isArtistPhoto={leftPic === fallbackProfile || leftPic === fallbackHeader}
             />
             {tweet.peakBadge && (
               <div className="absolute bottom-2 left-2 bg-black/85 backdrop-blur-md border border-white/20 text-white px-2 py-0.5 rounded flex items-center gap-1.5 shadow-xl">
@@ -478,12 +483,14 @@ const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet
               </div>
             )}
           </div>
-          <div className="w-1/2 relative bg-zinc-950 flex items-center justify-center overflow-hidden">
+          <div className="relative w-full h-full bg-zinc-950 overflow-hidden">
             <TweetMediaItem 
               src={rightPic} 
               artistName={tweet.authorName}
               tweetContent={tweet.content}
               tweetId={tweet.id}
+              className="w-full h-full object-cover"
+              isArtistPhoto={rightPic === fallbackProfile || rightPic === fallbackHeader || rightPic === tweet.headerMedia}
             />
           </div>
         </div>

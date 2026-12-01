@@ -117,6 +117,7 @@ export function sanitizeProfileForExport(
       emails: safeArray(profile.emails),
       merch: safeArray(profile.merch),
       tours: safeArray(profile.tours),
+      concertFilms: safeArray(profile.concertFilms),
     };
 
     if (mutateInPlace) {

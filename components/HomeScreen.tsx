@@ -26,7 +26,9 @@ const InstagramApp = React.lazy(() => import('./InstagramApp'));
 const GrammyCeremony = React.lazy(() => import('./GrammyCeremony'));
 const BillboardMusicAwardsCeremony = React.lazy(() => import('./BillboardMusicAwardsCeremony'));
 const StationheadApp = React.lazy(() => import('./StationheadApp'));
+import { Film } from 'lucide-react';
 const TouringApp = React.lazy(() => import('./TouringApp'));
+const ConcertFilmsApp = React.lazy(() => import('./ConcertFilmsApp'));
 const FestivalsApp = React.lazy(() => import('./FestivalsApp'));
 const DiscographyApp = React.lazy(() => import('./DiscographyApp'));
 const ITunesApp = React.lazy(() => import('./ITunesApp'));
@@ -175,7 +177,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     );
   }
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'label_hub' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'iheart' | 'amas' | 'juno' | 'stationhead' | 'touring' | 'festivals' | 'brand_deals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'label_hub' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'iheart' | 'amas' | 'juno' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'brand_deals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
   const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'discography' | 'itunes' | 'email' | 'country_popularity' | 'label_hub' | 'spotify_charts' | 'apple_music_charts' | null>(null);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
   const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'other'>('hub');
@@ -1628,6 +1630,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       const selectedSong = firstSelectedSong;
       const featuredList = selectedSong?.featuredArtists || [];
       const hasFeatures = featuredList.length > 0;
+      const hasPriorSingle = (artist.songs || []).some(s =>
+        !(releaseConfig.selectedSongIds || []).includes(s.id) &&
+        (s.status === 'Released' || s.status === 'Scheduled') &&
+        !s.isPlayerFeature &&
+        (!isSoloRelease ? !s.memberId : s.memberId === targetMember?.id) &&
+        (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE)
+      );
+      const isDebutSingle = !hasPriorSingle;
       
       if (isSoloRelease && targetMember) {
         const prevSoloReleases = artist.songs.filter(s => (s.memberId === targetMember.id || s.artistName === targetMember.name) && (s.status === 'Released' || s.status === 'Scheduled'));
@@ -1636,8 +1646,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
         if (isFirstSoloRelease) {
           // Category 1: Solo Debut & Announcement
           tweetContent = isToday
-            ? `${targetMember.name} officially debuts as a solo artist today with their new single "${selectedTitle}"${exclusiveSuffix}.`
-            : `${targetMember.name} officially debuts as a solo artist with their new single "${selectedTitle}" arriving this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix}.`;
+            ? `${targetMember.name} officially debuts as a solo artist today with their debut single "${selectedTitle}"${exclusiveSuffix}.`
+            : `${targetMember.name} officially debuts as a solo artist with their debut single "${selectedTitle}" arriving this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix}.`;
           
           // Member index calculation for breaking news tweet
           const otherMembersWithReleases = (artist.groupMembers || []).filter(m => 
@@ -1698,14 +1708,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
             : `“${selectedTitle}” by ${leadArtist} featuring ${artist.name} will be released this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix} (@${leadHandle}).`;
         }
       } else {
+        const singleLabel = isDebutSingle ? 'debut single' : 'new single';
         if (hasFeatures) {
           tweetContent = isToday
-            ? `${finalArtistName}’s new single “${selectedTitle}” featuring ${featuredList.join(', ')} is out now${exclusiveSuffix} (@${handle}).`
-            : `${finalArtistName}’s new single “${selectedTitle}” featuring ${featuredList.join(', ')} will be released this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix} (@${handle}).`;
+            ? `${finalArtistName}’s ${singleLabel} “${selectedTitle}” featuring ${featuredList.join(', ')} is out now${exclusiveSuffix} (@${handle}).`
+            : `${finalArtistName}’s ${singleLabel} “${selectedTitle}” featuring ${featuredList.join(', ')} will be released this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix} (@${handle}).`;
         } else {
           tweetContent = isToday
-            ? `${finalArtistName}’s new single “${selectedTitle}” is out now${exclusiveSuffix} (@${handle}).`
-            : `${finalArtistName}’s new single “${selectedTitle}” will be released this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix} (@${handle}).`;
+            ? `${finalArtistName}’s ${singleLabel} “${selectedTitle}” is out now${exclusiveSuffix} (@${handle}).`
+            : `${finalArtistName}’s ${singleLabel} “${selectedTitle}” will be released this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix} (@${handle}).`;
         }
       }
     } else {
@@ -4705,6 +4716,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
         <React.Suspense fallback={<SubAppLoader />}>
           {activeTab === 'label_hub' && <div className="h-full w-full"><LabelHub artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'touring' && <div className="h-full w-full"><TouringApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
+          {activeTab === 'concert_films' && <div className="h-full w-full"><ConcertFilmsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'festivals' && <div className="h-full w-full"><FestivalsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
 
           {activeTab === 'promotion' && <div className="h-full w-full"><PromotionApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
@@ -4756,7 +4768,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                     )}
                   </div>
                   <p className="text-zinc-500 text-[10px] font-bold uppercase tracking-wider mt-0.5 truncate">
-                    {appsCategory === 'hub' ? 'Connect, Promote & Publish' : appsCategory === 'streaming' ? 'Streaming, Stores & Airplay' : appsCategory === 'charts' ? 'Official Charts & Career History' : appsCategory === 'awards' ? 'Ceremonies & Trophies' : appsCategory === 'socials' ? 'Social Media & Fanbases' : appsCategory === 'touring' ? 'Tours, Routing & Boxscore' : 'Festivals, Promo, Merch, Label & More'}
+                    {appsCategory === 'hub' ? 'Connect, Promote & Publish' : appsCategory === 'streaming' ? 'Streaming, Stores & Airplay' : appsCategory === 'charts' ? 'Official Charts & Career History' : appsCategory === 'awards' ? 'Ceremonies & Trophies' : appsCategory === 'socials' ? 'Social Media & Fanbases' : appsCategory === 'touring' ? 'Tours, Concert Films & Boxscore' : 'Festivals, Promo, Merch, Label & More'}
                   </p>
                 </div>
               </div>
@@ -4947,7 +4959,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                               Touring
                             </h3>
                             <p className="text-[10px] text-zinc-400 mt-1 leading-snug line-clamp-2">
-                              World Tours, Stage Production & Boxscore.
+                              World Tours, Concert Films & Boxscore.
                             </p>
                           </div>
                         </div>
@@ -5317,7 +5329,36 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                             World Tour
                           </h3>
                           <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            Live Shows, Venues & Boxscore
+                            Live Shows, Venues &amp; Boxscore
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setAwardReturnTab('distribution');
+                          setActiveTab('concert_films');
+                        }}
+                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center shadow-lg text-white shrink-0">
+                          <Film size={22} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-black text-white/90 group-hover:text-amber-400 transition-colors truncate">
+                              Concert Films
+                            </h3>
+                            {(effectiveArtist.concertFilms || []).some(
+                              f => f.releaseRoute === 'Theatrical' && f.phase === 'Theatrical Complete' && !f.streamingDeal
+                            ) && (
+                              <span className="px-2 py-0.5 rounded bg-amber-500 text-black text-[9px] font-black uppercase tracking-wider shrink-0">
+                                Offer Ready
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                            Box Office, Netflix, Disney+ &amp; Specials
                           </p>
                         </div>
                       </button>

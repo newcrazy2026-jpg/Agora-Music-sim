@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AppState, SaveSlotData, ArtistProfile, Song, ActiveAirplay, RadioRotation, BillboardHistory, BillboardEntry, Billboard200History, Billboard200Entry, ReleaseType, Tweet, PlaylistPlacement, MerchItem, ActiveBoost, Genre, BrandDeal, Email, LicensedSong, CompletedFilm, deduplicateTweets, MostAddedReportItem, WeeklyMostAddedReport, CorporateRadioDeal, DaypartBreakdown, BillboardChartBreakdown, Billboard200ChartBreakdown, SyncPlacement, SyncOffer, SyncMediaType, YouTubeVideo } from './types';
+import { AppState, SaveSlotData, ArtistProfile, Song, ActiveAirplay, RadioRotation, BillboardHistory, BillboardEntry, Billboard200History, Billboard200Entry, ReleaseType, Tweet, PlaylistPlacement, MerchItem, ActiveBoost, Genre, BrandDeal, Email, LicensedSong, CompletedFilm, ConcertFilm, deduplicateTweets, MostAddedReportItem, WeeklyMostAddedReport, CorporateRadioDeal, DaypartBreakdown, BillboardChartBreakdown, Billboard200ChartBreakdown, SyncPlacement, SyncOffer, SyncMediaType, YouTubeVideo } from './types';
+import { computeDailyFilmBoxOffice, buildConcertFilmOpeningTweet, buildConcertFilmMilestoneTweet, buildConcertFilmTheatricalWrapTweet } from './components/touring/concertFilmUtils';
 import SaveScreen from './components/SaveScreen';
 import HomeScreen from './components/HomeScreen';
 const ArtistCreation = React.lazy(() => import('./components/ArtistCreation'));
@@ -822,6 +823,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     playlistPlacements: Array.isArray(raw.playlistPlacements) ? raw.playlistPlacements : [],
     merch: Array.isArray(raw.merch) ? raw.merch : [],
     tours: Array.isArray(raw.tours) ? raw.tours : [],
+    concertFilms: Array.isArray(raw.concertFilms) ? raw.concertFilms : [],
     instagramPosts: Array.isArray(raw.instagramPosts) ? raw.instagramPosts : [],
     instagramStories: Array.isArray(raw.instagramStories) ? raw.instagramStories : [],
     snapchatStories: Array.isArray(raw.snapchatStories) ? raw.snapchatStories : [],
@@ -3843,6 +3845,12 @@ const App: React.FC = () => {
     });
 
     const appliedProjectMerchThisDay = new Set<string>();
+    const appliedFilmCatalogAlbumThisDay = new Set<string>();
+    const activeConcertFilmsForCatalog = (artist.concertFilms || []).filter(
+      f => f.phase === 'In Theaters' || (f.streamingBoostDaysLeft || 0) > 0
+    );
+    let filmCatalogAlbumSalesToday = 0;
+    let filmCatalogStreamsToday = 0;
     const newViralSongs: { id: string; title: string; releaseYear: number; cover: string | null }[] = [];
     let dailyEvergreenRoyaltiesTotal = 0;
     const processedSongs = currentSongs.map(song => {
@@ -4270,6 +4278,43 @@ const App: React.FC = () => {
       } else if (song.releaseType === ReleaseType.COMPILATION) {
         songMultiplier *= 0.30;
       }
+
+      // Concert Film / Streaming Special Back-Catalog Streaming Surge
+      let concertFilmStreamMult = 1.0;
+      if (activeConcertFilmsForCatalog.length > 0) {
+        activeConcertFilmsForCatalog.forEach(film => {
+          const isSetlistSong = (film.setlistSongIds || []).includes(song.id);
+          const isLinkedAlbum =
+            song.projectTitle &&
+            (film.linkedAlbumTitles || []).some(
+              t => t.toLowerCase() === song.projectTitle!.toLowerCase()
+            );
+          const tierBoost =
+            film.productionTier === 'imax_event'
+              ? 1.38
+              : film.productionTier === 'cinema_atmos'
+              ? 1.26
+              : 1.18;
+          const phaseDecay =
+            film.phase === 'In Theaters'
+              ? film.daysInTheatersElapsed < 7
+                ? 1.25
+                : 1.0
+              : (film.streamingBoostDaysLeft || 0) > 10
+              ? 1.2
+              : 0.95;
+
+          const baseFilmLift = isSetlistSong
+            ? 0.62
+            : isLinkedAlbum
+            ? 0.44
+            : 0.22;
+          concertFilmStreamMult *= 1 + baseFilmLift * (tierBoost - 0.15) * phaseDecay;
+        });
+        concertFilmStreamMult = Math.min(2.6, concertFilmStreamMult);
+        songMultiplier *= concertFilmStreamMult;
+      }
+
       let baseAddedStreams = Math.floor(organicStreamGain + radioGains.streams + playlistBoost);
       if (isNonSingleAlbumTrack) {
         // Boosted from 0.15 to 0.35 to make album tracks more viable, 
@@ -4395,9 +4440,48 @@ const App: React.FC = () => {
         effectiveItunesSales = Math.floor(effectiveItunesSales * priceMult) + bargainBonus;
       }
 
-      const dailyAddedSales = songPhysicalSales + effectiveItunesSales;
-      const dailyAddedUsaSales = songPhysicalUsaSales + Math.floor(effectiveItunesSales * usaItunesShare);
-      const dailyAddedUkSales = songPhysicalUkSales + Math.floor(effectiveItunesSales * ukItunesShare);
+      // Concert Film Back-Catalog Pure Album Sales Boost (Vinyl/CD/Digital album re-entry & catalog surge)
+      let filmAlbumBonusSales = 0;
+      let filmAlbumBonusUsa = 0;
+      let filmAlbumBonusUk = 0;
+      if (
+        activeConcertFilmsForCatalog.length > 0 &&
+        isAlbumProject &&
+        song.projectTitle &&
+        !appliedFilmCatalogAlbumThisDay.has(song.projectTitle.toLowerCase())
+      ) {
+        appliedFilmCatalogAlbumThisDay.add(song.projectTitle.toLowerCase());
+        const followerScale = Math.max(80, Math.floor((artist.stats.followers || 100000) * 0.00018));
+        let rawFilmAlbumCopies = 0;
+        activeConcertFilmsForCatalog.forEach(film => {
+          const isLinkedAlbum = (film.linkedAlbumTitles || []).some(
+            t => t.toLowerCase() === song.projectTitle!.toLowerCase()
+          );
+          const filmMomentum =
+            film.phase === 'In Theaters'
+              ? film.daysInTheatersElapsed < 7
+                ? 1.45
+                : 0.9
+              : (film.streamingBoostDaysLeft || 0) > 10
+              ? 1.25
+              : 0.75;
+          const albumWeight = isLinkedAlbum ? 1.0 : 0.42;
+          rawFilmAlbumCopies += Math.floor(
+            followerScale * albumWeight * filmMomentum * (0.85 + Math.random() * 0.35)
+          );
+        });
+        filmAlbumBonusSales = Math.min(8500, Math.max(0, rawFilmAlbumCopies));
+        const isCountryCatalog = (song.genre as any) === Genre.COUNTRY || (song.genre as any) === 'Country';
+        filmAlbumBonusUsa = Math.floor(filmAlbumBonusSales * (isCountryCatalog ? 0.78 : 0.42));
+        filmAlbumBonusUk = Math.floor(filmAlbumBonusSales * (isCountryCatalog ? 0.05 : 0.14));
+        filmCatalogAlbumSalesToday += filmAlbumBonusSales;
+      }
+
+      const dailyAddedSales = songPhysicalSales + effectiveItunesSales + filmAlbumBonusSales;
+      const dailyAddedUsaSales =
+        songPhysicalUsaSales + Math.floor(effectiveItunesSales * usaItunesShare) + filmAlbumBonusUsa;
+      const dailyAddedUkSales =
+        songPhysicalUkSales + Math.floor(effectiveItunesSales * ukItunesShare) + filmAlbumBonusUk;
 
       // ELVIS CLAUSE TEMPORARY HIT CHECK
       let finalAddedStreams = totalAddedStreams;
@@ -4508,6 +4592,10 @@ const App: React.FC = () => {
 
       const isSoloSong = Boolean(song.memberId || (song.artistName && song.artistName !== artist.name));
       if (!isSoloSong) {
+        if (concertFilmStreamMult > 1.01) {
+          const baseWithoutFilm = Math.floor(finalAddedStreams / concertFilmStreamMult);
+          filmCatalogStreamsToday += Math.max(0, finalAddedStreams - baseWithoutFilm);
+        }
         dailyStreamsTotal += finalAddedStreams;
         dailyAppleMusicStreamsTotal += finalAddedAppleMusic;
         dailyAmazonMusicStreamsTotal += finalAddedAmazon;
@@ -8659,6 +8747,165 @@ const App: React.FC = () => {
       };
     });
 
+    // 4B. Concert Film Theatrical Box Office & Streaming Catalog Boost Simulation
+    let concertFilmRevenueToday = 0;
+    const activeCatalogFilmCount = Math.max(1, activeConcertFilmsForCatalog.length);
+    const catalogSalesPerActiveFilm = Math.floor(filmCatalogAlbumSalesToday / activeCatalogFilmCount);
+    const catalogStreamsPerActiveFilm = Math.floor(filmCatalogStreamsToday / activeCatalogFilmCount);
+
+    const updatedConcertFilms: ConcertFilm[] = (artist.concertFilms || []).map(film => {
+      const isCatalogActive =
+        film.phase === 'In Theaters' || (film.streamingBoostDaysLeft || 0) > 0;
+      const filmSalesToday = isCatalogActive ? catalogSalesPerActiveFilm : 0;
+      const filmStreamsToday = isCatalogActive ? catalogStreamsPerActiveFilm : 0;
+
+      if (film.phase === 'In Theaters' && film.daysInTheatersElapsed < film.theatricalRunDays) {
+        const dayBox = computeDailyFilmBoxOffice({
+          film,
+          artist,
+          nextDay,
+          nextMonth,
+          nextYear,
+          dayOfWeek: dayOfWeekOfNextDay
+        });
+
+        concertFilmRevenueToday += dayBox.artistNet;
+
+        const nextDaysElapsed = film.daysInTheatersElapsed + 1;
+        const nextDomestic = (film.domesticBoxOffice || 0) + dayBox.domestic;
+        const nextIntl = (film.internationalBoxOffice || 0) + dayBox.international;
+        const nextWorldwide = (film.worldwideBoxOffice || 0) + dayBox.total;
+        const nextExhibitorTotal = (film.exhibitorCutTotal || 0) + dayBox.exhibitorCut;
+        const nextDistributorTotal = (film.distributorFeeTotal || 0) + dayBox.distributorFee;
+        const nextArtistNet = (film.artistTheatricalNet || 0) + dayBox.artistNet;
+        const nextTickets = (film.estimatedTicketsSold || 0) + dayBox.ticketsSold;
+
+        let nextOwDom = film.openingWeekendDomestic || 0;
+        let nextOwIntl = film.openingWeekendInternational || 0;
+        let nextOwWw = film.openingWeekendWorldwide || 0;
+        if (nextDaysElapsed <= 3) {
+          nextOwDom += dayBox.domestic;
+          nextOwIntl += dayBox.international;
+          nextOwWw += dayBox.total;
+        }
+
+        let updatedFilmState: ConcertFilm = {
+          ...film,
+          daysInTheatersElapsed: nextDaysElapsed,
+          openingWeekendDomestic: nextOwDom,
+          openingWeekendInternational: nextOwIntl,
+          openingWeekendWorldwide: nextOwWw,
+          domesticBoxOffice: nextDomestic,
+          internationalBoxOffice: nextIntl,
+          worldwideBoxOffice: nextWorldwide,
+          exhibitorCutTotal: nextExhibitorTotal,
+          distributorFeeTotal: nextDistributorTotal,
+          artistTheatricalNet: nextArtistNet,
+          estimatedTicketsSold: nextTickets,
+          catalogAlbumSalesBoosted: (film.catalogAlbumSalesBoosted || 0) + filmSalesToday,
+          catalogStreamsBoosted: (film.catalogStreamsBoosted || 0) + filmStreamsToday,
+          dailyBoxOfficeHistory: [
+            ...(film.dailyBoxOfficeHistory || []),
+            {
+              dayNumber: nextDaysElapsed,
+              dateStr: `${MONTHS[nextMonth].slice(0, 3)} ${nextDay}, ${nextYear}`,
+              domestic: dayBox.domestic,
+              international: dayBox.international,
+              total: dayBox.total,
+              artistNet: dayBox.artistNet,
+              catalogSalesGain: filmSalesToday,
+              catalogStreamsGain: filmStreamsToday
+            }
+          ]
+        };
+
+        // Opening weekend @chartdata tweet (just the film/tour poster)
+        if (nextDaysElapsed === 3 && !updatedFilmState.openingWeekendPosted) {
+          updatedFilmState = { ...updatedFilmState, openingWeekendPosted: true };
+          updatedTweets.unshift(
+            buildConcertFilmOpeningTweet({
+              artist,
+              film: updatedFilmState,
+              totalDaysElapsed
+            })
+          );
+        }
+
+        // Worldwide box office milestones @chartdata tweets (just the film/tour poster)
+        const milestoneThresholds =
+          (film.tourGross || 0) < 40_000_000
+            ? [10, 25, 50, 100, 150, 200]
+            : [50, 100, 150, 200, 250, 300];
+        const alreadyTweeted = new Set(updatedFilmState.milestonesTweeted || []);
+        const newlyCrossed = milestoneThresholds.filter(
+          m => nextWorldwide >= m * 1_000_000 && !alreadyTweeted.has(m)
+        );
+        if (newlyCrossed.length > 0) {
+          const highestNew = newlyCrossed[newlyCrossed.length - 1];
+          updatedFilmState = {
+            ...updatedFilmState,
+            milestonesTweeted: Array.from(new Set([...alreadyTweeted, ...newlyCrossed]))
+          };
+          updatedTweets.unshift(
+            buildConcertFilmMilestoneTweet({
+              artist,
+              film: updatedFilmState,
+              milestoneM: highestNew,
+              totalDaysElapsed
+            })
+          );
+        }
+
+        // Theatrical run completion -> unlocks post-theatrical streaming offers
+        if (nextDaysElapsed >= film.theatricalRunDays) {
+          updatedFilmState = {
+            ...updatedFilmState,
+            phase: 'Theatrical Complete',
+            theatricalWrapTweetPosted: true
+          };
+          updatedTweets.unshift(
+            buildConcertFilmTheatricalWrapTweet({
+              artist,
+              film: updatedFilmState,
+              totalDaysElapsed
+            })
+          );
+          addNotification(
+            'Theatrical Run Complete',
+            `"${film.title}" wrapped theaters at $${(nextWorldwide / 1_000_000).toFixed(1)}M! Streaming offers are ready in Touring -> Concert Films.`,
+            'System'
+          );
+        }
+
+        return updatedFilmState;
+      }
+
+      if ((film.streamingBoostDaysLeft || 0) > 0) {
+        const nextStreamBoostDays = Math.max(0, (film.streamingBoostDaysLeft || 0) - 1);
+        return {
+          ...film,
+          streamingBoostDaysLeft: nextStreamBoostDays,
+          catalogAlbumSalesBoosted: (film.catalogAlbumSalesBoosted || 0) + filmSalesToday,
+          catalogStreamsBoosted: (film.catalogStreamsBoosted || 0) + filmStreamsToday,
+          dailyBoxOfficeHistory: [
+            ...(film.dailyBoxOfficeHistory || []),
+            {
+              dayNumber: (film.dailyBoxOfficeHistory?.length || 0) + 1,
+              dateStr: `${MONTHS[nextMonth].slice(0, 3)} ${nextDay}, ${nextYear}`,
+              domestic: 0,
+              international: 0,
+              total: 0,
+              artistNet: 0,
+              catalogSalesGain: filmSalesToday,
+              catalogStreamsGain: filmStreamsToday
+            }
+          ]
+        };
+      }
+
+      return film;
+    });
+
     let updatedBillboardHistory = [...(artist.billboardHistory || [])];
     let updatedBillboard200History = [...(artist.billboard200History || [])];
     let updatedBillboardAlternativeHistory = [...(artist.billboardAlternativeHistory || [])];
@@ -11885,6 +12132,7 @@ const App: React.FC = () => {
       peakMonthlyListeners: newPeakListeners,
       achievedMilestones: Array.from(new Set(newAchievedMilestones)),
       tours: updatedTours,
+      concertFilms: updatedConcertFilms,
       staffMorale: newMorale,
       trendingBrandGenre: newTrendingBrandGenre,
       officeTier: artist.officeTier || 'Home Office',
@@ -11906,7 +12154,7 @@ const App: React.FC = () => {
         youtubeMusicStreams: (artist.stats.youtubeMusicStreams || 0) + dailyYoutubeMusicStreamsTotal, 
         soundCloudStreams: (artist.stats.soundCloudStreams || 0) + dailySoundCloudStreamsTotal, 
         sales: artist.stats.sales + dailySalesTotal, 
-        money: newMoney + dailyEvergreenRoyaltiesTotal, 
+        money: newMoney + dailyEvergreenRoyaltiesTotal + concertFilmRevenueToday, 
         followers: newFollowers, 
         youtubeSubscribers: newYoutubeSubs, 
         instagramFollowers: newInstagramFollowers, 
