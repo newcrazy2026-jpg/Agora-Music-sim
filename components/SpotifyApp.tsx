@@ -101,9 +101,15 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     return Math.floor(num).toLocaleString('en-US');
   };
 
-  // Real-life Spotify artist profile displays exact comma-separated monthly listeners (e.g. 1,429,812 or 0)
+  // Real-life Spotify artist profile displays exact comma-separated under 1M, and "1 million" / "1.1 million" at 1M+
   const formatMonthlyListeners = (num?: number) => {
-    if (num === undefined || num === null || num === 0) return '0';
+    if (num === undefined || num === null || num <= 0) return '0';
+    if (num >= 1000000) {
+      const tenths = Math.floor(num / 100000);
+      const whole = Math.floor(tenths / 10);
+      const dec = tenths % 10;
+      return dec === 0 ? `${whole} million` : `${whole}.${dec} million`;
+    }
     return Math.floor(num).toLocaleString('en-US');
   };
 
@@ -988,22 +994,45 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                 alt={artist.name} 
                 className="w-full h-full object-cover object-top" 
               />
-              {/* Authentic smooth gradient fade to Spotify background #121212 */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#121212] via-[#121212]/40 to-transparent pointer-events-none" />
+              {/* Subtle bottom vignette so name & Verified by Spotify stay legible over any photo */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
 
-              {/* Artist Name & Monthly Listeners Overlay */}
-              <div className="absolute bottom-3 left-4 right-4 z-10 space-y-1">
+              {/* Artist Name & Green Verified Badge Overlay */}
+              <div className="absolute bottom-3.5 left-4 right-4 z-10 space-y-1.5">
                 <h1 className="text-5xl sm:text-6xl font-black text-white tracking-tight leading-none drop-shadow-md">
                   {artist.name}
                 </h1>
-                <p className="text-sm font-semibold text-[#b3b3b3] drop-shadow">
-                  {formatMonthlyListeners(artist.stats?.monthlyListeners)} monthly listeners
-                </p>
+                <div className="flex items-center gap-1.5">
+                  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0 drop-shadow" aria-hidden="true">
+                    <path
+                      fill="#95e6ad"
+                      d="M12 1.5l2.35 1.58 2.83-.13 1.38 2.47 2.58 1.15.13 2.83L22.85 11.75 21.27 14.1l.13 2.83-2.47 1.38-1.15 2.58-2.83.13L12 22.6l-2.35-1.58-2.83.13-1.38-2.47-2.58-1.15-.13-2.83L1.15 12.25 2.73 9.9l-.13-2.83 2.47-1.38 1.15-2.58 2.83-.13L12 1.5z"
+                    />
+                    <path
+                      fill="none"
+                      stroke="#121212"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M8.5 12.3l2.3 2.3 4.8-5"
+                    />
+                  </svg>
+                  <span className="text-[13px] font-bold text-white drop-shadow">
+                    Verified by Spotify
+                  </span>
+                </div>
               </div>
             </div>
 
+            {/* MONTHLY LISTENERS ON BLACK BACKGROUND ABOVE CONTROLS */}
+            <div className="px-4 pt-3 pb-0.5 bg-[#121212]">
+              <p className="text-[13px] font-semibold text-[#b3b3b3]">
+                {formatMonthlyListeners(artist.stats?.monthlyListeners)} monthly listeners
+              </p>
+            </div>
+
             {/* ACTION CONTROLS ROW (Screenshots 1, 2, 8, 9, 10) */}
-            <div className="px-4 py-3 flex items-center justify-between">
+            <div className="px-4 pt-2.5 pb-3 flex items-center justify-between">
               {/* Left: Avatar Thumbnail + Follow Button + Options */}
               <div className="flex items-center gap-3">
                 {/* Square Avatar with subtle border */}
@@ -1695,7 +1724,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   <p className="text-xs text-[#b3b3b3] font-semibold">Monthly Listeners</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-black text-white">{formatMonthlyListeners(artist.stats?.followers)}</p>
+                  <p className="text-2xl font-black text-white">{formatStreamsFull(artist.stats?.followers)}</p>
                   <p className="text-xs text-[#b3b3b3] font-semibold">Followers</p>
                 </div>
               </div>
