@@ -89,11 +89,107 @@ if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
-const root = ReactDOM.createRoot(rootElement);
-root.render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+let recoveryShown = false;
+
+const isChunkLoadError = (err: unknown): boolean => {
+  const msg =
+    typeof err === 'string'
+      ? err
+      : err && typeof err === 'object' && 'message' in err
+        ? String((err as { message?: unknown }).message ?? '')
+        : '';
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('dynamically imported module')
+  );
+};
+
+const showBootRecoveryScreen = (reasonText: string) => {
+  if (recoveryShown) return;
+  recoveryShown = true;
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText =
+    'position:fixed;inset:0;z-index:99999;background:#050505;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif;';
+
+  const card = document.createElement('div');
+  card.style.cssText =
+    'max-width:420px;width:100%;padding:28px;border-radius:24px;background:#111114;border:1px solid rgba(255,255,255,0.1);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.8);';
+
+  const title = document.createElement('h2');
+  title.textContent = 'Unable to load app';
+  title.style.cssText = 'margin:0;font-size:18px;font-weight:800;letter-spacing:-0.02em;text-transform:uppercase;';
+
+  const desc = document.createElement('p');
+  desc.textContent =
+    'A required app script failed to start. Reload to fetch the latest version, or clear cached session state if the problem persists.';
+  desc.style.cssText = 'margin:10px 0 0;font-size:12px;line-height:1.5;color:#a1a1aa;';
+
+  const detail = document.createElement('p');
+  detail.textContent = reasonText.slice(0, 180);
+  detail.style.cssText =
+    'margin:12px 0 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);font-size:11px;color:#71717a;word-break:break-word;';
+
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:18px;';
+
+  const reloadBtn = document.createElement('button');
+  reloadBtn.textContent = 'Reload App';
+  reloadBtn.style.cssText =
+    'width:100%;padding:12px 16px;border-radius:12px;border:none;background:#4f46e5;color:#fff;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;cursor:pointer;';
+  reloadBtn.onclick = () => window.location.reload();
+
+  const resetBtn = document.createElement('button');
+  resetBtn.textContent = 'Reset View & Reload';
+  resetBtn.style.cssText =
+    'width:100%;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.05);color:#d4d4d8;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;';
+  resetBtn.onclick = () => {
+    try {
+      localStorage.removeItem('agora_view');
+      localStorage.removeItem('agora_active_slot_id');
+      localStorage.removeItem('agora_active_festival_id');
+    } catch {}
+    window.location.reload();
+  };
+
+  actions.appendChild(reloadBtn);
+  actions.appendChild(resetBtn);
+  card.appendChild(title);
+  card.appendChild(desc);
+  if (reasonText) card.appendChild(detail);
+  card.appendChild(actions);
+  wrapper.appendChild(card);
+
+  rootElement.replaceChildren(wrapper);
+};
+
+window.addEventListener('error', (event) => {
+  if (event.target !== window) return;
+  const err = event.error || event.message;
+  if (rootElement.childElementCount === 0 || isChunkLoadError(err)) {
+    showBootRecoveryScreen(String(event.message || 'Startup error'));
+  }
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  if (isChunkLoadError(event.reason)) {
+    const msg =
+      event.reason instanceof Error ? event.reason.message : String(event.reason || 'Module load failure');
+    showBootRecoveryScreen(msg);
+  }
+});
+
+try {
+  const root = ReactDOM.createRoot(rootElement);
+  root.render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
+} catch (err) {
+  showBootRecoveryScreen(err instanceof Error ? err.message : String(err));
+}

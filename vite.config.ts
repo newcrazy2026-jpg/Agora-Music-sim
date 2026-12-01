@@ -82,10 +82,10 @@ function spotifyAlbumPlugin() {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
     const env = loadEnv(mode, '.', '');
     return {
-      base: '/Agora-Music-sim/',
+      base: command === 'build' ? './' : '/',
       server: {
         port: 3000,
         host: '0.0.0.0',
@@ -101,21 +101,8 @@ export default defineConfig(({ mode }) => {
         }
       },
       build: {
-        target: 'esnext',
-        chunkSizeWarningLimit: 1200,
-        rollupOptions: {
-          output: {
-            manualChunks(id) {
-              if (id.includes('node_modules')) {
-                if (id.includes('firebase')) return 'vendor-firebase';
-                if (id.includes('lucide-react')) return 'vendor-icons';
-                if (id.includes('react') || id.includes('scheduler')) return 'vendor-react';
-                if (id.includes('canvas-confetti')) return 'vendor-confetti';
-                return 'vendor-libs';
-              }
-            }
-          }
-        }
+        target: 'es2020',
+        chunkSizeWarningLimit: 1500,
       }
     };
 });
