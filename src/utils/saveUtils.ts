@@ -347,9 +347,124 @@ export async function downloadSaveFile(
 }
 
 /**
+ * Replaces bare non-JSON tokens (undefined, NaN, Infinity, -Infinity) and trailing commas
+ * strictly OUTSIDE of JSON string literals so tweet text/lyrics are never altered.
+ */
+function repairSaveJsonText(raw: string): string {
+  const out: string[] = [];
+  const len = raw.length;
+  let i = 0;
+
+  while (i < len) {
+    const ch = raw[i];
+    if (ch === '"') {
+      const start = i;
+      i++;
+      while (i < len) {
+        const c = raw[i];
+        if (c === '\\') {
+          i += 2;
+        } else if (c === '"') {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      out.push(raw.slice(start, i));
+      continue;
+    }
+
+    // Strip ASCII NUL / invalid control chars outside strings
+    const code = raw.charCodeAt(i);
+    if (code === 0) {
+      i++;
+      continue;
+    }
+
+    // Replace bare undefined / NaN / Infinity / -Infinity tokens outside strings
+    if (
+      (ch === 'u' || ch === 'N' || ch === 'I' || ch === '-') &&
+      (i === 0 || !/[a-zA-Z0-9_$]/.test(raw[i - 1]))
+    ) {
+      if (raw.startsWith('undefined', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 9] || '')) {
+        out.push('null');
+        i += 9;
+        continue;
+      }
+      if (raw.startsWith('NaN', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 3] || '')) {
+        out.push('null');
+        i += 3;
+        continue;
+      }
+      if (raw.startsWith('Infinity', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 8] || '')) {
+        out.push('null');
+        i += 8;
+        continue;
+      }
+      if (raw.startsWith('-Infinity', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 9] || '')) {
+        out.push('null');
+        i += 9;
+        continue;
+      }
+    }
+
+    out.push(ch);
+    i++;
+  }
+
+  // Second pass: remove trailing commas before } or ] outside strings
+  const repaired = out.join('');
+  const finalOut: string[] = [];
+  let j = 0;
+  while (j < repaired.length) {
+    const ch = repaired[j];
+    if (ch === '"') {
+      const start = j;
+      j++;
+      while (j < repaired.length) {
+        if (repaired[j] === '\\') j += 2;
+        else if (repaired[j] === '"') {
+          j++;
+          break;
+        } else j++;
+      }
+      finalOut.push(repaired.slice(start, j));
+      continue;
+    }
+    if (ch === ',') {
+      let k = j + 1;
+      while (k < repaired.length && /\s/.test(repaired[k])) k++;
+      if (repaired[k] === '}' || repaired[k] === ']') {
+        j++;
+        continue;
+      }
+    }
+    finalOut.push(ch);
+    j++;
+  }
+
+  return finalOut.join('');
+}
+
+function isArtistLikeObject(obj: any): boolean {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  return Boolean(
+    obj.name ||
+    obj.artistName ||
+    obj.groupName ||
+    obj.stageName ||
+    obj.stats ||
+    Array.isArray(obj.songs) ||
+    Array.isArray(obj.groupMembers) ||
+    Array.isArray(obj.members)
+  );
+}
+
+/**
  * Parses and restores an imported save file (either standard .json or gzip-compressed .json.gz).
  * Restores 100% of deduplicated image assets across all songs, charts, and media.
- * Automatically repairs corrupted save files containing literal undefined values or trailing commas.
+ * Automatically repairs corrupted save files containing literal undefined/NaN/Infinity values or trailing commas.
  */
 export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   let jsonText = await decompressBlob(fileOrBlob);
@@ -357,67 +472,108 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
     throw new Error('Save file is empty or unreadable.');
   }
 
-  // Strip BOM & whitespace
-  jsonText = jsonText.trim();
+  // Strip BOM, NUL bytes & whitespace
+  jsonText = jsonText.replace(/\u0000/g, '').trim();
   if (jsonText.charCodeAt(0) === 0xfeff) {
     jsonText = jsonText.slice(1).trim();
+  }
+
+  if (jsonText.startsWith('%7B') || jsonText.startsWith('%5B')) {
+    try {
+      jsonText = decodeURIComponent(jsonText).trim();
+    } catch {}
   }
 
   let parsed: any;
   try {
     parsed = JSON.parse(jsonText);
   } catch (initialErr: any) {
-    // Attempt auto-repair on save files containing literal "undefined" or trailing commas
     try {
-      const repaired = jsonText
-        .replace(/("[^"]+"\s*:\s*)undefined(\s*[,}\]])/g, '$1null$2')
-        .replace(/\[\s*undefined\s*,/g, '[null,')
-        .replace(/,\s*undefined\s*\]/g, ', null]')
-        .replace(/,\s*([\]}])/g, '$1');
+      const repaired = repairSaveJsonText(jsonText);
       parsed = JSON.parse(repaired);
     } catch {
       throw new Error(`Failed to parse save file JSON: ${initialErr?.message || String(initialErr)}`);
     }
   }
 
-  if (typeof parsed === 'string') {
+  for (let depth = 0; depth < 2 && typeof parsed === 'string'; depth++) {
     try {
       parsed = JSON.parse(parsed);
-    } catch {}
+    } catch {
+      try {
+        parsed = JSON.parse(repairSaveJsonText(parsed));
+      } catch {
+        break;
+      }
+    }
   }
 
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Invalid save file structure.');
   }
 
+  // Preserve outer-level media map if an envelope wrapper stored it at root
+  const outerMediaMap = parsed._mediaMap || parsed.__mediaMap || null;
+
   // Restore any root-level deduplicated image pointers first
   let candidate: any = (parsed._mediaMap || parsed.__mediaMap)
     ? restoreDeduplicatedImages(parsed)
     : parsed;
 
-  // Support importing wrapped slot objects, slot arrays, or { profile/data } envelopes
-  if (Array.isArray(candidate)) {
-    const slotWithArtist = candidate.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty)
-      || candidate.find((item: any) => item && typeof item === 'object' && (item.name || item.stats || item.songs));
-    if (slotWithArtist) {
-      candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+  // Support importing wrapped slot objects, slot arrays, or { artist/profile/data/save/slot } envelopes
+  for (let depth = 0; depth < 4 && candidate && typeof candidate === 'object'; depth++) {
+    if (Array.isArray(candidate)) {
+      const slotWithArtist =
+        candidate.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty) ||
+        candidate.find((item: any) => isArtistLikeObject(item));
+      if (slotWithArtist) {
+        candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+        continue;
+      }
+      break;
     }
-  } else if (Array.isArray(candidate.slots)) {
-    const slotWithArtist = candidate.slots.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty)
-      || candidate.slots.find((item: any) => item && typeof item === 'object' && (item.name || item.stats || item.songs));
-    if (slotWithArtist) {
-      candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+
+    if (Array.isArray(candidate.slots)) {
+      const slotWithArtist =
+        candidate.slots.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty) ||
+        candidate.slots.find((item: any) => isArtistLikeObject(item));
+      if (slotWithArtist) {
+        candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+        continue;
+      }
     }
-  } else if (candidate.artist && typeof candidate.artist === 'object' && !candidate.stats && !candidate.songs) {
-    candidate = candidate.artist;
-  } else if (candidate.profile && typeof candidate.profile === 'object' && !candidate.stats && !candidate.songs) {
-    candidate = candidate.profile;
-  } else if (candidate.data && typeof candidate.data === 'object' && !candidate.stats && !candidate.songs) {
-    candidate = candidate.data;
+
+    if (!candidate.stats && !candidate.songs) {
+      if (candidate.artist && typeof candidate.artist === 'object') {
+        candidate = candidate.artist;
+        continue;
+      }
+      if (candidate.profile && typeof candidate.profile === 'object') {
+        candidate = candidate.profile;
+        continue;
+      }
+      if (candidate.data && typeof candidate.data === 'object') {
+        candidate = candidate.data;
+        continue;
+      }
+      if (candidate.save && typeof candidate.save === 'object') {
+        candidate = candidate.save;
+        continue;
+      }
+      if (candidate.slot && typeof candidate.slot === 'object') {
+        candidate = candidate.slot;
+        continue;
+      }
+    }
+    break;
   }
 
-  if (!candidate || typeof candidate !== 'object') {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
     throw new Error('Invalid save file structure.');
+  }
+
+  if (outerMediaMap && !candidate._mediaMap && !candidate.__mediaMap) {
+    candidate._mediaMap = outerMediaMap;
   }
 
   // Restore any deduplicated image pointers on the unwrapped profile
@@ -433,6 +589,12 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
   if (!a && !b) return null;
   if (!a) return b!;
   if (!b) return a!;
+
+  // Never let a stripped localStorage quota fallback overwrite or outrank a full save
+  const aIsFallback = Boolean((a as any)._isMinimalFallback);
+  const bIsFallback = Boolean((b as any)._isMinimalFallback);
+  if (aIsFallback && !bIsFallback) return b!;
+  if (bIsFallback && !aIsFallback) return a!;
 
   const aDays = ((a.currentYear || 2024) * 365) + ((a.currentMonth || 0) * 30) + (a.currentDay || 1);
   const bDays = ((b.currentYear || 2024) * 365) + ((b.currentMonth || 0) * 30) + (b.currentDay || 1);

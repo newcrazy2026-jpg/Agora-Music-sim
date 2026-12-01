@@ -1068,16 +1068,17 @@ const STAN_ACCOUNTS = [
 
 
 const getSeedNum = (str: string) => {
+  const safeStr = String(str || '');
   let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  for (let i = 0; i < safeStr.length; i++) {
+    hash = safeStr.charCodeAt(i) + ((hash << 5) - hash);
   }
   return Math.abs(hash);
 };
 
 const generateTweetComments = (tweet: Tweet): StanComment[] => {
-  const contentLower = tweet.content.toLowerCase();
-  const seed = getSeedNum(tweet.id);
+  const contentLower = String(tweet?.content || '').toLowerCase();
+  const seed = getSeedNum(String(tweet?.id || ''));
   
   let sentiment: 'love' | 'hate' | 'spicy' = 'love';
   
@@ -1842,42 +1843,49 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
   };
 
   const getTweetSoloMember = (t: Tweet) => {
-    if (!artist.groupMembers || artist.groupMembers.length === 0) return null;
+    if (!t || !artist.groupMembers || artist.groupMembers.length === 0) return null;
+    const tId = t.id != null ? String(t.id) : '';
+    const contentLower = String(t.content || '').toLowerCase();
+    const authorNameLower = String(t.authorName || '').toLowerCase();
+    const authorHandleLower = String(t.authorHandle || '').toLowerCase();
     
     // 1. Direct memberId match
     if (t.memberId) {
-      const match = artist.groupMembers.find(m => m.id === t.memberId);
+      const match = artist.groupMembers.find(m => m && m.id === t.memberId);
       if (match) return match;
     }
     
     // 2. Author is a member
-    const authorMatch = artist.groupMembers.find(m => 
-      m.name.toLowerCase() === t.authorName?.toLowerCase() ||
-      m.name.replace(/\s+/g, '').toLowerCase() === t.authorHandle?.toLowerCase()
-    );
+    const authorMatch = artist.groupMembers.find(m => {
+      if (!m || !m.name) return false;
+      const mLower = String(m.name).toLowerCase();
+      return mLower === authorNameLower || mLower.replace(/\s+/g, '') === authorHandleLower;
+    });
     if (authorMatch) return authorMatch;
 
     // 3. Check if tweet references a solo song by a member
     const allSongs = artist.songs || [];
     for (const member of artist.groupMembers) {
-      const memberSongs = allSongs.filter(s => s.memberId === member.id || s.artistName?.toLowerCase() === member.name.toLowerCase() || (member.stageName && s.artistName?.toLowerCase() === member.stageName.toLowerCase()));
+      if (!member || !member.name) continue;
+      const memberNameLower = String(member.name).toLowerCase();
+      const memberStageLower = member.stageName ? String(member.stageName).toLowerCase() : '';
+      const memberSongs = allSongs.filter(s => s && (s.memberId === member.id || String(s.artistName || '').toLowerCase() === memberNameLower || (memberStageLower && String(s.artistName || '').toLowerCase() === memberStageLower)));
       for (const song of memberSongs) {
-        const titleLower = song.title.toLowerCase();
-        const contentLower = t.content.toLowerCase();
+        const titleLower = String(song.title || '').toLowerCase();
         if (
-          t.id.includes(song.id) ||
-          contentLower.includes(`“${titleLower}”`) ||
-          contentLower.includes(`"${titleLower}"`) ||
-          contentLower.includes(`'${titleLower}'`) ||
-          contentLower.includes(`${titleLower} —`) ||
-          contentLower.includes(`. ${titleLower}`)
+          (tId && song.id && tId.includes(String(song.id))) ||
+          (titleLower && (
+            contentLower.includes(`“${titleLower}”`) ||
+            contentLower.includes(`"${titleLower}"`) ||
+            contentLower.includes(`'${titleLower}'`) ||
+            contentLower.includes(`${titleLower} —`) ||
+            contentLower.includes(`. ${titleLower}`)
+          ))
         ) {
           return member;
         }
       }
-      const memberNameLower = member.name.toLowerCase();
-      const contentLower = t.content.toLowerCase();
-      if (contentLower.includes(memberNameLower) || (member.stageName && contentLower.includes(member.stageName.toLowerCase()))) {
+      if ((memberNameLower && contentLower.includes(memberNameLower)) || (memberStageLower && contentLower.includes(memberStageLower))) {
         return member;
       }
     }
@@ -1939,16 +1947,17 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
     const memberHeader = (member.headerPic && member.headerPic !== member.avatar) 
       ? member.headerPic 
       : ((artist.headerPic && artist.headerPic !== artist.profilePic) ? artist.headerPic : defaultBanner);
-    const groupName = artist.name;
-    const groupHandle = artist.name.replace(/\s+/g, '').toLowerCase();
-    const memberHandle = member.name.replace(/\s+/g, '').toLowerCase();
+    const groupName = String(artist.name || '');
+    const groupHandle = groupName.replace(/\s+/g, '').toLowerCase();
+    const memberName = String(member.name || 'Member');
+    const memberHandle = memberName.replace(/\s+/g, '').toLowerCase();
 
     const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const escapedGroupName = escapeRegex(groupName);
 
     // 1. Sanitize content if it refers to the artist with the group's name instead of the member's name
-    let content = tweet.content;
-    if (groupName && groupName.toLowerCase() !== member.name.toLowerCase()) {
+    let content = String(tweet.content || '');
+    if (groupName && groupName.toLowerCase() !== memberName.toLowerCase()) {
       content = content.replace(new RegExp(`joins ${escapedGroupName} as the only act from the group`, 'gi'), `becomes the only act`);
       content = content.replace(new RegExp(`joins ${escapedGroupName} as`, 'gi'), `becomes the only act as`);
       content = content.replace(new RegExp(`the only act from ${escapedGroupName}`, 'gi'), `the only solo act`);
@@ -1957,12 +1966,12 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       content = content.replace(new RegExp(`the group\\b`, 'gi'), `their solo career`);
       content = content.replace(new RegExp(`becomes the (\\w+) member of ${escapedGroupName} to officially release a solo single`, 'gi'), `officially releases their debut solo single`);
       content = content.replace(new RegExp(`member of ${escapedGroupName}`, 'gi'), `solo artist`);
-      content = content.replace(new RegExp(`${escapedGroupName}['’]s`, 'gi'), `${member.name}’s`);
-      content = content.replace(new RegExp(`by ${escapedGroupName}`, 'gi'), `by ${member.name}`);
-      content = content.replace(new RegExp(`from ${escapedGroupName}`, 'gi'), `from ${member.name}`);
-      content = content.replace(new RegExp(`of ${escapedGroupName}`, 'gi'), `of ${member.name}`);
+      content = content.replace(new RegExp(`${escapedGroupName}['’]s`, 'gi'), `${memberName}’s`);
+      content = content.replace(new RegExp(`by ${escapedGroupName}`, 'gi'), `by ${memberName}`);
+      content = content.replace(new RegExp(`from ${escapedGroupName}`, 'gi'), `from ${memberName}`);
+      content = content.replace(new RegExp(`of ${escapedGroupName}`, 'gi'), `of ${memberName}`);
       content = content.replace(new RegExp(`@${escapeRegex(groupHandle)}`, 'gi'), `@${memberHandle}`);
-      content = content.replace(new RegExp(escapedGroupName, 'gi'), member.name);
+      content = content.replace(new RegExp(escapedGroupName, 'gi'), memberName);
     }
 
     // 2. The solo member twitter ONLY uses the solo member profile pic and header for all of their tweets!
@@ -1992,46 +2001,48 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       return false;
     };
 
+    const tweetIdStr = tweet.id != null ? String(tweet.id) : '';
+    const tweetContentStr = String(tweet.content || '');
     const isHeaderTweet = (
-      (tweet.id && (
-        tweet.id.startsWith('cd-spotify-song-debut') ||
-        tweet.id.startsWith('cd-spotify-album-debut') ||
-        tweet.id.startsWith('cd-spotify-day1') ||
-        tweet.id.startsWith('cd-debut-') ||
-        tweet.id.startsWith('cd-first-day-report') ||
-        tweet.id.startsWith('cd-biggest-') ||
-        tweet.id.startsWith('cd-genre-debut') ||
-        tweet.id.startsWith('cd-country-no1') ||
-        tweet.id.startsWith('cd-top5-streak') ||
-        tweet.id.startsWith('cd-sync-sleeper') ||
-        tweet.id.startsWith('cd-gainer') ||
-        tweet.id.startsWith('cd-us-peak') ||
-        tweet.id.startsWith('cd-uk-peak') ||
-        tweet.id.startsWith('cd-uk-no1') ||
-        tweet.id.startsWith('cd-uk-top10') ||
-        tweet.id.startsWith('cd-top10-reenter') ||
-        tweet.id.startsWith('cd-uk-top3-occupy') ||
-        tweet.id.startsWith('cd-album-top50-all') ||
-        tweet.id.startsWith('cd-uk-album-top40-all') ||
-        tweet.id.startsWith('cd-us-top5-occupy') ||
-        tweet.id.startsWith('popbase-debut')
+      (tweetIdStr && (
+        tweetIdStr.startsWith('cd-spotify-song-debut') ||
+        tweetIdStr.startsWith('cd-spotify-album-debut') ||
+        tweetIdStr.startsWith('cd-spotify-day1') ||
+        tweetIdStr.startsWith('cd-debut-') ||
+        tweetIdStr.startsWith('cd-first-day-report') ||
+        tweetIdStr.startsWith('cd-biggest-') ||
+        tweetIdStr.startsWith('cd-genre-debut') ||
+        tweetIdStr.startsWith('cd-country-no1') ||
+        tweetIdStr.startsWith('cd-top5-streak') ||
+        tweetIdStr.startsWith('cd-sync-sleeper') ||
+        tweetIdStr.startsWith('cd-gainer') ||
+        tweetIdStr.startsWith('cd-us-peak') ||
+        tweetIdStr.startsWith('cd-uk-peak') ||
+        tweetIdStr.startsWith('cd-uk-no1') ||
+        tweetIdStr.startsWith('cd-uk-top10') ||
+        tweetIdStr.startsWith('cd-top10-reenter') ||
+        tweetIdStr.startsWith('cd-uk-top3-occupy') ||
+        tweetIdStr.startsWith('cd-album-top50-all') ||
+        tweetIdStr.startsWith('cd-uk-album-top40-all') ||
+        tweetIdStr.startsWith('cd-us-top5-occupy') ||
+        tweetIdStr.startsWith('popbase-debut')
       )) ||
-      (tweet.content && (
-        tweet.content.includes('biggest debuts on Spotify') ||
-        tweet.content.includes('biggest album debuts on Spotify') ||
-        tweet.content.includes('Daily Top Songs') ||
-        tweet.content.includes('first-day streams') ||
-        tweet.content.includes('first day streams') ||
-        tweet.content.includes('first day on Spotify') ||
-        tweet.content.includes('first full day of release on Spotify') ||
-        tweet.content.includes('biggest streaming debut of all time') ||
-        tweet.content.includes('biggest debut')
+      (tweetContentStr && (
+        tweetContentStr.includes('biggest debuts on Spotify') ||
+        tweetContentStr.includes('biggest album debuts on Spotify') ||
+        tweetContentStr.includes('Daily Top Songs') ||
+        tweetContentStr.includes('first-day streams') ||
+        tweetContentStr.includes('first day streams') ||
+        tweetContentStr.includes('first day on Spotify') ||
+        tweetContentStr.includes('first full day of release on Spotify') ||
+        tweetContentStr.includes('biggest streaming debut of all time') ||
+        tweetContentStr.includes('biggest debut')
       ))
     );
 
-    const isTalkShowLogo = tweet.id.includes('booking') || 
-                           tweet.id.includes('pop-base-booking') || 
-                           tweet.id.includes('talk-show') || 
+    const isTalkShowLogo = tweetIdStr.includes('booking') || 
+                           tweetIdStr.includes('pop-base-booking') || 
+                           tweetIdStr.includes('talk-show') || 
                            (Boolean(tweet.headerMedia) && !isGroupPhoto(tweet.headerMedia) && tweet.headerMedia !== artist.headerPic && tweet.headerMedia !== artist.profilePic);
     
     let headerMedia = tweet.headerMedia;

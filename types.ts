@@ -434,22 +434,25 @@ export function deduplicateTweets(tweets: Tweet[] | undefined | null): Tweet[] {
   const uniqueList: Tweet[] = [];
 
   for (const tweet of tweets) {
-    if (!tweet) continue;
+    if (!tweet || typeof tweet !== 'object') continue;
     
     // 1. Strict ID uniqueness
-    if (tweet.id) {
-      if (seenIds.has(tweet.id)) {
+    const tweetIdStr = tweet.id != null ? String(tweet.id) : '';
+    if (tweetIdStr) {
+      if (seenIds.has(tweetIdStr)) {
         continue;
       }
-      seenIds.add(tweet.id);
+      seenIds.add(tweetIdStr);
     }
 
     // 2. Strict Author + Content signature uniqueness
-    const author = (tweet.authorHandle || tweet.authorName || '').trim().toLowerCase();
-    const cleanContent = (tweet.content || '').trim().toLowerCase().replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ');
+    const rawAuthor = tweet.authorHandle ?? tweet.authorName ?? '';
+    const author = String(rawAuthor).trim().toLowerCase();
+    const rawContent = typeof tweet.content === 'string' ? tweet.content : String(tweet.content ?? '');
+    const cleanContent = rawContent.trim().toLowerCase().replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ');
     
     if (cleanContent) {
-      const isPlayer = !!(tweet.isPlayerTweet || tweet.id?.startsWith('player-'));
+      const isPlayer = !!(tweet.isPlayerTweet || tweetIdStr.startsWith('player-'));
       const daySuffix = isPlayer && tweet.postedDay !== undefined ? `::day${tweet.postedDay}` : '';
       const signature = `${author}::${cleanContent}${daySuffix}`;
 

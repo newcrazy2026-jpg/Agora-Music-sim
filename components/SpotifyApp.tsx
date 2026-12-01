@@ -256,7 +256,11 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
   // Features list
   const featuredSongs = useMemo(() => {
-    return releasedSongs.filter(s => s.isPlayerFeature || s.title.includes('feat.') || s.title.includes('ft.'));
+    return releasedSongs.filter(s => {
+      if (!s) return false;
+      const title = String(s.title || '');
+      return Boolean(s.isPlayerFeature || title.includes('feat.') || title.includes('ft.'));
+    });
   }, [releasedSongs]);
 
   // Tour / Events list (matching screenshot 2: Auckland, Perth, Melbourne, Brisbane...)
@@ -508,8 +512,8 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return null;
     const q = searchQuery.toLowerCase();
-    const songs = releasedSongs.filter(s => s.title.toLowerCase().includes(q));
-    const projects = projectGroups.filter(p => p.title.toLowerCase().includes(q));
+    const songs = releasedSongs.filter(s => s && String(s.title || '').toLowerCase().includes(q));
+    const projects = projectGroups.filter(p => p && String(p.title || '').toLowerCase().includes(q));
     return { songs, projects };
   }, [searchQuery, releasedSongs, projectGroups]);
 

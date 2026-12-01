@@ -437,20 +437,22 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const effectiveArtist: ArtistProfile = useMemo(() => {
     if (!activeMember) {
       if (artist.groupMembers && artist.groupMembers.length > 0) {
-        const memberIds = new Set(artist.groupMembers.map(m => m.id).filter(Boolean));
-        const memberNames = artist.groupMembers.map(m => (m.name || '').trim().toLowerCase()).filter(Boolean);
-        const memberHandles = artist.groupMembers.map(m => (m.name || '').replace(/\s+/g, '').toLowerCase()).filter(Boolean);
-        const soloSongs = (artist.songs || []).filter(s => s.memberId || (s.artistName && s.artistName !== artist.name));
-        const soloSongTitles = soloSongs.map(s => s.title.toLowerCase());
-        const soloSongIds = new Set(soloSongs.map(s => s.id));
+        const memberIds = new Set(artist.groupMembers.map(m => m?.id).filter(Boolean));
+        const memberNames = artist.groupMembers.map(m => String(m?.name || '').trim().toLowerCase()).filter(Boolean);
+        const memberHandles = artist.groupMembers.map(m => String(m?.name || '').replace(/\s+/g, '').toLowerCase()).filter(Boolean);
+        const soloSongs = (artist.songs || []).filter(s => s && (s.memberId || (s.artistName && s.artistName !== artist.name)));
+        const soloSongTitles = soloSongs.map(s => String(s?.title || '').toLowerCase()).filter(Boolean);
+        const soloSongIds = new Set(soloSongs.map(s => s?.id).filter(Boolean));
 
         const groupTweets = (artist.tweets || []).filter(t => {
+          if (!t || typeof t !== 'object') return false;
+          const tId = t.id != null ? String(t.id) : '';
+          const contentLower = String(t.content || '').toLowerCase();
           if (t.memberId && memberIds.has(t.memberId)) return false;
-          if (t.authorName && memberNames.includes(t.authorName.toLowerCase())) return false;
-          if (t.authorHandle && memberHandles.includes(t.authorHandle.toLowerCase())) return false;
-          if (soloSongs.some(s => t.id.includes(s.id))) return false;
+          if (t.authorName && memberNames.includes(String(t.authorName).toLowerCase())) return false;
+          if (t.authorHandle && memberHandles.includes(String(t.authorHandle).toLowerCase())) return false;
+          if (tId && soloSongs.some(s => s?.id && tId.includes(String(s.id)))) return false;
           for (const title of soloSongTitles) {
-            const contentLower = t.content.toLowerCase();
             if (
               contentLower.includes(`“${title}”`) || 
               contentLower.includes(`"${title}"`) || 
@@ -461,14 +463,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               return false;
             }
           }
-          if (memberNames.some(name => t.content.toLowerCase().includes(name))) {
+          if (memberNames.some(name => contentLower.includes(name))) {
             return false;
           }
           return true;
         });
 
         // Group songs ONLY (exclude any solo member singles or albums)
-        const groupSongs = (artist.songs || []).filter(s => !s.memberId && (!s.artistName || s.artistName === artist.name));
+        const groupSongs = (artist.songs || []).filter(s => s && !s.memberId && (!s.artistName || s.artistName === artist.name));
         const groupReleasedSongs = groupSongs.filter(s => s.status === 'Released');
         const groupStreamsTotal = groupReleasedSongs.reduce((acc, s) => acc + (s.streams || 0) + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
         const groupSingleSalesTotal = groupReleasedSongs.filter(s => s.releaseType === ReleaseType.SINGLE || s.wasSingle).reduce((acc, s) => acc + (s.sales || 0) + (s.itunesSales || 0), 0);
@@ -477,32 +479,35 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
 
         // Group YouTube videos & shorts ONLY (solo members' videos never show under the group)
         const groupYoutubeVideos = (artist.youtubeVideos || []).filter(v => {
+          if (!v) return false;
           if (v.memberId && memberIds.has(v.memberId)) return false;
           if (v.songId && soloSongIds.has(v.songId)) return false;
-          if ((artist.songs || []).some(s => s.id === v.songId && (s.memberId || (s.artistName && s.artistName !== artist.name)))) return false;
-          if (memberNames.some(mName => (v.title || '').toLowerCase().includes(mName))) return false;
+          if ((artist.songs || []).some(s => s && s.id === v.songId && (s.memberId || (s.artistName && s.artistName !== artist.name)))) return false;
+          if (memberNames.some(mName => String(v.title || '').toLowerCase().includes(mName))) return false;
           return true;
         });
         const groupYoutubeShorts = (artist.youtubeShorts || []).filter(s => {
+          if (!s) return false;
           if (s.memberId && memberIds.has(s.memberId)) return false;
           if (s.songId && soloSongIds.has(s.songId)) return false;
-          if ((artist.songs || []).some(so => so.id === s.songId && (so.memberId || (so.artistName && so.artistName !== artist.name)))) return false;
-          if (memberNames.some(mName => (s.title || '').toLowerCase().includes(mName))) return false;
+          if ((artist.songs || []).some(so => so && so.id === s.songId && (so.memberId || (so.artistName && so.artistName !== artist.name)))) return false;
+          if (memberNames.some(mName => String(s.title || '').toLowerCase().includes(mName))) return false;
           return true;
         });
 
         // Group TikTok videos ONLY
-        const groupTiktokVideos = (artist.tiktokVideos || []).filter(t => !t.memberId && (!t.songId || !soloSongIds.has(t.songId)));
+        const groupTiktokVideos = (artist.tiktokVideos || []).filter(t => t && !t.memberId && (!t.songId || !soloSongIds.has(t.songId)));
 
         // Group Instagram posts & stories ONLY
-        const groupInstagramPosts = (artist.instagramPosts || []).filter(p => !p.memberId && (!p.authorName || p.authorName === artist.name) && (!p.username || p.username === artist.name.replace(/\s+/g, '').toLowerCase()));
-        const groupInstagramStories = (artist.instagramStories || []).filter(s => !s.memberId && (!s.authorName || s.authorName === artist.name));
+        const groupHandle = String(artist.name || '').replace(/\s+/g, '').toLowerCase();
+        const groupInstagramPosts = (artist.instagramPosts || []).filter(p => p && !p.memberId && (!p.authorName || p.authorName === artist.name) && (!p.username || String(p.username).toLowerCase() === groupHandle));
+        const groupInstagramStories = (artist.instagramStories || []).filter(s => s && !s.memberId && (!s.authorName || s.authorName === artist.name));
 
         // Group Merch ONLY
-        const groupMerch = (artist.merch || []).filter(m => !m.memberId && (!m.projectId || !soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId)));
+        const groupMerch = (artist.merch || []).filter(m => m && !m.memberId && (!m.projectId || !soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId)));
 
         // Group Airplay ONLY
-        const groupAirplay = (artist.activeAirplay || []).filter(a => !soloSongIds.has(a.songId));
+        const groupAirplay = (artist.activeAirplay || []).filter(a => a && !soloSongIds.has(a.songId));
 
         return {
           ...artist,
@@ -524,7 +529,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       }
       return artist;
     }
-    const soloSongs = (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name);
+    const soloSongs = (artist.songs || []).filter(s => s && (s.memberId === activeMember.id || s.artistName === activeMember.name));
     const soloReleasedSongs = soloSongs.filter(s => s.status === 'Released');
     const soloStreamsTotal = soloReleasedSongs.reduce((acc, s) => acc + (s.streams || 0) + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
     const soloSingleSalesTotal = soloReleasedSongs.filter(s => s.releaseType === ReleaseType.SINGLE || s.wasSingle).reduce((acc, s) => acc + (s.sales || 0) + (s.itunesSales || 0), 0);
@@ -533,12 +538,17 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
 
     const soloMonthlyListeners = soloReleasedSongs.length > 0 ? (activeMember.soloMonthlyListeners || 0) : 0;
     const soloFollowers = activeMember.soloFollowers || 0;
+    const activeMemberName = String(activeMember.name || 'Member');
+    const activeMemberLower = activeMemberName.toLowerCase();
+    const activeMemberHandle = activeMemberLower.replace(/\s+/g, '');
+    const groupNameLower = String(artist.name || '').toLowerCase();
+    const groupHandleLower = groupNameLower.replace(/\s+/g, '');
 
     return {
       ...artist,
-      name: activeMember.name,
+      name: activeMemberName,
       groupType: 'Solo',
-      members: [activeMember.name],
+      members: [activeMemberName],
       groupMembers: artist.groupMembers,
       activeMemberPerspectiveId: activeMember.id,
       profilePic: activeMember.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500",
@@ -566,83 +576,98 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       },
       songs: soloSongs,
       tours: [],
-      merch: (artist.merch || []).filter(m => !m.projectId || soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId)),
-      activeAirplay: (artist.activeAirplay || []).filter(a => soloSongs.some(s => s.id === a.songId)),
-      grammyHistory: (artist.grammyHistory || []).filter(g => soloSongs.some(s => s.title === g.workTitle || s.projectTitle === g.workTitle)),
-      vmaHistory: (artist.vmaHistory || []).filter(v => soloSongs.some(s => s.title === v.workTitle || s.projectTitle === v.workTitle)),
-      bbmaHistory: (artist.bbmaHistory || []).filter(b => soloSongs.some(s => s.title === b.workTitle || s.projectTitle === b.workTitle)),
-      licensedSongs: (artist.licensedSongs || []).filter(ls => soloSongs.some(s => s.id === ls.songId)),
-      completedFilms: (artist.completedFilms || []).filter(f => !f.leadSongId || soloSongs.some(s => s.id === f.leadSongId)),
-      hollywoodHistory: (artist.hollywoodHistory || []).filter(h => soloSongs.some(s => s.title === h.movieTitle || s.projectTitle === h.movieTitle)),
+      merch: (artist.merch || []).filter(m => m && (!m.projectId || soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId))),
+      activeAirplay: (artist.activeAirplay || []).filter(a => a && soloSongs.some(s => s.id === a.songId)),
+      grammyHistory: (artist.grammyHistory || []).filter(g => g && soloSongs.some(s => s.title === g.workTitle || s.projectTitle === g.workTitle)),
+      vmaHistory: (artist.vmaHistory || []).filter(v => v && soloSongs.some(s => s.title === v.workTitle || s.projectTitle === v.workTitle)),
+      bbmaHistory: (artist.bbmaHistory || []).filter(b => b && soloSongs.some(s => s.title === b.workTitle || s.projectTitle === b.workTitle)),
+      licensedSongs: (artist.licensedSongs || []).filter(ls => ls && soloSongs.some(s => s.id === ls.songId)),
+      completedFilms: (artist.completedFilms || []).filter(f => f && (!f.leadSongId || soloSongs.some(s => s.id === f.leadSongId))),
+      hollywoodHistory: (artist.hollywoodHistory || []).filter(h => h && soloSongs.some(s => s.title === h.movieTitle || s.projectTitle === h.movieTitle)),
       tweets: (artist.tweets || []).filter(t => {
+        if (!t || typeof t !== 'object') return false;
+        const tId = t.id != null ? String(t.id) : '';
+        const contentLower = String(t.content || '').toLowerCase();
         if (t.memberId) return t.memberId === activeMember.id;
-        if (t.authorName && t.authorName.toLowerCase() === activeMember.name.toLowerCase()) return true;
-        if (t.authorHandle && t.authorHandle.toLowerCase() === activeMember.name.replace(/\s+/g, '').toLowerCase()) return true;
+        if (t.authorName && String(t.authorName).toLowerCase() === activeMemberLower) return true;
+        if (t.authorHandle && String(t.authorHandle).toLowerCase() === activeMemberHandle) return true;
         if (soloSongs.some(s => {
-          const titleLower = s.title.toLowerCase();
-          const contentLower = t.content.toLowerCase();
-          return t.id.includes(s.id) || 
-                 contentLower.includes(`“${titleLower}”`) || 
-                 contentLower.includes(`"${titleLower}"`) || 
-                 contentLower.includes(`'${titleLower}'`) ||
-                 contentLower.includes(`${titleLower} —`) ||
-                 contentLower.includes(`. ${titleLower}`);
+          const titleLower = String(s.title || '').toLowerCase();
+          return (tId && s.id && tId.includes(String(s.id))) || (
+            Boolean(titleLower) && (
+              contentLower.includes(`“${titleLower}”`) ||
+              contentLower.includes(`"${titleLower}"`) ||
+              contentLower.includes(`'${titleLower}'`) ||
+              contentLower.includes(`${titleLower} —`) ||
+              contentLower.includes(`. ${titleLower}`)
+            )
+          );
         })) return true;
-        if (t.content.toLowerCase().includes(activeMember.name.toLowerCase())) {
-          const otherMember = (artist.groupMembers || []).some(m => m.id !== activeMember.id && t.content.toLowerCase().includes(m.name.toLowerCase()) && !t.content.toLowerCase().includes(activeMember.name.toLowerCase()));
+        if (activeMemberLower && contentLower.includes(activeMemberLower)) {
+          const otherMember = (artist.groupMembers || []).some(m => m && m.id !== activeMember.id && m.name && contentLower.includes(String(m.name).toLowerCase()) && !contentLower.includes(activeMemberLower));
           return !otherMember;
         }
         // General industry tweets that do not mention other members and are not group player/debut tweets
-        const mentionsOtherMember = (artist.groupMembers || []).some(m => m.id !== activeMember.id && (m.name.toLowerCase() === t.authorName?.toLowerCase() || t.content.toLowerCase().includes(m.name.toLowerCase())));
+        const mentionsOtherMember = (artist.groupMembers || []).some(m => m && m.id !== activeMember.id && m.name && (String(m.name).toLowerCase() === String(t.authorName || '').toLowerCase() || contentLower.includes(String(m.name).toLowerCase())));
         const isGroupTweet = Boolean(
-          (t.authorName === artist.name || t.authorHandle === artist.name.replace(/\s+/g, '').toLowerCase()) ||
-          t.content.toLowerCase().includes(artist.name.toLowerCase())
+          (t.authorName === artist.name || (groupHandleLower && String(t.authorHandle || '').toLowerCase() === groupHandleLower)) ||
+          (groupNameLower && contentLower.includes(groupNameLower))
         );
         return !mentionsOtherMember && !isGroupTweet && !t.memberId;
       }),
-      instagramPosts: (artist.instagramPosts || []).filter(p => (p.memberId && p.memberId === activeMember.id) || (!p.memberId && (p.authorName === activeMember.name || p.username === activeMember.name.toLowerCase().replace(/\s/g, '')))),
-      instagramStories: (artist.instagramStories || []).filter(s => (s.memberId && s.memberId === activeMember.id) || (!s.memberId && s.authorName === activeMember.name)),
+      instagramPosts: (artist.instagramPosts || []).filter(p => p && ((p.memberId && p.memberId === activeMember.id) || (!p.memberId && (p.authorName === activeMember.name || String(p.username || '').toLowerCase() === activeMemberHandle)))),
+      instagramStories: (artist.instagramStories || []).filter(s => s && ((s.memberId && s.memberId === activeMember.id) || (!s.memberId && s.authorName === activeMember.name))),
       youtubeVideos: (artist.youtubeVideos || []).filter(v => {
+        if (!v) return false;
         if (v.memberId && v.memberId !== activeMember.id) return false;
         if (v.memberId === activeMember.id) return true;
         if (soloSongs.some(s => s.id === v.songId)) return true;
-        if ((v.title || '').toLowerCase().includes(activeMember.name.toLowerCase())) return true;
+        if (activeMemberLower && String(v.title || '').toLowerCase().includes(activeMemberLower)) return true;
         return false;
       }),
       youtubeShorts: (artist.youtubeShorts || []).filter(s => {
+        if (!s) return false;
         if (s.memberId && s.memberId !== activeMember.id) return false;
         if (s.memberId === activeMember.id) return true;
         if (soloSongs.some(so => so.id === s.songId)) return true;
-        if ((s.title || '').toLowerCase().includes(activeMember.name.toLowerCase())) return true;
+        if (activeMemberLower && String(s.title || '').toLowerCase().includes(activeMemberLower)) return true;
         return false;
       }),
-      tiktokVideos: (artist.tiktokVideos || []).filter(t => (t.memberId && t.memberId === activeMember.id) || soloSongs.some(s => s.id === t.songId)),
-      emails: (artist.emails || []).filter(e => (e.memberId && e.memberId === activeMember.id) || e.subject.includes(activeMember.name) || e.content.includes(activeMember.name) || (!e.content.includes(artist.name) && !e.subject.includes(artist.name)))
+      tiktokVideos: (artist.tiktokVideos || []).filter(t => t && ((t.memberId && t.memberId === activeMember.id) || soloSongs.some(s => s.id === t.songId))),
+      emails: (artist.emails || []).filter(e => {
+        if (!e) return false;
+        const subj = String(e.subject || '');
+        const body = String(e.content || '');
+        return (e.memberId && e.memberId === activeMember.id) ||
+          subj.includes(activeMemberName) ||
+          body.includes(activeMemberName) ||
+          (!body.includes(String(artist.name || '')) && !subj.includes(String(artist.name || '')));
+      })
     };
   }, [artist, activeMember]);
 
   const handleUpdateArtistEffective = (updatedEffective: ArtistProfile) => {
     if (!activeMember) {
       if (artist.groupMembers && artist.groupMembers.length > 0) {
-        const soloSongs = (artist.songs || []).filter(s => s.memberId || (s.artistName && s.artistName !== artist.name));
+        const soloSongs = (artist.songs || []).filter(s => s && (s.memberId || (s.artistName && s.artistName !== artist.name)));
         const soloSongIds = new Set(soloSongs.map(s => s.id));
-        const soloVideos = (artist.youtubeVideos || []).filter(v => v.memberId || (v.songId && soloSongIds.has(v.songId)));
-        const soloShorts = (artist.youtubeShorts || []).filter(s => s.memberId || (s.songId && soloSongIds.has(s.songId)));
-        const soloTiktoks = (artist.tiktokVideos || []).filter(t => t.memberId || (t.songId && soloSongIds.has(t.songId)));
-        const soloPosts = (artist.instagramPosts || []).filter(p => p.memberId || (p.authorName && p.authorName !== artist.name));
-        const soloStories = (artist.instagramStories || []).filter(s => s.memberId || (s.authorName && s.authorName !== artist.name));
-        const soloMerch = (artist.merch || []).filter(m => m.memberId || (m.projectId && soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId)));
-        const soloAirplay = (artist.activeAirplay || []).filter(a => soloSongIds.has(a.songId));
-        const soloTweets = (artist.tweets || []).filter(t => t.memberId || soloSongIds.has(t.id));
+        const soloVideos = (artist.youtubeVideos || []).filter(v => v && (v.memberId || (v.songId && soloSongIds.has(v.songId))));
+        const soloShorts = (artist.youtubeShorts || []).filter(s => s && (s.memberId || (s.songId && soloSongIds.has(s.songId))));
+        const soloTiktoks = (artist.tiktokVideos || []).filter(t => t && (t.memberId || (t.songId && soloSongIds.has(t.songId))));
+        const soloPosts = (artist.instagramPosts || []).filter(p => p && (p.memberId || (p.authorName && p.authorName !== artist.name)));
+        const soloStories = (artist.instagramStories || []).filter(s => s && (s.memberId || (s.authorName && s.authorName !== artist.name)));
+        const soloMerch = (artist.merch || []).filter(m => m && (m.memberId || (m.projectId && soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId))));
+        const soloAirplay = (artist.activeAirplay || []).filter(a => a && soloSongIds.has(a.songId));
+        const soloTweets = (artist.tweets || []).filter(t => t && (t.memberId || soloSongIds.has(t.id)));
 
-        const updatedGroupSongs = (updatedEffective.songs || []).filter(s => !s.memberId && (!s.artistName || s.artistName === artist.name));
-        const updatedGroupVideos = (updatedEffective.youtubeVideos || []).filter(v => !v.memberId && (!v.songId || !soloSongIds.has(v.songId)));
-        const updatedGroupShorts = (updatedEffective.youtubeShorts || []).filter(s => !s.memberId && (!s.songId || !soloSongIds.has(s.songId)));
-        const updatedGroupTiktoks = (updatedEffective.tiktokVideos || []).filter(t => !t.memberId && (!t.songId || !soloSongIds.has(t.songId)));
-        const updatedGroupPosts = (updatedEffective.instagramPosts || []).filter(p => !p.memberId && (!p.authorName || p.authorName === artist.name));
-        const updatedGroupStories = (updatedEffective.instagramStories || []).filter(s => !s.memberId && (!s.authorName || s.authorName === artist.name));
-        const updatedGroupMerch = (updatedEffective.merch || []).filter(m => !m.memberId && (!m.projectId || !soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId)));
-        const updatedGroupAirplay = (updatedEffective.activeAirplay || []).filter(a => !soloSongIds.has(a.songId));
+        const updatedGroupSongs = (updatedEffective.songs || []).filter(s => s && !s.memberId && (!s.artistName || s.artistName === artist.name));
+        const updatedGroupVideos = (updatedEffective.youtubeVideos || []).filter(v => v && !v.memberId && (!v.songId || !soloSongIds.has(v.songId)));
+        const updatedGroupShorts = (updatedEffective.youtubeShorts || []).filter(s => s && !s.memberId && (!s.songId || !soloSongIds.has(s.songId)));
+        const updatedGroupTiktoks = (updatedEffective.tiktokVideos || []).filter(t => t && !t.memberId && (!t.songId || !soloSongIds.has(t.songId)));
+        const updatedGroupPosts = (updatedEffective.instagramPosts || []).filter(p => p && !p.memberId && (!p.authorName || p.authorName === artist.name));
+        const updatedGroupStories = (updatedEffective.instagramStories || []).filter(s => s && !s.memberId && (!s.authorName || s.authorName === artist.name));
+        const updatedGroupMerch = (updatedEffective.merch || []).filter(m => m && !m.memberId && (!m.projectId || !soloSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId)));
+        const updatedGroupAirplay = (updatedEffective.activeAirplay || []).filter(a => a && !soloSongIds.has(a.songId));
 
         onUpdateArtist({
           ...updatedEffective,
@@ -661,6 +686,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       onUpdateArtist(updatedEffective);
       return;
     }
+
+    const activeMemberName = String(activeMember.name || '');
+    const activeMemberLower = activeMemberName.toLowerCase().replace(/\s/g, '');
 
     const updatedMembers = (artist.groupMembers || []).map(m => {
       if (m.id === activeMember.id) {
@@ -683,29 +711,29 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       return m;
     });
 
-    const otherSongs = (artist.songs || []).filter(s => s.memberId !== activeMember.id && s.artistName !== activeMember.name);
+    const otherSongs = (artist.songs || []).filter(s => s && s.memberId !== activeMember.id && s.artistName !== activeMember.name);
     const memberUpdatedSongs = (updatedEffective.songs || []).map(s => ({
       ...s,
       memberId: s.memberId || activeMember.id,
       artistName: s.artistName || activeMember.name
     }));
 
-    const otherMerch = (artist.merch || []).filter(m => m.projectId && !memberUpdatedSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId));
+    const otherMerch = (artist.merch || []).filter(m => m && m.projectId && !memberUpdatedSongs.some(s => s.id === m.projectId || s.projectTitle === m.projectId));
     const memberMerch = updatedEffective.merch || [];
 
-    const otherTours = (artist.tours || []).filter(t => !t.name.includes(activeMember.name));
+    const otherTours = (artist.tours || []).filter(t => t && !String(t.name || '').includes(activeMemberName));
     const memberTours = updatedEffective.tours || [];
 
-    const otherInstagramPosts = (artist.instagramPosts || []).filter(p => p.memberId !== activeMember.id && p.authorName !== activeMember.name && p.username !== activeMember.name.toLowerCase().replace(/\s/g, ''));
+    const otherInstagramPosts = (artist.instagramPosts || []).filter(p => p && p.memberId !== activeMember.id && p.authorName !== activeMember.name && String(p.username || '').toLowerCase() !== activeMemberLower);
     const memberInstagramPosts = (updatedEffective.instagramPosts || []).map(p => ({ ...p, memberId: p.memberId || activeMember.id, authorName: p.authorName || activeMember.name }));
 
-    const otherInstagramStories = (artist.instagramStories || []).filter(s => s.memberId !== activeMember.id && s.authorName !== activeMember.name);
+    const otherInstagramStories = (artist.instagramStories || []).filter(s => s && s.memberId !== activeMember.id && s.authorName !== activeMember.name);
     const memberInstagramStories = (updatedEffective.instagramStories || []).map(s => ({ ...s, memberId: s.memberId || activeMember.id, authorName: s.authorName || activeMember.name }));
 
-    const otherSnapchatStories = (artist.snapchatStories || []).filter(s => s.memberId !== activeMember.id && s.authorName !== activeMember.name);
+    const otherSnapchatStories = (artist.snapchatStories || []).filter(s => s && s.memberId !== activeMember.id && s.authorName !== activeMember.name);
     const memberSnapchatStories = (updatedEffective.snapchatStories || []).map(s => ({ ...s, memberId: s.memberId || activeMember.id, authorName: s.authorName || activeMember.name }));
 
-    const otherTweets = (artist.tweets || []).filter(t => t.memberId !== activeMember.id && t.authorName !== activeMember.name && !t.content.includes(activeMember.name));
+    const otherTweets = (artist.tweets || []).filter(t => t && t.memberId !== activeMember.id && t.authorName !== activeMember.name && !String(t.content || '').includes(activeMemberName));
     const memberTweets = (updatedEffective.tweets || []).map(t => {
       if (t.isPlayerTweet) {
         return { ...t, memberId: t.memberId || activeMember.id, authorName: t.authorName || activeMember.name };
@@ -713,10 +741,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       return t;
     });
 
-    const otherYoutubeVideos = (artist.youtubeVideos || []).filter(v => v.memberId !== activeMember.id && !memberUpdatedSongs.some(s => s.id === v.songId));
+    const otherYoutubeVideos = (artist.youtubeVideos || []).filter(v => v && v.memberId !== activeMember.id && !memberUpdatedSongs.some(s => s.id === v.songId));
     const memberYoutubeVideos = (updatedEffective.youtubeVideos || []).map(v => ({ ...v, memberId: v.memberId || activeMember.id }));
 
-    const otherTiktokVideos = (artist.tiktokVideos || []).filter(t => t.memberId !== activeMember.id && !memberUpdatedSongs.some(s => s.id === t.songId));
+    const otherTiktokVideos = (artist.tiktokVideos || []).filter(t => t && t.memberId !== activeMember.id && !memberUpdatedSongs.some(s => s.id === t.songId));
     const memberTiktokVideos = (updatedEffective.tiktokVideos || []).map(t => ({ ...t, memberId: t.memberId || activeMember.id }));
 
     const currentMember = (artist.groupMembers || []).find(m => m.id === activeMember.id);

@@ -7,7 +7,7 @@ import { downloadSaveFile, parseSaveFile } from '../src/utils/saveUtils';
 interface SaveScreenProps {
   slots: SaveSlotData[];
   onSelectSlot: (slotId: number) => void;
-  onImportSlot: (slotId: number, profile: ArtistProfile) => void;
+  onImportSlot: (slotId: number, profile: ArtistProfile) => Promise<{ success: boolean; error?: string; artistName?: string }> | { success: boolean; error?: string; artistName?: string } | void;
   onDeleteSlot: (slotId: number) => void;
   isLoadingSlots?: boolean;
 }
@@ -54,19 +54,42 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
   const triggerImport = (e: React.MouseEvent, slotId: number) => {
     e.stopPropagation();
     activeImportSlot.current = slotId;
-    fileInputRef.current?.click();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (file && activeImportSlot.current !== null) {
       const slotNum = activeImportSlot.current;
       try {
         showToast('Reading and restoring save file...');
         const profile = await parseSaveFile(file);
-        if (profile && (profile.name || profile.stats || profile.songs || profile.groupMembers)) {
-          onImportSlot(slotNum, profile);
-          showToast(`Imported save file for "${profile.name || 'Artist'}" into Slot 0${slotNum + 1}!`);
+        if (
+          profile &&
+          (profile.name ||
+            (profile as any).artistName ||
+            (profile as any).groupName ||
+            profile.stats ||
+            profile.songs ||
+            profile.groupMembers ||
+            profile.members)
+        ) {
+          const importResult = await onImportSlot(slotNum, profile);
+          if (importResult && typeof importResult === 'object' && importResult.success === false) {
+            showToast(`Could not import save file: ${importResult.error || 'Invalid career data.'}`);
+          } else {
+            const displayName =
+              (importResult && typeof importResult === 'object' ? importResult.artistName : undefined) ||
+              profile.name ||
+              (profile as any).artistName ||
+              (profile as any).groupName ||
+              'Artist';
+            showToast(`Imported save file for "${displayName}" into Slot 0${slotNum + 1}!`);
+          }
         } else {
           showToast('Invalid save file format.');
         }
@@ -75,7 +98,6 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
         showToast(`Error parsing save file: ${err?.message || 'Invalid file format'}`);
       }
     }
-    e.target.value = '';
   };
 
   const confirmDelete = () => {
@@ -94,7 +116,6 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
         type="file"
         ref={fileInputRef}
         className="hidden"
-        accept=".json,.gz,.json.gz,.agora,application/json,application/gzip,application/x-gzip,application/octet-stream"
         onChange={handleFileChange}
       />
 

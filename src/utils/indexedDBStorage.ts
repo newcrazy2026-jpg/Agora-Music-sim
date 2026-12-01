@@ -40,6 +40,33 @@ function getDB(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+function toCloneableSlot(slot: SaveSlotData): SaveSlotData {
+  try {
+    if (typeof structuredClone === 'function') {
+      structuredClone(slot);
+      return slot;
+    }
+  } catch {}
+  try {
+    const seen = new WeakSet();
+    const json = JSON.stringify(slot, (_key, value) => {
+      if (typeof value === 'bigint') return value.toString();
+      if (typeof value === 'function' || typeof value === 'symbol') return undefined;
+      if (typeof value === 'object' && value !== null) {
+        if (typeof window !== 'undefined' && (value instanceof HTMLElement || value === window || value === document)) {
+          return undefined;
+        }
+        if (seen.has(value)) return undefined;
+        seen.add(value);
+      }
+      return value;
+    });
+    return JSON.parse(json) as SaveSlotData;
+  } catch {
+    return slot;
+  }
+}
+
 /**
  * Saves all 3 save slots to IndexedDB with 100% fidelity.
  * IndexedDB has virtually no quota limit (hundreds of MBs) and does not require string serialization,
@@ -48,17 +75,28 @@ function getDB(): Promise<IDBDatabase> {
 export async function saveSlotsToIDB(slots: SaveSlotData[]): Promise<boolean> {
   try {
     const db = await getDB();
+    const safeSlots = slots.map(toCloneableSlot);
     return new Promise((resolve) => {
       const transaction = db.transaction([STORE_SLOTS], 'readwrite');
       const store = transaction.objectStore(STORE_SLOTS);
 
-      slots.forEach((slot) => {
-        store.put(slot);
+      safeSlots.forEach((slot) => {
+        try {
+          store.put(slot);
+        } catch {
+          try {
+            store.put(JSON.parse(JSON.stringify(slot)));
+          } catch {}
+        }
       });
 
       transaction.oncomplete = () => resolve(true);
       transaction.onerror = () => {
         console.warn('saveSlotsToIDB transaction error:', transaction.error);
+        resolve(false);
+      };
+      transaction.onabort = () => {
+        console.warn('saveSlotsToIDB transaction aborted:', transaction.error);
         resolve(false);
       };
     });
