@@ -437,9 +437,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const effectiveArtist: ArtistProfile = useMemo(() => {
     if (!activeMember) {
       if (artist.groupMembers && artist.groupMembers.length > 0) {
-        const memberIds = new Set(artist.groupMembers.map(m => m.id));
-        const memberNames = artist.groupMembers.map(m => m.name.toLowerCase());
-        const memberHandles = artist.groupMembers.map(m => m.name.replace(/\s+/g, '').toLowerCase());
+        const memberIds = new Set(artist.groupMembers.map(m => m.id).filter(Boolean));
+        const memberNames = artist.groupMembers.map(m => (m.name || '').trim().toLowerCase()).filter(Boolean);
+        const memberHandles = artist.groupMembers.map(m => (m.name || '').replace(/\s+/g, '').toLowerCase()).filter(Boolean);
         const soloSongs = (artist.songs || []).filter(s => s.memberId || (s.artistName && s.artistName !== artist.name));
         const soloSongTitles = soloSongs.map(s => s.title.toLowerCase());
         const soloSongIds = new Set(soloSongs.map(s => s.id));

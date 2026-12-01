@@ -64,7 +64,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
       try {
         showToast('Reading and restoring save file...');
         const profile = await parseSaveFile(file);
-        if (profile && (profile.name || profile.stats || profile.songs)) {
+        if (profile && (profile.name || profile.stats || profile.songs || profile.groupMembers)) {
           onImportSlot(slotNum, profile);
           showToast(`Imported save file for "${profile.name || 'Artist'}" into Slot 0${slotNum + 1}!`);
         } else {
@@ -94,7 +94,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
         type="file"
         ref={fileInputRef}
         className="hidden"
-        accept=".json,.gz,.json.gz,.agora,application/json,application/gzip"
+        accept=".json,.gz,.json.gz,.agora,application/json,application/gzip,application/x-gzip,application/octet-stream"
         onChange={handleFileChange}
       />
 
@@ -200,7 +200,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                           {slot.artist.name}
                         </h3>
                         <p className="text-xs text-zinc-400 truncate mt-0.5">
-                          {slot.artist.mainGenre} Artist
+                          {slot.artist.mainGenre} {slot.artist.groupType && slot.artist.groupType !== 'Solo' ? slot.artist.groupType : 'Artist'}
                           {slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}
                         </p>
                       </div>

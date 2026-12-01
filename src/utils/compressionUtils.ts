@@ -122,22 +122,48 @@ export async function compressBlob(blob: Blob): Promise<Blob> {
 }
 
 /**
+ * Checks if a Blob actually begins with the GZIP magic bytes: 0x1F, 0x8B.
+ */
+async function hasGzipMagicBytes(blob: Blob): Promise<boolean> {
+  if (!blob || blob.size < 2) return false;
+  try {
+    const head = await blob.slice(0, 2).arrayBuffer();
+    const bytes = new Uint8Array(head);
+    return bytes[0] === 0x1f && bytes[1] === 0x8b;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Decompresses a Blob (if gzipped) or reads as UTF-8 text using DecompressionStream('gzip').
  */
 export async function decompressBlob(blob: Blob): Promise<string> {
-  const isGzip = await isGzipBlob(blob);
+  const hasGzipHeader = await hasGzipMagicBytes(blob);
   const DS = (globalThis as any).DecompressionStream;
 
-  if (isGzip && DS && typeof DS === 'function') {
+  if (hasGzipHeader) {
+    if (!DS || typeof DS !== 'function') {
+      throw new Error('This browser does not support gzip save decompression (DecompressionStream).');
+    }
+
     try {
       const stream = blob.stream().pipeThrough(new DS('gzip'));
       const response = new Response(stream);
       return await response.text();
-    } catch (err) {
-      console.warn("DecompressionStream error, attempting fallback read:", err);
+    } catch (primaryErr) {
+      try {
+        const buf = await blob.arrayBuffer();
+        const stream = new Blob([buf]).stream().pipeThrough(new DS('gzip'));
+        const response = new Response(stream);
+        return await response.text();
+      } catch (secondaryErr) {
+        console.warn("DecompressionStream error on gzipped save:", primaryErr, secondaryErr);
+        throw new Error('Could not decompress gzip save file.');
+      }
     }
   }
 
-  // Not gzipped or decompression fallback, read as plain text
+  // Not gzipped (including files where Safari already auto-decompressed .json.gz on download)
   return await readBlobAsText(blob);
 }

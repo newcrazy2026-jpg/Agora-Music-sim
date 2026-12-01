@@ -479,14 +479,112 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     return v;
   });
 
+  const rawMembersList: string[] = Array.isArray(raw.members)
+    ? raw.members.map((m: any) => (typeof m === 'string' ? m.trim() : String(m?.name || m?.stageName || '').trim())).filter(Boolean)
+    : [];
+  const rawGroupMembersInput = Array.isArray(raw.groupMembers) ? raw.groupMembers.filter((m: any) => m && (typeof m === 'object' || typeof m === 'string')) : [];
+  const baseAge = Number(raw.age) || 20;
+
+  let normalizedGroupMembers: any[] = rawGroupMembersInput.map((rawM: any, idx: number) => {
+    const m = typeof rawM === 'string' ? { name: rawM } : rawM;
+    const memberName = String(m.name || m.stageName || rawMembersList[idx] || `Member ${idx + 1}`).trim();
+    const resolveMemberMedia = (val: any, fallback: string | null) => {
+      if (val === '__ROOT_PROFILE_PIC__') return raw.profilePic || null;
+      if (val === '__ROOT_HEADER_PIC__') return raw.headerPic || raw.profilePic || null;
+      return val || fallback;
+    };
+    return {
+      ...m,
+      id: m.id || `member-${idx}-${memberName.toLowerCase().replace(/\s+/g, '')}`,
+      name: memberName,
+      stageName: String(m.stageName || memberName).trim(),
+      avatar: resolveMemberMedia(m.avatar, null),
+      headerPic: resolveMemberMedia(m.headerPic, null),
+      age: Number(m.age) || baseAge,
+      status: m.status || 'Active',
+      soloStansCount: Number(m.soloStansCount) || 50,
+      soloFollowers: Number(m.soloFollowers) || 100,
+      soloMonthlyListeners: Number(m.soloMonthlyListeners) || 0,
+      soloMoney: typeof m.soloMoney === 'number' && !isNaN(m.soloMoney) ? m.soloMoney : 10000,
+      soloStreams: Number(m.soloStreams) || 0,
+      soloSingleSales: Number(m.soloSingleSales) || 0,
+      soloAlbumSales: Number(m.soloAlbumSales) || 0,
+      role: m.role || 'Vocalist',
+      stanAppealFactor: typeof m.stanAppealFactor === 'number' && !isNaN(m.stanAppealFactor) ? m.stanAppealFactor : 1.0,
+      instagramFollowers: Number(m.instagramFollowers) || 0,
+      instagramFollowing: Number(m.instagramFollowing) || 0,
+      twitterFollowers: Number(m.twitterFollowers) || 0,
+      twitterFollowing: Number(m.twitterFollowing) || 0,
+      tiktokFollowers: Number(m.tiktokFollowers) || 0,
+      tiktokLikes: Number(m.tiktokLikes) || 0,
+      youtubeSubscribers: Number(m.youtubeSubscribers) || 0,
+      snapchatFollowers: Number(m.snapchatFollowers) || 0,
+    };
+  });
+
+  if (normalizedGroupMembers.length === 0 && ((raw.groupType && raw.groupType !== 'Solo') || rawMembersList.length > 1)) {
+    const APPEAL_PRESETS = [1.32, 1.18, 0.94, 1.25, 0.88, 1.05, 1.12, 0.98];
+    const ROLES = ['Leader / Main Vocalist', 'Lead Vocalist / Visual', 'Main Dancer / Sub-Vocalist', 'Main Rapper / Dancer', 'Lead Rapper / Vocalist', 'Vocalist / Center'];
+    normalizedGroupMembers = rawMembersList.map((memberName, idx) => {
+      const stanAppeal = APPEAL_PRESETS[idx % APPEAL_PRESETS.length] || 1.0;
+      const baseStans = Math.max(50, Math.floor(((mergedStats.followers || 500) * 0.12) * stanAppeal + (idx * 35)));
+      const baseFollowers = Math.floor(baseStans * 2.3);
+      return {
+        id: `member-${idx}-${memberName.toLowerCase().replace(/\s+/g, '')}`,
+        name: memberName,
+        stageName: memberName,
+        avatar: null,
+        headerPic: null,
+        age: baseAge,
+        status: 'Active',
+        soloStansCount: baseStans,
+        soloFollowers: baseFollowers,
+        soloMonthlyListeners: 0,
+        soloMoney: Math.floor((mergedStats.money || 20000) * 0.2 + (idx * 500)),
+        soloStreams: 0,
+        soloSingleSales: 0,
+        soloAlbumSales: 0,
+        role: ROLES[idx % ROLES.length] || 'Vocalist',
+        stanAppealFactor: Number(stanAppeal.toFixed(3)),
+        instagramFollowers: Math.floor((mergedStats.instagramFollowers || 300) * 0.45 * stanAppeal + (idx * 40)),
+        instagramFollowing: 40 + idx * 5,
+        twitterFollowers: Math.floor((mergedStats.twitterFollowers || 200) * 0.4 * stanAppeal + (idx * 25)),
+        twitterFollowing: 25 + idx * 3,
+        tiktokFollowers: Math.floor((mergedStats.tiktokFollowers || 200) * 0.48 * stanAppeal + (idx * 30)),
+        tiktokLikes: Math.floor((mergedStats.tiktokFollowers || 200) * 1.4),
+        youtubeSubscribers: Math.floor(baseFollowers * 0.4),
+      };
+    });
+  }
+
+  const normalizedGroupType = (raw.groupType && raw.groupType !== 'Solo')
+    ? raw.groupType
+    : (normalizedGroupMembers.length > 0 || rawMembersList.length > 1 ? 'Group' : 'Solo');
+
+  const normalizedMembers = normalizedGroupType !== 'Solo'
+    ? (rawMembersList.length > 0 ? rawMembersList : normalizedGroupMembers.map(m => m.name))
+    : [];
+
+  let normalizedActivePerspectiveId: string | null = null;
+  if (raw.activeMemberPerspectiveId && normalizedGroupMembers.length > 0) {
+    const rawPersp = String(raw.activeMemberPerspectiveId);
+    const byId = normalizedGroupMembers.find(m => m.id === rawPersp);
+    if (byId) {
+      normalizedActivePerspectiveId = byId.id;
+    } else {
+      const byName = normalizedGroupMembers.find(m => m.name.toLowerCase() === rawPersp.toLowerCase());
+      normalizedActivePerspectiveId = byName ? byName.id : null;
+    }
+  }
+
   const validProfile: ArtistProfile = {
     name: String(raw.name || 'Unknown Artist'),
-    age: Number(raw.age) || 20,
+    age: baseAge,
     gender: raw.gender || 'Female' as any,
-    groupType: raw.groupType || 'Solo',
-    members: Array.isArray(raw.members) ? raw.members : [raw.name || 'Unknown Artist'],
-    groupMembers: Array.isArray(raw.groupMembers) ? raw.groupMembers : [],
-    activeMemberPerspectiveId: raw.activeMemberPerspectiveId || null,
+    groupType: normalizedGroupType,
+    members: normalizedMembers,
+    groupMembers: normalizedGroupMembers,
+    activeMemberPerspectiveId: normalizedActivePerspectiveId,
     recordLabel: raw.recordLabel || 'Independent',
     startYear: Number(raw.startYear) || 2024,
     currentYear,
@@ -695,8 +793,9 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         updatedT.headerMedia = tweetHeader;
       }
 
-      if (raw.groupMembers && Array.isArray(raw.groupMembers) && raw.groupMembers.length > 0) {
-        for (const member of raw.groupMembers) {
+      if (normalizedGroupMembers.length > 0) {
+        for (const member of normalizedGroupMembers) {
+          if (!member || !member.name) continue;
           const isMemberAuthor = updatedT.authorName?.toLowerCase() === member.name.toLowerCase() ||
             updatedT.authorHandle?.toLowerCase() === member.name.replace(/\s+/g, '').toLowerCase();
           
@@ -1083,6 +1182,14 @@ const App: React.FC = () => {
             artist: {
               name: s.artist.name,
               mainGenre: s.artist.mainGenre,
+              groupType: s.artist.groupType,
+              members: s.artist.members,
+              activeMemberPerspectiveId: s.artist.activeMemberPerspectiveId,
+              groupMembers: (s.artist.groupMembers || []).map(m => ({
+                ...m,
+                avatar: (m.avatar && !m.avatar.startsWith('data:')) ? m.avatar : null,
+                headerPic: (m.headerPic && !m.headerPic.startsWith('data:')) ? m.headerPic : null
+              })),
               currentYear: s.artist.currentYear,
               currentMonth: s.artist.currentMonth,
               currentDay: s.artist.currentDay,
@@ -2907,9 +3014,14 @@ const App: React.FC = () => {
   };
 
   const handleImportSlot = (id: number, rawProfile: ArtistProfile) => {
-    const profile = (rawProfile._mediaMap || (rawProfile as any).__mediaMap)
+    const restored = (rawProfile._mediaMap || (rawProfile as any).__mediaMap)
       ? restoreDeduplicatedImages(rawProfile)
       : rawProfile;
+    const profile = ensureValidArtist(restored);
+    if (!profile) {
+      console.error('Imported save could not be validated.');
+      return;
+    }
     const totalDays = (profile.currentYear * 365) + (profile.currentMonth * 30) + profile.currentDay;
     const history = (profile.billboardHistory && profile.billboardHistory.length > 0) 
       ? profile.billboardHistory 
@@ -2975,7 +3087,7 @@ const App: React.FC = () => {
       : (profile.canadianAlbumsHistory && profile.canadianAlbumsHistory.length > 1)
         ? [...profile.canadianAlbumsHistory.slice(0, -1), generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, true)]
         : [generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, true)];
-    const cleanedProfile = {
+    const cleanedProfile: ArtistProfile = {
       ...profile,
       stats: syncMainFollowers(profile.stats),
       billboardHistory: history,
@@ -3004,7 +3116,8 @@ const App: React.FC = () => {
       achievedMilestones: profile.achievedMilestones || [],
       activeBoosts: profile.activeBoosts || []
     };
-    const updatedSlots = slots.map(slot => slot.id === id ? { ...slot, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
+    const baseSlots = (slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots);
+    const updatedSlots = baseSlots.map(slot => slot.id === id ? { ...slot, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
     slotsRef.current = updatedSlots;
     setSlots(updatedSlots);
     saveLocalSlotsImmediate(updatedSlots);

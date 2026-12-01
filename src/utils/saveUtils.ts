@@ -390,8 +390,38 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
     throw new Error('Invalid save file structure.');
   }
 
-  // Restore all deduplicated image pointers back to full bit-for-bit strings
-  const restored = restoreDeduplicatedImages(parsed);
+  // Restore any root-level deduplicated image pointers first
+  let candidate: any = (parsed._mediaMap || parsed.__mediaMap)
+    ? restoreDeduplicatedImages(parsed)
+    : parsed;
+
+  // Support importing wrapped slot objects, slot arrays, or { profile/data } envelopes
+  if (Array.isArray(candidate)) {
+    const slotWithArtist = candidate.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty)
+      || candidate.find((item: any) => item && typeof item === 'object' && (item.name || item.stats || item.songs));
+    if (slotWithArtist) {
+      candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+    }
+  } else if (Array.isArray(candidate.slots)) {
+    const slotWithArtist = candidate.slots.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty)
+      || candidate.slots.find((item: any) => item && typeof item === 'object' && (item.name || item.stats || item.songs));
+    if (slotWithArtist) {
+      candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+    }
+  } else if (candidate.artist && typeof candidate.artist === 'object' && !candidate.stats && !candidate.songs) {
+    candidate = candidate.artist;
+  } else if (candidate.profile && typeof candidate.profile === 'object' && !candidate.stats && !candidate.songs) {
+    candidate = candidate.profile;
+  } else if (candidate.data && typeof candidate.data === 'object' && !candidate.stats && !candidate.songs) {
+    candidate = candidate.data;
+  }
+
+  if (!candidate || typeof candidate !== 'object') {
+    throw new Error('Invalid save file structure.');
+  }
+
+  // Restore any deduplicated image pointers on the unwrapped profile
+  const restored = restoreDeduplicatedImages(candidate);
   return restored as ArtistProfile;
 }
 
