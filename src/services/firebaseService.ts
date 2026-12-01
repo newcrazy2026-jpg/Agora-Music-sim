@@ -25,10 +25,12 @@ import firebaseConfig from '../../firebase-applet-config.json';
 let app: any = null;
 let auth: any = null;
 let db: Firestore | null = null;
+let googleProvider: GoogleAuthProvider | null = null;
 
 try {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
+  googleProvider = new GoogleAuthProvider();
   // Force long-polling transport so iframe / proxy / mobile environments never stall for 10s on chunked WebChannel streams
   try {
     db = initializeFirestore(
@@ -45,8 +47,6 @@ try {
 } catch (initErr) {
   console.warn('Firebase initialization skipped (running in offline/local mode):', initErr);
 }
-
-const googleProvider = new GoogleAuthProvider();
 
 const safeOnAuthStateChanged = (
   authInstance: any,
@@ -116,12 +116,12 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
+      providerInfo: auth?.currentUser?.providerData?.map((provider: any) => ({
         providerId: provider.providerId,
         email: provider.email,
       })) || []
@@ -432,7 +432,7 @@ export async function saveUserSlot(userId: string, slotId: number, slotData: Sav
  * Sign In with Google popup
  */
 export async function signInWithGoogle(): Promise<FirebaseUser> {
-  if (!auth) {
+  if (!auth || !googleProvider) {
     throw new Error('Firebase authentication is unavailable in this browser.');
   }
   const result = await signInWithPopup(auth, googleProvider);

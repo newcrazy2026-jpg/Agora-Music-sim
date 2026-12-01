@@ -1,49 +1,19 @@
 import { ArtistProfile } from '../../types';
 import { deduplicateProfileImages, restoreDeduplicatedImages } from './mediaDeduplication';
-import { createChunkedJsonBlob } from './chunkedBlobWriter';
+import { createChunkedJsonBlob, safeJsonStringify } from './chunkedBlobWriter';
 import { compressBlob, decompressBlob, isGzipBlob, supportsCompression, supportsDecompression } from './compressionUtils';
 
 export { 
   deduplicateProfileImages, 
   restoreDeduplicatedImages, 
   createChunkedJsonBlob, 
+  safeJsonStringify,
   compressBlob, 
   decompressBlob, 
   isGzipBlob, 
   supportsCompression, 
   supportsDecompression 
 };
-
-/**
- * Safely stringifies an object to JSON, handling circular references, BigInts,
- * DOM nodes, and non-serializable properties without ever throwing an exception.
- * Defaults to compact JSON (no indentation) to keep memory footprint minimal.
- */
-export function safeJsonStringify(obj: any, indent?: number): string {
-  const seen = new WeakSet();
-  return JSON.stringify(
-    obj,
-    (key, value) => {
-      if (typeof value === 'bigint') {
-        return value.toString();
-      }
-      if (typeof value === 'function' || typeof value === 'symbol') {
-        return undefined;
-      }
-      if (typeof value === 'object' && value !== null) {
-        if (typeof window !== 'undefined' && (value instanceof HTMLElement || value === window || value === document)) {
-          return undefined;
-        }
-        if (seen.has(value)) {
-          return undefined; // Cycle broken safely
-        }
-        seen.add(value);
-      }
-      return value;
-    },
-    indent
-  );
-}
 
 /**
  * Ensures the artist profile is safe for export and storage while preserving

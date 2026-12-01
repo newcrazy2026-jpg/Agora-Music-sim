@@ -6,7 +6,36 @@
  * while producing 100% standard, lossless compact JSON.
  */
 
-import { safeJsonStringify } from './saveUtils';
+/**
+ * Safely stringifies an object to JSON, handling circular references, BigInts,
+ * DOM nodes, and non-serializable properties without ever throwing an exception.
+ * Defaults to compact JSON (no indentation) to keep memory footprint minimal.
+ */
+export function safeJsonStringify(obj: any, indent?: number): string {
+  const seen = new WeakSet();
+  return JSON.stringify(
+    obj,
+    (_key, value) => {
+      if (typeof value === 'bigint') {
+        return value.toString();
+      }
+      if (typeof value === 'function' || typeof value === 'symbol') {
+        return undefined;
+      }
+      if (typeof value === 'object' && value !== null) {
+        if (typeof window !== 'undefined' && (value instanceof HTMLElement || value === window || value === document)) {
+          return undefined;
+        }
+        if (seen.has(value)) {
+          return undefined; // Cycle broken safely
+        }
+        seen.add(value);
+      }
+      return value;
+    },
+    indent
+  );
+}
 
 const FLUSH_THRESHOLD_CHARS = 512 * 1024;
 const ARRAY_BATCH_SIZE = 200;
