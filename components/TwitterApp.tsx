@@ -444,6 +444,9 @@ const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet
   if (mediaList.length >= 2) {
     leftPic = mediaList[0];
     rightPic = mediaList[1];
+  } else if (tweet.singleImageOnly && mediaList.length === 1) {
+    leftPic = '';
+    rightPic = '';
   } else if (mediaList.length === 1 && (tweet.headerMedia || secondPic)) {
     leftPic = mediaList[0];
     rightPic = secondPic || tweet.headerMedia || fallbackHeader || fallbackProfile;
@@ -463,7 +466,7 @@ const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet
   const containerClass = `mt-2.5 overflow-hidden border border-zinc-800 rounded-2xl bg-zinc-950 shadow-md w-full`;
 
   // If we have 2 pics (left and right), display split 2-pane frame
-  if (leftPic && rightPic && mediaList.length <= 2) {
+  if (!tweet.singleImageOnly && leftPic && rightPic && mediaList.length <= 2) {
     return (
       <div className={containerClass}>
         <div className="grid grid-cols-2 w-full aspect-[2/1] overflow-hidden">

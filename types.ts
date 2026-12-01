@@ -39,7 +39,7 @@ export interface CountryPopularity {
   fans: number;
 }
 
-export type VideoType = 'Official Music Video' | 'Official Lyric Video' | 'Official Audio' | 'Official Visualizer' | 'Live Performance' | 'Interview' | 'MV Teaser' | 'Behind The Scenes' | 'Choreography Version' | 'Performance Video';
+export type VideoType = 'Official Music Video' | 'Official Lyric Video' | 'Official Audio' | 'Official Visualizer' | 'Live Performance' | 'Interview' | 'MV Teaser' | 'Behind The Scenes' | 'Choreography Version' | 'Performance Video' | 'Official Trailer';
 export type DirectorType = 'A-List' | 'Indie' | 'Standard';
 export type VideoBudgetTier = 'DIY' | 'Lyric' | 'Standard' | 'Cinematic' | 'Lyric Video' | 'Standard MV' | 'Big-Budget MV' | 'Cinematic Blockbuster MV';
 export type StudioTier = 'Home' | 'Indie' | 'TopTier' | 'Bedroom' | 'Local' | 'Commercial' | 'Legendary' | 'Home Studio ($250)' | 'Indie Studio ($1,200)' | 'Top Tier Studio ($5,000)';
@@ -153,6 +153,14 @@ export interface Tour {
 
 export type ConcertFilmProductionTier = 'multi_cam' | 'cinema_atmos' | 'imax_event';
 export type ConcertFilmMarketingTier = 'grassroots' | 'national_cinema' | 'global_blitz';
+export type ConcertFilmStyle = 'live_concert' | 'doc_hybrid' | 'acoustic_session';
+export type ConcertFilmDirectorTier = 'in_house' | 'auteur' | 'oscar_doc';
+export type ConcertFilmScreenFormat = 'standard' | 'imax_dolby_4dx';
+export type ConcertFilmPremiereType = 'none' | 'red_carpet_premiere' | 'fan_event';
+export type ConcertFilmPremiereCity = 'Los Angeles' | 'London' | 'Seoul';
+export type ConcertFilmDealStructure = 'flat_upfront' | 'mg_plus_bonus';
+export type ConcertFilmCinemaScore = 'A+' | 'A' | 'A-' | 'B+' | 'B';
+export type ConcertFilmAwardBody = 'Grammy' | 'Emmy';
 export type ConcertFilmDistributor =
   | 'AMC / Direct Exhibitor'
   | 'Trafalgar Event Cinema'
@@ -163,6 +171,7 @@ export type ConcertFilmReleaseRoute = 'Theatrical' | 'Streaming';
 export type ConcertFilmPhase =
   | 'In Theaters'
   | 'Theatrical Complete'
+  | 'PVOD Window'
   | 'Streaming Exclusive'
   | 'Theatrical + Streaming';
 
@@ -175,11 +184,13 @@ export interface ConcertFilmDailyBoxOffice {
   artistNet: number;
   catalogSalesGain: number;
   catalogStreamsGain: number;
+  screensActive?: number;
 }
 
 export interface ConcertFilmStreamingOffer {
   platform: ConcertFilmStreamer;
   dealType: 'Direct Exclusive' | 'Post-Theatrical SVOD Window';
+  dealStructure?: ConcertFilmDealStructure;
   upfrontLicenseFee: number;
   performanceBonusCap: number;
   contractMonths: number;
@@ -188,12 +199,22 @@ export interface ConcertFilmStreamingOffer {
   territoryScope: string;
   dealNote: string;
   negotiated?: boolean;
+  biddingWarUsed?: boolean;
   walkedAway?: boolean;
+}
+
+export interface ConcertFilmStreamingRankWeek {
+  week: number;
+  globalRank: number;
+  usRank: number;
+  hoursWatched: number;
+  newSubscribersEst: number;
 }
 
 export interface ConcertFilmStreamingDeal {
   platform: ConcertFilmStreamer;
   dealType: 'Direct Exclusive' | 'Post-Theatrical SVOD Window';
+  dealStructure?: ConcertFilmDealStructure;
   upfrontLicenseFee: number;
   performanceBonusEarned: number;
   totalPayout: number;
@@ -202,6 +223,34 @@ export interface ConcertFilmStreamingDeal {
   signedDate: { day: number; month: number; year: number };
   signedTotalDay: number;
   negotiated: boolean;
+  weeklyRankings?: ConcertFilmStreamingRankWeek[];
+  totalHoursWatched?: number;
+  peakGlobalRank?: number;
+  bonusEscalatorsHit?: number;
+}
+
+export interface ConcertFilmPvodWindow {
+  active: boolean;
+  daysTotal: number;
+  daysElapsed: number;
+  buyPrice: number;
+  rentPrice: number;
+  revenue: number;
+  artistNet: number;
+  purchases: number;
+  rentals: number;
+  wrapped: boolean;
+  startedDay?: number;
+}
+
+export interface ConcertFilmAwardEntry {
+  body: ConcertFilmAwardBody;
+  category: string;
+  submittedDay: number;
+  submittedYear: number;
+  status: 'Submitted' | 'Nominated' | 'Won' | 'Snubbed';
+  nominationRevealDay?: number;
+  ceremonyDay?: number;
 }
 
 export interface ConcertFilm {
@@ -214,6 +263,23 @@ export interface ConcertFilm {
   title: string;
   subtitle?: string;
   directorCredit?: string;
+  directorTier?: ConcertFilmDirectorTier;
+  directorFee?: number;
+  filmStyle?: ConcertFilmStyle;
+  screenFormat?: ConcertFilmScreenFormat;
+  avgTicketPrice?: number;
+  premiereType?: ConcertFilmPremiereType;
+  premiereCity?: ConcertFilmPremiereCity;
+  premierePhoto?: string | null;
+  premiereTweetPosted?: boolean;
+  trailerDropped?: boolean;
+  trailerAdSpend?: number;
+  trailerPresaleMult?: number;
+  liveAlbumReleased?: boolean;
+  liveAlbumTitle?: string;
+  cinemaMerchLaunched?: boolean;
+  cinemaMerchRevenue?: number;
+  cinemaMerchUnitsSold?: number;
   runtimeMinutes: number;
   poster: string | null;
   productionTier: ConcertFilmProductionTier;
@@ -251,7 +317,19 @@ export interface ConcertFilm {
   theatricalWrapTweetPosted?: boolean;
   dailyBoxOfficeHistory: ConcertFilmDailyBoxOffice[];
   peakScreens: number;
+  currentScreens?: number;
+  encoreWeekendBooked?: boolean;
+  encoreWeekendDay?: number;
   estimatedTicketsSold: number;
+  rtCriticScore?: number;
+  rtAudienceScore?: number;
+  cinemaScore?: ConcertFilmCinemaScore;
+  reviewsRevealed?: boolean;
+  boxOfficeBadges?: string[];
+  hitNo1DomesticWeekend?: boolean;
+  pvodWindow?: ConcertFilmPvodWindow;
+  awards?: ConcertFilmAwardEntry[];
+  awardBoostDaysLeft?: number;
 }
 
 export interface MerchItem {
@@ -346,6 +424,7 @@ export interface Tweet {
   memberId?: string;
   festivalPoster?: FestivalPosterData;
   festivalArtistPic?: string | null;
+  singleImageOnly?: boolean;
 }
 
 export function deduplicateTweets(tweets: Tweet[] | undefined | null): Tweet[] {

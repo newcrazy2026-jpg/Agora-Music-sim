@@ -5350,7 +5350,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                               Concert Films
                             </h3>
                             {(effectiveArtist.concertFilms || []).some(
-                              f => f.releaseRoute === 'Theatrical' && f.phase === 'Theatrical Complete' && !f.streamingDeal
+                              f =>
+                                f.releaseRoute === 'Theatrical' &&
+                                (f.phase === 'Theatrical Complete' || f.phase === 'PVOD Window') &&
+                                !f.streamingDeal
                             ) && (
                               <span className="px-2 py-0.5 rounded bg-amber-500 text-black text-[9px] font-black uppercase tracking-wider shrink-0">
                                 Offer Ready
