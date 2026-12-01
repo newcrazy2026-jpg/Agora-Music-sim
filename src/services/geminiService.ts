@@ -2,7 +2,14 @@
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { ArtistProfile, Song, ReleaseType } from "../../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
+let cachedAi: GoogleGenAI | null = null;
+function getAIClient(): GoogleGenAI {
+  if (!cachedAi) {
+    const apiKey = (typeof process !== 'undefined' && process.env ? process.env.GEMINI_API_KEY : '') || '';
+    cachedAi = new GoogleGenAI({ apiKey });
+  }
+  return cachedAi;
+}
 
 export const getCreativeSuggestions = async (artist: ArtistProfile) => {
   const model = "gemini-3.5-flash";
@@ -17,7 +24,7 @@ export const getCreativeSuggestions = async (artist: ArtistProfile) => {
     Return the response in a structured format.
   `;
 
-  const response = await ai.models.generateContent({
+  const response = await getAIClient().models.generateContent({
     model,
     contents: prompt,
   });
@@ -51,7 +58,7 @@ export const getStrategyAdvice = async (artist: ArtistProfile) => {
     Provide a deep, thoughtful analysis.
   `;
 
-  const response = await ai.models.generateContent({
+  const response = await getAIClient().models.generateContent({
     model,
     contents: prompt,
     config: {
@@ -68,7 +75,7 @@ export const getQuickTip = async (artist: ArtistProfile) => {
     Give a quick, one-sentence tip for the music artist ${artist.name} based on their genre: ${artist.mainGenre}.
   `;
 
-  const response = await ai.models.generateContent({
+  const response = await getAIClient().models.generateContent({
     model,
     contents: prompt,
   });
@@ -85,7 +92,7 @@ export const generateSocialCaption = async (artist: ArtistProfile, content: stri
     Keep it on-brand and engaging.
   `;
 
-  const response = await ai.models.generateContent({
+  const response = await getAIClient().models.generateContent({
     model,
     contents: prompt,
   });
@@ -108,7 +115,7 @@ export const askGemini = async (artist: ArtistProfile, question: string, lowLate
     Provide a helpful, professional, and industry-savvy response.
   `;
 
-  const response = await ai.models.generateContent({
+  const response = await getAIClient().models.generateContent({
     model,
     contents: prompt,
     config: lowLatency ? undefined : {
@@ -154,7 +161,7 @@ export const generateAIComments = async (
   `;
 
   try {
-    const response = await ai.models.generateContent({
+    const response = await getAIClient().models.generateContent({
       model,
       contents: prompt,
       config: {

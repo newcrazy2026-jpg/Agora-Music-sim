@@ -22,28 +22,56 @@ import { SaveSlotData } from '../../types';
 
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+let app: any = null;
+let auth: any = null;
+let db: Firestore | null = null;
 
-// Force long-polling transport so iframe / proxy / mobile environments never stall for 10s on chunked WebChannel streams
-let db: Firestore;
 try {
-  db = initializeFirestore(
-    app,
-    {
-      experimentalForceLongPolling: true,
-      ignoreUndefinedProperties: true,
-    },
-    firebaseConfig.firestoreDatabaseId
-  );
-} catch {
-  db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  // Force long-polling transport so iframe / proxy / mobile environments never stall for 10s on chunked WebChannel streams
+  try {
+    db = initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+        ignoreUndefinedProperties: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+} catch (initErr) {
+  console.warn('Firebase initialization skipped (running in offline/local mode):', initErr);
 }
 
 const googleProvider = new GoogleAuthProvider();
 
+const safeOnAuthStateChanged = (
+  authInstance: any,
+  callback: (user: FirebaseUser | null) => void
+): (() => void) => {
+  if (!authInstance) {
+    try {
+      callback(null);
+    } catch {}
+    return () => {};
+  }
+  try {
+    return onAuthStateChanged(authInstance, callback);
+  } catch (err) {
+    console.warn('Firebase auth listener failed, falling back to local mode:', err);
+    try {
+      callback(null);
+    } catch {}
+    return () => {};
+  }
+};
+
 // Validate Firestore connectivity on boot without hanging offline clients or leaking unhandled rejections
 async function testConnection() {
+  if (!db) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -55,7 +83,7 @@ async function testConnection() {
 }
 testConnection().catch(() => {});
 
-export { app, auth, db, googleProvider, onAuthStateChanged, testConnection };
+export { app, auth, db, googleProvider, safeOnAuthStateChanged as onAuthStateChanged, testConnection };
 export type { FirebaseUser };
 
 enum OperationType {
@@ -274,6 +302,7 @@ function pruneArtistProfile(artist: any) {
  * Sync user profile details in Firestore
  */
 export async function syncUserProfile(user: FirebaseUser) {
+  if (!db) return;
   const userRef = doc(db, 'users', user.uid);
   try {
     await setDoc(userRef, {
@@ -292,16 +321,17 @@ export async function syncUserProfile(user: FirebaseUser) {
  * Fetch all slots for a given user from Firestore
  */
 export async function getUserSlots(userId: string): Promise<SaveSlotData[]> {
-  const slotsRef = collection(db, 'users', userId, 'slots');
   const defaultSlots: SaveSlotData[] = [
     { id: 0, isEmpty: true },
     { id: 1, isEmpty: true },
     { id: 2, isEmpty: true }
   ];
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (!db || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return defaultSlots;
   }
+
+  const slotsRef = collection(db, 'users', userId, 'slots');
 
   try {
     const fetchPromise = getDocs(slotsRef);
@@ -348,7 +378,7 @@ const inFlightSaves = new Map<string, Promise<void>>();
  * Save a single slot to Firestore cleanly and swiftly (< 500ms)
  */
 export async function saveUserSlot(userId: string, slotId: number, slotData: SaveSlotData) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (!db || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return;
   }
 
@@ -402,6 +432,9 @@ export async function saveUserSlot(userId: string, slotId: number, slotData: Sav
  * Sign In with Google popup
  */
 export async function signInWithGoogle(): Promise<FirebaseUser> {
+  if (!auth) {
+    throw new Error('Firebase authentication is unavailable in this browser.');
+  }
   const result = await signInWithPopup(auth, googleProvider);
   await syncUserProfile(result.user);
   return result.user;
@@ -411,5 +444,6 @@ export async function signInWithGoogle(): Promise<FirebaseUser> {
  * Log out
  */
 export async function logOut() {
+  if (!auth) return;
   await signOut(auth);
 }

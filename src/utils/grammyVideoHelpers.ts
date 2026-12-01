@@ -11,51 +11,51 @@ import { getHighestChartingSong } from './chartAudioUtils';
 
 export const STUNNA_SANDY_ARTIST = 'Stunna Sandy';
 export const STUNNA_SANDY_SONG = 'Make It Look Sexy';
-export const STUNNA_SANDY_VIDEO_URL = '/assets/aistudio/525DCD51-BAE6-429E-A24F-A238F1E63BE1_50897245.mp4';
+export const STUNNA_SANDY_VIDEO_URL = './assets/aistudio/525DCD51-BAE6-429E-A24F-A238F1E63BE1_50897245.mp4';
 
 export const CARDI_B_ARTIST = 'Cardi B';
 export const CARDI_B_SONG = 'Up';
-export const CARDI_B_VIDEO_URL = '/assets/aistudio/1DE563F9-7281-4354-8307-893D5D173ABB_c92affa4.mp4';
+export const CARDI_B_VIDEO_URL = './assets/aistudio/1DE563F9-7281-4354-8307-893D5D173ABB_c92affa4.mp4';
 
 export const YUNG_MIAMI_ARTIST = 'Yung Miami';
 export const YUNG_MIAMI_SONG = 'Spend Dat';
-export const YUNG_MIAMI_VIDEO_URL = '/assets/aistudio/35FE125F-BB93-4C52-99B8-DC8DB68A2A03_34b99899.mp4';
+export const YUNG_MIAMI_VIDEO_URL = './assets/aistudio/35FE125F-BB93-4C52-99B8-DC8DB68A2A03_34b99899.mp4';
 
 export const DRAKE_ARTIST = 'Drake';
 export const DRAKE_SONG = 'Janice STFU';
-export const DRAKE_VIDEO_URL = '/assets/aistudio/8475AAE6-CFB7-49C3-B2F3-F31C64D86D08_57650d03.mp4';
+export const DRAKE_VIDEO_URL = './assets/aistudio/8475AAE6-CFB7-49C3-B2F3-F31C64D86D08_57650d03.mp4';
 
 export const LIL_BABY_ARTIST = 'Lil Baby';
 export const LIL_BABY_SONG = 'Dead Fresh';
-export const LIL_BABY_VIDEO_URL = '/assets/aistudio/CB05D516-0DD5-4378-9805-DA0906F6DBA3__1__8a6bd719.mp4';
+export const LIL_BABY_VIDEO_URL = './assets/aistudio/CB05D516-0DD5-4378-9805-DA0906F6DBA3__1__8a6bd719.mp4';
 
 export const JT_ARTIST = 'JT';
 export const JT_SONG = 'Ran Out';
-export const JT_VIDEO_URL = '/assets/aistudio/521F506C-DE65-455A-A851-0E10759E5343_fb778f44.mp4';
+export const JT_VIDEO_URL = './assets/aistudio/521F506C-DE65-455A-A851-0E10759E5343_fb778f44.mp4';
 
 export const CHARLI_GUESS_ARTIST = 'Charli xcx feat. Billie Eilish';
 export const CHARLI_GUESS_SONG = 'Guess remix';
-export const CHARLI_GUESS_VIDEO_URL = '/assets/aistudio/f49acb23-4150-4d77-b4a5-0099051820c5_92a31fe4.mp4';
+export const CHARLI_GUESS_VIDEO_URL = './assets/aistudio/f49acb23-4150-4d77-b4a5-0099051820c5_92a31fe4.mp4';
 
 export const KATSEYE_HOOTIE_ARTIST = 'KATSEYE';
 export const KATSEYE_HOOTIE_SONG = 'Hootie Frutti';
-export const KATSEYE_HOOTIE_VIDEO_URL = '/assets/aistudio/44D6A5C1-DAD9-4F7D-9A1E-BCF95E9B3670_0e36d2d4.mp4';
+export const KATSEYE_HOOTIE_VIDEO_URL = './assets/aistudio/44D6A5C1-DAD9-4F7D-9A1E-BCF95E9B3670_0e36d2d4.mp4';
 
 export const ROSE_APT_ARTIST = 'ROSÉ feat. Bruno Mars';
 export const ROSE_APT_SONG = 'APT.';
-export const ROSE_APT_VIDEO_URL = '/assets/aistudio/AAC51066-7C84-48CE-B66E-3CDF404DB728_5520ba5c.mp4';
+export const ROSE_APT_VIDEO_URL = './assets/aistudio/AAC51066-7C84-48CE-B66E-3CDF404DB728_5520ba5c.mp4';
 
 export const CHXRRY_BOTTLES_ARTIST = 'Chxrry feat. Mariah the Scientist';
 export const CHXRRY_BOTTLES_SONG = 'Bottles and Lights';
-export const CHXRRY_BOTTLES_VIDEO_URL = '/assets/aistudio/36BCBDBD-AB3A-4B79-8888-F5AFE15D244B_5bfebd37.mp4';
+export const CHXRRY_BOTTLES_VIDEO_URL = './assets/aistudio/36BCBDBD-AB3A-4B79-8888-F5AFE15D244B_5bfebd37.mp4';
 
 export const TAME_DRACULA_ARTIST = 'Tame Impala feat. JENNIE';
 export const TAME_DRACULA_SONG = 'Dracula';
-export const TAME_DRACULA_VIDEO_URL = '/assets/aistudio/555F1F7D-241C-40D0-945C-6264B4B4BE3A_0c9e8361.mp4';
+export const TAME_DRACULA_VIDEO_URL = './assets/aistudio/555F1F7D-241C-40D0-945C-6264B4B4BE3A_0c9e8361.mp4';
 
 export const TIESTO_1035_ARTIST = 'Tiësto feat. Tate McRae';
 export const TIESTO_1035_SONG = '10:35';
-export const TIESTO_1035_VIDEO_URL = '/assets/aistudio/6294166c-917e-431e-8f74-c744345596c1_623219b2.mp4';
+export const TIESTO_1035_VIDEO_URL = './assets/aistudio/6294166c-917e-431e-8f74-c744345596c1_623219b2.mp4';
 
 export interface NomineeDisplayItem {
   title: string;

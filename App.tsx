@@ -1106,7 +1106,11 @@ const App: React.FC = () => {
   });
 
   const [activeFestivalId, setActiveFestivalId] = useState<string | null>(() => {
-    return localStorage.getItem('agora_active_festival_id');
+    try {
+      return localStorage.getItem('agora_active_festival_id');
+    } catch {
+      return null;
+    }
   });
   const [notifications, setNotifications] = useState<any[]>([]);
 
@@ -1143,9 +1147,13 @@ const App: React.FC = () => {
         const idbView = await loadMetaFromIDB<AppState>('agora_view');
 
         const localSlots = loadInitialSlots();
-        const localActiveSlotStr = localStorage.getItem('agora_active_slot_id');
+        let localActiveSlotStr: string | null = null;
+        let localView: AppState | null = null;
+        try {
+          localActiveSlotStr = localStorage.getItem('agora_active_slot_id');
+          localView = localStorage.getItem('agora_view') as AppState;
+        } catch {}
         const localActiveSlot = localActiveSlotStr !== null ? parseInt(localActiveSlotStr, 10) : null;
-        const localView = localStorage.getItem('agora_view') as AppState;
 
         // Merge IDB slots and local slots, taking whichever has more progress and ignoring minimal fallbacks
         let bestSlots: SaveSlotData[] = idbSlots || localSlots;
@@ -1276,26 +1284,34 @@ const App: React.FC = () => {
 
   // Sync state and slots to localStorage & IndexedDB
   useEffect(() => {
-    localStorage.setItem('agora_view', view);
+    try {
+      localStorage.setItem('agora_view', view);
+    } catch {}
     saveMetaToIDB('agora_view', view).catch(() => {});
   }, [view]);
 
   useEffect(() => {
     if (activeSlotId !== null) {
-      localStorage.setItem('agora_active_slot_id', activeSlotId.toString());
+      try {
+        localStorage.setItem('agora_active_slot_id', activeSlotId.toString());
+      } catch {}
       saveMetaToIDB('agora_active_slot_id', activeSlotId).catch(() => {});
     } else {
-      localStorage.removeItem('agora_active_slot_id');
+      try {
+        localStorage.removeItem('agora_active_slot_id');
+      } catch {}
       saveMetaToIDB('agora_active_slot_id', null).catch(() => {});
     }
   }, [activeSlotId]);
 
   useEffect(() => {
-    if (activeFestivalId !== null) {
-      localStorage.setItem('agora_active_festival_id', activeFestivalId);
-    } else {
-      localStorage.removeItem('agora_active_festival_id');
-    }
+    try {
+      if (activeFestivalId !== null) {
+        localStorage.setItem('agora_active_festival_id', activeFestivalId);
+      } else {
+        localStorage.removeItem('agora_active_festival_id');
+      }
+    } catch {}
   }, [activeFestivalId]);
 
   // Debounced Local Storage sync (250ms) to ensure instant UI responsiveness during mass clicks
@@ -12742,7 +12758,7 @@ const App: React.FC = () => {
           </div>
         )}
         
-        {!currentArtist && view !== 'SAVES' && view !== 'CREATION' && (
+        {view !== 'SAVES' && view !== 'CREATION' && !(view === 'CONTRACT' && currentArtist) && !(view === 'HOME' && currentArtist) && (
           <div className="h-full overflow-y-auto custom-scroll">
             <SaveScreen 
               slots={slots} 

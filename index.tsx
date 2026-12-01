@@ -109,6 +109,7 @@ const isChunkLoadError = (err: unknown): boolean => {
 const showBootRecoveryScreen = (reasonText: string) => {
   if (recoveryShown) return;
   recoveryShown = true;
+  (window as any).__AGORA_MOUNTED__ = true;
 
   const wrapper = document.createElement('div');
   wrapper.style.cssText =
@@ -182,6 +183,10 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 try {
+  (window as any).__AGORA_MOUNTED__ = true;
+  try {
+    sessionStorage.removeItem('agora_boot_bust_done');
+  } catch {}
   const root = ReactDOM.createRoot(rootElement);
   root.render(
     <React.StrictMode>
@@ -191,5 +196,6 @@ try {
     </React.StrictMode>
   );
 } catch (err) {
+  (window as any).__AGORA_MOUNTED__ = false;
   showBootRecoveryScreen(err instanceof Error ? err.message : String(err));
 }

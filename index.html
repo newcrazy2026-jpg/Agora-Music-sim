@@ -222,7 +222,128 @@
   </style>
 </head>
 <body class="bg-black text-white m-0 p-0 overflow-hidden w-screen h-screen">
-  <div id="root" class="w-full h-full"></div>
+  <div id="root" class="w-full h-full">
+    <div id="agora-boot-splash" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;background:#050505;color:#e4e4e7;font-family:Inter,system-ui,sans-serif;text-align:center;padding:24px;">
+      <div style="width:36px;height:36px;border-radius:9999px;border:3px solid rgba(99,102,241,0.22);border-top-color:#6366f1;animation:agoraSpin 0.85s linear infinite;"></div>
+      <p style="margin-top:14px;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#a1a1aa;">Loading Agora Music...</p>
+    </div>
+  </div>
+  <style>@keyframes agoraSpin{to{transform:rotate(360deg);}}</style>
+  <script>
+    (function () {
+      window.__AGORA_MOUNTED__ = false;
+      var shown = false;
+
+      function tryCacheBustReload() {
+        try {
+          var key = 'agora_boot_bust_done';
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1');
+            var url = new URL(window.location.href);
+            url.searchParams.set('v', String(Date.now()));
+            window.location.replace(url.toString());
+            return true;
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      function renderBootFallback(msg) {
+        if (window.__AGORA_MOUNTED__ || shown) return;
+        shown = true;
+        var root = document.getElementById('root');
+        if (!root) return;
+        root.innerHTML = '';
+
+        var wrap = document.createElement('div');
+        wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#050505;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif;';
+
+        var card = document.createElement('div');
+        card.style.cssText = 'max-width:420px;width:100%;padding:28px;border-radius:24px;background:#111114;border:1px solid rgba(255,255,255,0.12);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.85);';
+
+        var h2 = document.createElement('h2');
+        h2.textContent = 'Unable to start Agora Music';
+        h2.style.cssText = 'margin:0;font-size:18px;font-weight:800;letter-spacing:-0.01em;';
+
+        var p = document.createElement('p');
+        p.textContent = 'The browser could not finish loading the latest app files (often caused by cached GitHub Pages files). Tap below to load the latest version.';
+        p.style.cssText = 'margin:10px 0 0;font-size:13px;line-height:1.5;color:#a1a1aa;';
+
+        var detail = document.createElement('p');
+        detail.textContent = String(msg || 'App bundle failed to initialize.').slice(0, 200);
+        detail.style.cssText = 'margin:12px 0 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.05);font-size:11px;color:#71717a;word-break:break-word;';
+
+        var btns = document.createElement('div');
+        btns.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:18px;';
+
+        var reloadBtn = document.createElement('button');
+        reloadBtn.textContent = 'Load Latest Version';
+        reloadBtn.style.cssText = 'width:100%;padding:12px 16px;border-radius:12px;border:none;background:#4f46e5;color:#fff;font-size:13px;font-weight:700;cursor:pointer;';
+        reloadBtn.onclick = function () {
+          try { sessionStorage.removeItem('agora_boot_bust_done'); } catch (e) {}
+          var u = new URL(window.location.href);
+          u.searchParams.set('v', String(Date.now()));
+          window.location.replace(u.toString());
+        };
+
+        var resetBtn = document.createElement('button');
+        resetBtn.textContent = 'Reset View & Reload';
+        resetBtn.style.cssText = 'width:100%;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:#d4d4d8;font-size:12px;font-weight:600;cursor:pointer;';
+        resetBtn.onclick = function () {
+          try {
+            localStorage.removeItem('agora_view');
+            localStorage.removeItem('agora_active_slot_id');
+            localStorage.removeItem('agora_active_festival_id');
+            sessionStorage.removeItem('agora_boot_bust_done');
+          } catch (e) {}
+          window.location.reload();
+        };
+
+        btns.appendChild(reloadBtn);
+        btns.appendChild(resetBtn);
+        card.appendChild(h2);
+        card.appendChild(p);
+        card.appendChild(detail);
+        card.appendChild(btns);
+        wrap.appendChild(card);
+        root.appendChild(wrap);
+      }
+
+      window.__AGORA_BOOT_FALLBACK__ = renderBootFallback;
+
+      window.addEventListener('error', function (ev) {
+        if (window.__AGORA_MOUNTED__) return;
+        var target = ev && ev.target;
+        if (target && target.tagName === 'SCRIPT') {
+          if (!tryCacheBustReload()) {
+            renderBootFallback('Failed to load app script: ' + (target.src || 'module'));
+          }
+          return;
+        }
+        var errMsg = (ev && (ev.message || (ev.error && ev.error.message))) || 'Startup script error';
+        renderBootFallback(errMsg);
+      }, true);
+
+      window.addEventListener('unhandledrejection', function (ev) {
+        if (window.__AGORA_MOUNTED__) return;
+        var reason = ev && ev.reason;
+        var msg = reason && reason.message ? reason.message : String(reason || '');
+        if (/dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)) {
+          if (!tryCacheBustReload()) {
+            renderBootFallback(msg);
+          }
+        }
+      });
+
+      setTimeout(function () {
+        if (!window.__AGORA_MOUNTED__) {
+          if (!tryCacheBustReload()) {
+            renderBootFallback('App took too long to start. A cached page or blocked script may be preventing startup.');
+          }
+        }
+      }, 6500);
+    })();
+  </script>
   <script type="module" src="/index.tsx"></script>
 </body>
 </html>
