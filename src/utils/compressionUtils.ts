@@ -55,7 +55,47 @@ async function readBlobAsText(blob: Blob): Promise<string> {
   });
 }
 
-function decodeUtf8(bytes: Uint8Array): string {
+function decodeTextBytes(bytes: Uint8Array): string {
+  if (bytes.length >= 2) {
+    // UTF-16LE BOM (0xFF 0xFE)
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+      const payload = bytes.subarray(2);
+      if (typeof TextDecoder !== 'undefined') {
+        try {
+          return new TextDecoder('utf-16le').decode(payload);
+        } catch {}
+      }
+      let out = '';
+      for (let i = 0; i + 1 < payload.length; i += 2) {
+        out += String.fromCharCode(payload[i] | (payload[i + 1] << 8));
+      }
+      return out;
+    }
+    // UTF-16BE BOM (0xFE 0xFF)
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+      const payload = bytes.subarray(2);
+      if (typeof TextDecoder !== 'undefined') {
+        try {
+          return new TextDecoder('utf-16be').decode(payload);
+        } catch {}
+      }
+      let out = '';
+      for (let i = 0; i + 1 < payload.length; i += 2) {
+        out += String.fromCharCode((payload[i] << 8) | payload[i + 1]);
+      }
+      return out;
+    }
+  }
+
+  // Heuristic for BOM-less UTF-16LE JSON (`{\0"` pattern)
+  if (bytes.length >= 4 && bytes[0] === 0x7b && bytes[1] === 0x00 && (bytes[2] === 0x22 || bytes[2] === 0x20 || bytes[2] === 0x0a)) {
+    if (typeof TextDecoder !== 'undefined') {
+      try {
+        return new TextDecoder('utf-16le').decode(bytes);
+      } catch {}
+    }
+  }
+
   if (typeof TextDecoder !== 'undefined') {
     try {
       return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
@@ -71,6 +111,18 @@ function decodeUtf8(bytes: Uint8Array): string {
 
 function isGzipBytes(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+}
+
+function isZipBytes(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+}
+
+function isZlibBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 6) return false;
+  const cmf = bytes[0];
+  const flg = bytes[1];
+  if ((cmf & 0x0f) !== 8 || (cmf >> 4) > 7) return false;
+  return (((cmf << 8) | flg) % 31) === 0;
 }
 
 /**
@@ -163,7 +215,7 @@ export async function compressBlob(blob: Blob): Promise<Blob> {
 }
 
 // ============================================================================
-// Pure-JS RFC 1952 (GZIP) + RFC 1951 (DEFLATE) fallback decompressor
+// Pure-JS RFC 1952 (GZIP) + RFC 1950 (ZLIB) + RFC 1951 (DEFLATE) + ZIP decoder
 // ============================================================================
 
 const CL_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
@@ -227,9 +279,21 @@ const FIXED_DIST_LENGTHS = new Uint8Array(32).fill(5);
 const FIXED_LIT_TABLE = buildHuffmanTable(FIXED_LIT_LENGTHS, 288);
 const FIXED_DIST_TABLE = buildHuffmanTable(FIXED_DIST_LENGTHS, 32);
 
-export function gunzipBytes(input: Uint8Array): Uint8Array {
-  let pos = 0;
-  let out = new Uint8Array(Math.max(4096, input.length * 3));
+/**
+ * Inflates a raw RFC 1951 DEFLATE stream starting at `startPos`.
+ * Returns both the decompressed bytes and the exact byte offset where the deflate stream ended.
+ */
+function inflateRawBytesWithOffset(
+  input: Uint8Array,
+  startPos: number = 0,
+  expectedOutLen?: number
+): { bytes: Uint8Array; endPos: number } {
+  let pos = startPos;
+  let out = new Uint8Array(
+    expectedOutLen && expectedOutLen > 0
+      ? expectedOutLen
+      : Math.max(4096, (input.length - startPos) * 3)
+  );
   let outLen = 0;
 
   const ensureCapacity = (extra: number) => {
@@ -242,8 +306,157 @@ export function gunzipBytes(input: Uint8Array): Uint8Array {
     out = next;
   };
 
+  let bitBuf = 0;
+  let bitCount = 0;
+
+  const readBits = (n: number): number => {
+    while (bitCount < n) {
+      if (pos >= input.length) throw new Error('Unexpected end of compressed stream');
+      bitBuf |= input[pos++] << bitCount;
+      bitCount += 8;
+    }
+    const val = bitBuf & ((1 << n) - 1);
+    bitBuf >>>= n;
+    bitCount -= n;
+    return val;
+  };
+
+  const alignByte = () => {
+    const discard = bitCount & 7;
+    if (discard > 0) {
+      bitBuf >>>= discard;
+      bitCount -= discard;
+    }
+    while (bitCount >= 8) {
+      pos--;
+      bitCount -= 8;
+    }
+    bitBuf = 0;
+    bitCount = 0;
+  };
+
+  const decodeSymbol = (table: HuffmanTable): number => {
+    let code = 0;
+    let first = 0;
+    let index = 0;
+    for (let len = 1; len <= 15; len++) {
+      code |= readBits(1);
+      const count = table.counts[len];
+      if (code - count < first) {
+        return table.symbols[index + (code - first)];
+      }
+      index += count;
+      first += count;
+      first <<= 1;
+      code <<= 1;
+    }
+    throw new Error('Invalid Huffman code in compressed stream');
+  };
+
+  let bfinal = 0;
+  while (!bfinal) {
+    bfinal = readBits(1);
+    const btype = readBits(2);
+
+    if (btype === 0) {
+      alignByte();
+      if (pos + 4 > input.length) throw new Error('Truncated stored block');
+      const len = input[pos] | (input[pos + 1] << 8);
+      const nlen = input[pos + 2] | (input[pos + 3] << 8);
+      pos += 4;
+      if ((len ^ 0xffff) !== nlen) throw new Error('Corrupt stored block length');
+      if (pos + len > input.length) throw new Error('Truncated stored block payload');
+      ensureCapacity(len);
+      out.set(input.subarray(pos, pos + len), outLen);
+      outLen += len;
+      pos += len;
+    } else if (btype === 1 || btype === 2) {
+      let litTable: HuffmanTable;
+      let distTable: HuffmanTable;
+
+      if (btype === 1) {
+        litTable = FIXED_LIT_TABLE;
+        distTable = FIXED_DIST_TABLE;
+      } else {
+        const hlit = readBits(5) + 257;
+        const hdist = readBits(5) + 1;
+        const hclen = readBits(4) + 4;
+        const clLengths = new Uint8Array(19);
+        for (let i = 0; i < hclen; i++) {
+          clLengths[CL_ORDER[i]] = readBits(3);
+        }
+        const clTable = buildHuffmanTable(clLengths, 19);
+
+        const totalLengths = hlit + hdist;
+        const lengths = new Uint8Array(totalLengths);
+        let idx = 0;
+        while (idx < totalLengths) {
+          const sym = decodeSymbol(clTable);
+          if (sym < 16) {
+            lengths[idx++] = sym;
+          } else if (sym === 16) {
+            if (idx === 0) throw new Error('Invalid repeat code in compressed header');
+            const rep = 3 + readBits(2);
+            const val = lengths[idx - 1];
+            for (let r = 0; r < rep && idx < totalLengths; r++) lengths[idx++] = val;
+          } else if (sym === 17) {
+            const rep = 3 + readBits(3);
+            for (let r = 0; r < rep && idx < totalLengths; r++) lengths[idx++] = 0;
+          } else if (sym === 18) {
+            const rep = 11 + readBits(7);
+            for (let r = 0; r < rep && idx < totalLengths; r++) lengths[idx++] = 0;
+          }
+        }
+
+        litTable = buildHuffmanTable(lengths.subarray(0, hlit), hlit);
+        distTable = buildHuffmanTable(lengths.subarray(hlit, totalLengths), hdist);
+      }
+
+      while (true) {
+        const sym = decodeSymbol(litTable);
+        if (sym < 256) {
+          ensureCapacity(1);
+          out[outLen++] = sym;
+        } else if (sym === 256) {
+          break;
+        } else {
+          const lenIdx = sym - 257;
+          if (lenIdx < 0 || lenIdx >= LEN_BASE.length) {
+            throw new Error('Invalid length symbol in compressed stream');
+          }
+          const length = LEN_BASE[lenIdx] + readBits(LEN_EXTRA[lenIdx]);
+          const distSym = decodeSymbol(distTable);
+          if (distSym < 0 || distSym >= DIST_BASE.length) {
+            throw new Error('Invalid distance symbol in compressed stream');
+          }
+          const distance = DIST_BASE[distSym] + readBits(DIST_EXTRA[distSym]);
+          if (distance <= 0 || distance > outLen) {
+            throw new Error('Invalid back-reference distance in compressed stream');
+          }
+          ensureCapacity(length);
+          for (let i = 0; i < length; i++) {
+            out[outLen] = out[outLen - distance];
+            outLen++;
+          }
+        }
+      }
+    } else {
+      throw new Error('Invalid deflate block type in compressed stream');
+    }
+  }
+
+  alignByte();
+  return { bytes: out.subarray(0, outLen), endPos: pos };
+}
+
+export function gunzipBytes(input: Uint8Array): Uint8Array {
+  let pos = 0;
+  const chunks: Uint8Array[] = [];
+  let totalOut = 0;
+
   while (pos + 10 <= input.length && input[pos] === 0x1f && input[pos + 1] === 0x8b) {
     if (input[pos + 2] !== 8) {
+      if (totalOut > 0) break;
       throw new Error('Unsupported gzip compression method');
     }
     const flg = input[pos + 3];
@@ -267,141 +480,12 @@ export function gunzipBytes(input: Uint8Array): Uint8Array {
     }
     if (pos > input.length) throw new Error('Truncated gzip header');
 
-    let bitBuf = 0;
-    let bitCount = 0;
-
-    const readBits = (n: number): number => {
-      while (bitCount < n) {
-        if (pos >= input.length) throw new Error('Unexpected end of gzip stream');
-        bitBuf |= input[pos++] << bitCount;
-        bitCount += 8;
-      }
-      const val = bitBuf & ((1 << n) - 1);
-      bitBuf >>>= n;
-      bitCount -= n;
-      return val;
-    };
-
-    const alignByte = () => {
-      const discard = bitCount & 7;
-      if (discard > 0) {
-        bitBuf >>>= discard;
-        bitCount -= discard;
-      }
-    };
-
-    const decodeSymbol = (table: HuffmanTable): number => {
-      let code = 0;
-      let first = 0;
-      let index = 0;
-      for (let len = 1; len <= 15; len++) {
-        code |= readBits(1);
-        const count = table.counts[len];
-        if (code - count < first) {
-          return table.symbols[index + (code - first)];
-        }
-        index += count;
-        first += count;
-        first <<= 1;
-        code <<= 1;
-      }
-      throw new Error('Invalid Huffman code in gzip stream');
-    };
-
-    let bfinal = 0;
-    while (!bfinal) {
-      bfinal = readBits(1);
-      const btype = readBits(2);
-
-      if (btype === 0) {
-        alignByte();
-        if (pos + 4 > input.length) throw new Error('Truncated stored block');
-        const len = input[pos] | (input[pos + 1] << 8);
-        const nlen = input[pos + 2] | (input[pos + 3] << 8);
-        pos += 4;
-        if ((len ^ 0xffff) !== nlen) throw new Error('Corrupt stored block length');
-        if (pos + len > input.length) throw new Error('Truncated stored block payload');
-        ensureCapacity(len);
-        out.set(input.subarray(pos, pos + len), outLen);
-        outLen += len;
-        pos += len;
-      } else if (btype === 1 || btype === 2) {
-        let litTable: HuffmanTable;
-        let distTable: HuffmanTable;
-
-        if (btype === 1) {
-          litTable = FIXED_LIT_TABLE;
-          distTable = FIXED_DIST_TABLE;
-        } else {
-          const hlit = readBits(5) + 257;
-          const hdist = readBits(5) + 1;
-          const hclen = readBits(4) + 4;
-          const clLengths = new Uint8Array(19);
-          for (let i = 0; i < hclen; i++) {
-            clLengths[CL_ORDER[i]] = readBits(3);
-          }
-          const clTable = buildHuffmanTable(clLengths, 19);
-
-          const totalLengths = hlit + hdist;
-          const lengths = new Uint8Array(totalLengths);
-          let idx = 0;
-          while (idx < totalLengths) {
-            const sym = decodeSymbol(clTable);
-            if (sym < 16) {
-              lengths[idx++] = sym;
-            } else if (sym === 16) {
-              if (idx === 0) throw new Error('Invalid repeat code in gzip header');
-              const rep = 3 + readBits(2);
-              const val = lengths[idx - 1];
-              for (let r = 0; r < rep && idx < totalLengths; r++) lengths[idx++] = val;
-            } else if (sym === 17) {
-              const rep = 3 + readBits(3);
-              for (let r = 0; r < rep && idx < totalLengths; r++) lengths[idx++] = 0;
-            } else if (sym === 18) {
-              const rep = 11 + readBits(7);
-              for (let r = 0; r < rep && idx < totalLengths; r++) lengths[idx++] = 0;
-            }
-          }
-
-          litTable = buildHuffmanTable(lengths.subarray(0, hlit), hlit);
-          distTable = buildHuffmanTable(lengths.subarray(hlit, totalLengths), hdist);
-        }
-
-        while (true) {
-          const sym = decodeSymbol(litTable);
-          if (sym < 256) {
-            ensureCapacity(1);
-            out[outLen++] = sym;
-          } else if (sym === 256) {
-            break;
-          } else {
-            const lenIdx = sym - 257;
-            if (lenIdx < 0 || lenIdx >= LEN_BASE.length) {
-              throw new Error('Invalid length symbol in gzip stream');
-            }
-            const length = LEN_BASE[lenIdx] + readBits(LEN_EXTRA[lenIdx]);
-            const distSym = decodeSymbol(distTable);
-            if (distSym < 0 || distSym >= DIST_BASE.length) {
-              throw new Error('Invalid distance symbol in gzip stream');
-            }
-            const distance = DIST_BASE[distSym] + readBits(DIST_EXTRA[distSym]);
-            if (distance <= 0 || distance > outLen) {
-              throw new Error('Invalid back-reference distance in gzip stream');
-            }
-            ensureCapacity(length);
-            for (let i = 0; i < length; i++) {
-              out[outLen] = out[outLen - distance];
-              outLen++;
-            }
-          }
-        }
-      } else {
-        throw new Error('Invalid deflate block type in gzip stream');
-      }
-    }
+    const { bytes, endPos } = inflateRawBytesWithOffset(input, pos);
+    chunks.push(bytes);
+    totalOut += bytes.length;
+    pos = endPos;
 
     // Consume 8-byte gzip trailer (CRC32 + ISIZE) if present before checking for concatenated member
-    alignByte();
     if (pos + 8 <= input.length) {
       pos += 8;
     } else {
@@ -409,7 +493,152 @@ export function gunzipBytes(input: Uint8Array): Uint8Array {
     }
   }
 
-  return out.subarray(0, outLen);
+  if (chunks.length === 1) return chunks[0];
+  const combined = new Uint8Array(totalOut);
+  let offset = 0;
+  for (const c of chunks) {
+    combined.set(c, offset);
+    offset += c.length;
+  }
+  return combined;
+}
+
+function unzlibBytes(input: Uint8Array): Uint8Array {
+  if (!isZlibBytes(input)) {
+    throw new Error('Invalid zlib header');
+  }
+  let pos = 2;
+  if (input[1] & 0x20) {
+    pos += 4;
+  }
+  if (pos >= input.length) {
+    throw new Error('Truncated zlib stream');
+  }
+  return inflateRawBytesWithOffset(input, pos).bytes;
+}
+
+function extractSaveFromZip(input: Uint8Array): Uint8Array {
+  let pos = 0;
+  const candidates: { name: string; data: Uint8Array }[] = [];
+
+  while (pos + 30 <= input.length) {
+    // Check for Local File Header signature PK\x03\x04
+    if (
+      input[pos] !== 0x50 ||
+      input[pos + 1] !== 0x4b ||
+      input[pos + 2] !== 0x03 ||
+      input[pos + 3] !== 0x04
+    ) {
+      break;
+    }
+
+    const flags = input[pos + 6] | (input[pos + 7] << 8);
+    const method = input[pos + 8] | (input[pos + 9] << 8);
+    const compSize =
+      (input[pos + 18] |
+        (input[pos + 19] << 8) |
+        (input[pos + 20] << 16) |
+        (input[pos + 21] << 24)) >>> 0;
+    const uncompSize =
+      (input[pos + 22] |
+        (input[pos + 23] << 8) |
+        (input[pos + 24] << 16) |
+        (input[pos + 25] << 24)) >>> 0;
+    const nameLen = input[pos + 26] | (input[pos + 27] << 8);
+    const extraLen = input[pos + 28] | (input[pos + 29] << 8);
+    const dataStart = pos + 30 + nameLen + extraLen;
+    if (dataStart > input.length) break;
+
+    const name = decodeTextBytes(input.subarray(pos + 30, pos + 30 + nameLen));
+    const isDir = name.endsWith('/');
+    const hasDataDescriptor = Boolean(flags & 0x08);
+
+    if (isDir) {
+      pos = dataStart + (hasDataDescriptor ? 0 : compSize);
+      continue;
+    }
+
+    let extracted: Uint8Array | null = null;
+    let nextPos = dataStart;
+
+    if (method === 0) {
+      const end = Math.min(input.length, dataStart + compSize);
+      extracted = input.subarray(dataStart, end);
+      nextPos = end;
+    } else if (method === 8) {
+      if (!hasDataDescriptor && compSize > 0 && dataStart + compSize <= input.length) {
+        extracted = inflateRawBytesWithOffset(
+          input.subarray(dataStart, dataStart + compSize),
+          0,
+          uncompSize || undefined
+        ).bytes;
+        nextPos = dataStart + compSize;
+      } else {
+        const res = inflateRawBytesWithOffset(input, dataStart, uncompSize || undefined);
+        extracted = res.bytes;
+        nextPos = res.endPos;
+        if (hasDataDescriptor && nextPos + 12 <= input.length) {
+          // Skip optional PK\x07\x08 + 12-byte data descriptor (or 12-byte descriptor without signature)
+          if (
+            input[nextPos] === 0x50 &&
+            input[nextPos + 1] === 0x4b &&
+            input[nextPos + 2] === 0x07 &&
+            input[nextPos + 3] === 0x08
+          ) {
+            nextPos += 16;
+          } else {
+            nextPos += 12;
+          }
+        }
+      }
+    }
+
+    if (extracted && extracted.length > 0 && !name.startsWith('__MACOSX/')) {
+      candidates.push({ name, data: extracted });
+    }
+
+    if (nextPos <= pos) break;
+    pos = nextPos;
+  }
+
+  if (candidates.length === 0) {
+    throw new Error('No readable save file found inside ZIP archive');
+  }
+
+  // Prefer .json / .json.gz / .gz save files, falling back to largest entry
+  const saveCandidate =
+    candidates.find((c) => /\.(json|json\.gz|gz|save|txt)$/i.test(c.name)) ||
+    candidates.reduce((a, b) => (b.data.length > a.data.length ? b : a));
+
+  return saveCandidate.data;
+}
+
+function tryDecodeBase64ToBytes(rawStr: string): Uint8Array | null {
+  let b64 = rawStr.trim();
+  if (b64.startsWith('data:')) {
+    const commaIdx = b64.indexOf(',');
+    if (commaIdx !== -1 && b64.slice(0, commaIdx).includes(';base64')) {
+      b64 = b64.slice(commaIdx + 1).trim();
+    } else {
+      return null;
+    }
+  } else if (!/^(H4sI|eyJ|W3s)/i.test(b64) || b64.includes('{') || b64.includes('"')) {
+    return null;
+  }
+
+  const normalized = b64.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  if (normalized.length < 8) return null;
+
+  try {
+    const bin = atob(normalized);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
 }
 
 async function gunzipBytesWithNativeFallback(bytes: Uint8Array): Promise<Uint8Array> {
@@ -432,32 +661,74 @@ async function gunzipBytesWithNativeFallback(bytes: Uint8Array): Promise<Uint8Ar
   return gunzipBytes(bytes);
 }
 
+async function unwrapCompressedBytes(initialBytes: Uint8Array): Promise<Uint8Array> {
+  let bytes = initialBytes;
+  for (let pass = 0; pass < 6; pass++) {
+    if (isZipBytes(bytes)) {
+      bytes = extractSaveFromZip(bytes);
+      continue;
+    }
+    if (isGzipBytes(bytes)) {
+      try {
+        bytes = await gunzipBytesWithNativeFallback(bytes);
+      } catch (err) {
+        bytes = gunzipBytes(bytes);
+      }
+      continue;
+    }
+    if (isZlibBytes(bytes)) {
+      bytes = unzlibBytes(bytes);
+      continue;
+    }
+    break;
+  }
+  return bytes;
+}
+
 /**
- * Decompresses a Blob (if gzipped, including double-gzipped files) or reads as UTF-8 text.
+ * Decompresses a Blob (supporting gzip including multi-pass, zlib, ZIP archives,
+ * UTF-16LE/BE BOMs, and base64/data-URL wrappers) or reads as UTF-8 text.
  */
 export async function decompressBlob(blob: Blob): Promise<string> {
   try {
     const rawBuffer = await readBlobAsArrayBuffer(blob);
     let bytes = new Uint8Array(rawBuffer);
 
-    if (isGzipBytes(bytes)) {
-      for (let pass = 0; pass < 2 && isGzipBytes(bytes); pass++) {
-        bytes = await gunzipBytesWithNativeFallback(bytes);
-      }
-      return decodeUtf8(bytes);
+    if (bytes.length === 0) {
+      throw new Error('Save file is empty (0 bytes).');
     }
 
-    return decodeUtf8(bytes);
+    bytes = await unwrapCompressedBytes(bytes);
+    let text = decodeTextBytes(bytes);
+
+    // Handle base64 / data URL wrapped save files (including base64-wrapped .gz starting with H4sI)
+    const trimmed = text.trim();
+    if (
+      trimmed.startsWith('data:') ||
+      trimmed.startsWith('H4sI') ||
+      trimmed.startsWith('eyJ') ||
+      trimmed.startsWith('W3s')
+    ) {
+      const decodedBytes = tryDecodeBase64ToBytes(trimmed);
+      if (decodedBytes && decodedBytes.length > 0) {
+        const unwrapped = await unwrapCompressedBytes(decodedBytes);
+        text = decodeTextBytes(unwrapped);
+      }
+    }
+
+    return text;
   } catch (err) {
-    // Fallback: if binary path didn't detect gzip, try reading directly as text
+    // Fallback: if binary path didn't detect compression, try reading directly as text
     try {
       const hasHeader = await isGzipBlob(blob);
       if (!hasHeader) {
-        return await readBlobAsText(blob);
+        const fallbackText = await readBlobAsText(blob);
+        if (fallbackText && fallbackText.length > 0) {
+          return fallbackText;
+        }
       }
     } catch {}
     console.warn("Save decompression failed:", err);
     throw new Error(err instanceof Error ? err.message : 'Could not decompress save file.');
   }
 }
-

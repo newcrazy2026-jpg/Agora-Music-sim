@@ -23,12 +23,20 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
   const activeImportSlot = useRef<number | null>(null);
   const [slotToDelete, setSlotToDelete] = useState<SaveSlotData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastType, setToastType] = useState<'info' | 'error'>('info');
+  const [isImporting, setIsImporting] = useState<boolean>(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, type: 'info' | 'error' = 'info', durationMs?: number) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToastType(type);
     setToastMessage(msg);
-    setTimeout(() => {
+    const delay = durationMs ?? (type === 'error' ? 7500 : 4500);
+    toastTimerRef.current = setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 4000);
+    }, delay);
   };
 
   const handleExport = async (e: React.MouseEvent, profile: ArtistProfile, compress?: boolean) => {
@@ -44,15 +52,16 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
           showToast(`Saved ${typeLabel} file "${result.filename}" downloaded!`);
         }
       } else {
-        showToast(`Error saving file: ${result.error || 'Unknown error'}`);
+        showToast(`Error saving file: ${result.error || 'Unknown error'}`, 'error');
       }
     } catch (err: any) {
-      showToast(`Error saving file: ${err?.message || 'Failed'}`);
+      showToast(`Error saving file: ${err?.message || 'Failed'}`, 'error');
     }
   };
 
   const triggerImport = (e: React.MouseEvent, slotId: number) => {
     e.stopPropagation();
+    if (isImporting) return;
     activeImportSlot.current = slotId;
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -61,42 +70,58 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (file && activeImportSlot.current !== null) {
-      const slotNum = activeImportSlot.current;
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
+    const slotNum = activeImportSlot.current;
+
+    if (!file || slotNum === null) {
       try {
-        showToast('Reading and restoring save file...');
-        const profile = await parseSaveFile(file);
-        if (
-          profile &&
-          (profile.name ||
+        inputEl.value = '';
+      } catch {}
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      showToast('Reading and restoring save file...', 'info', 15000);
+      const profile = await parseSaveFile(file);
+      if (
+        profile &&
+        (profile.name ||
+          (profile as any).artistName ||
+          (profile as any).groupName ||
+          (profile as any).stageName ||
+          profile.stats ||
+          profile.songs ||
+          profile.groupMembers ||
+          profile.members)
+      ) {
+        const importResult = await onImportSlot(slotNum, profile);
+        if (importResult && typeof importResult === 'object' && importResult.success === false) {
+          showToast(`Could not import save file: ${importResult.error || 'Invalid career data.'}`, 'error');
+        } else {
+          const displayName =
+            (importResult && typeof importResult === 'object' ? importResult.artistName : undefined) ||
+            profile.name ||
             (profile as any).artistName ||
             (profile as any).groupName ||
-            profile.stats ||
-            profile.songs ||
-            profile.groupMembers ||
-            profile.members)
-        ) {
-          const importResult = await onImportSlot(slotNum, profile);
-          if (importResult && typeof importResult === 'object' && importResult.success === false) {
-            showToast(`Could not import save file: ${importResult.error || 'Invalid career data.'}`);
-          } else {
-            const displayName =
-              (importResult && typeof importResult === 'object' ? importResult.artistName : undefined) ||
-              profile.name ||
-              (profile as any).artistName ||
-              (profile as any).groupName ||
-              'Artist';
-            showToast(`Imported save file for "${displayName}" into Slot 0${slotNum + 1}!`);
-          }
-        } else {
-          showToast('Invalid save file format.');
+            (profile as any).stageName ||
+            'Artist';
+          showToast(`Imported save file for "${displayName}" into Slot 0${slotNum + 1}!`);
         }
-      } catch (err: any) {
-        console.error('Save import error:', err);
-        showToast(`Error parsing save file: ${err?.message || 'Invalid file format'}`);
+      } else {
+        showToast('Invalid save file format: missing artist career data.', 'error');
       }
+    } catch (err: any) {
+      console.error('Save import error:', err);
+      showToast(`Error parsing save file: ${err?.message || 'Invalid file format'}`, 'error');
+    } finally {
+      setIsImporting(false);
+      activeImportSlot.current = null;
+      // Clear file input AFTER async reading completes so mobile Safari / Android WebViews do not invalidate the File handle mid-read
+      try {
+        inputEl.value = '';
+      } catch {}
     }
   };
 
@@ -325,7 +350,13 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
 
       {/* Notification Toast */}
       {toastMessage && (
-        <div className="fixed bottom-5 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-sm z-50 px-4 py-3.5 rounded-2xl bg-indigo-600 border border-indigo-400/40 text-white font-semibold text-xs shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-bottom duration-300">
+        <div
+          className={`fixed bottom-5 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-sm z-50 px-4 py-3.5 rounded-2xl text-white font-semibold text-xs shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-bottom duration-300 border ${
+            toastType === 'error'
+              ? 'bg-red-600 border-red-400/40'
+              : 'bg-indigo-600 border-indigo-400/40'
+          }`}
+        >
           <Icons.Check size={16} className="shrink-0" />
           <span className="leading-snug">{toastMessage}</span>
         </div>

@@ -3534,7 +3534,9 @@ export const getAIChartCoverArt = (
   isAlbum?: boolean
 ): string => {
   if (!artistName) return defaultLogo;
-  const normalized = artistName.trim().toLowerCase().replace(/\s+/g, ' ');
+  const artistStr = typeof artistName === 'string' ? artistName : String(artistName);
+  const normalized = artistStr.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!normalized) return defaultLogo;
   const stripped = normalized.replace(/[,.]/g, '').replace(/\s+/g, ' ').trim();
   // Handle featuring / collaboration strings cleanly without breaking "Tyler, The Creator"
   const primary = normalized.split(/\s+(?:feat\.?|ft\.?|featuring|with|&|x)\s+/i)[0]?.trim();
@@ -3547,7 +3549,7 @@ export const getAIChartCoverArt = (
     (primaryStripped && AI_CHART_ARTIST_AVATARS[primaryStripped] ? primaryStripped : '');
 
   if (itemTitle && (matchedKey === 'madison beer' || matchedKey === 'lizzo')) {
-    const cleanItem = itemTitle.trim().toLowerCase();
+    const cleanItem = (typeof itemTitle === 'string' ? itemTitle : String(itemTitle)).trim().toLowerCase();
     if (matchedKey === 'madison beer') {
       if (cleanItem === 'life support') {
         return ALBUM_COVERS['Life Support'];

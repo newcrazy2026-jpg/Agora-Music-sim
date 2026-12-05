@@ -254,27 +254,30 @@ function pruneArtistProfile(artist: any) {
     let payloadSize = JSON.stringify(pruned).length;
     if (payloadSize > 750000 && pruned.songs) {
       // Deep prune emergency pass for mega-discographies
-      pruned.songs = pruned.songs.map((song: any) => ({
-        ...song,
-        dailyStreamGains: (song.dailyStreamGains || []).slice(-30),
-        dailyFilteredStreamGains: (song.dailyFilteredStreamGains || []).slice(-30),
-        dailyAppleMusicStreamGains: (song.dailyAppleMusicStreamGains || []).slice(-30),
-        dailyAmazonMusicStreamGains: (song.dailyAmazonMusicStreamGains || []).slice(-30),
-        dailyYoutubeMusicStreamGains: (song.dailyYoutubeMusicStreamGains || []).slice(-30),
-        dailySoundCloudStreamGains: (song.dailySoundCloudStreamGains || []).slice(-30),
-        dailyItunesSalesGains: (song.dailyItunesSalesGains || []).slice(-30),
-        dailySalesGains: (song.dailySalesGains || []).slice(-30),
-        dailyUsaSalesGains: (song.dailyUsaSalesGains || []).slice(-30),
-        dailyUkSalesGains: (song.dailyUkSalesGains || []).slice(-30),
-        dailyRadioSpins: (song.dailyRadioSpins || []).slice(-30),
-        dailyPreSaveGains: (song.dailyPreSaveGains || []).slice(-30)
-      }));
+      pruned.songs = pruned.songs.map((song: any) => {
+        if (!song || typeof song !== 'object') return song;
+        return {
+          ...song,
+          dailyStreamGains: (song.dailyStreamGains || []).slice(-30),
+          dailyFilteredStreamGains: (song.dailyFilteredStreamGains || []).slice(-30),
+          dailyAppleMusicStreamGains: (song.dailyAppleMusicStreamGains || []).slice(-30),
+          dailyAmazonMusicStreamGains: (song.dailyAmazonMusicStreamGains || []).slice(-30),
+          dailyYoutubeMusicStreamGains: (song.dailyYoutubeMusicStreamGains || []).slice(-30),
+          dailySoundCloudStreamGains: (song.dailySoundCloudStreamGains || []).slice(-30),
+          dailyItunesSalesGains: (song.dailyItunesSalesGains || []).slice(-30),
+          dailySalesGains: (song.dailySalesGains || []).slice(-30),
+          dailyUsaSalesGains: (song.dailyUsaSalesGains || []).slice(-30),
+          dailyUkSalesGains: (song.dailyUkSalesGains || []).slice(-30),
+          dailyRadioSpins: (song.dailyRadioSpins || []).slice(-30),
+          dailyPreSaveGains: (song.dailyPreSaveGains || []).slice(-30)
+        };
+      });
       // If payload is still heavy, strip all non-player entries from older weeks to keep size small while retaining 100% of player history
       const stripCompetitors = (arr: any[] | undefined) => {
         if (!arr) return [];
         return arr.map((week: any) => ({
           ...week,
-          entries: (week.entries || []).filter((e: any) => e.isPlayer === true)
+          entries: (week.entries || []).filter((e: any) => e && e.isPlayer === true)
         }));
       };
       pruned.billboardHistory = stripCompetitors(pruned.billboardHistory);
@@ -289,7 +292,87 @@ function pruneArtistProfile(artist: any) {
       pruned.billboardGlobalExclUsHistory = stripCompetitors(pruned.billboardGlobalExclUsHistory);
       pruned.ukSinglesHistory = stripCompetitors(pruned.ukSinglesHistory);
       pruned.ukAlbumsHistory = stripCompetitors(pruned.ukAlbumsHistory);
+      pruned.billboardKoreaHistory = stripCompetitors(pruned.billboardKoreaHistory);
+      pruned.circleDigitalHistory = stripCompetitors(pruned.circleDigitalHistory);
+      pruned.circleAlbumHistory = stripCompetitors(pruned.circleAlbumHistory);
+      pruned.canadianHot100History = stripCompetitors(pruned.canadianHot100History);
+      pruned.canadianAlbumsHistory = stripCompetitors(pruned.canadianAlbumsHistory);
       pruned.tweets = (pruned.tweets || []).slice(0, 40);
+      payloadSize = JSON.stringify(pruned).length;
+    }
+
+    const isLargeDataUri = (val: unknown, threshold = 45000): boolean =>
+      typeof val === 'string' && val.startsWith('data:') && val.length > threshold;
+
+    // Strip heavy inline base64 images from Firestore copy only (IndexedDB & exported save files retain 100% of images)
+    if (payloadSize > 850000) {
+      if (Array.isArray(pruned.youtubeVideos)) {
+        pruned.youtubeVideos = pruned.youtubeVideos.map((v: any) => {
+          if (!v || typeof v !== 'object') return v;
+          if (isLargeDataUri(v.thumbnail, 10000)) {
+            return { ...v, thumbnail: null };
+          }
+          return v;
+        });
+      }
+      if (Array.isArray(pruned.instagramPosts)) {
+        pruned.instagramPosts = pruned.instagramPosts.map((p: any) =>
+          p && typeof p === 'object' && isLargeDataUri(p.media, 10000) ? { ...p, media: null } : p
+        );
+      }
+      if (Array.isArray(pruned.instagramStories)) {
+        pruned.instagramStories = pruned.instagramStories.map((s: any) =>
+          s && typeof s === 'object' && isLargeDataUri(s.media, 10000) ? { ...s, media: null } : s
+        );
+      }
+      if (Array.isArray(pruned.merch)) {
+        pruned.merch = pruned.merch.map((m: any) =>
+          m && typeof m === 'object' && isLargeDataUri(m.image, 10000) ? { ...m, image: null } : m
+        );
+      }
+      if (Array.isArray(pruned.songs)) {
+        pruned.songs = pruned.songs.map((song: any) => {
+          if (!song || typeof song !== 'object') return song;
+          return {
+            ...song,
+            coverArt: isLargeDataUri(song.coverArt, 30000) ? null : song.coverArt,
+            originalCoverArt: isLargeDataUri(song.originalCoverArt, 10000) ? null : song.originalCoverArt,
+          };
+        });
+      }
+      if (Array.isArray(pruned.groupMembers)) {
+        pruned.groupMembers = pruned.groupMembers.map((m: any) => {
+          if (!m || typeof m !== 'object') return m;
+          return {
+            ...m,
+            avatar: isLargeDataUri(m.avatar, 30000) ? null : m.avatar,
+            headerPic: isLargeDataUri(m.headerPic, 30000) ? null : m.headerPic,
+          };
+        });
+      }
+      payloadSize = JSON.stringify(pruned).length;
+    }
+
+    if (payloadSize > 850000) {
+      if (isLargeDataUri(pruned.storeBanner, 10000)) pruned.storeBanner = null;
+      if (isLargeDataUri(pruned.youtubeHeaderPic, 10000)) pruned.youtubeHeaderPic = null;
+      if (isLargeDataUri(pruned.youtubeProfilePic, 10000)) pruned.youtubeProfilePic = null;
+      if (isLargeDataUri(pruned.headerPic, 20000)) pruned.headerPic = null;
+      if (isLargeDataUri(pruned.profilePic, 20000)) pruned.profilePic = null;
+      if (Array.isArray(pruned.songs)) {
+        pruned.songs = pruned.songs.map((song: any) =>
+          song && typeof song === 'object' && isLargeDataUri(song.coverArt, 1000)
+            ? { ...song, coverArt: null, originalCoverArt: null }
+            : song
+        );
+      }
+      payloadSize = JSON.stringify(pruned).length;
+    }
+
+    if (payloadSize > 880000) {
+      pruned.tweets = (pruned.tweets || []).slice(0, 15);
+      pruned.emails = (pruned.emails || []).slice(-25);
+      pruned.notifications = [];
     }
   } catch (e) {
     // Non-blocking catch

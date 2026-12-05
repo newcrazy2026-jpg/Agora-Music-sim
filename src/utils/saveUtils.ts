@@ -328,20 +328,34 @@ function repairSaveJsonText(raw: string): string {
   while (i < len) {
     const ch = raw[i];
     if (ch === '"') {
-      const start = i;
+      out.push('"');
       i++;
       while (i < len) {
         const c = raw[i];
         if (c === '\\') {
-          i += 2;
+          if (i + 1 < len) {
+            out.push(c, raw[i + 1]);
+            i += 2;
+          } else {
+            out.push('\\\\');
+            i++;
+          }
         } else if (c === '"') {
+          out.push('"');
           i++;
           break;
         } else {
+          const code = c.charCodeAt(0);
+          if (code < 0x20) {
+            if (c === '\n') out.push('\\n');
+            else if (c === '\r') out.push('\\r');
+            else if (c === '\t') out.push('\\t');
+          } else {
+            out.push(c);
+          }
           i++;
         }
       }
-      out.push(raw.slice(start, i));
       continue;
     }
 
@@ -417,6 +431,37 @@ function repairSaveJsonText(raw: string): string {
   return finalOut.join('');
 }
 
+function tryParseWithRepair(text: string): any {
+  try {
+    return JSON.parse(text);
+  } catch (initialErr) {
+    try {
+      return JSON.parse(repairSaveJsonText(text));
+    } catch {
+      // Try extracting JSON object/array wrapped inside markdown fences or outer text
+      const firstBrace = text.indexOf('{');
+      const firstBracket = text.indexOf('[');
+      const startIdx =
+        firstBrace !== -1 && firstBracket !== -1
+          ? Math.min(firstBrace, firstBracket)
+          : Math.max(firstBrace, firstBracket);
+      if (startIdx !== -1) {
+        const endChar = text[startIdx] === '{' ? '}' : ']';
+        const lastEnd = text.lastIndexOf(endChar);
+        if (lastEnd > startIdx) {
+          const sliced = text.slice(startIdx, lastEnd + 1);
+          try {
+            return JSON.parse(sliced);
+          } catch {
+            return JSON.parse(repairSaveJsonText(sliced));
+          }
+        }
+      }
+      throw initialErr;
+    }
+  }
+}
+
 function isArtistLikeObject(obj: any): boolean {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
   return Boolean(
@@ -431,10 +476,21 @@ function isArtistLikeObject(obj: any): boolean {
   );
 }
 
+function pickBestSlotCandidate(items: any[]): any | null {
+  const validItems = items.filter((item) => item && typeof item === 'object');
+  const slotWithArtist =
+    validItems.find((item) => item.artist && typeof item.artist === 'object' && !item.isEmpty) ||
+    validItems.find((item) => item.artist && typeof item.artist === 'object') ||
+    validItems.find((item) => isArtistLikeObject(item));
+  if (!slotWithArtist) return null;
+  return slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+}
+
 /**
  * Parses and restores an imported save file (either standard .json or gzip-compressed .json.gz).
  * Restores 100% of deduplicated image assets across all songs, charts, and media.
- * Automatically repairs corrupted save files containing literal undefined/NaN/Infinity values or trailing commas.
+ * Automatically repairs corrupted save files containing literal undefined/NaN/Infinity values,
+ * unescaped control characters, trailing commas, or wrapped envelopes.
  */
 export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   let jsonText = await decompressBlob(fileOrBlob);
@@ -456,25 +512,16 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
 
   let parsed: any;
   try {
-    parsed = JSON.parse(jsonText);
-  } catch (initialErr: any) {
-    try {
-      const repaired = repairSaveJsonText(jsonText);
-      parsed = JSON.parse(repaired);
-    } catch {
-      throw new Error(`Failed to parse save file JSON: ${initialErr?.message || String(initialErr)}`);
-    }
+    parsed = tryParseWithRepair(jsonText);
+  } catch (err: any) {
+    throw new Error(`Failed to parse save file JSON: ${err?.message || String(err)}`);
   }
 
-  for (let depth = 0; depth < 2 && typeof parsed === 'string'; depth++) {
+  for (let depth = 0; depth < 3 && typeof parsed === 'string'; depth++) {
     try {
-      parsed = JSON.parse(parsed);
+      parsed = tryParseWithRepair(parsed);
     } catch {
-      try {
-        parsed = JSON.parse(repairSaveJsonText(parsed));
-      } catch {
-        break;
-      }
+      break;
     }
   }
 
@@ -490,49 +537,75 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
     ? restoreDeduplicatedImages(parsed)
     : parsed;
 
-  // Support importing wrapped slot objects, slot arrays, or { artist/profile/data/save/slot } envelopes
-  for (let depth = 0; depth < 4 && candidate && typeof candidate === 'object'; depth++) {
+  // Support importing wrapped slot objects, slot arrays/maps, or envelopes
+  for (let depth = 0; depth < 6 && candidate && typeof candidate === 'object'; depth++) {
     if (Array.isArray(candidate)) {
-      const slotWithArtist =
-        candidate.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty) ||
-        candidate.find((item: any) => isArtistLikeObject(item));
-      if (slotWithArtist) {
-        candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+      const picked = pickBestSlotCandidate(candidate);
+      if (picked) {
+        candidate = picked;
         continue;
       }
       break;
     }
 
     if (Array.isArray(candidate.slots)) {
-      const slotWithArtist =
-        candidate.slots.find((item: any) => item && typeof item === 'object' && item.artist && !item.isEmpty) ||
-        candidate.slots.find((item: any) => isArtistLikeObject(item));
-      if (slotWithArtist) {
-        candidate = slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+      const picked = pickBestSlotCandidate(candidate.slots);
+      if (picked) {
+        candidate = picked;
+        continue;
+      }
+    } else if (candidate.slots && typeof candidate.slots === 'object') {
+      const picked = pickBestSlotCandidate(Object.values(candidate.slots));
+      if (picked) {
+        candidate = picked;
         continue;
       }
     }
 
-    if (!candidate.stats && !candidate.songs) {
-      if (candidate.artist && typeof candidate.artist === 'object') {
-        candidate = candidate.artist;
-        continue;
+    if (!isArtistLikeObject(candidate)) {
+      const envelopeKeys = [
+        'artist',
+        'artistProfile',
+        'profile',
+        'career',
+        'save',
+        'saveSlot',
+        'slot',
+        'data',
+        'payload',
+        'result',
+        'value',
+        'state',
+      ];
+      let unwrapped = false;
+      for (const key of envelopeKeys) {
+        const inner = candidate[key];
+        if (!inner) continue;
+        if (typeof inner === 'string') {
+          try {
+            const innerParsed = tryParseWithRepair(inner);
+            if (innerParsed && typeof innerParsed === 'object') {
+              candidate = innerParsed;
+              unwrapped = true;
+              break;
+            }
+          } catch {}
+        } else if (typeof inner === 'object') {
+          candidate = inner;
+          unwrapped = true;
+          break;
+        }
       }
-      if (candidate.profile && typeof candidate.profile === 'object') {
-        candidate = candidate.profile;
-        continue;
-      }
-      if (candidate.data && typeof candidate.data === 'object') {
-        candidate = candidate.data;
-        continue;
-      }
-      if (candidate.save && typeof candidate.save === 'object') {
-        candidate = candidate.save;
-        continue;
-      }
-      if (candidate.slot && typeof candidate.slot === 'object') {
-        candidate = candidate.slot;
-        continue;
+      if (unwrapped) continue;
+
+      // Support numeric-keyed slot dictionary: { "0": { artist: ... }, "1": ... }
+      const objValues = Object.values(candidate);
+      if (objValues.length > 0 && objValues.every((v) => v && typeof v === 'object')) {
+        const picked = pickBestSlotCandidate(objValues);
+        if (picked) {
+          candidate = picked;
+          continue;
+        }
       }
     }
     break;

@@ -114,7 +114,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   );
   if (!hasCoreIdentity) return null;
 
-  const rawStats = (raw.stats && typeof raw.stats === 'object') ? raw.stats : {};
+  const rawStats = (raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats)) ? raw.stats : {};
   const currentYear = Math.max(1950, Math.floor(Number(raw.currentYear) || 2024));
   const rawMonth = Number(raw.currentMonth);
   const currentMonth = !isNaN(rawMonth) ? Math.min(11, Math.max(0, Math.floor(rawMonth))) : 0;
@@ -239,8 +239,9 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         const entries = Array.isArray(chart.entries) ? chart.entries : [];
         return {
           ...chart,
-          entries: entries.map((e: any) => {
-            if (!e || typeof e !== 'object') return e;
+          entries: entries
+            .filter((e: any) => e && typeof e === 'object')
+            .map((e: any) => {
             const titleLower = String(e.title || '').toLowerCase().trim();
             const canonTitle = titleLower.replace(' (deluxe)', '').replace(' (re-up)', '').trim();
             const entryArtist = String(e.artistName || '').toLowerCase().trim();
@@ -403,18 +404,64 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         }
       }
 
+      const toStringArray = (val: any): string[] | undefined => {
+        if (Array.isArray(val)) {
+          return val.map((x: any) => (typeof x === 'string' ? x.trim() : String(x ?? '').trim())).filter(Boolean);
+        }
+        if (typeof val === 'string' && val.trim()) {
+          return val.split(',').map((x: string) => x.trim()).filter(Boolean);
+        }
+        return undefined;
+      };
+
+      const normalizedReleaseDate = (() => {
+        const rd = cleanSong.releaseDate;
+        if (!rd) return undefined;
+        if (typeof rd === 'object' && typeof rd.year === 'number') {
+          const m = Number(rd.month);
+          const d = Number(rd.day);
+          return {
+            year: Math.max(1950, Math.floor(rd.year)),
+            month: !isNaN(m) ? Math.min(11, Math.max(0, Math.floor(m))) : 0,
+            day: !isNaN(d) ? Math.min(31, Math.max(1, Math.floor(d))) : 1,
+          };
+        }
+        if (typeof rd === 'string') {
+          const parsedDate = new Date(rd);
+          if (!isNaN(parsedDate.getTime())) {
+            return {
+              year: parsedDate.getFullYear(),
+              month: parsedDate.getMonth(),
+              day: parsedDate.getDate(),
+            };
+          }
+        }
+        return undefined;
+      })();
+
       return {
         ...cleanSong,
         id: s.id != null ? String(s.id) : `song-${Math.random().toString(36).substring(2, 9)}`,
         title: safeSongTitle || 'Untitled Track',
         projectTitle: finalProjectTitle,
         wasSingle: cleanSong.wasSingle || isSingleTrack,
+        coverArt: typeof s.coverArt === 'string' && s.coverArt ? s.coverArt : null,
+        originalCoverArt: typeof s.originalCoverArt === 'string' && s.originalCoverArt ? s.originalCoverArt : undefined,
+        featuredArtists: toStringArray(s.featuredArtists),
+        collabAlbumArtists: toStringArray(s.collabAlbumArtists),
+        releaseDate: normalizedReleaseDate,
         dailyStreamGains: Array.isArray(s.dailyStreamGains) ? s.dailyStreamGains : [],
+        dailyFilteredStreamGains: Array.isArray(s.dailyFilteredStreamGains) ? s.dailyFilteredStreamGains : [],
         dailySalesGains: Array.isArray(s.dailySalesGains) ? s.dailySalesGains : [],
         dailyAppleMusicStreamGains: Array.isArray(s.dailyAppleMusicStreamGains) ? s.dailyAppleMusicStreamGains : [],
         dailyAmazonMusicStreamGains: Array.isArray(s.dailyAmazonMusicStreamGains) ? s.dailyAmazonMusicStreamGains : [],
         dailyYoutubeMusicStreamGains: Array.isArray(s.dailyYoutubeMusicStreamGains) ? s.dailyYoutubeMusicStreamGains : [],
         dailySoundCloudStreamGains: Array.isArray(s.dailySoundCloudStreamGains) ? s.dailySoundCloudStreamGains : [],
+        dailyItunesSalesGains: Array.isArray(s.dailyItunesSalesGains) ? s.dailyItunesSalesGains : [],
+        dailyUsaSalesGains: Array.isArray(s.dailyUsaSalesGains) ? s.dailyUsaSalesGains : [],
+        dailyUkSalesGains: Array.isArray(s.dailyUkSalesGains) ? s.dailyUkSalesGains : [],
+        dailyRadioSpins: Array.isArray(s.dailyRadioSpins) ? s.dailyRadioSpins : [],
+        dailyPreSaveGains: Array.isArray(s.dailyPreSaveGains) ? s.dailyPreSaveGains : [],
         streams: Number(s.streams) || 0,
         sales: Number(s.sales) || 0,
         quality: Number(s.quality) || 50,
@@ -433,7 +480,16 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
       ...rawVideo,
       title: typeof rawVideo.title === 'string' ? rawVideo.title : String(rawVideo.title ?? ''),
     };
-    if (v.type !== 'Official Music Video' || !v.uploadDate) return v;
+    if (
+      v.type !== 'Official Music Video' ||
+      !v.uploadDate ||
+      typeof v.uploadDate !== 'object' ||
+      typeof v.uploadDate.year !== 'number' ||
+      typeof v.uploadDate.month !== 'number' ||
+      typeof v.uploadDate.day !== 'number'
+    ) {
+      return v;
+    }
     const upTotalDays = (v.uploadDate.year * 365) + (v.uploadDate.month * 30) + v.uploadDate.day;
     const daysSinceUpload = Math.max(0, curSimTotalDays - upTotalDays);
     if (daysSinceUpload < 1) return v;
@@ -626,58 +682,62 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     birthMonth,
     birthDay,
     mainGenre: raw.mainGenre || Genre.POP,
-    profilePic: raw.profilePic || null,
-    headerPic: raw.headerPic || null,
-    storeBanner: raw.storeBanner || null,
+    profilePic: (typeof raw.profilePic === 'string' && raw.profilePic) ? raw.profilePic : null,
+    headerPic: (typeof raw.headerPic === 'string' && raw.headerPic) ? raw.headerPic : null,
+    storeBanner: (typeof raw.storeBanner === 'string' && raw.storeBanner) ? raw.storeBanner : null,
     storeTagline: raw.storeTagline || 'Official Artist Merchandise Store',
     stats: syncMainFollowers(mergedStats),
     songs: normalizedSongsForProfile,
     youtubeVideos: normalizedYouTubeVideos,
-    youtubeShorts: Array.isArray(raw.youtubeShorts) ? raw.youtubeShorts : [],
-    youtubeReactions: Array.isArray(raw.youtubeReactions) ? raw.youtubeReactions : [],
+    youtubeShorts: Array.isArray(raw.youtubeShorts) ? raw.youtubeShorts.filter((x: any) => x && typeof x === 'object') : [],
+    youtubeReactions: Array.isArray(raw.youtubeReactions) ? raw.youtubeReactions.filter((x: any) => x && typeof x === 'object') : [],
     youtubeSoundUsage: (raw.youtubeSoundUsage && typeof raw.youtubeSoundUsage === 'object') ? raw.youtubeSoundUsage : {},
-    youtubeProfilePic: raw.youtubeProfilePic || null,
-    youtubeHeaderPic: raw.youtubeHeaderPic || null,
-    youtubeBio: raw.youtubeBio || '',
-    tiktokVideos: Array.isArray(raw.tiktokVideos) ? raw.tiktokVideos : [],
-    tiktokSounds: Array.isArray(raw.tiktokSounds) ? raw.tiktokSounds : [],
-    activeAirplay: Array.isArray(raw.activeAirplay) ? raw.activeAirplay : [],
-    radioStationRelationships: raw.radioStationRelationships || {},
+    youtubeProfilePic: (typeof raw.youtubeProfilePic === 'string' && raw.youtubeProfilePic) ? raw.youtubeProfilePic : null,
+    youtubeHeaderPic: (typeof raw.youtubeHeaderPic === 'string' && raw.youtubeHeaderPic) ? raw.youtubeHeaderPic : null,
+    youtubeBio: typeof raw.youtubeBio === 'string' ? raw.youtubeBio : '',
+    tiktokVideos: Array.isArray(raw.tiktokVideos) ? raw.tiktokVideos.filter((x: any) => x && typeof x === 'object') : [],
+    tiktokSounds: Array.isArray(raw.tiktokSounds) ? raw.tiktokSounds.filter((x: any) => x && typeof x === 'object') : [],
+    activeAirplay: Array.isArray(raw.activeAirplay) ? raw.activeAirplay.filter((x: any) => x && typeof x === 'object') : [],
+    radioStationRelationships: (raw.radioStationRelationships && typeof raw.radioStationRelationships === 'object') ? raw.radioStationRelationships : {},
     dailyStreamGains: Array.isArray(raw.dailyStreamGains) ? raw.dailyStreamGains : [],
     dailyAppleMusicStreamGains: Array.isArray(raw.dailyAppleMusicStreamGains) ? raw.dailyAppleMusicStreamGains : [],
     dailyAmazonMusicStreamGains: Array.isArray(raw.dailyAmazonMusicStreamGains) ? raw.dailyAmazonMusicStreamGains : [],
     dailyYoutubeMusicStreamGains: Array.isArray(raw.dailyYoutubeMusicStreamGains) ? raw.dailyYoutubeMusicStreamGains : [],
     dailySoundCloudStreamGains: Array.isArray(raw.dailySoundCloudStreamGains) ? raw.dailySoundCloudStreamGains : [],
     tweets: deduplicateTweets(rawTweetsForMigration.filter((t: any) => {
-      // Clean up premature Billboard 200 debut/status tweets for albums that have not released yet
-      if (t.id && (t.id.startsWith('cd-bb200-debut-') || t.id.startsWith('cd-bb200-status-'))) {
-        const albumMatch = normalizedSongsForProfile.find((s: any) => s.projectTitle && t.content && t.content.toLowerCase().includes(String(s.projectTitle).toLowerCase()));
-        if (albumMatch && albumMatch.projectTitle) {
-          if (!isAlbumReleased(normalizedSongsForProfile, albumMatch.projectTitle, currentYear, currentMonth, currentDay, true)) {
-            return false;
+      try {
+        // Clean up premature Billboard 200 debut/status tweets for albums that have not released yet
+        if (t.id && (t.id.startsWith('cd-bb200-debut-') || t.id.startsWith('cd-bb200-status-'))) {
+          const albumMatch = normalizedSongsForProfile.find((s: any) => s.projectTitle && t.content && t.content.toLowerCase().includes(String(s.projectTitle).toLowerCase()));
+          if (albumMatch && albumMatch.projectTitle) {
+            if (!isAlbumReleased(normalizedSongsForProfile, albumMatch.projectTitle, currentYear, currentMonth, currentDay, true)) {
+              return false;
+            }
           }
         }
-      }
-      // Clean up album bomb and album-specific tweets for singles
-      if (t.id && (
-        t.id.startsWith('cd-uk-album-top40-all-') ||
-        t.id.startsWith('cd-album-top50-all-') ||
-        t.id.startsWith('cd-biggest-album-debut-') ||
-        t.id.startsWith('cd-weekly-albums-no1-') ||
-        t.id.startsWith('cd-uk-top3-occupy-')
-      )) {
-        const matchSong = normalizedSongsForProfile.find((s: any) => t.content && (
-          (s.projectTitle && t.content.toLowerCase().includes(String(s.projectTitle).toLowerCase())) ||
-          (s.title && t.content.toLowerCase().includes(String(s.title).toLowerCase()))
-        ));
-        if (matchSong) {
-          const projectSongs = normalizedSongsForProfile.filter((s: any) => s.projectTitle && s.projectTitle === matchSong.projectTitle);
-          if (projectSongs.length <= 1 || matchSong.wasSingle || matchSong.releaseType === ReleaseType.SINGLE) {
-            return false;
+        // Clean up album bomb and album-specific tweets for singles
+        if (t.id && (
+          t.id.startsWith('cd-uk-album-top40-all-') ||
+          t.id.startsWith('cd-album-top50-all-') ||
+          t.id.startsWith('cd-biggest-album-debut-') ||
+          t.id.startsWith('cd-weekly-albums-no1-') ||
+          t.id.startsWith('cd-uk-top3-occupy-')
+        )) {
+          const matchSong = normalizedSongsForProfile.find((s: any) => t.content && (
+            (s.projectTitle && t.content.toLowerCase().includes(String(s.projectTitle).toLowerCase())) ||
+            (s.title && t.content.toLowerCase().includes(String(s.title).toLowerCase()))
+          ));
+          if (matchSong) {
+            const projectSongs = normalizedSongsForProfile.filter((s: any) => s.projectTitle && s.projectTitle === matchSong.projectTitle);
+            if (projectSongs.length <= 1 || matchSong.wasSingle || matchSong.releaseType === ReleaseType.SINGLE) {
+              return false;
+            }
           }
         }
+        return true;
+      } catch {
+        return true;
       }
-      return true;
     }).map((t: any) => {
       try {
       let updatedT = { ...t };
@@ -963,13 +1023,13 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     circleDigitalHistory: normalizeChartHistory(raw.circleDigitalHistory, false, CIRCLE_CHART_LOGO),
     circleAlbumHistory: normalizeChartHistory(raw.circleAlbumHistory, true, CIRCLE_CHART_LOGO),
     lastBillboardUpdateDay: Number(raw.lastBillboardUpdateDay) || totalDays,
-    playlistPlacements: Array.isArray(raw.playlistPlacements) ? raw.playlistPlacements : [],
-    merch: Array.isArray(raw.merch) ? raw.merch : [],
-    tours: Array.isArray(raw.tours) ? raw.tours : [],
-    concertFilms: Array.isArray(raw.concertFilms) ? raw.concertFilms : [],
-    instagramPosts: Array.isArray(raw.instagramPosts) ? raw.instagramPosts : [],
-    instagramStories: Array.isArray(raw.instagramStories) ? raw.instagramStories : [],
-    snapchatStories: Array.isArray(raw.snapchatStories) ? raw.snapchatStories : [],
+    playlistPlacements: Array.isArray(raw.playlistPlacements) ? raw.playlistPlacements.filter((x: any) => x && typeof x === 'object') : [],
+    merch: Array.isArray(raw.merch) ? raw.merch.filter((x: any) => x && typeof x === 'object') : [],
+    tours: Array.isArray(raw.tours) ? raw.tours.filter((x: any) => x && typeof x === 'object') : [],
+    concertFilms: Array.isArray(raw.concertFilms) ? raw.concertFilms.filter((x: any) => x && typeof x === 'object') : [],
+    instagramPosts: Array.isArray(raw.instagramPosts) ? raw.instagramPosts.filter((x: any) => x && typeof x === 'object') : [],
+    instagramStories: Array.isArray(raw.instagramStories) ? raw.instagramStories.filter((x: any) => x && typeof x === 'object') : [],
+    snapchatStories: Array.isArray(raw.snapchatStories) ? raw.snapchatStories.filter((x: any) => x && typeof x === 'object') : [],
     snapchatRevenueHistory: Array.isArray(raw.snapchatRevenueHistory) ? raw.snapchatRevenueHistory : [],
     achievedMilestones: Array.isArray(raw.achievedMilestones) ? raw.achievedMilestones : [],
     activeBoosts: Array.isArray(raw.activeBoosts) ? raw.activeBoosts.filter((b: any) => {
@@ -990,26 +1050,26 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         !bSource.includes('twitter')
       );
     }) : [],
-    grammyHistory: Array.isArray(raw.grammyHistory) ? raw.grammyHistory : [],
+    grammyHistory: Array.isArray(raw.grammyHistory) ? raw.grammyHistory.filter((x: any) => x && typeof x === 'object') : [],
     grammySubmissions: Array.isArray(raw.grammySubmissions) ? raw.grammySubmissions : [],
     grammyAllNominationsByYear: raw.grammyAllNominationsByYear && typeof raw.grammyAllNominationsByYear === 'object' ? raw.grammyAllNominationsByYear : {},
     grammySubmissionPendingTweet: Boolean(raw.grammySubmissionPendingTweet),
     grammySubmissionsTweetedYear: raw.grammySubmissionsTweetedYear,
-    vmaHistory: Array.isArray(raw.vmaHistory) ? raw.vmaHistory : [],
+    vmaHistory: Array.isArray(raw.vmaHistory) ? raw.vmaHistory.filter((x: any) => x && typeof x === 'object') : [],
     vmaSubmissions: Array.isArray(raw.vmaSubmissions) ? raw.vmaSubmissions : [],
-    bbmaHistory: Array.isArray(raw.bbmaHistory) ? raw.bbmaHistory : [],
+    bbmaHistory: Array.isArray(raw.bbmaHistory) ? raw.bbmaHistory.filter((x: any) => x && typeof x === 'object') : [],
     bbmaSubmissions: Array.isArray(raw.bbmaSubmissions) ? raw.bbmaSubmissions : [],
     contract: raw.contract || undefined,
-    brandDeals: Array.isArray(raw.brandDeals) ? raw.brandDeals : [],
+    brandDeals: Array.isArray(raw.brandDeals) ? raw.brandDeals.filter((x: any) => x && typeof x === 'object') : [],
     brandRelationships: raw.brandRelationships || {},
-    fashionHistory: Array.isArray(raw.fashionHistory) ? raw.fashionHistory : [],
-    festivalHistory: Array.isArray(raw.festivalHistory) ? raw.festivalHistory : [],
-    bookedFestivals: Array.isArray(raw.bookedFestivals) ? raw.bookedFestivals : [],
-    emails: Array.isArray(raw.emails) ? raw.emails : [],
-    licensedSongs: Array.isArray(raw.licensedSongs) ? raw.licensedSongs : [],
-    activeSyncDeals: Array.isArray(raw.activeSyncDeals) ? raw.activeSyncDeals : [],
+    fashionHistory: Array.isArray(raw.fashionHistory) ? raw.fashionHistory.filter((x: any) => x && typeof x === 'object') : [],
+    festivalHistory: Array.isArray(raw.festivalHistory) ? raw.festivalHistory.filter((x: any) => x && typeof x === 'object') : [],
+    bookedFestivals: Array.isArray(raw.bookedFestivals) ? raw.bookedFestivals.filter((x: any) => x && typeof x === 'object') : [],
+    emails: Array.isArray(raw.emails) ? raw.emails.filter((x: any) => x && typeof x === 'object') : [],
+    licensedSongs: Array.isArray(raw.licensedSongs) ? raw.licensedSongs.filter((x: any) => x && typeof x === 'object') : [],
+    activeSyncDeals: Array.isArray(raw.activeSyncDeals) ? raw.activeSyncDeals.filter((x: any) => x && typeof x === 'object') : [],
     activeFilmShoot: raw.activeFilmShoot || undefined,
-    completedFilms: Array.isArray(raw.completedFilms) ? raw.completedFilms : [],
+    completedFilms: Array.isArray(raw.completedFilms) ? raw.completedFilms.filter((x: any) => x && typeof x === 'object') : [],
     peakMonthlyListeners: (() => {
       const rawPeak = Number(raw.peakMonthlyListeners) || Number(mergedStats.monthlyListeners) || 0;
       if (mergedStats.streams > 0 && rawPeak > Math.floor(mergedStats.streams / 3.0)) {
@@ -1136,6 +1196,7 @@ const App: React.FC = () => {
   isStorageReadyRef.current = isStorageReady;
 
   const storageInitPromiseRef = useRef<Promise<void> | null>(null);
+  const userModifiedSlotsRef = useRef<Set<number>>(new Set());
 
   // Restore 100% full career saves from IndexedDB on startup and refresh
   useEffect(() => {
@@ -1380,6 +1441,9 @@ const App: React.FC = () => {
           const currentLocalSlots = slotsRef.current.length > 0 ? slotsRef.current : loadInitialSlots();
           const mergedSlots = dbSlots.map((dbSlot, idx) => {
             const localSlot = currentLocalSlots.find(s => s.id === dbSlot.id) || currentLocalSlots[idx];
+            if (userModifiedSlotsRef.current.has(dbSlot.id) && localSlot) {
+              return localSlot;
+            }
             if (!localSlot || localSlot.isEmpty || !localSlot.artist) {
               return dbSlot;
             }
@@ -1493,6 +1557,7 @@ const App: React.FC = () => {
 
 
   const handleDeleteSlot = async (slotId: number) => {
+    userModifiedSlotsRef.current.add(slotId);
     const baseSlots = slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots;
     const updatedSlots = baseSlots.map(slot => 
       slot.id === slotId ? { id: slotId, isEmpty: true } : slot
@@ -3088,7 +3153,7 @@ const App: React.FC = () => {
         }
         const latestCanHot100 = artist.canadianHot100History?.[artist.canadianHot100History.length - 1];
         const isStaleCanHot100 = !artist.canadianHot100History || artist.canadianHot100History.length === 0 || Boolean(
-          latestCanHot100?.entries?.some(e => !e.isPlayer && e.songId?.startsWith('ai-bb-song-all-'))
+          latestCanHot100?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
         );
         if (isStaleCanHot100) {
           const freshList = safeChartList(() => generateBillboardChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, false, false, false, true));
@@ -3101,7 +3166,7 @@ const App: React.FC = () => {
         }
         const latestCanAlbums = artist.canadianAlbumsHistory?.[artist.canadianAlbumsHistory.length - 1];
         const isStaleCanAlbums = !artist.canadianAlbumsHistory || artist.canadianAlbumsHistory.length === 0 || Boolean(
-          latestCanAlbums?.entries?.some(e => !e.isPlayer && e.albumId?.startsWith('ai-bb200-album-'))
+          latestCanAlbums?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
         );
         if (isStaleCanAlbums) {
           const freshList = safeChartList(() => generateBillboard200Chart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, true));
@@ -3139,6 +3204,7 @@ const App: React.FC = () => {
     rawProfile: ArtistProfile
   ): Promise<{ success: boolean; error?: string; artistName?: string }> => {
     try {
+      userModifiedSlotsRef.current.add(id);
       const restored = (rawProfile._mediaMap || (rawProfile as any).__mediaMap)
         ? restoreDeduplicatedImages(rawProfile)
         : rawProfile;
@@ -3205,7 +3271,7 @@ const App: React.FC = () => {
         : safeChartList(() => generateCircleAlbumChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay));
       const latestImportedCanHot100 = profile.canadianHot100History?.[profile.canadianHot100History.length - 1];
       const isStaleImportedCanHot100 = !profile.canadianHot100History || profile.canadianHot100History.length === 0 || Boolean(
-        latestImportedCanHot100?.entries?.some(e => !e.isPlayer && e.songId?.startsWith('ai-bb-song-all-'))
+        latestImportedCanHot100?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
       );
       const historyCanadianHot100 = !isStaleImportedCanHot100
         ? profile.canadianHot100History!
@@ -3215,7 +3281,7 @@ const App: React.FC = () => {
 
       const latestImportedCanAlbums = profile.canadianAlbumsHistory?.[profile.canadianAlbumsHistory.length - 1];
       const isStaleImportedCanAlbums = !profile.canadianAlbumsHistory || profile.canadianAlbumsHistory.length === 0 || Boolean(
-        latestImportedCanAlbums?.entries?.some(e => !e.isPlayer && e.albumId?.startsWith('ai-bb200-album-'))
+        latestImportedCanAlbums?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
       );
       const historyCanadianAlbums = !isStaleImportedCanAlbums
         ? profile.canadianAlbumsHistory!

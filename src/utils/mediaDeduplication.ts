@@ -191,7 +191,12 @@ export function restoreDeduplicatedImages<T = any>(data: T): T {
     if (Array.isArray(current)) {
       for (let i = 0; i < current.length; i++) {
         const val = current[i];
-        if (typeof val === 'string' && val.startsWith('#img_') && mediaMap[val]) {
+        if (
+          typeof val === 'string' &&
+          val.startsWith('#img_') &&
+          Object.prototype.hasOwnProperty.call(mediaMap, val) &&
+          typeof mediaMap[val] === 'string'
+        ) {
           current[i] = mediaMap[val];
         } else if (val && typeof val === 'object' && !seen.has(val)) {
           seen.add(val);
@@ -202,7 +207,12 @@ export function restoreDeduplicatedImages<T = any>(data: T): T {
       for (const key of Object.keys(current)) {
         if (key === '_mediaMap' || key === '__mediaMap') continue;
         const val = current[key];
-        if (typeof val === 'string' && val.startsWith('#img_') && mediaMap[val]) {
+        if (
+          typeof val === 'string' &&
+          val.startsWith('#img_') &&
+          Object.prototype.hasOwnProperty.call(mediaMap, val) &&
+          typeof mediaMap[val] === 'string'
+        ) {
           current[key] = mediaMap[val];
         } else if (val && typeof val === 'object' && !seen.has(val)) {
           seen.add(val);
