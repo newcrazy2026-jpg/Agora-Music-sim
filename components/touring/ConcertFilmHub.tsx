@@ -22,6 +22,8 @@ import ConcertFilmPortfolioApp from './ConcertFilmPortfolioApp';
 import ConcertFilmBreakdownModal from './ConcertFilmBreakdownModal';
 import ConcertFilmPitchModal from './ConcertFilmPitchModal';
 import ConcertFilmAwardsView from './ConcertFilmAwardsView';
+import ImdbMobileView from './ImdbMobileView';
+import RottenTomatoesMobileView from './RottenTomatoesMobileView';
 
 interface ConcertFilmHubProps {
   artist: ArtistProfile;
@@ -39,7 +41,8 @@ const ConcertFilmHub: React.FC<ConcertFilmHubProps> = ({
   onUpdateArtist
 }) => {
   const films = artist.concertFilms || [];
-  const [subApp, setSubApp] = useState<'all' | 'breakdown' | 'awards' | 'studio'>(() => {
+  const totalPlayerMoviesCount = films.length + (artist.completedFilms?.length || 0);
+  const [subApp, setSubApp] = useState<'all' | 'breakdown' | 'awards' | 'imdb' | 'rotten_tomatoes' | 'studio'>(() => {
     if (preselectedTourId) return 'studio';
     return films.length > 0 ? 'all' : 'studio';
   });
@@ -385,11 +388,74 @@ const ConcertFilmHub: React.FC<ConcertFilmHubProps> = ({
             + Studio
           </button>
         </div>
+
+        {/* Player Film Databases: IMDb & Rotten Tomatoes */}
+        <div className="grid grid-cols-2 gap-1.5 mt-1.5">
+          <button
+            type="button"
+            onClick={() => setSubApp('imdb')}
+            className={`min-h-[36px] px-2.5 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
+              subApp === 'imdb'
+                ? 'bg-[#F5C518]/15 border-[#F5C518] text-white'
+                : 'bg-black/70 border-white/10 text-zinc-300 hover:border-white/25'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="px-1.5 py-0.5 rounded-[3px] bg-[#F5C518] text-black text-[10px] font-black tracking-tighter leading-none shrink-0"
+                style={{ fontFamily: 'Impact, "Arial Narrow", sans-serif' }}
+              >
+                IMDb
+              </span>
+              <span className="text-[11px] font-bold truncate">IMDb</span>
+            </span>
+            <span className="text-[10px] font-bold text-zinc-400 tabular-nums shrink-0">
+              {totalPlayerMoviesCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubApp('rotten_tomatoes')}
+            className={`min-h-[36px] px-2.5 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
+              subApp === 'rotten_tomatoes'
+                ? 'bg-[#FA320A]/15 border-[#FA320A] text-white'
+                : 'bg-black/70 border-white/10 text-zinc-300 hover:border-white/25'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden="true">
+                <path d="M12 5.5C17 5.5 21 9.2 21 14C21 18.8 17 22 12 22C7 22 3 18.8 3 14C3 9.2 7 5.5 12 5.5Z" fill="#FA320A" />
+                <path d="M12 2.5C12.3 4.2 13.5 5 16.5 4.7C14.7 6 13.4 6.7 12.2 7.5C12.8 6.4 12 5.8 11.2 7.4C10.2 6.2 8.7 5.7 7.2 5C9.8 4.8 11.3 4.1 12 2.5Z" fill="#16A34A" />
+              </svg>
+              <span className="text-[11px] font-bold truncate">Rotten Tomatoes</span>
+            </span>
+            <span className="text-[10px] font-bold text-zinc-400 tabular-nums shrink-0">
+              {totalPlayerMoviesCount}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Active Sub-App Body */}
-      <div className="flex-1 overflow-y-auto custom-scroll">
-        {subApp === 'studio' ? (
+      <div
+        className={`flex-1 ${
+          subApp === 'imdb' || subApp === 'rotten_tomatoes'
+            ? 'overflow-hidden flex flex-col'
+            : 'overflow-y-auto custom-scroll'
+        }`}
+      >
+        {subApp === 'imdb' ? (
+          <ImdbMobileView
+            artist={artist}
+            onGoToStudio={() => setSubApp('studio')}
+          />
+        ) : subApp === 'rotten_tomatoes' ? (
+          <RottenTomatoesMobileView
+            artist={artist}
+            onGoToStudio={() => setSubApp('studio')}
+          />
+        ) : subApp === 'studio' ? (
           <ConcertFilmStudioApp
             artist={artist}
             preselectedTourId={preselectedTourId}
