@@ -48,6 +48,7 @@ const GroupMemberManager = React.lazy(() => import('./GroupMemberManager').then(
 const SpotifyAlbumImporter = React.lazy(() => import('./SpotifyAlbumImporter').then(m => ({ default: m.SpotifyAlbumImporter })));
 const GeniusAlbumImporter = React.lazy(() => import('./GeniusAlbumImporter').then(m => ({ default: m.GeniusAlbumImporter })));
 const LabelHub = React.lazy(() => import('./LabelHub').then(m => ({ default: m.LabelHub })));
+const WikipediaApp = React.lazy(() => import('./WikipediaApp'));
 import { getCreativeSuggestions } from '../src/services/geminiService';
 import EvergreenHiatusModal from './EvergreenHiatusModal';
 
@@ -178,7 +179,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'label_hub' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'iheart' | 'amas' | 'juno' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'brand_deals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
-  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'discography' | 'itunes' | 'email' | 'country_popularity' | 'label_hub' | 'spotify_charts' | 'apple_music_charts' | null>(null);
+  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'label_hub' | 'spotify_charts' | 'apple_music_charts' | null>(null);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
   const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'other'>('hub');
   const [awardReturnTab, setAwardReturnTab] = useState<'dashboard' | 'distribution'>('dashboard');
@@ -2080,6 +2081,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   if (openApp === 'label_hub') return <React.Suspense fallback={<SubAppLoader />}><LabelHub artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'spotify_charts') return <React.Suspense fallback={<SubAppLoader />}><ChartsApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'apple_music_charts') return <React.Suspense fallback={<SubAppLoader />}><AppleMusicChartsApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></React.Suspense>;
+  if (openApp === 'wikipedia') return <React.Suspense fallback={<SubAppLoader />}><WikipediaApp artist={artist} initialSubjectId={artist.activeMemberPerspectiveId || 'main'} onBack={() => setOpenApp(null)} /></React.Suspense>;
 
 
   const isCoreHomeTab =
@@ -5469,6 +5471,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                         <div className="min-w-0 flex-1">
                           <h3 className="text-sm font-black text-white/90 group-hover:text-indigo-400 truncate">Discography</h3>
                           <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Lifetime Catalog & Songs</p>
+                        </div>
+                      </button>
+
+                      <button onClick={() => setOpenApp('wikipedia')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-white/30 cursor-pointer">
+                        <div className="w-12 h-12 rounded-xl bg-[#F8F9FA] flex items-center justify-center shadow-lg text-[#202122] font-serif font-bold text-xl border border-[#A2A9B1] shrink-0">W</div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-black text-white/90 group-hover:text-white truncate">Wikipedia</h3>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Artist Bio &amp; Full Discography</p>
                         </div>
                       </button>
 
