@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ArtistProfile } from '../types';
 import { Icons, REAL_ARTISTS, MONTHS, getAdjustedPlayerFactor, SPOTIFY_CHART_AI_COVER, getAIChartCoverArt } from '../constants';
-import { ChevronDown, ChevronLeft, ArrowDown, ArrowUp, Check, Menu, X, ArrowLeft } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ArrowDown, ArrowUp, Check, Menu, X, ArrowLeft, Search } from 'lucide-react';
 
 interface ChartsAppProps {
   artist: ArtistProfile;
@@ -31,6 +31,17 @@ const REGIONS = [
   'Philippines', 'Spain', 'Italy'
 ];
 
+const formatChartStreams = (num?: number) => {
+  if (num === undefined || num === null || num <= 0) return '0';
+  if (num >= 1000000) {
+    const tenths = Math.floor(num / 100000);
+    const whole = Math.floor(tenths / 10);
+    const dec = tenths % 10;
+    return dec === 0 ? `${whole} million` : `${whole}.${dec} million`;
+  }
+  return Math.floor(num).toLocaleString('en-US');
+};
+
 const QuestionCircle = () => (
   <span className="inline-flex items-center justify-center w-[12px] h-[12px] rounded-full border border-[#8f8f8f] text-[8.5px] font-bold text-[#757575] leading-none shrink-0">
     ?
@@ -47,22 +58,44 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [freqDropdownOpen, setFreqDropdownOpen] = useState(false);
   const [chartPickerOpen, setChartPickerOpen] = useState(false);
+  const [heroRegionDropdownOpen, setHeroRegionDropdownOpen] = useState(false);
   const [metricTooltip, setMetricTooltip] = useState<string | null>(null);
+  const [mineOnly, setMineOnly] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [heroSpotlightIdx, setHeroSpotlightIdx] = useState(0);
+
+  useEffect(() => {
+    setHeroSpotlightIdx(0);
+  }, [activeChart, chartCategory, chartFrequency]);
 
   const isWeekly = chartFrequency === 'weekly';
   const currentTotalDays = (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay;
   const lastFridayTotalDays = artist.lastBillboardUpdateDay || currentTotalDays;
   const rem = lastFridayTotalDays % 365;
-  const lastFridayMonth = Math.min(11, Math.floor(rem / 30));
+  const lastFridayMonth = Math.min(11, Math.max(0, Math.floor(rem / 30)));
   const lastFridayDay = Math.max(1, rem % 30 || 30);
+  const lastFridayYear = Math.floor(lastFridayTotalDays / 365) || artist.currentYear;
+
+  const weekStartTotalDays = Math.max(0, lastFridayTotalDays - 6);
+  const startRem = weekStartTotalDays % 365;
+  const weekStartMonth = Math.min(11, Math.max(0, Math.floor(startRem / 30)));
+  const weekStartDay = Math.max(1, startRem % 30 || 30);
 
   const datePillLabel = isWeekly
-    ? `${MONTHS[lastFridayMonth]} ${lastFridayDay}`
-    : `${MONTHS[artist.currentMonth]} ${artist.currentDay}`;
+    ? (weekStartMonth === lastFridayMonth
+        ? `${MONTHS[lastFridayMonth].slice(0, 3)} ${weekStartDay} - ${lastFridayDay}`
+        : `${MONTHS[weekStartMonth].slice(0, 3)} ${weekStartDay} - ${MONTHS[lastFridayMonth].slice(0, 3)} ${lastFridayDay}`)
+    : `${MONTHS[artist.currentMonth].slice(0, 3)} ${artist.currentDay}`;
 
-  const chartTitle = `${isWeekly ? 'Weekly' : 'Daily'} Top ${
-    chartCategory === 'songs' ? 'Songs' : chartCategory === 'albums' ? 'Albums' : 'Artists'
-  } ${activeChart}`;
+  const heroFullDateLabel = isWeekly
+    ? (weekStartMonth === lastFridayMonth
+        ? `${MONTHS[lastFridayMonth]} ${weekStartDay} - ${lastFridayDay}, ${lastFridayYear}`
+        : `${MONTHS[weekStartMonth]} ${weekStartDay} - ${MONTHS[lastFridayMonth]} ${lastFridayDay}, ${lastFridayYear}`)
+    : `${MONTHS[artist.currentMonth]} ${artist.currentDay}, ${artist.currentYear}`;
+
+  const chartCategoryTitle = chartCategory === 'songs' ? 'Top Songs' : chartCategory === 'albums' ? 'Top Albums' : 'Top Artists';
+  const chartTitle = `${isWeekly ? 'Weekly' : 'Daily'} ${chartCategoryTitle} ${activeChart}`;
 
   const chartSubtitle = `Your ${isWeekly ? 'weekly' : 'daily'} update of the most played ${
     chartCategory === 'songs' ? 'tracks' : chartCategory === 'albums' ? 'albums' : 'artists'
@@ -238,7 +271,7 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
         rank: 0,
         lastRank: 0,
         title: artist.name,
-        artistName: `${(artist.stats.monthlyListeners || 0).toLocaleString()} Monthly Listeners`,
+        artistName: `${formatChartStreams(artist.stats.monthlyListeners || 0)} Monthly Listeners`,
         coverArt: artist.profilePic,
         isPlayer: true,
         peak: 1,
@@ -354,7 +387,7 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
         rank: 0,
         lastRank: 0,
         title,
-        artistName: chartCategory === 'artists' ? `${(Math.floor(filteredStreams * 1.8)).toLocaleString()} Monthly Listeners` : artistObj.name,
+        artistName: chartCategory === 'artists' ? `${formatChartStreams(Math.floor(filteredStreams * 1.8))} Monthly Listeners` : artistObj.name,
         coverArt: getAIChartCoverArt(artistObj.name, SPOTIFY_CHART_AI_COVER, title, chartCategory === 'albums'),
         isPlayer: false,
         peak,
@@ -384,31 +417,49 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
     });
   }, [artist, activeChart, chartCategory, chartFrequency, chartLimit, currentTotalDays, lastFridayTotalDays, isWeekly]);
 
+  const displayedEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return spotifyChartData.filter((entry) => {
+      if (mineOnly && !entry.isPlayer) return false;
+      if (q && !entry.title.toLowerCase().includes(q) && !entry.artistName.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [spotifyChartData, mineOnly, searchQuery]);
+
+  const heroEntry = spotifyChartData[heroSpotlightIdx] || spotifyChartData[0] || null;
+  const heroHeadline = heroEntry
+    ? chartCategory === 'artists'
+      ? `${heroEntry.title} is #${heroEntry.rank} on ${chartCategoryTitle} ${activeChart}`
+      : `“${heroEntry.title}” by ${heroEntry.artistName} is #${heroEntry.rank} on ${chartCategoryTitle} ${activeChart}`
+    : `${chartCategoryTitle} ${activeChart}`;
+
   const renderMovementBadge = (entry: ChartEntry) => {
     if (entry.lastRank === null) {
       return (
-        <span className="inline-flex items-center justify-center rounded-full bg-[#dbeafe] text-[#1d4ed8] px-1.5 h-[18px] text-[8.5px] font-bold leading-none">
-          New
+        <span className="inline-flex items-center justify-center rounded-full bg-[#e0f2fe] text-[#0369a1] px-2 h-[20px] text-[9.5px] font-extrabold uppercase tracking-wide leading-none">
+          NEW
         </span>
       );
     }
     if (entry.lastRank === entry.rank) {
       return (
-        <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-[#f2f2f2] text-[#777777] text-[10px] font-bold leading-none">
+        <span className="inline-flex items-center justify-center rounded-full bg-[#f3f4f6] text-[#525252] px-2 h-[20px] text-[10.5px] font-bold leading-none">
           –
         </span>
       );
     }
     if (entry.lastRank > entry.rank) {
       return (
-        <span className="inline-flex items-center justify-center gap-0.5 rounded-full bg-[#e2f6ea] text-[#178a44] px-1.5 h-[18px] text-[9px] font-bold leading-none tabular-nums">
+        <span className="inline-flex items-center justify-center gap-0.5 rounded-full bg-[#dcfce7] text-[#15803d] px-2 h-[20px] text-[10.5px] font-bold leading-none tabular-nums">
           <ArrowUp className="w-2.5 h-2.5 stroke-[2.5]" />
           <span>{entry.lastRank - entry.rank}</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center justify-center gap-0.5 rounded-full bg-[#fdeaea] text-[#d92d20] px-1.5 h-[18px] text-[9px] font-bold leading-none tabular-nums">
+      <span className="inline-flex items-center justify-center gap-0.5 rounded-full bg-[#fee2e2] text-[#dc2626] px-2 h-[20px] text-[10.5px] font-bold leading-none tabular-nums">
         <ArrowDown className="w-2.5 h-2.5 stroke-[2.5]" />
         <span>{entry.rank - entry.lastRank}</span>
       </span>
@@ -438,6 +489,7 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
                 setMenuOpen((prev) => !prev);
                 setFreqDropdownOpen(false);
                 setChartPickerOpen(false);
+                setHeroRegionDropdownOpen(false);
               }}
               className="flex items-center gap-2 cursor-pointer"
             >
@@ -464,6 +516,7 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
                 setMenuOpen((prev) => !prev);
                 setFreqDropdownOpen(false);
                 setChartPickerOpen(false);
+                setHeroRegionDropdownOpen(false);
               }}
               title="Open Charts Menu"
               aria-label="Open Charts Menu"
@@ -605,149 +658,43 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
           </div>
         )}
 
-        {/* Exact Spotify Charts Header */}
-        <header className="bg-white px-4 pt-4 pb-3 shrink-0 relative z-30">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setChartPickerOpen((prev) => !prev);
-                setFreqDropdownOpen(false);
-              }}
-              className={`${
-                chartTitle.length > 26 ? 'text-[16px]' : chartTitle.length > 20 ? 'text-[18.5px]' : 'text-[22px]'
-              } font-extrabold tracking-[-0.03em] text-[#111111] leading-tight text-left hover:opacity-75 transition-opacity cursor-pointer break-words min-w-0`}
-            >
-              {chartTitle}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setChartPickerOpen((prev) => !prev);
-                setFreqDropdownOpen(false);
-              }}
-              title="Chart Options & Territories"
-              aria-label="Chart Options & Territories"
-              className="w-[26px] h-[26px] rounded-full border-[1.5px] border-[#333333] flex items-center justify-center text-[#333333] hover:bg-zinc-100 transition-colors shrink-0 cursor-pointer"
-            >
-              <ArrowDown className="w-3.5 h-3.5 stroke-[2]" />
-            </button>
-          </div>
-
-          <p className="text-[11.5px] font-normal text-[#5e5e5e] leading-snug mt-1">
-            {chartSubtitle}
-          </p>
-
-          {/* Two Outlined Rounded Pills */}
-          <div className="flex items-center gap-2 mt-3 relative">
-            {/* Pill 1: Daily / Weekly */}
-            <div className="relative">
+        {/* Main Scrollable Content (New Spotify Charts Look) */}
+        <div
+          className="flex-1 overflow-y-auto bg-white custom-scroll"
+          onClick={() => {
+            if (freqDropdownOpen) setFreqDropdownOpen(false);
+            if (chartPickerOpen) setChartPickerOpen(false);
+            if (heroRegionDropdownOpen) setHeroRegionDropdownOpen(false);
+          }}
+        >
+          {/* Warm Bronze Hero Banner */}
+          <section className="bg-[#966d42] text-white px-4 pt-3.5 pb-4 relative">
+            {/* Outlined Region Selector Box */}
+            <div className="relative inline-block w-[205px] max-w-[66%]" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
                 onClick={() => {
-                  setFreqDropdownOpen((prev) => !prev);
+                  setHeroRegionDropdownOpen((prev) => !prev);
+                  setFreqDropdownOpen(false);
                   setChartPickerOpen(false);
                 }}
-                className="h-[34px] px-4 rounded-full border border-[#d4d4d4] bg-white hover:border-[#999999] flex items-center gap-2 text-[12px] font-bold text-[#111111] transition-colors cursor-pointer"
+                className="w-full h-[38px] px-3.5 rounded-[4px] border border-white/55 hover:border-white bg-black/5 hover:bg-black/15 flex items-center justify-between text-[13px] font-medium text-white transition-colors cursor-pointer"
               >
-                <span>{isWeekly ? 'Weekly' : 'Daily'}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#111111] stroke-[2]" />
+                <span className="truncate">{activeChart}</span>
+                <ChevronDown className="w-4 h-4 text-white/90 shrink-0" />
               </button>
 
-              {freqDropdownOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-zinc-200 rounded-2xl shadow-xl z-50 py-1.5 overflow-hidden">
-                  <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Frequency
-                  </p>
-                  {(['daily', 'weekly'] as const).map((freq) => (
-                    <button
-                      key={freq}
-                      type="button"
-                      onClick={() => {
-                        setChartFrequency(freq);
-                        setFreqDropdownOpen(false);
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-zinc-50 text-[#111111] cursor-pointer"
-                    >
-                      <span className="capitalize">{freq}</span>
-                      {chartFrequency === freq && <Check className="w-3.5 h-3.5 text-[#1db954]" />}
-                    </button>
-                  ))}
-                  <div className="my-1 border-t border-zinc-100" />
-                  <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Chart Size
-                  </p>
-                  {([50, 200] as const).map((limit) => (
-                    <button
-                      key={limit}
-                      type="button"
-                      onClick={() => {
-                        setChartLimit(limit);
-                        setFreqDropdownOpen(false);
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-zinc-50 text-[#111111] cursor-pointer"
-                    >
-                      <span>Top {limit}</span>
-                      {chartLimit === limit && <Check className="w-3.5 h-3.5 text-[#1db954]" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Pill 2: Date / Region & Category Selector */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setChartPickerOpen((prev) => !prev);
-                  setFreqDropdownOpen(false);
-                }}
-                className="h-[34px] px-4 rounded-full border border-[#d4d4d4] bg-white hover:border-[#999999] flex items-center gap-2 text-[12px] font-bold text-[#111111] transition-colors cursor-pointer"
-              >
-                <span>{datePillLabel}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#111111] stroke-[2]" />
-              </button>
-
-              {chartPickerOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-60 bg-white border border-zinc-200 rounded-2xl shadow-2xl z-50 py-2 max-h-80 overflow-y-auto custom-scroll">
-                  <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Chart Type
-                  </p>
-                  <div className="px-2 pb-2 flex gap-1">
-                    {([
-                      { key: 'songs', label: 'Songs' },
-                      { key: 'albums', label: 'Albums' },
-                      { key: 'artists', label: 'Artists' }
-                    ] as const).map((cat) => (
-                      <button
-                        key={cat.key}
-                        type="button"
-                        onClick={() => setChartCategory(cat.key)}
-                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                          chartCategory === cat.key
-                            ? 'bg-[#111111] text-white'
-                            : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-                        }`}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="border-t border-zinc-100 my-1" />
-                  <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Territory
-                  </p>
+              {heroRegionDropdownOpen && (
+                <div className="absolute left-0 top-full mt-1.5 w-56 bg-white text-[#111111] border border-zinc-200 rounded-xl shadow-2xl z-50 py-1.5 max-h-64 overflow-y-auto custom-scroll">
                   {REGIONS.map((region) => (
                     <button
                       key={region}
                       type="button"
                       onClick={() => {
                         setActiveChart(region);
-                        setChartPickerOpen(false);
+                        setHeroRegionDropdownOpen(false);
                       }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-zinc-50 text-[#111111] cursor-pointer"
+                      className="w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-zinc-100 text-[#111111] cursor-pointer"
                     >
                       <span>{region}</span>
                       {activeChart === region && <Check className="w-3.5 h-3.5 text-[#1db954]" />}
@@ -756,160 +703,410 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
                 </div>
               )}
             </div>
-          </div>
-        </header>
 
-        {/* Optional Metric Info Strip */}
-        {metricTooltip && (
-          <div className="mx-4 mb-1 px-3 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-between text-[10.5px] text-zinc-700 shrink-0">
-            <span>{metricTooltip}</span>
-            <button
-              type="button"
-              onClick={() => setMetricTooltip(null)}
-              className="ml-2 font-bold text-zinc-500 hover:text-black cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-        )}
+            {/* < ALL GLOBAL CHARTS */}
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.07em] uppercase text-white/95 hover:text-white transition-opacity cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>ALL {activeChart.toUpperCase()} CHARTS</span>
+              </button>
+            </div>
 
-        {/* Column Header Bar */}
-        <div className="px-2.5 py-2 bg-white border-b border-[#e5e5e5] flex items-center text-[10px] font-medium text-[#666666] shrink-0 select-none">
-          <div className="w-[46px] shrink-0 pl-1">#</div>
-          <div className="flex-1 min-w-0 uppercase tracking-wide text-[9.5px]">
-            {chartCategory === 'songs' ? 'TRACK' : chartCategory === 'albums' ? 'ALBUM' : 'ARTIST'}
-          </div>
-          <button
-            type="button"
-            onClick={() => setMetricTooltip('Peak: Highest rank reached on this chart.')}
-            className="w-[34px] shrink-0 flex items-center justify-center gap-0.5 hover:text-black cursor-pointer"
-          >
-            <QuestionCircle />
-            <span>Peak</span>
-          </button>
-          <div className="w-[24px] shrink-0 text-center">Prev</div>
-          <button
-            type="button"
-            onClick={() => setMetricTooltip(`Streak: Consecutive ${isWeekly ? 'weeks' : 'days'} on the chart.`)}
-            className="w-[40px] shrink-0 flex items-center justify-center gap-0.5 hover:text-black cursor-pointer"
-          >
-            <QuestionCircle />
-            <span>Streak</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMetricTooltip('Streams: Official Spotify filtered streams (10-stream cap).')}
-            className="w-[60px] shrink-0 flex items-center justify-end gap-0.5 hover:text-black cursor-pointer"
-          >
-            <QuestionCircle />
-            <span>Streams</span>
-          </button>
-        </div>
-
-        {/* Scrollable Chart Entries */}
-        <div
-          className="flex-1 overflow-y-auto bg-white divide-y divide-[#ebebeb] custom-scroll"
-          onClick={() => {
-            if (freqDropdownOpen) setFreqDropdownOpen(false);
-            if (chartPickerOpen) setChartPickerOpen(false);
-          }}
-        >
-          {spotifyChartData.map((entry) => {
-            const isExpanded = expandedTrackId === entry.id;
-            const titleSizeClass =
-              entry.title.length > 30
-                ? 'text-[9px]'
-                : entry.title.length > 22
-                ? 'text-[9.5px]'
-                : entry.title.length > 14
-                ? 'text-[10.5px]'
-                : 'text-[11.5px]';
-            const artistSizeClass =
-              entry.artistName.length > 30
-                ? 'text-[8px]'
-                : entry.artistName.length > 20
-                ? 'text-[8.5px]'
-                : entry.artistName.length > 14
-                ? 'text-[9.5px]'
-                : 'text-[10.5px]';
-
-            return (
-              <div key={entry.id} className="flex flex-col bg-white">
-                <div
-                  onClick={() => setExpandedTrackId(isExpanded ? null : entry.id)}
-                  className="px-2.5 py-2.5 flex items-center cursor-pointer transition-colors hover:bg-zinc-50/70"
+            {/* Spotlight Headline Left + Cover Art Right */}
+            <div className="mt-4 flex items-center justify-between gap-3.5">
+              <div className="flex-1 min-w-0">
+                <h2
+                  className={`${
+                    heroHeadline.length > 68
+                      ? 'text-[14.5px]'
+                      : heroHeadline.length > 48
+                      ? 'text-[16px]'
+                      : 'text-[18.5px]'
+                  } font-extrabold leading-[1.2] tracking-[-0.02em] text-white break-words`}
                 >
-                  {/* Rank & Movement Pill */}
-                  <div className="w-[46px] shrink-0 flex items-center gap-1">
-                    <span className="w-4 text-right text-[11px] font-bold text-[#111111] tabular-nums">
-                      {entry.rank}
-                    </span>
-                    {renderMovementBadge(entry)}
-                  </div>
+                  {heroHeadline}
+                </h2>
+              </div>
 
-                  {/* Cover Art + Title & Artist */}
-                  <div className="flex-1 min-w-0 flex items-center gap-2 pr-1">
-                    <div className="w-[44px] h-[44px] bg-zinc-100 shrink-0 overflow-hidden">
-                      {entry.coverArt ? (
-                        <img
-                          src={entry.coverArt}
-                          alt={entry.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover block"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-zinc-400">
-                          <Icons.Music className="w-4 h-4" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <p className={`${titleSizeClass} font-bold text-[#111111] leading-[1.18] break-words line-clamp-2`}>
-                        {entry.title}
-                      </p>
-                      <p className={`${artistSizeClass} font-normal text-[#666666] leading-[1.18] break-words line-clamp-2 mt-0.5`}>
-                        {entry.artistName}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Peak */}
-                  <div className="w-[34px] shrink-0 text-center text-[10.5px] font-normal text-[#404040] tabular-nums">
-                    {entry.peak}
-                  </div>
-
-                  {/* Prev */}
-                  <div className="w-[24px] shrink-0 text-center text-[10.5px] font-normal text-[#404040] tabular-nums">
-                    {entry.lastRank ?? '—'}
-                  </div>
-
-                  {/* Streak */}
-                  <div className="w-[40px] shrink-0 text-center text-[10.5px] font-normal text-[#404040] tabular-nums">
-                    {entry.streak}
-                  </div>
-
-                  {/* Streams */}
-                  <div className="w-[60px] shrink-0 text-right text-[10.5px] font-normal text-[#111111] tabular-nums">
-                    {entry.streams.toLocaleString()}
-                  </div>
-                </div>
-
-                {isExpanded && (
-                  <div className="px-4 py-2.5 bg-[#f8f8f8] border-t border-[#efefef] flex items-center justify-between text-[11px] text-zinc-600">
-                    <div>
-                      <span className="font-semibold text-zinc-800">Unfiltered: </span>
-                      <span className="tabular-nums">{(entry.unfilteredStreams || entry.streams).toLocaleString()}</span>
-                    </div>
-                    <div>
-                      <span className="font-semibold text-zinc-800">Filtered Rate: </span>
-                      <span className="tabular-nums">{entry.filterRatePct ?? 8.0}%</span>
-                    </div>
+              <div className="w-[104px] h-[104px] rounded-[4px] overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.35)] bg-black/25 shrink-0">
+                {heroEntry?.coverArt ? (
+                  <img
+                    src={heroEntry.coverArt}
+                    alt={heroEntry.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover block"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-white/40">
+                    <Icons.Music className="w-7 h-7" />
                   </div>
                 )}
               </div>
-            );
-          })}
+            </div>
+
+            {/* Date Metadata + Carousel Indicator Dots */}
+            <p className="mt-4 text-[11.5px] font-medium text-white/90">
+              {chartCategoryTitle} {activeChart} · {heroFullDateLabel}
+            </p>
+            <div className="mt-2.5 flex items-center gap-2">
+              {[0, 1, 2, 3].map((dotIdx) => (
+                <button
+                  key={dotIdx}
+                  type="button"
+                  aria-label={`Spotlight #${dotIdx + 1}`}
+                  onClick={() => setHeroSpotlightIdx(dotIdx)}
+                  className={`w-[6px] h-[6px] rounded-full transition-colors cursor-pointer ${
+                    heroSpotlightIdx === dotIdx ? 'bg-white' : 'bg-white/40 hover:bg-white/70'
+                  }`}
+                />
+              ))}
+            </div>
+          </section>
+
+          {/* Chart Section Header & Controls */}
+          <header className="bg-white px-4 pt-5 pb-3 relative z-30">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setChartPickerOpen((prev) => !prev);
+                setFreqDropdownOpen(false);
+                setHeroRegionDropdownOpen(false);
+              }}
+              className="text-[22px] font-extrabold tracking-[-0.03em] text-[#111111] leading-tight text-left hover:opacity-75 transition-opacity cursor-pointer break-words"
+            >
+              {chartTitle}
+            </button>
+
+            <p className="text-[12.5px] font-normal text-[#5e5e5e] leading-snug mt-1">
+              {chartSubtitle}
+            </p>
+
+            {/* Filter Pills Row: [Weekly v] [Feb 11 - 17 v] ... [Mine] [Search] */}
+            <div className="flex items-center justify-between gap-2 mt-4 relative">
+              <div className="flex items-center gap-2 min-w-0">
+                {/* Pill 1: Daily / Weekly */}
+                <div className="relative" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFreqDropdownOpen((prev) => !prev);
+                      setChartPickerOpen(false);
+                      setHeroRegionDropdownOpen(false);
+                    }}
+                    className="h-[34px] px-3.5 rounded-full border border-[#d4d4d4] bg-white hover:border-[#999999] flex items-center gap-1.5 text-[12px] font-bold text-[#111111] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>{isWeekly ? 'Weekly' : 'Daily'}</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#111111] stroke-[2]" />
+                  </button>
+
+                  {freqDropdownOpen && (
+                    <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-zinc-200 rounded-2xl shadow-xl z-50 py-1.5 overflow-hidden">
+                      <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Frequency
+                      </p>
+                      {(['daily', 'weekly'] as const).map((freq) => (
+                        <button
+                          key={freq}
+                          type="button"
+                          onClick={() => {
+                            setChartFrequency(freq);
+                            setFreqDropdownOpen(false);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-zinc-50 text-[#111111] cursor-pointer"
+                        >
+                          <span className="capitalize">{freq}</span>
+                          {chartFrequency === freq && <Check className="w-3.5 h-3.5 text-[#1db954]" />}
+                        </button>
+                      ))}
+                      <div className="my-1 border-t border-zinc-100" />
+                      <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Chart Size
+                      </p>
+                      {([50, 200] as const).map((limit) => (
+                        <button
+                          key={limit}
+                          type="button"
+                          onClick={() => {
+                            setChartLimit(limit);
+                            setFreqDropdownOpen(false);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-zinc-50 text-[#111111] cursor-pointer"
+                        >
+                          <span>Top {limit}</span>
+                          {chartLimit === limit && <Check className="w-3.5 h-3.5 text-[#1db954]" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Pill 2: Date / Chart Category & Territory Picker */}
+                <div className="relative" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChartPickerOpen((prev) => !prev);
+                      setFreqDropdownOpen(false);
+                      setHeroRegionDropdownOpen(false);
+                    }}
+                    className="h-[34px] px-3.5 rounded-full border border-[#d4d4d4] bg-white hover:border-[#999999] flex items-center gap-1.5 text-[12px] font-bold text-[#111111] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>{datePillLabel}</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#111111] stroke-[2]" />
+                  </button>
+
+                  {chartPickerOpen && (
+                    <div className="absolute left-0 top-full mt-1.5 w-60 bg-white border border-zinc-200 rounded-2xl shadow-2xl z-50 py-2 max-h-80 overflow-y-auto custom-scroll">
+                      <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Chart Type
+                      </p>
+                      <div className="px-2 pb-2 flex gap-1">
+                        {([
+                          { key: 'songs', label: 'Songs' },
+                          { key: 'albums', label: 'Albums' },
+                          { key: 'artists', label: 'Artists' }
+                        ] as const).map((cat) => (
+                          <button
+                            key={cat.key}
+                            type="button"
+                            onClick={() => setChartCategory(cat.key)}
+                            className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                              chartCategory === cat.key
+                                ? 'bg-[#111111] text-white'
+                                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                            }`}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="border-t border-zinc-100 my-1" />
+                      <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Territory
+                      </p>
+                      {REGIONS.map((region) => (
+                        <button
+                          key={region}
+                          type="button"
+                          onClick={() => {
+                            setActiveChart(region);
+                            setChartPickerOpen(false);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-zinc-50 text-[#111111] cursor-pointer"
+                        >
+                          <span>{region}</span>
+                          {activeChart === region && <Check className="w-3.5 h-3.5 text-[#1db954]" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Group: Mine + Search */}
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMineOnly((prev) => !prev)}
+                  className={`h-[34px] px-3.5 rounded-full border text-[12px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    mineOnly
+                      ? 'border-[#111111] bg-[#111111] text-white'
+                      : 'border-[#d4d4d4] bg-white text-[#111111] hover:border-[#999999]'
+                  }`}
+                >
+                  Mine
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen((prev) => {
+                      if (prev) setSearchQuery('');
+                      return !prev;
+                    });
+                  }}
+                  aria-label="Search chart"
+                  className={`w-[34px] h-[34px] rounded-full border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                    searchOpen
+                      ? 'border-[#111111] bg-[#111111] text-white'
+                      : 'border-[#d4d4d4] bg-white text-[#111111] hover:border-[#999999]'
+                  }`}
+                >
+                  <Search className="w-4 h-4 stroke-[2]" />
+                </button>
+              </div>
+            </div>
+
+            {/* Inline Chart Search Bar */}
+            {searchOpen && (
+              <div className="mt-3 flex items-center gap-2 px-3 h-9 rounded-full border border-[#d4d4d4] bg-[#fafafa]">
+                <Search className="w-3.5 h-3.5 text-[#757575] shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={`Search ${chartCategory === 'songs' ? 'tracks' : chartCategory}...`}
+                  autoFocus
+                  className="flex-1 bg-transparent text-xs font-medium text-[#111111] placeholder:text-[#8f8f8f] outline-none min-w-0"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="text-zinc-500 hover:text-black cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+          </header>
+
+          {/* Optional Metric Info Strip */}
+          {metricTooltip && (
+            <div className="mx-4 mb-2 px-3 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-between text-[10.5px] text-zinc-700">
+              <span>{metricTooltip}</span>
+              <button
+                type="button"
+                onClick={() => setMetricTooltip(null)}
+                className="ml-2 font-bold text-zinc-500 hover:text-black cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {/* Column Header Bar: # | TRACK | STREAMS */}
+          <div className="px-4 py-2.5 bg-white border-b border-[#ebebeb] flex items-center text-[10.5px] font-semibold tracking-[0.06em] uppercase text-[#757575] select-none">
+            <div className="w-[66px] shrink-0">#</div>
+            <div className="flex-1 min-w-0">
+              {chartCategory === 'songs' ? 'TRACK' : chartCategory === 'albums' ? 'ALBUM' : 'ARTIST'}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMetricTooltip('Streams: Official Spotify filtered streams (10-stream cap).')}
+              className="shrink-0 flex items-center justify-end gap-1 hover:text-black cursor-pointer"
+            >
+              <QuestionCircle />
+              <span>STREAMS</span>
+            </button>
+          </div>
+
+          {/* Chart Entries List */}
+          <div className="bg-white divide-y divide-[#efefef]">
+            {displayedEntries.length === 0 ? (
+              <div className="px-4 py-12 text-center space-y-2.5">
+                <p className="text-sm font-bold text-[#111111]">
+                  {mineOnly ? 'None of your releases are currently on this chart.' : 'No matching entries found.'}
+                </p>
+                <p className="text-xs text-[#666666]">
+                  {mineOnly ? 'Try switching region, frequency, or viewing all charting tracks.' : 'Try a different search term.'}
+                </p>
+                {mineOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setMineOnly(false)}
+                    className="mt-1 px-4 py-1.5 rounded-full border border-[#d4d4d4] text-xs font-bold text-[#111111] hover:bg-zinc-50 cursor-pointer"
+                  >
+                    Show all entries
+                  </button>
+                )}
+              </div>
+            ) : (
+              displayedEntries.map((entry) => {
+                const isExpanded = expandedTrackId === entry.id;
+                const titleSizeClass =
+                  entry.title.length > 32
+                    ? 'text-[12px]'
+                    : entry.title.length > 22
+                    ? 'text-[13px]'
+                    : 'text-[14px]';
+
+                return (
+                  <div key={entry.id} className="flex flex-col bg-white">
+                    <div
+                      onClick={() => setExpandedTrackId(isExpanded ? null : entry.id)}
+                      className="px-4 py-3 flex items-center gap-2.5 cursor-pointer transition-colors hover:bg-zinc-50/80"
+                    >
+                      {/* Rank & Movement Pill */}
+                      <div className="w-[64px] shrink-0 flex items-center gap-1.5">
+                        <span className="w-[20px] text-center text-[13.5px] font-bold text-[#111111] tabular-nums shrink-0">
+                          {entry.rank}
+                        </span>
+                        <div className="flex-1 flex items-center justify-start">
+                          {renderMovementBadge(entry)}
+                        </div>
+                      </div>
+
+                      {/* Cover Art + Title & Artist */}
+                      <div className="flex-1 min-w-0 flex items-center gap-2.5">
+                        <div className="w-[50px] h-[50px] rounded-[4px] bg-zinc-100 shrink-0 overflow-hidden">
+                          {entry.coverArt ? (
+                            <img
+                              src={entry.coverArt}
+                              alt={entry.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover block"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-zinc-400">
+                              <Icons.Music className="w-5 h-5" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p className={`${titleSizeClass} font-bold text-[#111111] leading-[1.22] break-words line-clamp-2`}>
+                            {entry.title}
+                          </p>
+                          <p className="text-[12px] font-normal text-[#666666] leading-[1.25] truncate mt-0.5">
+                            {entry.artistName}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Streams */}
+                      <div className="shrink-0 text-right text-[12px] font-semibold text-[#111111] tabular-nums whitespace-nowrap pl-1">
+                        {formatChartStreams(entry.streams)}
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="px-4 py-2.5 bg-[#f8f8f8] border-t border-[#efefef] grid grid-cols-3 gap-2 text-[11px] text-zinc-600">
+                        <div>
+                          <span className="font-semibold text-zinc-800">Peak: </span>
+                          <span className="tabular-nums">#{entry.peak}</span>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-zinc-800">Prev: </span>
+                          <span className="tabular-nums">{entry.lastRank ?? '—'}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-semibold text-zinc-800">Streak: </span>
+                          <span className="tabular-nums">{entry.streak}{isWeekly ? 'w' : 'd'}</span>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="font-semibold text-zinc-800">Unfiltered: </span>
+                          <span className="tabular-nums">{formatChartStreams(entry.unfilteredStreams || entry.streams)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-semibold text-zinc-800">Filtered: </span>
+                          <span className="tabular-nums">{entry.filterRatePct ?? 8.0}%</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
     </div>

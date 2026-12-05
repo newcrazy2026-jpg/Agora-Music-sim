@@ -1017,25 +1017,25 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Sexxy Red",
-    photo: "https://i.pinimg.com/1200x/f5/51/2d/f5512d451f3dc45c975b9aac44d63094.jpg",
+    photo: "https://i.pinimg.com/736x/d4/6e/6a/d46e6a8634196c598d4c41d307bc099f.jpg",
     songs: ["SkeeYee", "Get It Sexyy", "Pound Town", "Shake Sumn", "Hellcats SRTs", "Bow Bow Bow (FML)", "I'm Fresh", "Sticky", "Looking For The Hoes", "Fat Mouth"],
     albums: ["In Sexyy We Trust", "Hood Hottest Princess"]
   },
   {
     name: "Sexyy Red",
-    photo: "https://i.pinimg.com/1200x/f5/51/2d/f5512d451f3dc45c975b9aac44d63094.jpg",
+    photo: "https://i.pinimg.com/736x/d4/6e/6a/d46e6a8634196c598d4c41d307bc099f.jpg",
     songs: ["SkeeYee", "Get It Sexyy", "Pound Town", "Shake Sumn", "Hellcats SRTs", "Bow Bow Bow (FML)", "I'm Fresh", "Sticky", "Looking For The Hoes", "Fat Mouth"],
     albums: ["In Sexyy We Trust", "Hood Hottest Princess"]
   },
   {
     name: "Chxrry",
-    photo: "https://i.scdn.co/image/ab6761610000e5ebe0849e261b2896fcfe6d7fee",
+    photo: "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
     songs: ["The Falls", "Main Character", "Favorite Girl", "Worlds Away", "Wasteland", "Never Had This", "Bottles & Lights", "Hall of Fame", "Just Like Me", "More"],
     albums: ["U, Me & My Ego", "Siren", "The Other Side"]
   },
   {
     name: "Chxrry22",
-    photo: "https://i.scdn.co/image/ab6761610000e5ebe0849e261b2896fcfe6d7fee",
+    photo: "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
     songs: ["The Falls", "Main Character", "Favorite Girl", "Worlds Away", "Wasteland", "Never Had This", "Bottles & Lights", "Hall of Fame", "Just Like Me", "More"],
     albums: ["U, Me & My Ego", "Siren", "The Other Side"]
   },
@@ -1083,7 +1083,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Ariana Grande",
-    photo: "https://i.pinimg.com/736x/71/e6/20/71e62054c259837a2f5b5f16428e285a.jpg",
+    photo: "https://i.pinimg.com/736x/ea/56/6f/ea566f16830f38e00dc2d7ae04408e25.jpg",
     songs: ["yes, and?", "we can't be friends (wait for your love)", "thank u, next", "7 rings", "no tears left to cry", "Into You", "The Way", "positions", "34+35", "pov"],
     albums: ["eternal sunshine", "positions", "thank u, next", "Sweetener", "Dangerous Woman", "My Everything", "Yours Truly"]
   },
@@ -1170,31 +1170,31 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Sabrina Carpenter",
-    photo: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300",
+    photo: "https://i.pinimg.com/736x/c3/a0/dc/c3a0dc44d3ecf0e3337b6383bcda7afb.jpg",
     songs: ["Espresso", "Taste", "Please Please Please", "Feather", "Nonsense", "Bed Chem", "Juno", "Sharpest Tool"],
     albums: ["Short n' Sweet", "Emails I Can't Send"]
   },
   {
     name: "Kendrick Lamar",
-    photo: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=300",
+    photo: "https://i.pinimg.com/736x/53/fa/1a/53fa1a3f5b48ee3789f3587b24595b20.jpg",
     songs: ["Not Like Us", "squabble up", "tv off", "luther", "HUMBLE.", "Alright", "All The Stars", "Like That"],
     albums: ["GNX", "DAMN.", "Mr. Morale & The Big Steppers"]
   },
   {
     name: "Post Malone",
-    photo: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=300",
+    photo: "https://i.pinimg.com/736x/fc/31/41/fc31419e97752de1773925d87ef27f86.jpg",
     songs: ["I Had Some Help", "Chemical", "Circles", "Sunflower", "Congratulations", "Rockstar", "Guy For That"],
     albums: ["F-1 Trillion", "Austin", "Hollywood's Bleeding"]
   },
   {
     name: "Chappell Roan",
-    photo: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=300",
+    photo: "https://i.pinimg.com/736x/10/6f/86/106f86ee79d79e97d1c83296e7278364.jpg",
     songs: ["Good Luck, Babe!", "HOT TO GO!", "Red Wine Supernova", "Pink Pony Club", "Casual", "Femininomenon"],
     albums: ["The Rise and Fall of a Midwest Princess"]
   },
   {
     name: "Dua Lipa",
-    photo: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300",
+    photo: "https://i.pinimg.com/736x/40/1b/3f/401b3fd4b9c83f7fb2e065baaf33c655.jpg",
     songs: ["Houdini", "Training Season", "Levitating", "Don't Start Now", "Dance The Night", "Illusion", "Physical"],
     albums: ["Radical Optimism", "Future Nostalgia"]
   },
@@ -1224,7 +1224,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Hozier",
-    photo: "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=300",
+    photo: "https://i.pinimg.com/1200x/bf/ea/e7/bfeae7030e98cb6fed34c0127cd5d02a.jpg",
     songs: ["Too Sweet", "Take Me to Church", "Damage Gets Done", "Work Song", "Almost (Sweet Music)"],
     albums: ["Unreal Unearth", "Hozier"]
   },
@@ -1260,7 +1260,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Benson Boone",
-    photo: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300",
+    photo: "https://i.pinimg.com/1200x/4d/90/b6/4d90b683ce931c8961e0f0f8bc27e443.jpg",
     songs: ["Beautiful Things", "Slow It Down", "Cry", "In The Stars"],
     albums: ["Fireworks & Rollerblades"]
   },
@@ -1284,13 +1284,13 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "The Weeknd",
-    photo: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=300",
+    photo: "https://i.pinimg.com/736x/37/29/1a/37291a3bdf1058f774a21738e92a7aa7.jpg",
     songs: ["Dancing In The Flames", "Blinding Lights", "Save Your Tears", "Die For You", "Timeless", "Starboy"],
     albums: ["Hurry Up Tomorrow", "After Hours", "Starboy"]
   },
   {
     name: "Olivia Rodrigo",
-    photo: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=300",
+    photo: "https://i.pinimg.com/736x/cd/0b/e6/cd0be687d320b6cf3ec57c5844506235.jpg",
     songs: ["vampire", "bad idea right?", "get him back!", "good 4 u", "drivers license", "deja vu"],
     albums: ["GUTS", "SOUR"]
   },
@@ -1321,7 +1321,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Cardi B",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d4/Cardi_B_at_the_2019_Met_Gala_1.jpg/800px-Cardi_B_at_the_2019_Met_Gala_1.jpg",
+    photo: "https://i.pinimg.com/1200x/3d/42/06/3d42061b94a4f1b2ce65225655515837.jpg",
     songs: [
       "Bodak Yellow",
       "I Like It",
@@ -1446,7 +1446,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Travis Scott",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Travis_Scott_-_Openair_Frauenfeld_2019_08_%28cropped%29.jpg/800px-Travis_Scott_-_Openair_Frauenfeld_2019_08_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/1200x/6c/3f/40/6c3f4038ae25250a00841cf043549e0e.jpg",
     songs: [
       "SICKO MODE", "FE!N", "Goosebumps", "MELTDOWN", "MY EYES", "HIGHEST IN THE ROOM", "Antidote", "BUTTERFLY EFFECT", "I KNOW ?", "TELEKINESIS"
     ],
@@ -1456,7 +1456,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Lady Gaga",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Lady_Gaga_at_the_2024_Venice_International_Film_Festival_%28cropped%29.jpg/800px-Lady_Gaga_at_the_2024_Venice_International_Film_Festival_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/736x/cd/1b/86/cd1b86c1e8adfb1d8c4acfd2518b11f5.jpg",
     songs: [
       "Die With A Smile", "Bad Romance", "Poker Face", "Just Dance", "Shallow", "Rain On Me", "Born This Way", "Applause", "Judas", "Alejandro"
     ],
@@ -1476,7 +1476,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Justin Bieber",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/da/Justin_Bieber_in_2015.jpg/800px-Justin_Bieber_in_2015.jpg",
+    photo: "https://i.pinimg.com/1200x/74/89/5c/74895c8506cc0be81112bfb541ebc79d.jpg",
     songs: [
       "Peaches", "Ghost", "Stay", "Sorry", "Love Yourself", "What Do You Mean?", "Baby", "Yummy", "Intentions", "Boyfriend"
     ],
@@ -1486,7 +1486,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Morgan Wallen",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/Morgan_Wallen_at_Garth_Brooks%2C_2020.jpg/800px-Morgan_Wallen_at_Garth_Brooks%2C_2020.jpg",
+    photo: "https://i.pinimg.com/736x/9c/e4/01/9ce40157f3637140cc4ab816ad333999.jpg",
     songs: [
       "Last Night", "Thinkin' Bout Me", "You Proof", "Wasted on You", "Whiskey Glasses", "Chasin' You", "I Had Some Help", "Cowgirls", "Thought You Should Know", "Sand in My Boots"
     ],
@@ -1546,7 +1546,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Zach Bryan",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Zach_Bryan_Red_Rocks_2022.jpg/800px-Zach_Bryan_Red_Rocks_2022.jpg",
+    photo: "https://i.pinimg.com/736x/09/f6/c5/09f6c52b44be39fed85aba5388542293.jpg",
     songs: [
       "Something in the Orange", "I Remember Everything", "Pink Skies", "Hey Driver", "Heading South", "Dawns", "Sun to Me", "Burn, Burn, Burn", "Spotless", "Oklahoma Smokeshow"
     ],
@@ -1556,7 +1556,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Gracie Abrams",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/94/Gracie_Abrams_at_the_Grammys_2024.jpg/800px-Gracie_Abrams_at_the_Grammys_2024.jpg",
+    photo: "https://i.pinimg.com/736x/e2/b4/7b/e2b47bf415d6f2249f9c772ba833a363.jpg",
     songs: [
       "That's So True", "I Love You, I'm Sorry", "Close to You", "us.", "Risk", "Where do we go now?", "Block me out", "Feels Like", "21", "I miss you, I'm sorry"
     ],
@@ -1606,7 +1606,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Lorde",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Lorde_2021.jpg/800px-Lorde_2021.jpg",
+    photo: "https://i.pinimg.com/736x/d5/53/ca/d553ca8ab622aae33b13840a437b47fd.jpg",
     songs: [
       "Royals", "Green Light", "Solar Power", "Team", "Liability", "Supercut", "Ribs", "Mood Ring", "Tennis Court", "Perfect Places"
     ],
@@ -3502,6 +3502,29 @@ export const AI_CHART_ARTIST_AVATARS: Record<string, string> = {
   "gunna": "https://i.pinimg.com/736x/f6/d8/0e/f6d80e93d42ec88c039951fd1b0f6b0d.jpg",
   "martin garrix": "https://i.pinimg.com/1200x/a6/f2/ac/a6f2acb17357289c5dfbeba472512c60.jpg",
   "tame impala": "https://i.pinimg.com/736x/03/dd/da/03dddac896efd1db7331b0b8d93dccdb.jpg",
+  "dua lipa": "https://i.pinimg.com/736x/40/1b/3f/401b3fd4b9c83f7fb2e065baaf33c655.jpg",
+  "cardi b": "https://i.pinimg.com/1200x/3d/42/06/3d42061b94a4f1b2ce65225655515837.jpg",
+  "the weeknd": "https://i.pinimg.com/736x/37/29/1a/37291a3bdf1058f774a21738e92a7aa7.jpg",
+  "justin bieber": "https://i.pinimg.com/1200x/74/89/5c/74895c8506cc0be81112bfb541ebc79d.jpg",
+  "sabrina carpenter": "https://i.pinimg.com/736x/c3/a0/dc/c3a0dc44d3ecf0e3337b6383bcda7afb.jpg",
+  "gracie abrams": "https://i.pinimg.com/736x/e2/b4/7b/e2b47bf415d6f2249f9c772ba833a363.jpg",
+  "zach bryan": "https://i.pinimg.com/736x/09/f6/c5/09f6c52b44be39fed85aba5388542293.jpg",
+  "chappell roan": "https://i.pinimg.com/736x/10/6f/86/106f86ee79d79e97d1c83296e7278364.jpg",
+  "chappel roan": "https://i.pinimg.com/736x/10/6f/86/106f86ee79d79e97d1c83296e7278364.jpg",
+  "olivia rodrigo": "https://i.pinimg.com/736x/cd/0b/e6/cd0be687d320b6cf3ec57c5844506235.jpg",
+  "lady gaga": "https://i.pinimg.com/736x/cd/1b/86/cd1b86c1e8adfb1d8c4acfd2518b11f5.jpg",
+  "post malone": "https://i.pinimg.com/736x/fc/31/41/fc31419e97752de1773925d87ef27f86.jpg",
+  "kendrick lamar": "https://i.pinimg.com/736x/53/fa/1a/53fa1a3f5b48ee3789f3587b24595b20.jpg",
+  "morgan wallen": "https://i.pinimg.com/736x/9c/e4/01/9ce40157f3637140cc4ab816ad333999.jpg",
+  "travis scott": "https://i.pinimg.com/1200x/6c/3f/40/6c3f4038ae25250a00841cf043549e0e.jpg",
+  "sexyy red": "https://i.pinimg.com/736x/d4/6e/6a/d46e6a8634196c598d4c41d307bc099f.jpg",
+  "sexxy red": "https://i.pinimg.com/736x/d4/6e/6a/d46e6a8634196c598d4c41d307bc099f.jpg",
+  "benson boone": "https://i.pinimg.com/1200x/4d/90/b6/4d90b683ce931c8961e0f0f8bc27e443.jpg",
+  "ariana grande": "https://i.pinimg.com/736x/ea/56/6f/ea566f16830f38e00dc2d7ae04408e25.jpg",
+  "lorde": "https://i.pinimg.com/736x/d5/53/ca/d553ca8ab622aae33b13840a437b47fd.jpg",
+  "chxrry": "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
+  "chxrry22": "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
+  "hozier": "https://i.pinimg.com/1200x/bf/ea/e7/bfeae7030e98cb6fed34c0127cd5d02a.jpg",
 };
 
 export const getAIChartCoverArt = (

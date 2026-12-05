@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { ArtistProfile, ReleaseType, Song, YouTubeVideo } from '../types';
 import { Icons, MONTHS, getSongCoverArt, POP_BASE_AVATAR } from '../constants';
-import { VevoLogo } from './YouTubeApp';
+import { VevoLogo, AutoFitYouTubeTitle, YT_TITLE_STEPS_14 } from './YouTubeApp';
 
 interface YouTubeMusicAppProps {
   artist: ArtistProfile;
@@ -800,9 +800,12 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                             3:25
                           </div>
                         </div>
-                        <h4 className="text-sm font-bold text-white line-clamp-2 mt-2 leading-tight">
-                          {video.title}
-                        </h4>
+                        <AutoFitYouTubeTitle
+                          as="h4"
+                          text={video.title}
+                          sizeSteps={YT_TITLE_STEPS_14}
+                          className="font-bold text-white line-clamp-2 mt-2"
+                        />
                         <p className="text-xs text-zinc-400 mt-0.5 font-medium">
                           {artist.name} • {formatNumber(video.views)} views
                         </p>

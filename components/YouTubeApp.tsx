@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo, useEffect } from "react";
+import React, { useState, useRef, useMemo, useEffect, useLayoutEffect } from "react";
 import {
   ArtistProfile,
   VideoType,
@@ -126,6 +126,147 @@ const PencilIcon = ({ size = 18, className = "" }: { size?: number; className?: 
     <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
   </svg>
 );
+
+export const YT_TITLE_STEPS_WATCH = [
+  "text-[18px] leading-snug",
+  "text-[16px] leading-snug",
+  "text-[15px] leading-snug",
+  "text-[14px] leading-snug",
+  "text-[13px] leading-snug",
+  "text-[12px] leading-snug",
+  "text-[11px] leading-tight",
+];
+
+export const YT_TITLE_STEPS_HEADER = [
+  "text-[22px] leading-tight",
+  "text-[19px] leading-tight",
+  "text-[17px] leading-tight",
+  "text-[15px] leading-tight",
+  "text-[13px] leading-tight",
+  "text-[12px] leading-tight",
+];
+
+export const YT_TITLE_STEPS_TOPBAR = [
+  "text-[17px] leading-tight",
+  "text-[15px] leading-tight",
+  "text-[13px] leading-tight",
+  "text-[12px] leading-tight",
+  "text-[11px] leading-tight",
+];
+
+export const YT_TITLE_STEPS_16 = [
+  "text-base leading-snug",
+  "text-[14px] leading-snug",
+  "text-[13px] leading-snug",
+  "text-[12px] leading-tight",
+  "text-[11px] leading-tight",
+];
+
+export const YT_TITLE_STEPS_14 = [
+  "text-[14px] leading-snug",
+  "text-[13px] leading-snug",
+  "text-[12px] leading-snug",
+  "text-[11px] leading-tight",
+  "text-[10px] leading-tight",
+];
+
+export const YT_TITLE_STEPS_13 = [
+  "text-[13px] leading-snug",
+  "text-[12px] leading-snug",
+  "text-[11px] leading-tight",
+  "text-[10px] leading-tight",
+  "text-[9px] leading-tight",
+];
+
+export const YT_TITLE_STEPS_12 = [
+  "text-xs leading-snug",
+  "text-[11px] leading-tight",
+  "text-[10px] leading-tight",
+  "text-[9px] leading-tight",
+];
+
+export const YT_TITLE_STEPS_SHORT_CAPTION = [
+  "text-xs leading-relaxed",
+  "text-[11px] leading-snug",
+  "text-[10px] leading-tight",
+  "text-[9px] leading-tight",
+];
+
+export const AutoFitYouTubeTitle: React.FC<{
+  as?: "h1" | "h2" | "h3" | "h4" | "p" | "span";
+  text?: string;
+  children?: React.ReactNode;
+  sizeSteps: string[];
+  className?: string;
+  maxLines?: number;
+}> = ({
+  as = "p",
+  text,
+  children,
+  sizeSteps,
+  className = "",
+  maxLines,
+}) => {
+  const Tag = as;
+  const elRef = useRef<HTMLElement | null>(null);
+  const [stepIndex, setStepIndex] = useState(0);
+
+  const measureKey = text ?? (typeof children === "string" ? children : "");
+  const stepsKey = sizeSteps.join("|");
+
+  useLayoutEffect(() => {
+    setStepIndex(0);
+  }, [measureKey, stepsKey]);
+
+  useLayoutEffect(() => {
+    const el = elRef.current;
+    if (!el || el.clientWidth === 0) return;
+
+    const overflowsWidth = el.scrollWidth > el.clientWidth + 2;
+    const overflowsHeight = el.scrollHeight > el.clientHeight + 4;
+
+    let exceedsMaxLines = false;
+    if (maxLines && maxLines > 0) {
+      const style = window.getComputedStyle(el);
+      const fontSize = parseFloat(style.fontSize) || 14;
+      const parsedLineHeight = parseFloat(style.lineHeight);
+      const lineHeight = Number.isFinite(parsedLineHeight) ? parsedLineHeight : fontSize * 1.3;
+      exceedsMaxLines = el.scrollHeight > lineHeight * maxLines + 4;
+    }
+
+    if ((overflowsWidth || overflowsHeight || exceedsMaxLines) && stepIndex < sizeSteps.length - 1) {
+      setStepIndex((prev) => (prev < sizeSteps.length - 1 ? prev + 1 : prev));
+    }
+  }, [stepIndex, measureKey, stepsKey, sizeSteps.length, maxLines]);
+
+  useEffect(() => {
+    const el = elRef.current;
+    const target = el?.parentElement || el;
+    if (!target || typeof ResizeObserver === "undefined") return;
+
+    let prevObservedWidth = el?.clientWidth || 0;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = elRef.current?.clientWidth || 0;
+      if (nextWidth > 0 && Math.abs(nextWidth - prevObservedWidth) > 2) {
+        prevObservedWidth = nextWidth;
+        setStepIndex(0);
+      }
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  const currentStepClass = sizeSteps[Math.min(stepIndex, sizeSteps.length - 1)] || "";
+
+  return (
+    <Tag
+      ref={elRef as React.Ref<never>}
+      className={`block min-w-0 max-w-full break-words [overflow-wrap:anywhere] ${currentStepClass} ${className}`}
+    >
+      {children ?? text}
+    </Tag>
+  );
+};
 
 export const TRENDING_EXTERNAL_SOUNDS: ExternalTrendingSound[] = [
   {
@@ -1908,9 +2049,13 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                 onClick={() => setShowFullWatchDesc((prev) => !prev)}
                 className="cursor-pointer space-y-1"
               >
-                <h1 className="text-[18px] font-bold leading-snug tracking-tight text-white">
-                  {playingVideo.title}
-                </h1>
+                <AutoFitYouTubeTitle
+                  as="h1"
+                  text={playingVideo.title}
+                  sizeSteps={YT_TITLE_STEPS_WATCH}
+                  maxLines={2}
+                  className="font-bold tracking-tight text-white"
+                />
                 <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-[#aaaaaa] tabular-nums">
                   <span>{formatNumber(views)} views</span>
                   <span>·</span>
@@ -2222,9 +2367,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <h3 className="text-[14px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
-                              {video.title}
-                            </h3>
+                            <AutoFitYouTubeTitle
+                              as="h3"
+                              text={video.title}
+                              sizeSteps={YT_TITLE_STEPS_14}
+                              className="font-medium text-[#f1f1f1] line-clamp-2"
+                            />
                             <p className="text-xs text-[#aaaaaa] mt-0.5 tabular-nums truncate">
                               {artist.name} · {formatNumber(vStats.views)} views ·{" "}
                               {getRelativeDate(video.uploadDate)}
@@ -2258,9 +2406,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                 className="w-full bg-[#212121] rounded-t-2xl p-3 pb-6 space-y-1 border-t border-white/10"
               >
                 <div className="px-3 py-2 border-b border-white/10 mb-1">
-                  <p className="text-xs font-semibold text-white line-clamp-1">
-                    {videoMenuTarget.title}
-                  </p>
+                  <AutoFitYouTubeTitle
+                    as="p"
+                    text={videoMenuTarget.title}
+                    sizeSteps={YT_TITLE_STEPS_12}
+                    className="font-semibold text-white line-clamp-2"
+                  />
                   <p className="text-[11px] text-[#aaaaaa] tabular-nums">
                     {formatNumber(getVideoStats(videoMenuTarget).views)} views · {videoMenuTarget.type}
                   </p>
@@ -2353,9 +2504,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                 >
                   <Icons.ArrowLeft size={20} />
                 </button>
-                <span className="text-[17px] font-semibold tracking-tight text-white truncate">
-                  {artist.name}
-                </span>
+                <AutoFitYouTubeTitle
+                  as="span"
+                  text={artist.name}
+                  sizeSteps={YT_TITLE_STEPS_TOPBAR}
+                  className="font-semibold tracking-tight text-white truncate"
+                />
               </div>
 
               <div className="flex items-center shrink-0">
@@ -2424,9 +2578,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="text-[22px] font-bold tracking-tight text-white leading-tight truncate">
-                    {artist.name}
-                  </h1>
+                  <AutoFitYouTubeTitle
+                    as="h1"
+                    text={artist.name}
+                    sizeSteps={YT_TITLE_STEPS_HEADER}
+                    className="font-bold tracking-tight text-white truncate"
+                  />
                   <OfficialArtistNoteIcon className="w-4 h-4 text-[#aaaaaa]" />
                 </div>
                 <p className="text-xs font-medium text-[#f1f1f1] mt-0.5 truncate">
@@ -2597,9 +2754,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                               )}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <h3 className="text-[14px] font-medium text-[#f1f1f1] leading-snug line-clamp-2">
-                                {feat.title}
-                              </h3>
+                              <AutoFitYouTubeTitle
+                                as="h3"
+                                text={feat.title}
+                                sizeSteps={YT_TITLE_STEPS_14}
+                                className="font-medium text-[#f1f1f1] line-clamp-2"
+                              />
                               <p className="text-xs text-[#aaaaaa] mt-0.5 tabular-nums truncate">
                                 {formatNumber(featStats.views)} views ·{" "}
                                 {getRelativeDate(feat.uploadDate)}
@@ -2677,9 +2837,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                         )}
                         <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/90 via-black/45 to-transparent pointer-events-none" />
                         <div className="absolute inset-x-2.5 bottom-2.5 space-y-1">
-                          <p className="text-xs font-medium text-white line-clamp-2 leading-snug drop-shadow">
-                            {short.title}
-                          </p>
+                          <AutoFitYouTubeTitle
+                            as="p"
+                            text={short.title}
+                            sizeSteps={YT_TITLE_STEPS_12}
+                            className="font-medium text-white line-clamp-2 drop-shadow"
+                          />
                           <p className="text-[11px] font-medium text-[#e5e5e5] tabular-nums drop-shadow">
                             {formatNumber(short.views)} views
                           </p>
@@ -2736,9 +2899,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                               )}
                             </div>
                             <div className="flex-1 min-w-0 pt-0.5">
-                              <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
-                                {video.title}
-                              </h3>
+                              <AutoFitYouTubeTitle
+                                as="h3"
+                                text={video.title}
+                                sizeSteps={YT_TITLE_STEPS_13}
+                                className="font-medium text-[#f1f1f1] line-clamp-2"
+                              />
                               <p className="text-[11px] text-[#aaaaaa] mt-1 tabular-nums">
                                 {formatNumber(views)} views · {getRelativeDate(video.uploadDate)}
                               </p>
@@ -2796,9 +2962,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                             )}
                           </div>
                           <div>
-                            <p className="text-[13px] font-medium text-[#f1f1f1] truncate">
-                              {rel.title}
-                            </p>
+                            <AutoFitYouTubeTitle
+                              as="p"
+                              text={rel.title}
+                              sizeSteps={YT_TITLE_STEPS_13}
+                              className="font-medium text-[#f1f1f1] line-clamp-2"
+                            />
                             <p className="text-[11px] text-[#aaaaaa] tabular-nums">
                               {rel.type} · {rel.year}
                             </p>
@@ -2977,9 +3146,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                             )}
                           </div>
                           <div className="flex-1 min-w-0 pt-0.5">
-                            <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
-                              {video.title}
-                            </h3>
+                            <AutoFitYouTubeTitle
+                              as="h3"
+                              text={video.title}
+                              sizeSteps={YT_TITLE_STEPS_13}
+                              className="font-medium text-[#f1f1f1] line-clamp-2"
+                            />
                             <p className="text-[11px] text-[#aaaaaa] mt-1 tabular-nums">
                               {formatNumber(views)} views · {getRelativeDate(video.uploadDate)}
                             </p>
@@ -3051,9 +3223,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                             </div>
                           </div>
                           <div className="flex-1 min-w-0 pt-0.5">
-                            <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
-                              {video.title}
-                            </h3>
+                            <AutoFitYouTubeTitle
+                              as="h3"
+                              text={video.title}
+                              sizeSteps={YT_TITLE_STEPS_13}
+                              className="font-medium text-[#f1f1f1] line-clamp-2"
+                            />
                             <p className="text-[11px] text-[#aaaaaa] mt-1 tabular-nums">
                               {formatNumber(views)} views · {getRelativeDate(video.uploadDate)}
                             </p>
@@ -3119,9 +3294,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                           )}
                         </div>
                         <div>
-                          <p className="text-[13px] font-medium text-[#f1f1f1] truncate">
-                            {rel.title}
-                          </p>
+                          <AutoFitYouTubeTitle
+                            as="p"
+                            text={rel.title}
+                            sizeSteps={YT_TITLE_STEPS_13}
+                            className="font-medium text-[#f1f1f1] line-clamp-2"
+                          />
                           <p className="text-[11px] text-[#aaaaaa] tabular-nums">
                             {rel.type} · {rel.year} · {rel.tracks.length}{" "}
                             {rel.tracks.length === 1 ? "track" : "tracks"}
@@ -3171,9 +3349,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                           </div>
                         </div>
                         <div className="flex-1 min-w-0 pt-0.5">
-                          <h3 className="text-[13px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug">
-                            {pl.title}
-                          </h3>
+                          <AutoFitYouTubeTitle
+                            as="h3"
+                            text={pl.title}
+                            sizeSteps={YT_TITLE_STEPS_13}
+                            className="font-medium text-[#f1f1f1] line-clamp-2"
+                          />
                           <p className="text-[11px] text-[#aaaaaa] mt-1">{pl.subtitle}</p>
                           <p className="text-[11px] text-[#aaaaaa] font-medium mt-1">
                             View full playlist
@@ -3293,9 +3474,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                                 )}
                               </div>
                               <div className="p-2.5">
-                                <p className="text-xs font-medium text-white line-clamp-1">
-                                  {post.attachedVideo.title}
-                                </p>
+                                <AutoFitYouTubeTitle
+                                  as="p"
+                                  text={post.attachedVideo.title}
+                                  sizeSteps={YT_TITLE_STEPS_12}
+                                  className="font-medium text-white line-clamp-2"
+                                />
                                 <p className="text-[11px] text-[#aaaaaa] tabular-nums">
                                   {formatNumber(getVideoStats(post.attachedVideo).views)} views
                                 </p>
@@ -3637,9 +3821,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
               className="w-full bg-[#212121] rounded-t-2xl p-3 pb-6 space-y-1 border-t border-white/10"
             >
               <div className="px-3 py-2 border-b border-white/10 mb-1">
-                <p className="text-xs font-semibold text-white line-clamp-1">
-                  {videoMenuTarget.title}
-                </p>
+                <AutoFitYouTubeTitle
+                  as="p"
+                  text={videoMenuTarget.title}
+                  sizeSteps={YT_TITLE_STEPS_12}
+                  className="font-semibold text-white line-clamp-2"
+                />
                 <p className="text-[11px] text-[#aaaaaa] tabular-nums">
                   {formatNumber(getVideoStats(videoMenuTarget).views)} views · {videoMenuTarget.type}
                 </p>
@@ -3699,9 +3886,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-bold text-white truncate">
-                    {selectedReleaseSheet.title}
-                  </h3>
+                  <AutoFitYouTubeTitle
+                    as="h3"
+                    text={selectedReleaseSheet.title}
+                    sizeSteps={YT_TITLE_STEPS_16}
+                    className="font-bold text-white line-clamp-2"
+                  />
                   <p className="text-xs text-[#aaaaaa] tabular-nums">
                     {artist.name} · {selectedReleaseSheet.type} · {selectedReleaseSheet.year}
                   </p>
@@ -3739,9 +3929,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                           {idx + 1}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-white truncate">
-                            {track.title}
-                          </p>
+                          <AutoFitYouTubeTitle
+                            as="p"
+                            text={track.title}
+                            sizeSteps={YT_TITLE_STEPS_14}
+                            className="font-medium text-white line-clamp-2"
+                          />
                           <p className="text-[11px] text-[#aaaaaa] tabular-nums">
                             {trackVid
                               ? `${formatNumber(getVideoStats(trackVid).views)} views · ${trackVid.type}`
@@ -4031,17 +4224,23 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                   <p className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
                     Video Title Preview
                   </p>
-                  <p className="text-xs font-bold text-zinc-200">
-                    {selectedVideoType === "MV Teaser"
-                      ? `${artist.name} "${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}" Official MV Teaser ${(artist.youtubeVideos || []).filter((v) => v.songId === selectedSongId && v.type === "MV Teaser").length + 1}`
-                      : selectedVideoType === "Behind The Scenes"
-                        ? `“${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}” Behind The Scenes Pt.${(artist.youtubeVideos || []).filter((v) => v.songId === selectedSongId && v.type === "Behind The Scenes").length + 1} | ${artist.name}`
-                        : selectedVideoType === "Choreography Version"
-                          ? `“${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}” MV (Choreography Ver.) | ${artist.name}`
-                          : selectedVideoType === "Performance Video"
-                            ? `“${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}” Performance Video | ${artist.name}`
-                            : `${artist.name} - ${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""} (${selectedVideoType})`}
-                  </p>
+                  <AutoFitYouTubeTitle
+                    as="p"
+                    text={
+                      selectedVideoType === "MV Teaser"
+                        ? `${artist.name} "${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}" Official MV Teaser ${(artist.youtubeVideos || []).filter((v) => v.songId === selectedSongId && v.type === "MV Teaser").length + 1}`
+                        : selectedVideoType === "Behind The Scenes"
+                          ? `“${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}” Behind The Scenes Pt.${(artist.youtubeVideos || []).filter((v) => v.songId === selectedSongId && v.type === "Behind The Scenes").length + 1} | ${artist.name}`
+                          : selectedVideoType === "Choreography Version"
+                            ? `“${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}” MV (Choreography Ver.) | ${artist.name}`
+                            : selectedVideoType === "Performance Video"
+                              ? `“${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""}” Performance Video | ${artist.name}`
+                              : `${artist.name} - ${(artist.songs || []).find((s) => s.id === selectedSongId)?.title || ""} (${selectedVideoType})`
+                    }
+                    sizeSteps={YT_TITLE_STEPS_12}
+                    maxLines={2}
+                    className="font-bold text-zinc-200"
+                  />
                 </div>
               )}
 
@@ -4526,7 +4725,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
               </div>
 
               {/* Caption & Title with Hashtags */}
-              <p className="text-xs font-medium text-white leading-relaxed line-clamp-3 drop-shadow-md">
+              <AutoFitYouTubeTitle
+                as="p"
+                text={playingShort.title}
+                sizeSteps={YT_TITLE_STEPS_SHORT_CAPTION}
+                className="font-medium text-white line-clamp-3 drop-shadow-md"
+              >
                 {playingShort.title.split(" ").map((word, idx) =>
                   word.startsWith("#") ? (
                     <span key={idx} className="text-[#3ea6ff] font-bold mr-1">
@@ -4536,7 +4740,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                     <span key={idx}>{word} </span>
                   ),
                 )}
-              </p>
+              </AutoFitYouTubeTitle>
 
               {/* Sound usage ticker marquee */}
               <div
