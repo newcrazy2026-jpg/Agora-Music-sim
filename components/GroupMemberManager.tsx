@@ -328,10 +328,10 @@ export const GroupMemberManager: React.FC<GroupMemberManagerProps> = ({ artist, 
                 <span className="truncate">{activePerspectiveMember.name}</span>
               </span>
               <span className="text-[10px] text-zinc-300 font-bold px-2 py-0.5 rounded-full bg-zinc-800/80 border border-zinc-700">
-                ⭐ {Math.round(activePerspectiveMember.soloStansCount / 1000)}k
+                ⭐ {Math.round((activePerspectiveMember.soloStansCount || 0) / 1000)}k
               </span>
               <span className="text-[10px] text-emerald-400 font-bold px-2 py-0.5 rounded-full bg-emerald-950/30 border border-emerald-500/30">
-                💰 ${activePerspectiveMember.soloMoney.toLocaleString()}
+                💰 ${(activePerspectiveMember.soloMoney ?? 0).toLocaleString()}
               </span>
             </div>
           ) : (

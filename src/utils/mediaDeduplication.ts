@@ -193,7 +193,8 @@ export function restoreDeduplicatedImages<T = any>(data: T): T {
         const val = current[i];
         if (
           typeof val === 'string' &&
-          val.startsWith('#img_') &&
+          val.length > 0 &&
+          val.length <= 64 &&
           Object.prototype.hasOwnProperty.call(mediaMap, val) &&
           typeof mediaMap[val] === 'string'
         ) {
@@ -209,7 +210,8 @@ export function restoreDeduplicatedImages<T = any>(data: T): T {
         const val = current[key];
         if (
           typeof val === 'string' &&
-          val.startsWith('#img_') &&
+          val.length > 0 &&
+          val.length <= 64 &&
           Object.prototype.hasOwnProperty.call(mediaMap, val) &&
           typeof mediaMap[val] === 'string'
         ) {

@@ -40,17 +40,19 @@ async function readBlobOnceAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
 }
 
 async function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
-  try {
-    return await readBlobOnceAsArrayBuffer(blob);
-  } catch (firstErr) {
-    // Wait briefly and retry once for cloud-backed mobile files (iCloud Drive / Google Drive)
-    await new Promise((r) => setTimeout(r, 150));
+  let lastErr: unknown;
+  const delays = [0, 150, 450];
+  for (let i = 0; i < delays.length; i++) {
+    if (delays[i] > 0) {
+      await new Promise((r) => setTimeout(r, delays[i]));
+    }
     try {
       return await readBlobOnceAsArrayBuffer(blob);
-    } catch {
-      throw firstErr;
+    } catch (err) {
+      lastErr = err;
     }
   }
+  throw lastErr;
 }
 
 /**
@@ -118,12 +120,22 @@ function decodeTextBytes(bytes: Uint8Array): string {
           return new TextDecoder('utf-16le').decode(bytes);
         } catch {}
       }
+      let out = '';
+      for (let i = 0; i + 1 < bytes.length; i += 2) {
+        out += String.fromCharCode(bytes[i] | (bytes[i + 1] << 8));
+      }
+      return out;
     } else if (pairs >= 4 && evenZero >= Math.ceil(pairs * 0.75) && oddZero === 0) {
       if (typeof TextDecoder !== 'undefined') {
         try {
           return new TextDecoder('utf-16be').decode(bytes);
         } catch {}
       }
+      let out = '';
+      for (let i = 0; i + 1 < bytes.length; i += 2) {
+        out += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
+      }
+      return out;
     }
   }
 
@@ -143,7 +155,7 @@ function decodeTextBytes(bytes: Uint8Array): string {
 function findGzipOffset(bytes: Uint8Array): number {
   if (bytes.length < 10) return -1;
   if (bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[2] === 0x08) return 0;
-  const maxScan = Math.min(bytes.length - 10, 64);
+  const maxScan = Math.min(bytes.length - 10, 512);
   for (let i = 1; i <= maxScan; i++) {
     if (bytes[i] === 0x1f && bytes[i + 1] === 0x8b && bytes[i + 2] === 0x08) {
       return i;
@@ -156,8 +168,19 @@ function isGzipBytes(bytes: Uint8Array): boolean {
   return findGzipOffset(bytes) !== -1;
 }
 
+function findZipOffset(bytes: Uint8Array): number {
+  if (bytes.length < 30) return -1;
+  const maxScan = Math.min(bytes.length - 30, 256);
+  for (let i = 0; i <= maxScan; i++) {
+    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 0x03 && bytes[i + 3] === 0x04) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function isZipBytes(bytes: Uint8Array): boolean {
-  return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+  return findZipOffset(bytes) !== -1;
 }
 
 function isZlibBytes(bytes: Uint8Array): boolean {
@@ -598,19 +621,36 @@ function unzlibBytes(input: Uint8Array): Uint8Array {
   return inflateRawBytesWithOffset(input, pos).bytes;
 }
 
+function findNextZipLocalHeader(input: Uint8Array, fromPos: number): number {
+  for (let i = Math.max(0, fromPos); i + 30 <= input.length; i++) {
+    if (input[i] === 0x50 && input[i + 1] === 0x4b) {
+      if (input[i + 2] === 0x03 && input[i + 3] === 0x04) {
+        return i;
+      }
+      // Stop once we hit the ZIP Central Directory if we already passed local headers
+      if (input[i + 2] === 0x01 && input[i + 3] === 0x02) {
+        return -1;
+      }
+    }
+  }
+  return -1;
+}
+
 function extractSaveFromZip(input: Uint8Array): Uint8Array {
-  let pos = 0;
+  let pos = findZipOffset(input);
+  if (pos < 0) pos = 0;
   const candidates: { name: string; data: Uint8Array }[] = [];
 
-  while (pos + 30 <= input.length) {
-    // Check for Local File Header signature PK\x03\x04
+  while (pos >= 0 && pos + 30 <= input.length) {
+    // Re-sync to the next Local File Header signature PK\x03\x04 if misaligned (e.g. data descriptors / __MACOSX)
     if (
       input[pos] !== 0x50 ||
       input[pos + 1] !== 0x4b ||
       input[pos + 2] !== 0x03 ||
       input[pos + 3] !== 0x04
     ) {
-      break;
+      pos = findNextZipLocalHeader(input, pos + 1);
+      if (pos === -1) break;
     }
 
     const flags = input[pos + 6] | (input[pos + 7] << 8);
@@ -633,9 +673,11 @@ function extractSaveFromZip(input: Uint8Array): Uint8Array {
     const name = decodeTextBytes(input.subarray(pos + 30, pos + 30 + nameLen));
     const isDir = name.endsWith('/');
     const hasDataDescriptor = Boolean(flags & 0x08);
+    const isAppleDouble = name.startsWith('__MACOSX/') || name.split('/').pop()?.startsWith('._');
 
     if (isDir) {
-      pos = dataStart + (hasDataDescriptor ? 0 : compSize);
+      const next = dataStart + (hasDataDescriptor ? 0 : compSize);
+      pos = next > pos ? next : findNextZipLocalHeader(input, dataStart);
       continue;
     }
 
@@ -644,9 +686,16 @@ function extractSaveFromZip(input: Uint8Array): Uint8Array {
 
     try {
       if (method === 0) {
-        const end = Math.min(input.length, dataStart + compSize);
-        extracted = input.subarray(dataStart, end);
-        nextPos = end;
+        if (hasDataDescriptor && compSize === 0) {
+          const nextHeader = findNextZipLocalHeader(input, dataStart);
+          const end = nextHeader !== -1 ? nextHeader : input.length;
+          extracted = input.subarray(dataStart, end);
+          nextPos = end;
+        } else {
+          const end = Math.min(input.length, dataStart + compSize);
+          extracted = input.subarray(dataStart, end);
+          nextPos = end;
+        }
       } else if (method === 8) {
         if (!hasDataDescriptor && compSize > 0 && dataStart + compSize <= input.length) {
           extracted = inflateRawBytesWithOffset(
@@ -680,15 +729,19 @@ function extractSaveFromZip(input: Uint8Array): Uint8Array {
       if (compSize > 0 && dataStart + compSize <= input.length) {
         nextPos = dataStart + compSize;
       } else {
-        break;
+        nextPos = findNextZipLocalHeader(input, dataStart);
+        if (nextPos === -1) break;
       }
     }
 
-    if (extracted && extracted.length > 0 && !name.startsWith('__MACOSX/')) {
+    if (extracted && extracted.length > 0 && !isAppleDouble) {
       candidates.push({ name, data: extracted });
     }
 
-    if (nextPos <= pos) break;
+    if (nextPos <= pos) {
+      nextPos = findNextZipLocalHeader(input, pos + 4);
+      if (nextPos === -1) break;
+    }
     pos = nextPos;
   }
 
@@ -788,6 +841,7 @@ async function gunzipBytesWithNativeFallback(bytes: Uint8Array): Promise<Uint8Ar
 
   const DS = (globalThis as any).DecompressionStream;
   if (DS && typeof DS === 'function') {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     try {
       const exactBuffer =
         sliced.buffer instanceof ArrayBuffer &&
@@ -797,13 +851,23 @@ async function gunzipBytesWithNativeFallback(bytes: Uint8Array): Promise<Uint8Ar
           : sliced.slice().buffer;
       const stream = new Blob([exactBuffer]).stream().pipeThrough(new DS('gzip'));
       const response = new Response(stream);
-      const outBuf = await response.arrayBuffer();
+      const timeoutMs = Math.max(5000, Math.min(20000, Math.ceil(sliced.length / 1000)));
+      const outBuf = await Promise.race([
+        response.arrayBuffer(),
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error('DecompressionStream timeout')), timeoutMs);
+        }),
+      ]);
       const outBytes = new Uint8Array(outBuf);
       if (outBytes.length > 0) {
         return outBytes;
       }
     } catch (nativeErr) {
       console.warn('DecompressionStream failed, falling back to pure-JS gunzip:', nativeErr);
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
     }
   }
   return gunzipBytes(sliced);
@@ -841,7 +905,7 @@ async function unwrapCompressedBytes(initialBytes: Uint8Array): Promise<Uint8Arr
 }
 
 /**
- * Decompresses a Blob (supporting gzip including multi-pass, zlib, ZIP/TAR archives,
+ * Decompresses a Blob (supporting gzip including multi-pass, zlib, raw deflate, ZIP/TAR archives,
  * UTF-16LE/BE BOMs, and base64/data-URL wrappers) or reads as UTF-8 text.
  */
 export async function decompressBlob(blob: Blob): Promise<string> {
@@ -853,8 +917,32 @@ export async function decompressBlob(blob: Blob): Promise<string> {
       throw new Error('Save file is empty (0 bytes).');
     }
 
+    const originalLen = bytes.length;
     bytes = await unwrapCompressedBytes(bytes);
     let text = decodeTextBytes(bytes);
+
+    // Fallback for headerless raw-deflate streams if not valid JSON or base64 yet
+    const probeTrimmed = text.trim();
+    if (
+      bytes.length === originalLen &&
+      !probeTrimmed.startsWith('{') &&
+      !probeTrimmed.startsWith('[') &&
+      !probeTrimmed.startsWith('data:') &&
+      !probeTrimmed.startsWith('H4sI') &&
+      !probeTrimmed.startsWith('eyJ') &&
+      !probeTrimmed.startsWith('W3s')
+    ) {
+      try {
+        const inflated = inflateRawBytesWithOffset(bytes, 0).bytes;
+        if (inflated.length > 16) {
+          const unwrappedInflated = await unwrapCompressedBytes(inflated);
+          const candidateText = decodeTextBytes(unwrappedInflated);
+          if (candidateText.includes('{') || candidateText.includes('[')) {
+            text = candidateText;
+          }
+        }
+      } catch {}
+    }
 
     // Handle base64 / data URL wrapped save files (including base64-wrapped .gz starting with H4sI)
     const trimmed = text.trim();

@@ -62,12 +62,6 @@ function getDB(): Promise<IDBDatabase> {
 
 function toCloneableSlot(slot: SaveSlotData): SaveSlotData {
   try {
-    if (typeof structuredClone === 'function') {
-      structuredClone(slot);
-      return slot;
-    }
-  } catch {}
-  try {
     const seen = new WeakSet();
     const json = JSON.stringify(slot, (_key, value) => {
       if (typeof value === 'bigint') return value.toString();
@@ -92,7 +86,6 @@ function toCloneableSlot(slot: SaveSlotData): SaveSlotData {
  * Retries once if mobile Safari closed the background IDB connection.
  */
 export async function saveSlotsToIDB(slots: SaveSlotData[]): Promise<boolean> {
-  const safeSlots = slots.map(toCloneableSlot);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const db = await getDB();
@@ -106,12 +99,12 @@ export async function saveSlotsToIDB(slots: SaveSlotData[]): Promise<boolean> {
         }
         const store = transaction.objectStore(STORE_SLOTS);
 
-        safeSlots.forEach((slot) => {
+        slots.forEach((slot) => {
           try {
             store.put(slot);
           } catch {
             try {
-              store.put(JSON.parse(JSON.stringify(slot)));
+              store.put(toCloneableSlot(slot));
             } catch {}
           }
         });

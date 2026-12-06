@@ -149,14 +149,14 @@ function pruneArtistProfile(artist: any) {
         // Keep full chart for the latest active week
         return {
           ...week,
-          entries: entries.filter((e: any) => e.isPlayer === true || (e.rank && e.rank <= 50))
+          entries: entries.filter((e: any) => e && (e.isPlayer === true || (e.rank && e.rank <= 50)))
         };
       }
       // For past weeks, preserve all player entries and top 10 competitors for context
       return {
         ...week,
         entries: entries
-          .filter((e: any) => e.isPlayer === true || (e.rank && e.rank <= 10))
+          .filter((e: any) => e && (e.isPlayer === true || (e.rank && e.rank <= 10)))
           .map((e: any) => {
             if (e.isPlayer) {
               return e; // Keep full player data, peak, trajectory, breakdown
@@ -181,6 +181,8 @@ function pruneArtistProfile(artist: any) {
   pruned.ukSinglesHistory = pruneChartHistory(pruned.ukSinglesHistory);
   pruned.ukAlbumsHistory = pruneChartHistory(pruned.ukAlbumsHistory);
   pruned.billboardKoreaHistory = pruneChartHistory(pruned.billboardKoreaHistory);
+  pruned.canadianHot100History = pruneChartHistory(pruned.canadianHot100History);
+  pruned.canadianAlbumsHistory = pruneChartHistory(pruned.canadianAlbumsHistory);
   pruned.circleDigitalHistory = pruneChartHistory(pruned.circleDigitalHistory);
   pruned.circleAlbumHistory = pruneChartHistory(pruned.circleAlbumHistory);
 

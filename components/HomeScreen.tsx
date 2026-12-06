@@ -403,11 +403,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const projectCoverInputRef = useRef<HTMLInputElement>(null);
 
   const formatCompact = (num: number) => {
-    if (num === undefined || num === null) return '0';
-    if (num >= 1000000000) return (num / 1000000000).toFixed(1).replace(/\.0$/, '') + 'B';
-    if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-    if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-    return num.toLocaleString();
+    const safeNum = typeof num === 'number' ? num : Number(num);
+    if (!Number.isFinite(safeNum)) return '0';
+    if (safeNum >= 1000000000) return (safeNum / 1000000000).toFixed(1).replace(/\.0$/, '') + 'B';
+    if (safeNum >= 1000000) return (safeNum / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (safeNum >= 1000) return (safeNum / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+    return safeNum.toLocaleString();
   };
 
   const totalStreams = useMemo(() => {
@@ -1527,8 +1528,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               month: releaseConfig.releaseMonth,
               year: releaseConfig.releaseYear
             };
-          } else if (song.releaseDate) {
-            const singleDateVal = dateValue(song.releaseDate.year, song.releaseDate.month, song.releaseDate.day);
+          } else if (song.releaseDate && typeof song.releaseDate === 'object' && typeof song.releaseDate.year === 'number') {
+            const singleDateVal = dateValue(song.releaseDate.year, song.releaseDate.month ?? 0, song.releaseDate.day ?? 1);
             // If the single was scheduled before the album date, keep its earlier single release date so it drops when scheduled!
             if (singleDateVal < selectedDateVal) {
               newReleaseDate = song.releaseDate;
@@ -2395,7 +2396,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                       <div className="text-right relative z-10 shrink-0">
                          <p className="font-black text-sm text-white/90 group-hover:text-indigo-400 transition-colors">{song.status === 'Released' 
                               ? formatCompact((song.streams || 0) + (song.appleMusicStreams || 0) + (song.youtubeMusicStreams || 0))
-                              : (song.releaseDate ? `${song.releaseDate.month + 1}/${song.releaseDate.day}/${song.releaseDate.year}` : '??')
+                              : (song.releaseDate && typeof song.releaseDate === 'object' && typeof song.releaseDate.year === 'number' ? `${(song.releaseDate.month ?? 0) + 1}/${song.releaseDate.day ?? 1}/${song.releaseDate.year}` : '??')
                             }</p>
                           <p className="text-[8px] text-zinc-500 uppercase font-black tracking-wider">
                             {song.status === 'Released' ? 'Streams' : 'Target'}
@@ -4714,9 +4715,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                      {formatCompact(s.streams)} streams
                                    </p>
                                  )}
-                                 {isSched && s.releaseDate && (
+                                 {isSched && s.releaseDate && typeof s.releaseDate === 'object' && typeof s.releaseDate.month === 'number' && (
                                    <p className="text-[8px] font-mono text-indigo-300">
-                                     {MONTHS[s.releaseDate.month]} {s.releaseDate.day}
+                                     {MONTHS[s.releaseDate.month]} {s.releaseDate.day ?? 1}
                                    </p>
                                  )}
                                  {s.status === 'Recorded' && (

@@ -159,6 +159,47 @@ const syncMainFollowers = (stats: any): any => {
   };
 };
 
+const toSafeNumArray = (val: any): number[] => {
+  if (!Array.isArray(val) || val.length === 0) return [];
+  let allFiniteNums = true;
+  for (let i = 0; i < val.length; i++) {
+    const v = val[i];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      allFiniteNums = false;
+      break;
+    }
+  }
+  if (allFiniteNums) return val;
+  return val.map((x: any) => toSafeNum(x, 0));
+};
+
+const normalizeGameDate = (rd: any): { year: number; month: number; day: number } | undefined => {
+  if (!rd) return undefined;
+  if (typeof rd === 'object') {
+    const y = toSafeNum(rd.year ?? rd.yr, 0);
+    if (y > 0) {
+      const m = toSafeNum(rd.month ?? rd.mo, 0);
+      const d = toSafeNum(rd.day ?? rd.dy, 1);
+      return {
+        year: Math.max(1950, Math.floor(y)),
+        month: Math.min(11, Math.max(0, Math.floor(m))),
+        day: Math.min(31, Math.max(1, Math.floor(d))),
+      };
+    }
+  }
+  if (typeof rd === 'string' || typeof rd === 'number') {
+    const parsedDate = new Date(rd);
+    if (!isNaN(parsedDate.getTime())) {
+      return {
+        year: Math.max(1950, parsedDate.getFullYear()),
+        month: parsedDate.getMonth(),
+        day: parsedDate.getDate(),
+      };
+    }
+  }
+  return undefined;
+};
+
 export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   if (!rawInput || typeof rawInput !== 'object') return null;
   let raw = rawInput;
@@ -176,8 +217,12 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     raw.stageName ||
     raw.mainGenre ||
     raw.stats ||
+    raw.artistStats ||
     Array.isArray(raw.songs) ||
     Array.isArray(raw.albums) ||
+    Array.isArray(raw.singles) ||
+    Array.isArray(raw.discography) ||
+    Array.isArray(raw.releases) ||
     Array.isArray(raw.tours) ||
     Array.isArray(raw.billboardHistory) ||
     Array.isArray(raw.tweets) ||
@@ -186,11 +231,17 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     Array.isArray(raw.members) ||
     typeof raw.streams === 'number' ||
     typeof raw.followers === 'number' ||
-    typeof raw.currentYear === 'number'
+    typeof raw.currentYear === 'number' ||
+    typeof raw.startYear === 'number' ||
+    typeof raw.recordLabel === 'string'
   );
   if (!hasCoreIdentity) return null;
 
-  const rawStats = (raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats)) ? raw.stats : {};
+  const rawStats = (raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats))
+    ? raw.stats
+    : (raw.artistStats && typeof raw.artistStats === 'object' && !Array.isArray(raw.artistStats))
+      ? raw.artistStats
+      : {};
   const currentYear = Math.max(1950, Math.floor(toSafeNum(raw.currentYear, 2024)));
   const rawMonth = toSafeNum(raw.currentMonth, 0);
   const currentMonth = Math.min(11, Math.max(0, Math.floor(rawMonth)));
@@ -372,10 +423,11 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   };
 
   const formatMvDebutViews = (num: number): string => {
-    if (num >= 1000000000) return (num / 1000000000).toFixed(1).replace(/\.0$/, '') + 'B';
-    if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-    if (num >= 1000) return (num / 1000).toFixed(0) + 'K';
-    return num.toLocaleString();
+    const n = toSafeNum(num, 0);
+    if (n >= 1000000000) return (n / 1000000000).toFixed(1).replace(/\.0$/, '') + 'B';
+    if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(0) + 'K';
+    return n.toLocaleString();
   };
 
   const parseMvFormattedViews = (str: string): number | null => {
@@ -405,10 +457,12 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     const baselineStreams = Math.max(0, (Number(song?.streams) || 0) - totalGains);
 
     let streamsAtMvDay1 = Number(song?.streams) || 0;
-    if (gains.length > 0 && video.uploadDate) {
-      const upTotal = (video.uploadDate.year * 365) + (video.uploadDate.month * 30) + video.uploadDate.day;
-      const relTotal = song?.releaseDate
-        ? (song.releaseDate.year * 365) + (song.releaseDate.month * 30) + song.releaseDate.day
+    const normUpload = normalizeGameDate(video.uploadDate);
+    if (gains.length > 0 && normUpload) {
+      const upTotal = (normUpload.year * 365) + (normUpload.month * 30) + normUpload.day;
+      const normRel = normalizeGameDate(song?.releaseDate);
+      const relTotal = normRel
+        ? (normRel.year * 365) + (normRel.month * 30) + normRel.day
         : upTotal;
       const daysDiff = Math.max(1, (upTotal + 1) - relTotal + (includeReleaseDayExtra ? 1 : 0));
       if (gains.length > daysDiff) {
@@ -499,33 +553,17 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         return undefined;
       };
 
-      const normalizedReleaseDate = (() => {
-        const rd = cleanSong.releaseDate;
-        if (!rd) return undefined;
-        if (typeof rd === 'object') {
-          const y = toSafeNum(rd.year, 0);
-          if (y > 0) {
-            const m = toSafeNum(rd.month, 0);
-            const d = toSafeNum(rd.day, 1);
-            return {
-              year: Math.max(1950, Math.floor(y)),
-              month: Math.min(11, Math.max(0, Math.floor(m))),
-              day: Math.min(31, Math.max(1, Math.floor(d))),
-            };
-          }
-        }
-        if (typeof rd === 'string' || typeof rd === 'number') {
-          const parsedDate = new Date(rd);
-          if (!isNaN(parsedDate.getTime())) {
-            return {
-              year: parsedDate.getFullYear(),
-              month: parsedDate.getMonth(),
-              day: parsedDate.getDate(),
-            };
-          }
-        }
-        return undefined;
-      })();
+      const normalizedReleaseDate = normalizeGameDate(cleanSong.releaseDate);
+      const normalizedOriginalReleaseDate = normalizeGameDate(cleanSong.originalReleaseDate);
+      const normalizedPostReleaseSingleDate = normalizeGameDate(cleanSong.postReleaseSingleDate);
+
+      const resolveSongCover = (val: any): string | null => {
+        if (val === '__ROOT_PROFILE_PIC__') return (typeof raw.profilePic === 'string' && raw.profilePic) ? raw.profilePic : null;
+        if (val === '__ROOT_HEADER_PIC__') return (typeof raw.headerPic === 'string' && raw.headerPic) ? raw.headerPic : ((typeof raw.profilePic === 'string' && raw.profilePic) ? raw.profilePic : null);
+        return typeof val === 'string' && val ? val : null;
+      };
+      const resolvedCoverArt = resolveSongCover(s.coverArt);
+      const resolvedOriginalCoverArt = resolveSongCover(s.originalCoverArt) || undefined;
 
       return {
         ...cleanSong,
@@ -533,29 +571,42 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         title: safeSongTitle || 'Untitled Track',
         projectTitle: finalProjectTitle,
         wasSingle: cleanSong.wasSingle || isSingleTrack,
-        coverArt: typeof s.coverArt === 'string' && s.coverArt ? s.coverArt : null,
-        originalCoverArt: typeof s.originalCoverArt === 'string' && s.originalCoverArt ? s.originalCoverArt : undefined,
+        coverArt: resolvedCoverArt,
+        originalCoverArt: resolvedOriginalCoverArt,
         featuredArtists: toStringArray(s.featuredArtists),
         collabAlbumArtists: toStringArray(s.collabAlbumArtists),
         releaseDate: normalizedReleaseDate,
-        dailyStreamGains: Array.isArray(s.dailyStreamGains) ? s.dailyStreamGains : [],
-        dailyFilteredStreamGains: Array.isArray(s.dailyFilteredStreamGains) ? s.dailyFilteredStreamGains : [],
-        dailySalesGains: Array.isArray(s.dailySalesGains) ? s.dailySalesGains : [],
-        dailyAppleMusicStreamGains: Array.isArray(s.dailyAppleMusicStreamGains) ? s.dailyAppleMusicStreamGains : [],
-        dailyAmazonMusicStreamGains: Array.isArray(s.dailyAmazonMusicStreamGains) ? s.dailyAmazonMusicStreamGains : [],
-        dailyYoutubeMusicStreamGains: Array.isArray(s.dailyYoutubeMusicStreamGains) ? s.dailyYoutubeMusicStreamGains : [],
-        dailySoundCloudStreamGains: Array.isArray(s.dailySoundCloudStreamGains) ? s.dailySoundCloudStreamGains : [],
-        dailyItunesSalesGains: Array.isArray(s.dailyItunesSalesGains) ? s.dailyItunesSalesGains : [],
-        dailyUsaSalesGains: Array.isArray(s.dailyUsaSalesGains) ? s.dailyUsaSalesGains : [],
-        dailyUkSalesGains: Array.isArray(s.dailyUkSalesGains) ? s.dailyUkSalesGains : [],
-        dailyRadioSpins: Array.isArray(s.dailyRadioSpins) ? s.dailyRadioSpins : [],
-        dailyPreSaveGains: Array.isArray(s.dailyPreSaveGains) ? s.dailyPreSaveGains : [],
+        originalReleaseDate: normalizedOriginalReleaseDate,
+        postReleaseSingleDate: normalizedPostReleaseSingleDate,
+        dailyStreamGains: toSafeNumArray(s.dailyStreamGains),
+        dailyFilteredStreamGains: toSafeNumArray(s.dailyFilteredStreamGains),
+        dailySalesGains: toSafeNumArray(s.dailySalesGains),
+        dailyAppleMusicStreamGains: toSafeNumArray(s.dailyAppleMusicStreamGains),
+        dailyAmazonMusicStreamGains: toSafeNumArray(s.dailyAmazonMusicStreamGains),
+        dailyYoutubeMusicStreamGains: toSafeNumArray(s.dailyYoutubeMusicStreamGains),
+        dailySoundCloudStreamGains: toSafeNumArray(s.dailySoundCloudStreamGains),
+        dailyItunesSalesGains: toSafeNumArray(s.dailyItunesSalesGains),
+        dailyUsaSalesGains: toSafeNumArray(s.dailyUsaSalesGains),
+        dailyUkSalesGains: toSafeNumArray(s.dailyUkSalesGains),
+        dailyCanadaSalesGains: toSafeNumArray(s.dailyCanadaSalesGains),
+        dailyBulkFilteredSales: toSafeNumArray(s.dailyBulkFilteredSales),
+        dailyRadioSpins: toSafeNumArray(s.dailyRadioSpins),
+        dailyPreSaveGains: toSafeNumArray(s.dailyPreSaveGains),
         streams: toSafeNum(s.streams, 0),
+        appleMusicStreams: s.appleMusicStreams !== undefined ? toSafeNum(s.appleMusicStreams, 0) : undefined,
+        amazonMusicStreams: s.amazonMusicStreams !== undefined ? toSafeNum(s.amazonMusicStreams, 0) : undefined,
+        youtubeMusicStreams: s.youtubeMusicStreams !== undefined ? toSafeNum(s.youtubeMusicStreams, 0) : undefined,
+        soundCloudStreams: s.soundCloudStreams !== undefined ? toSafeNum(s.soundCloudStreams, 0) : undefined,
         sales: toSafeNum(s.sales, 0),
+        itunesSales: s.itunesSales !== undefined ? toSafeNum(s.itunesSales, 0) : undefined,
+        usaSales: s.usaSales !== undefined ? toSafeNum(s.usaSales, 0) : undefined,
+        ukSales: s.ukSales !== undefined ? toSafeNum(s.ukSales, 0) : undefined,
+        firstDayStreams: s.firstDayStreams !== undefined ? toSafeNum(s.firstDayStreams, 0) : undefined,
+        radioSpins: s.radioSpins !== undefined ? toSafeNum(s.radioSpins, 0) : undefined,
         quality: toSafeNum(s.quality, 50),
         status: s.status || 'Recorded',
         releaseType: cleanSong.releaseType || (finalProjectTitle ? ReleaseType.ALBUM : ReleaseType.SINGLE),
-        monthlyListeners: sMonthlyListeners,
+        monthlyListeners: Number.isFinite(sMonthlyListeners) ? sMonthlyListeners : 0,
       };
     });
   })() : [];
@@ -564,13 +615,8 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   const normalizedYouTubeVideos: YouTubeVideo[] = (Array.isArray(raw.youtubeVideos) ? raw.youtubeVideos : [])
     .filter((v: any) => v && typeof v === 'object')
     .map((rawVideo: any) => {
-    const normalizedUploadDate = rawVideo.uploadDate && typeof rawVideo.uploadDate === 'object'
-      ? {
-          year: toSafeNum(rawVideo.uploadDate.year, currentYear),
-          month: Math.min(11, Math.max(0, Math.floor(toSafeNum(rawVideo.uploadDate.month, 0)))),
-          day: Math.min(31, Math.max(1, Math.floor(toSafeNum(rawVideo.uploadDate.day, 1)))),
-        }
-      : undefined;
+    try {
+    const normalizedUploadDate = normalizeGameDate(rawVideo.uploadDate);
     const v: YouTubeVideo = {
       ...rawVideo,
       title: typeof rawVideo.title === 'string' ? rawVideo.title : String(rawVideo.title ?? ''),
@@ -657,6 +703,9 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     }
 
     return v;
+    } catch {
+      return rawVideo;
+    }
   });
 
   const rawMembersList: string[] = Array.isArray(raw.members)
@@ -680,25 +729,25 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
       stageName: String(m.stageName || memberName).trim(),
       avatar: resolveMemberMedia(m.avatar, null),
       headerPic: resolveMemberMedia(m.headerPic, null),
-      age: Number(m.age) || baseAge,
+      age: toSafeNum(m.age, baseAge),
       status: m.status || 'Active',
-      soloStansCount: Number(m.soloStansCount) || 50,
-      soloFollowers: Number(m.soloFollowers) || 100,
-      soloMonthlyListeners: Number(m.soloMonthlyListeners) || 0,
-      soloMoney: typeof m.soloMoney === 'number' && !isNaN(m.soloMoney) ? m.soloMoney : 10000,
-      soloStreams: Number(m.soloStreams) || 0,
-      soloSingleSales: Number(m.soloSingleSales) || 0,
-      soloAlbumSales: Number(m.soloAlbumSales) || 0,
+      soloStansCount: toSafeNum(m.soloStansCount, 50),
+      soloFollowers: toSafeNum(m.soloFollowers, 100),
+      soloMonthlyListeners: toSafeNum(m.soloMonthlyListeners, 0),
+      soloMoney: toSafeNum(m.soloMoney, 10000),
+      soloStreams: toSafeNum(m.soloStreams, 0),
+      soloSingleSales: toSafeNum(m.soloSingleSales, 0),
+      soloAlbumSales: toSafeNum(m.soloAlbumSales, 0),
       role: m.role || 'Vocalist',
-      stanAppealFactor: typeof m.stanAppealFactor === 'number' && !isNaN(m.stanAppealFactor) ? m.stanAppealFactor : 1.0,
-      instagramFollowers: Number(m.instagramFollowers) || 0,
-      instagramFollowing: Number(m.instagramFollowing) || 0,
-      twitterFollowers: Number(m.twitterFollowers) || 0,
-      twitterFollowing: Number(m.twitterFollowing) || 0,
-      tiktokFollowers: Number(m.tiktokFollowers) || 0,
-      tiktokLikes: Number(m.tiktokLikes) || 0,
-      youtubeSubscribers: Number(m.youtubeSubscribers) || 0,
-      snapchatFollowers: Number(m.snapchatFollowers) || 0,
+      stanAppealFactor: toSafeNum(m.stanAppealFactor, 1.0),
+      instagramFollowers: toSafeNum(m.instagramFollowers, 0),
+      instagramFollowing: toSafeNum(m.instagramFollowing, 0),
+      twitterFollowers: toSafeNum(m.twitterFollowers, 0),
+      twitterFollowing: toSafeNum(m.twitterFollowing, 0),
+      tiktokFollowers: toSafeNum(m.tiktokFollowers, 0),
+      tiktokLikes: toSafeNum(m.tiktokLikes, 0),
+      youtubeSubscribers: toSafeNum(m.youtubeSubscribers, 0),
+      snapchatFollowers: toSafeNum(m.snapchatFollowers, 0),
     };
   });
 
@@ -795,11 +844,11 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     tiktokSounds: Array.isArray(raw.tiktokSounds) ? raw.tiktokSounds.filter((x: any) => x && typeof x === 'object') : [],
     activeAirplay: Array.isArray(raw.activeAirplay) ? raw.activeAirplay.filter((x: any) => x && typeof x === 'object') : [],
     radioStationRelationships: (raw.radioStationRelationships && typeof raw.radioStationRelationships === 'object') ? raw.radioStationRelationships : {},
-    dailyStreamGains: Array.isArray(raw.dailyStreamGains) ? raw.dailyStreamGains : [],
-    dailyAppleMusicStreamGains: Array.isArray(raw.dailyAppleMusicStreamGains) ? raw.dailyAppleMusicStreamGains : [],
-    dailyAmazonMusicStreamGains: Array.isArray(raw.dailyAmazonMusicStreamGains) ? raw.dailyAmazonMusicStreamGains : [],
-    dailyYoutubeMusicStreamGains: Array.isArray(raw.dailyYoutubeMusicStreamGains) ? raw.dailyYoutubeMusicStreamGains : [],
-    dailySoundCloudStreamGains: Array.isArray(raw.dailySoundCloudStreamGains) ? raw.dailySoundCloudStreamGains : [],
+    dailyStreamGains: toSafeNumArray(raw.dailyStreamGains),
+    dailyAppleMusicStreamGains: toSafeNumArray(raw.dailyAppleMusicStreamGains),
+    dailyAmazonMusicStreamGains: toSafeNumArray(raw.dailyAmazonMusicStreamGains),
+    dailyYoutubeMusicStreamGains: toSafeNumArray(raw.dailyYoutubeMusicStreamGains),
+    dailySoundCloudStreamGains: toSafeNumArray(raw.dailySoundCloudStreamGains),
     tweets: deduplicateTweets(rawTweetsForMigration.filter((t: any) => {
       try {
         // Clean up premature Billboard 200 debut/status tweets for albums that have not released yet
@@ -1213,15 +1262,19 @@ const loadInitialSlots = (): SaveSlotData[] => {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length > 0) {
         return [0, 1, 2].map(id => {
-          const found = parsed.find((s: any) => s && s.id === id);
-          if (found && typeof found === 'object') {
-            const validArtist = found.artist ? ensureValidArtist(found.artist) : null;
-            return {
-              id,
-              isEmpty: found.isEmpty ?? (!validArtist),
-              artist: validArtist,
-              lastPlayed: found.lastPlayed || null
-            };
+          try {
+            const found = parsed.find((s: any) => s && s.id === id);
+            if (found && typeof found === 'object') {
+              const validArtist = found.artist ? ensureValidArtist(found.artist) : null;
+              return {
+                id,
+                isEmpty: found.isEmpty ?? (!validArtist),
+                artist: validArtist,
+                lastPlayed: found.lastPlayed || null
+              };
+            }
+          } catch (slotErr) {
+            console.warn(`Failed to validate localStorage slot ${id}:`, slotErr);
           }
           return { id, isEmpty: true };
         });
@@ -1313,33 +1366,49 @@ const App: React.FC = () => {
         } catch {}
         const localActiveSlot = localActiveSlotStr !== null ? parseInt(localActiveSlotStr, 10) : null;
 
-        // Merge IDB slots and local slots, taking whichever has more progress and ignoring minimal fallbacks
+        // Merge IDB slots and local slots per-slot with crash isolation and respect user modifications
         let bestSlots: SaveSlotData[] = idbSlots || localSlots;
         if (idbSlots && localSlots) {
           bestSlots = [0, 1, 2].map(id => {
-            const iSlot = idbSlots.find(s => s.id === id);
-            const lSlot = localSlots.find(s => s.id === id);
-            if (!iSlot || iSlot.isEmpty || !iSlot.artist) return lSlot || { id, isEmpty: true };
-            if (!lSlot || lSlot.isEmpty || !lSlot.artist) return iSlot;
-            const merged = mergeArtistProfiles(iSlot.artist, lSlot.artist);
-            return {
-              id,
-              isEmpty: !merged,
-              artist: merged,
-              lastPlayed: iSlot.lastPlayed || lSlot.lastPlayed || null
-            };
+            try {
+              const iSlot = idbSlots.find(s => s.id === id);
+              const lSlot = localSlots.find(s => s.id === id);
+              if (!iSlot || iSlot.isEmpty || !iSlot.artist) return lSlot || { id, isEmpty: true };
+              if (!lSlot || lSlot.isEmpty || !lSlot.artist) return iSlot;
+              const merged = mergeArtistProfiles(iSlot.artist, lSlot.artist);
+              return {
+                id,
+                isEmpty: !merged,
+                artist: merged,
+                lastPlayed: iSlot.lastPlayed || lSlot.lastPlayed || null
+              };
+            } catch (mergeErr) {
+              console.warn(`Startup merge failed for slot ${id}, keeping primary:`, mergeErr);
+              return idbSlots.find(s => s.id === id) || localSlots.find(s => s.id === id) || { id, isEmpty: true };
+            }
           });
         }
 
-        const validSlots = bestSlots.map(s => {
-          if (s.isEmpty || !s.artist) return { id: s.id, isEmpty: true };
-          const valid = ensureValidArtist(s.artist);
-          return {
-            id: s.id,
-            isEmpty: !valid,
-            artist: valid,
-            lastPlayed: s.lastPlayed || null
-          };
+        const currentMemorySlots = slotsRef.current;
+        const validSlots = [0, 1, 2].map(id => {
+          if (userModifiedSlotsRef.current.has(id)) {
+            const existingInMem = currentMemorySlots.find(m => m.id === id);
+            if (existingInMem) return existingInMem;
+          }
+          const s = bestSlots.find(b => b.id === id) || { id, isEmpty: true };
+          if (s.isEmpty || !s.artist) return { id, isEmpty: true };
+          try {
+            const valid = ensureValidArtist(s.artist);
+            return {
+              id,
+              isEmpty: !valid,
+              artist: valid,
+              lastPlayed: s.lastPlayed || null
+            };
+          } catch (slotErr) {
+            console.warn(`Startup validation failed for slot ${id}:`, slotErr);
+            return { id, isEmpty: true };
+          }
         });
 
         if (!isMounted) return;
@@ -1386,6 +1455,31 @@ const App: React.FC = () => {
     };
   }, []);
 
+  const estimateApproxJsonSize = (val: any, seen = new WeakSet<object>(), depth = 0): number => {
+    if (val === null || val === undefined) return 4;
+    const t = typeof val;
+    if (t === 'string') return val.length + 2;
+    if (t === 'number' || t === 'boolean') return 10;
+    if (t !== 'object' || depth > 24) return 4;
+    if (seen.has(val)) return 4;
+    seen.add(val);
+    let total = 2;
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length; i++) {
+        total += estimateApproxJsonSize(val[i], seen, depth + 1) + 1;
+        if (total > 4200000) return total;
+      }
+      return total;
+    }
+    const keys = Object.keys(val);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      total += k.length + 4 + estimateApproxJsonSize(val[k], seen, depth + 1);
+      if (total > 4200000) return total;
+    }
+    return total;
+  };
+
   const saveLocalSlotsImmediate = async (slotsToSave: SaveSlotData[]): Promise<boolean> => {
     // 1. Save full non-fallback slots to IndexedDB (never clobber full IDB data with minimal localStorage stubs)
     const idbSafeSlots = slotsToSave.filter(s => s.isEmpty || !s.artist || !(s.artist as any)._isMinimalFallback);
@@ -1399,42 +1493,45 @@ const App: React.FC = () => {
     }
     saveMetaToIDB('agora_view', viewRef.current).catch(() => {});
 
-    // 3. Save to localStorage for fast initial synchronous read
+    // 3. Save to localStorage without building a massive 30MB+ string on mobile when quota (5MB) would reject it
     try {
       const sanitized = sanitizeSlotsForStorage(slotsToSave);
-      localStorage.setItem('agora_slots', safeJsonStringify(sanitized));
-    } catch (e) {
-      try {
-        const minimal = slotsToSave.map(s => {
-          if (s.isEmpty || !s.artist) return { id: s.id, isEmpty: true };
-          return {
-            id: s.id,
-            isEmpty: false,
-            lastPlayed: s.lastPlayed,
-            artist: {
-              _isMinimalFallback: true,
-              name: s.artist.name,
-              mainGenre: s.artist.mainGenre,
-              groupType: s.artist.groupType,
-              members: s.artist.members,
-              activeMemberPerspectiveId: s.artist.activeMemberPerspectiveId,
-              groupMembers: (s.artist.groupMembers || []).map(m => ({
-                ...m,
-                avatar: (m.avatar && !m.avatar.startsWith('data:')) ? m.avatar : null,
-                headerPic: (m.headerPic && !m.headerPic.startsWith('data:')) ? m.headerPic : null
-              })),
-              currentYear: s.artist.currentYear,
-              currentMonth: s.artist.currentMonth,
-              currentDay: s.artist.currentDay,
-              stats: s.artist.stats,
-              profilePic: (s.artist.profilePic && !s.artist.profilePic.startsWith('data:')) ? s.artist.profilePic : null
-            } as any
-          };
-        });
-        localStorage.setItem('agora_slots', safeJsonStringify(minimal));
-      } catch (finalErr) {
-        // Storage quota full in localStorage, but IndexedDB already safely saved everything!
+      if (estimateApproxJsonSize(sanitized) <= 4000000) {
+        localStorage.setItem('agora_slots', safeJsonStringify(sanitized));
+        return idbWritePromise;
       }
+    } catch {}
+
+    try {
+      const minimal = slotsToSave.map(s => {
+        if (s.isEmpty || !s.artist) return { id: s.id, isEmpty: true };
+        return {
+          id: s.id,
+          isEmpty: false,
+          lastPlayed: s.lastPlayed,
+          artist: {
+            _isMinimalFallback: true,
+            name: s.artist.name,
+            mainGenre: s.artist.mainGenre,
+            groupType: s.artist.groupType,
+            members: s.artist.members,
+            activeMemberPerspectiveId: s.artist.activeMemberPerspectiveId,
+            groupMembers: (s.artist.groupMembers || []).map(m => ({
+              ...m,
+              avatar: (m.avatar && !m.avatar.startsWith('data:')) ? m.avatar : null,
+              headerPic: (m.headerPic && !m.headerPic.startsWith('data:')) ? m.headerPic : null
+            })),
+            currentYear: s.artist.currentYear,
+            currentMonth: s.artist.currentMonth,
+            currentDay: s.artist.currentDay,
+            stats: s.artist.stats,
+            profilePic: (s.artist.profilePic && !s.artist.profilePic.startsWith('data:')) ? s.artist.profilePic : null
+          } as any
+        };
+      });
+      localStorage.setItem('agora_slots', safeJsonStringify(minimal));
+    } catch {
+      // Storage quota full in localStorage, but IndexedDB already safely saved everything!
     }
 
     return idbWritePromise;
@@ -1537,32 +1634,37 @@ const App: React.FC = () => {
 
           const currentLocalSlots = slotsRef.current.length > 0 ? slotsRef.current : loadInitialSlots();
           const mergedSlots = dbSlots.map((dbSlot, idx) => {
-            const normalizedDbArtist = (!dbSlot.isEmpty && dbSlot.artist) ? ensureValidArtist(dbSlot.artist) : null;
-            const safeDbSlot: SaveSlotData = {
-              id: dbSlot.id,
-              isEmpty: !normalizedDbArtist,
-              artist: normalizedDbArtist,
-              lastPlayed: dbSlot.lastPlayed || null,
-            };
-            const localSlot = currentLocalSlots.find(s => s.id === safeDbSlot.id) || currentLocalSlots[idx];
-            if (userModifiedSlotsRef.current.has(safeDbSlot.id) && localSlot) {
+            const localSlot = currentLocalSlots.find(s => s.id === dbSlot.id) || currentLocalSlots[idx];
+            if (userModifiedSlotsRef.current.has(dbSlot.id) && localSlot) {
               return localSlot;
             }
-            if (!localSlot || localSlot.isEmpty || !localSlot.artist) {
-              return safeDbSlot;
+            try {
+              const normalizedDbArtist = (!dbSlot.isEmpty && dbSlot.artist) ? ensureValidArtist(dbSlot.artist) : null;
+              const safeDbSlot: SaveSlotData = {
+                id: dbSlot.id,
+                isEmpty: !normalizedDbArtist,
+                artist: normalizedDbArtist,
+                lastPlayed: dbSlot.lastPlayed || null,
+              };
+              if (!localSlot || localSlot.isEmpty || !localSlot.artist) {
+                return safeDbSlot;
+              }
+              if (safeDbSlot.isEmpty || !safeDbSlot.artist) {
+                return localSlot;
+              }
+              // Both have artist: union-merge chart histories, songs, and retain maximum progress
+              const mergedRaw = mergeArtistProfiles(localSlot.artist, safeDbSlot.artist);
+              const merged = mergedRaw ? ensureValidArtist(mergedRaw) : null;
+              return {
+                id: safeDbSlot.id,
+                isEmpty: !merged,
+                artist: merged,
+                lastPlayed: localSlot.lastPlayed || safeDbSlot.lastPlayed || null
+              };
+            } catch (slotMergeErr) {
+              console.warn(`Cloud merge failed for slot ${dbSlot.id}, preserving local:`, slotMergeErr);
+              return localSlot || { id: dbSlot.id, isEmpty: true };
             }
-            if (safeDbSlot.isEmpty || !safeDbSlot.artist) {
-              return localSlot;
-            }
-            // Both have artist: union-merge chart histories, songs, and retain maximum progress
-            const mergedRaw = mergeArtistProfiles(localSlot.artist, safeDbSlot.artist);
-            const merged = mergedRaw ? ensureValidArtist(mergedRaw) : null;
-            return {
-              id: safeDbSlot.id,
-              isEmpty: !merged,
-              artist: merged,
-              lastPlayed: localSlot.lastPlayed || safeDbSlot.lastPlayed || null
-            };
           });
 
           // Always protect active slot in memory from being overwritten while player is active
@@ -1743,7 +1845,7 @@ const App: React.FC = () => {
     const playerEntries: BillboardEntry[] = (artist.songs || [])
       .filter(s => s && s.status === 'Released' && (!genreFilter || matchesGenreFilter(s.genre, genreFilter)))
       .map((s): BillboardEntry | null => {
-        const relDate = s.originalReleaseDate || s.releaseDate;
+        const relDate = normalizeGameDate(s.originalReleaseDate) || normalizeGameDate(s.releaseDate);
         let daysOut = 0;
         if (relDate) {
           const relTotal = (relDate.year * 365) + (relDate.month * 30) + relDate.day;
@@ -1832,7 +1934,7 @@ const App: React.FC = () => {
                   const dedupeKey = b.source ? `${b.source}-${bTarget}` : (b.songId || b.id);
                   if (!appliedBoostKeys.has(dedupeKey)) {
                     appliedBoostKeys.add(dedupeKey);
-                    effectiveRegionMult *= b.multiplier;
+                    effectiveRegionMult *= toSafeNum(b.multiplier, 1);
                   }
                 }
               }
@@ -2439,10 +2541,11 @@ const App: React.FC = () => {
     const isGenreChart = !!genreFilter;
     const playerAlbums: Billboard200Entry[] = [];
     const albumSongs = (artist.songs || []).filter(s => {
-      if (s.status !== 'Released') return false;
+      if (!s || s.status !== 'Released') return false;
       if (!s.projectTitle) return false;
-      if (!s.releaseDate) return false;
-      const relVal = s.releaseDate.year * 10000 + s.releaseDate.month * 100 + s.releaseDate.day;
+      const rd = normalizeGameDate(s.releaseDate);
+      if (!rd) return false;
+      const relVal = rd.year * 10000 + rd.month * 100 + rd.day;
       return nowVal >= relVal;
     });
     
@@ -2472,20 +2575,22 @@ const App: React.FC = () => {
       // The album's release date is the latest release date among all its base tracks, 
       // which corresponds to the album's actual release day (since lead singles are released earlier).
       const allProjectTracks = (artist.songs || []).filter(s => {
-        if (!s.projectTitle) return false;
+        if (!s || !s.projectTitle) return false;
         return s.projectTitle.replace(' (Deluxe)', '').replace(' (Re-Up)', '').trim().toLowerCase() === canonicalTitle.toLowerCase();
       });
       const baseTracks = allProjectTracks.filter(s => s.releaseType !== ReleaseType.DELUXE && s.releaseType !== ReleaseType.RE_UP);
       const tracksToCheck = baseTracks.length > 0 ? baseTracks : allProjectTracks;
-      const albumSongsWithDates = tracksToCheck.filter(s => s.releaseDate);
-      let relDate = null;
-      if (albumSongsWithDates.length > 0) {
-        const sortedByDate = [...albumSongsWithDates].sort((a, b) => {
-          const aVal = (a.releaseDate!.year * 10000) + (a.releaseDate!.month * 100) + a.releaseDate!.day;
-          const bVal = (b.releaseDate!.year * 10000) + (b.releaseDate!.month * 100) + b.releaseDate!.day;
+      const albumDates = tracksToCheck
+        .map(s => normalizeGameDate(s.releaseDate))
+        .filter((d): d is { year: number; month: number; day: number } => Boolean(d));
+      let relDate: { year: number; month: number; day: number } | null = null;
+      if (albumDates.length > 0) {
+        const sortedDates = [...albumDates].sort((a, b) => {
+          const aVal = (a.year * 10000) + (a.month * 100) + a.day;
+          const bVal = (b.year * 10000) + (b.month * 100) + b.day;
           return bVal - aVal;
         });
-        relDate = sortedByDate[0].releaseDate;
+        relDate = sortedDates[0];
       }
       
       let daysOut = 0;
@@ -2505,7 +2610,7 @@ const App: React.FC = () => {
 
       // TRACKING WEEK LOGIC: Tracking week ends Thursday.
       // We look at indices -8 to -1 to capture the full Friday-Thursday window.
-      const getWeeklyStreams = (arr: number[]) => (arr || []).slice(-8, -1).reduce((a, b) => a + b, 0);
+      const getWeeklyStreams = (arr: number[]) => (Array.isArray(arr) ? arr : []).slice(-8, -1).reduce((a, b) => a + (Number(b) || 0), 0);
       const totalWeeklyStreams = songs.reduce((sum, s) => {
         const weekStreams = getWeeklyStreams(s.dailyStreamGains) + 
                           getWeeklyStreams(s.dailyAppleMusicStreamGains || []) + 
@@ -2540,7 +2645,7 @@ const App: React.FC = () => {
                 const dedupeKey = b.source ? `${b.source}-${bTarget}` : (b.songId || b.id);
                 if (!appliedBoostKeys.has(dedupeKey)) {
                   appliedBoostKeys.add(dedupeKey);
-                  regionRatio *= b.multiplier;
+                  regionRatio *= toSafeNum(b.multiplier, 1);
                 }
               }
             }
@@ -3312,6 +3417,12 @@ const App: React.FC = () => {
   ): Promise<{ success: boolean; error?: string; artistName?: string }> => {
     try {
       userModifiedSlotsRef.current.add(id);
+      if (storageInitPromiseRef.current) {
+        await Promise.race([
+          storageInitPromiseRef.current.catch(() => {}),
+          new Promise<void>(resolve => setTimeout(resolve, 2000))
+        ]);
+      }
       const restored = (rawProfile._mediaMap || (rawProfile as any).__mediaMap)
         ? restoreDeduplicatedImages(rawProfile)
         : rawProfile;
@@ -12908,6 +13019,7 @@ const App: React.FC = () => {
               onImportSlot={handleImportSlot} 
               onDeleteSlot={handleDeleteSlot}
               isLoadingSlots={isLoadingSlots}
+              onContinueOffline={() => setIsLoadingSlots(false)}
             />
           </div>
         )}
@@ -12951,6 +13063,7 @@ const App: React.FC = () => {
               onImportSlot={handleImportSlot} 
               onDeleteSlot={handleDeleteSlot}
               isLoadingSlots={isLoadingSlots}
+              onContinueOffline={() => setIsLoadingSlots(false)}
             />
           </div>
         )}

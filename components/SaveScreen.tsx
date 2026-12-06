@@ -10,6 +10,7 @@ interface SaveScreenProps {
   onImportSlot: (slotId: number, profile: ArtistProfile) => Promise<{ success: boolean; error?: string; artistName?: string }> | { success: boolean; error?: string; artistName?: string } | void;
   onDeleteSlot: (slotId: number) => void;
   isLoadingSlots?: boolean;
+  onContinueOffline?: () => void;
 }
 
 const SaveScreen: React.FC<SaveScreenProps> = ({
@@ -18,9 +19,8 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
   onImportSlot,
   onDeleteSlot,
   isLoadingSlots = false,
+  onContinueOffline,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const activeImportSlot = useRef<number | null>(null);
   const [slotToDelete, setSlotToDelete] = useState<SaveSlotData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'info' | 'error'>('info');
@@ -59,22 +59,11 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
     }
   };
 
-  const triggerImport = (e: React.MouseEvent, slotId: number) => {
-    e.stopPropagation();
-    if (isImporting) return;
-    activeImportSlot.current = slotId;
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-      fileInputRef.current.click();
-    }
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, slotNum: number) => {
     const inputEl = e.target;
     const file = inputEl.files?.[0];
-    const slotNum = activeImportSlot.current;
 
-    if (!file || slotNum === null) {
+    if (!file || isImporting) {
       try {
         inputEl.value = '';
       } catch {}
@@ -94,8 +83,12 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
           rawProfile.stageName ||
           rawProfile.mainGenre ||
           rawProfile.stats ||
+          rawProfile.artistStats ||
           Array.isArray(rawProfile.songs) ||
           Array.isArray(rawProfile.albums) ||
+          Array.isArray(rawProfile.singles) ||
+          Array.isArray(rawProfile.discography) ||
+          Array.isArray(rawProfile.releases) ||
           Array.isArray(rawProfile.tours) ||
           Array.isArray(rawProfile.billboardHistory) ||
           Array.isArray(rawProfile.tweets) ||
@@ -104,7 +97,9 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
           Array.isArray(rawProfile.members) ||
           typeof rawProfile.streams === 'number' ||
           typeof rawProfile.followers === 'number' ||
-          typeof rawProfile.currentYear === 'number')
+          typeof rawProfile.currentYear === 'number' ||
+          typeof rawProfile.startYear === 'number' ||
+          typeof rawProfile.recordLabel === 'string')
       );
       if (hasCareerData) {
         const importResult = await onImportSlot(slotNum, profile);
@@ -128,7 +123,6 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
       showToast(`Error parsing save file: ${err?.message || 'Invalid file format'}`, 'error');
     } finally {
       setIsImporting(false);
-      activeImportSlot.current = null;
       // Clear file input AFTER async reading completes so mobile Safari / Android WebViews do not invalidate the File handle mid-read
       try {
         inputEl.value = '';
@@ -148,14 +142,6 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
 
   return (
     <div className="min-h-full w-full max-w-md mx-auto px-4 pt-8 pb-10 flex flex-col justify-between relative">
-      <input
-        type="file"
-        ref={fileInputRef}
-        className="fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={handleFileChange}
-      />
 
       {/* Mobile Brand Header */}
       <div className="flex flex-col items-center text-center pt-2 pb-6 space-y-2.5 animate-in fade-in slide-in-from-top-4 duration-500">
@@ -185,7 +171,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
             <p className="text-xs font-semibold text-zinc-400">Loading saved careers...</p>
             <button
               type="button"
-              onClick={() => onSelectSlot(0)}
+              onClick={() => (onContinueOffline ? onContinueOffline() : onSelectSlot(0))}
               className="min-h-[44px] px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white transition-colors cursor-pointer"
             >
               Continue Offline
@@ -220,15 +206,25 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                         </p>
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      onClick={(e) => triggerImport(e, slot.id)}
-                      className="min-h-[44px] px-3.5 mr-3.5 rounded-xl bg-white/5 hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-500/30 text-zinc-300 hover:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                    <input
+                      id={`import-empty-slot-${slot.id}`}
+                      type="file"
+                      className="sr-only"
+                      disabled={isImporting}
+                      onChange={(e) => handleFileChange(e, slot.id)}
+                    />
+                    <label
+                      htmlFor={`import-empty-slot-${slot.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isImporting) e.preventDefault();
+                      }}
+                      className={`min-h-[44px] px-3.5 mr-3.5 rounded-xl bg-white/5 hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-500/30 text-zinc-300 hover:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer select-none ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}
                       title="Import Save File (.json / .json.gz)"
                     >
                       <Icons.Upload size={14} />
                       <span>Import</span>
-                    </button>
+                    </label>
                   </div>
                 ) : (
                   <div>
@@ -276,15 +272,25 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                         <Icons.Download size={14} />
                         <span>Save File</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={(e) => triggerImport(e, slot.id)}
-                        className="flex-1 min-h-[44px] px-3 rounded-xl bg-white/5 hover:bg-emerald-500/20 text-zinc-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      <input
+                        id={`import-filled-slot-${slot.id}`}
+                        type="file"
+                        className="sr-only"
+                        disabled={isImporting}
+                        onChange={(e) => handleFileChange(e, slot.id)}
+                      />
+                      <label
+                        htmlFor={`import-filled-slot-${slot.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isImporting) e.preventDefault();
+                        }}
+                        className={`flex-1 min-h-[44px] px-3 rounded-xl bg-white/5 hover:bg-emerald-500/20 text-zinc-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}
                         title="Import Save File (.json / .json.gz)"
                       >
                         <Icons.Upload size={14} />
                         <span>Import</span>
-                      </button>
+                      </label>
                       <button
                         type="button"
                         onClick={(e) => {

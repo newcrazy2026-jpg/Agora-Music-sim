@@ -418,8 +418,14 @@ function repairSaveJsonText(raw: string): string {
     }
 
     const code = raw.charCodeAt(i);
-    if (code === 0) {
+    if (code === 0 || code === 0x200b || code === 0x200c || code === 0x200d || code === 0xfeff) {
       out.push(raw.slice(segStart, i));
+      i++;
+      segStart = i;
+      continue;
+    }
+    if (code === 0x00a0 || code === 0x2007 || code === 0x202f) {
+      out.push(raw.slice(segStart, i), ' ');
       i++;
       segStart = i;
       continue;
@@ -449,7 +455,7 @@ function repairSaveJsonText(raw: string): string {
       let k = i + 1;
       while (k < len) {
         const wc = raw.charCodeAt(k);
-        if (wc === 32 || wc === 10 || wc === 13 || wc === 9) k++;
+        if (wc === 32 || wc === 10 || wc === 13 || wc === 9 || wc === 0x00a0 || wc === 0x2007 || wc === 0x202f) k++;
         else break;
       }
       if (k < len && (raw[k] === '}' || raw[k] === ']')) {
@@ -606,41 +612,69 @@ function salvageTruncatedJson(text: string): string | null {
   return truncated;
 }
 
+function tryParseSingleVariant(candidateText: string): any {
+  const repaired = repairSaveJsonText(candidateText);
+  try {
+    return JSON.parse(repaired);
+  } catch {}
+
+  const startIdx = findJsonStartIndex(repaired);
+  if (startIdx !== -1) {
+    const balanced = extractBalancedJson(repaired, startIdx);
+    if (balanced) {
+      try {
+        return JSON.parse(balanced);
+      } catch {}
+    }
+
+    const endChar = repaired[startIdx] === '{' ? '}' : ']';
+    const lastEnd = repaired.lastIndexOf(endChar);
+    if (lastEnd > startIdx) {
+      const sliced = repaired.slice(startIdx, lastEnd + 1);
+      try {
+        return JSON.parse(sliced);
+      } catch {}
+    }
+
+    const salvaged = salvageTruncatedJson(repaired);
+    if (salvaged) {
+      try {
+        return JSON.parse(repairSaveJsonText(salvaged));
+      } catch {}
+    }
+  }
+  return undefined;
+}
+
 function tryParseWithRepair(text: string): any {
   try {
     return JSON.parse(text);
   } catch (initialErr) {
-    const repaired = repairSaveJsonText(text);
-    try {
-      return JSON.parse(repaired);
-    } catch {
-      const startIdx = findJsonStartIndex(repaired);
-      if (startIdx !== -1) {
-        const balanced = extractBalancedJson(repaired, startIdx);
-        if (balanced) {
-          try {
-            return JSON.parse(balanced);
-          } catch {}
-        }
+    const direct = tryParseSingleVariant(text);
+    if (direct !== undefined) return direct;
 
-        const endChar = repaired[startIdx] === '{' ? '}' : ']';
-        const lastEnd = repaired.lastIndexOf(endChar);
-        if (lastEnd > startIdx) {
-          const sliced = repaired.slice(startIdx, lastEnd + 1);
-          try {
-            return JSON.parse(sliced);
-          } catch {}
-        }
-
-        const salvaged = salvageTruncatedJson(repaired);
-        if (salvaged) {
-          try {
-            return JSON.parse(repairSaveJsonText(salvaged));
-          } catch {}
-        }
-      }
-      throw initialErr;
+    // Mobile text editors / iOS Notes often replace straight quotes with smart curly quotes
+    if (/[\u201C\u201D\u201E\u2018\u2019]/.test(text)) {
+      const straightQuotes = text
+        .replace(/[\u201C\u201D\u201E]/g, '"')
+        .replace(/[\u2018\u2019]/g, "'");
+      const smartResult = tryParseSingleVariant(straightQuotes);
+      if (smartResult !== undefined) return smartResult;
     }
+
+    // HTML-copied JSON snippets sometimes encode quotes as &quot;
+    if (text.includes('&quot;')) {
+      const unescaped = text
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&');
+      const entityResult = tryParseSingleVariant(unescaped);
+      if (entityResult !== undefined) return entityResult;
+    }
+
+    throw initialErr;
   }
 }
 
@@ -652,8 +686,12 @@ function isArtistLikeObject(obj: any): boolean {
     obj.groupName ||
     obj.stageName ||
     obj.stats ||
+    obj.artistStats ||
     Array.isArray(obj.songs) ||
     Array.isArray(obj.albums) ||
+    Array.isArray(obj.singles) ||
+    Array.isArray(obj.discography) ||
+    Array.isArray(obj.releases) ||
     Array.isArray(obj.tours) ||
     Array.isArray(obj.billboardHistory) ||
     Array.isArray(obj.tweets) ||
@@ -662,25 +700,51 @@ function isArtistLikeObject(obj: any): boolean {
     Array.isArray(obj.members) ||
     typeof obj.streams === 'number' ||
     typeof obj.followers === 'number' ||
-    typeof obj.currentYear === 'number'
+    typeof obj.currentYear === 'number' ||
+    typeof obj.startYear === 'number' ||
+    typeof obj.recordLabel === 'string'
   );
 }
 
 function pickBestSlotCandidate(items: any[]): any | null {
   const validItems = items.filter((item) => item && typeof item === 'object');
-  const slotWithArtist =
-    validItems.find((item) => item.artist && typeof item.artist === 'object' && !item.isEmpty) ||
-    validItems.find((item) => item.artist && typeof item.artist === 'object') ||
-    validItems.find((item) => isArtistLikeObject(item));
-  if (!slotWithArtist) return null;
-  return slotWithArtist.artist ? slotWithArtist.artist : slotWithArtist;
+  const resolvedArtists: any[] = [];
+
+  for (const item of validItems) {
+    if (item.artist && typeof item.artist === 'object' && !Array.isArray(item.artist)) {
+      resolvedArtists.push({ artist: item.artist, isEmpty: Boolean(item.isEmpty) });
+    } else if (typeof item.artist === 'string') {
+      try {
+        const parsedArtist = tryParseWithRepair(item.artist);
+        if (parsedArtist && typeof parsedArtist === 'object') {
+          resolvedArtists.push({ artist: parsedArtist, isEmpty: Boolean(item.isEmpty) });
+        }
+      } catch {}
+    } else if (isArtistLikeObject(item)) {
+      resolvedArtists.push({ artist: item, isEmpty: false });
+    }
+  }
+
+  if (resolvedArtists.length === 0) return null;
+
+  resolvedArtists.sort((a, b) => {
+    const aMin = Boolean(a.artist._isMinimalFallback) ? 1 : 0;
+    const bMin = Boolean(b.artist._isMinimalFallback) ? 1 : 0;
+    if (aMin !== bMin) return aMin - bMin;
+    if (a.isEmpty !== b.isEmpty) return a.isEmpty ? 1 : -1;
+    const aScore = (Array.isArray(a.artist.songs) ? a.artist.songs.length : 0) * 1000000 + (Number(a.artist.stats?.streams ?? a.artist.streams) || 0);
+    const bScore = (Array.isArray(b.artist.songs) ? b.artist.songs.length : 0) * 1000000 + (Number(b.artist.stats?.streams ?? b.artist.streams) || 0);
+    return bScore - aScore;
+  });
+
+  return resolvedArtists[0].artist;
 }
 
 /**
  * Parses and restores an imported save file (either standard .json or gzip-compressed .json.gz).
  * Restores 100% of deduplicated image assets across all songs, charts, and media.
  * Automatically repairs corrupted save files containing literal undefined/NaN/Infinity values,
- * unescaped control characters, invalid escapes, trailing commas, truncated tails, or wrapped envelopes.
+ * unescaped control characters, invalid escapes, trailing commas, smart quotes, truncated tails, or wrapped envelopes.
  */
 export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   let jsonText = await decompressBlob(fileOrBlob);
@@ -688,8 +752,11 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
     throw new Error('Save file is empty or unreadable.');
   }
 
-  // Strip BOM, NUL bytes & whitespace
-  jsonText = jsonText.replace(/\u0000/g, '').trim();
+  // Strip BOM, NUL bytes & outer whitespace without duplicating huge clean strings unnecessarily
+  if (jsonText.indexOf('\u0000') !== -1) {
+    jsonText = jsonText.replace(/\u0000/g, '');
+  }
+  jsonText = jsonText.trim();
   if (jsonText.charCodeAt(0) === 0xfeff) {
     jsonText = jsonText.slice(1).trim();
   }
@@ -763,6 +830,8 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
         'artistProfile',
         'artistData',
         'artistInfo',
+        'agora_artist',
+        'agora_slots',
         'profile',
         'profileData',
         'career',
@@ -879,8 +948,14 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
         if (newEntries.length > existingEntries.length) {
           map.set(chart.weekDate, chart);
         } else {
-          const existingIds = new Set(existingEntries.map((e: any) => e.songId || e.albumId || e.title));
-          const playerExtras = newEntries.filter((e: any) => e.isPlayer && !existingIds.has(e.songId || e.albumId || e.title));
+          const existingIds = new Set(
+            existingEntries
+              .filter((e: any) => e && typeof e === 'object')
+              .map((e: any) => e.songId || e.albumId || e.title)
+          );
+          const playerExtras = newEntries.filter(
+            (e: any) => e && typeof e === 'object' && e.isPlayer && !existingIds.has(e.songId || e.albumId || e.title)
+          );
           if (playerExtras.length > 0) {
             existing.entries = [...existingEntries, ...playerExtras];
           }
@@ -893,31 +968,31 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
 
   // Merge songs: keep all songs from both
   const mergedSongsMap = new Map<string, any>();
-  (secondary.songs || []).forEach(s => {
+  (Array.isArray(secondary.songs) ? secondary.songs : []).forEach(s => {
     if (s && s.id) mergedSongsMap.set(s.id, s);
-    else if (s && s.title) mergedSongsMap.set(s.title.toLowerCase().trim(), s);
+    else if (s && typeof s.title === 'string' && s.title.trim()) mergedSongsMap.set(s.title.toLowerCase().trim(), s);
   });
-  (primary.songs || []).forEach(s => {
+  (Array.isArray(primary.songs) ? primary.songs : []).forEach(s => {
     if (!s) return;
-    const key = s.id || (s.title ? s.title.toLowerCase().trim() : null);
+    const key = s.id || (typeof s.title === 'string' && s.title.trim() ? s.title.toLowerCase().trim() : null);
     if (!key) return;
     const existing = mergedSongsMap.get(key);
     if (!existing) {
       mergedSongsMap.set(key, s);
     } else {
-      const longerStreamGains = (s.dailyStreamGains?.length || 0) >= (existing.dailyStreamGains?.length || 0)
-        ? s.dailyStreamGains
-        : existing.dailyStreamGains;
-      const longerSalesGains = (s.dailySalesGains?.length || 0) >= (existing.dailySalesGains?.length || 0)
-        ? s.dailySalesGains
-        : existing.dailySalesGains;
+      const sStreams = Array.isArray(s.dailyStreamGains) ? s.dailyStreamGains : [];
+      const eStreams = Array.isArray(existing.dailyStreamGains) ? existing.dailyStreamGains : [];
+      const sSales = Array.isArray(s.dailySalesGains) ? s.dailySalesGains : [];
+      const eSales = Array.isArray(existing.dailySalesGains) ? existing.dailySalesGains : [];
+      const longerStreamGains = sStreams.length >= eStreams.length ? sStreams : eStreams;
+      const longerSalesGains = sSales.length >= eSales.length ? sSales : eSales;
       mergedSongsMap.set(key, {
         ...existing,
         ...s,
-        streams: Math.max(s.streams || 0, existing.streams || 0),
-        sales: Math.max(s.sales || 0, existing.sales || 0),
-        dailyStreamGains: longerStreamGains || [],
-        dailySalesGains: longerSalesGains || [],
+        streams: Math.max(Number(s.streams) || 0, Number(existing.streams) || 0),
+        sales: Math.max(Number(s.sales) || 0, Number(existing.sales) || 0),
+        dailyStreamGains: longerStreamGains,
+        dailySalesGains: longerSalesGains,
       });
     }
   });
@@ -938,6 +1013,8 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
     ukSinglesHistory: mergeHistory(primary.ukSinglesHistory, secondary.ukSinglesHistory),
     ukAlbumsHistory: mergeHistory(primary.ukAlbumsHistory, secondary.ukAlbumsHistory),
     billboardKoreaHistory: mergeHistory(primary.billboardKoreaHistory, secondary.billboardKoreaHistory),
+    canadianHot100History: mergeHistory(primary.canadianHot100History, secondary.canadianHot100History),
+    canadianAlbumsHistory: mergeHistory(primary.canadianAlbumsHistory, secondary.canadianAlbumsHistory),
     circleDigitalHistory: mergeHistory(primary.circleDigitalHistory, secondary.circleDigitalHistory),
     circleAlbumHistory: mergeHistory(primary.circleAlbumHistory, secondary.circleAlbumHistory),
     tours: (primary.tours?.length || 0) >= (secondary.tours?.length || 0) ? primary.tours : secondary.tours,
