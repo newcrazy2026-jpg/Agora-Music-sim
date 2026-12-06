@@ -69,28 +69,91 @@ const SPOTIFY_SCALES: Record<string, { max: number; min: number; playerFactor: n
   'Palestine': { max: 200000, min: 15000, playerFactor: 0.04, regionKey: 11000 }
 };
 
-const syncMainFollowers = (stats: any): any => {
-  const socials = (stats.instagramFollowers || 0) + 
-                  (stats.tiktokFollowers || 0) + 
-                  (stats.twitterFollowers || 0) + 
-                  (stats.youtubeSubscribers || 0) + 
-                  (stats.snapchatFollowers || 0) + 
-                  (stats.soundCloudFollowers || 0);
+const toSafeNum = (val: any, fallback = 0): number => {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : fallback;
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/,/g, '').trim();
+    if (!cleaned) return fallback;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  return fallback;
+};
 
-  let base = stats.baseFollowers;
-  if (base === undefined) {
-    base = Math.max(100, (stats.followers || 100) - socials);
+let cachedCompetitorNamesSet: Set<string> | null = null;
+const getCompetitorArtistNamesSet = (): Set<string> => {
+  if (!cachedCompetitorNamesSet) {
+    const s = new Set<string>();
+    (REAL_ARTISTS || []).forEach(ra => ra?.name && s.add(ra.name.toLowerCase()));
+    (KOREAN_TOP_ARTISTS || []).forEach(ka => ka?.name && s.add(ka.name.toLowerCase()));
+    (REAL_KOREAN_ARTISTS || []).forEach(ka => ka?.name && s.add(ka.name.toLowerCase()));
+    cachedCompetitorNamesSet = s;
+  }
+  return cachedCompetitorNamesSet;
+};
+
+class ScreenErrorBoundary extends React.Component<
+  { children: React.ReactNode; onReset: () => void },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode; onReset: () => void }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, message: error?.message || 'Unable to render career view.' };
+  }
+  componentDidCatch(error: any) {
+    console.error('Career view render error:', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-full text-center p-6 space-y-4 bg-black/80">
+          <h2 className="text-lg font-bold text-white">Unable to Load Career View</h2>
+          <p className="text-xs text-zinc-400 max-w-sm leading-relaxed">
+            {this.state.message || 'An unexpected issue occurred while loading this save.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              this.props.onReset();
+            }}
+            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+          >
+            Return to Save Slots
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const syncMainFollowers = (stats: any): any => {
+  const safeStats = (stats && typeof stats === 'object') ? stats : {};
+  const socials = (toSafeNum(safeStats.instagramFollowers, 0)) + 
+                  (toSafeNum(safeStats.tiktokFollowers, 0)) + 
+                  (toSafeNum(safeStats.twitterFollowers, 0)) + 
+                  (toSafeNum(safeStats.youtubeSubscribers, 0)) + 
+                  (toSafeNum(safeStats.snapchatFollowers, 0)) + 
+                  (toSafeNum(safeStats.soundCloudFollowers, 0));
+
+  let base = safeStats.baseFollowers;
+  if (base === undefined || typeof base !== 'number' || isNaN(base)) {
+    base = Math.max(100, toSafeNum(safeStats.followers, 100) - socials);
   }
 
   const expectedFollowers = base + socials;
-  const actualFollowers = stats.followers || 100;
+  const actualFollowers = toSafeNum(safeStats.followers, 100);
   
   if (actualFollowers !== expectedFollowers) {
     base = Math.max(100, actualFollowers - socials);
   }
 
   return {
-    ...stats,
+    ...safeStats,
     baseFollowers: base,
     followers: base + socials
   };
@@ -98,9 +161,14 @@ const syncMainFollowers = (stats: any): any => {
 
 export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   if (!rawInput || typeof rawInput !== 'object') return null;
-  const raw = (rawInput._mediaMap || rawInput.__mediaMap) 
-    ? restoreDeduplicatedImages(rawInput) 
-    : rawInput;
+  let raw = rawInput;
+  if (rawInput._mediaMap || rawInput.__mediaMap) {
+    try {
+      raw = restoreDeduplicatedImages(rawInput);
+    } catch {
+      raw = rawInput;
+    }
+  }
   const hasCoreIdentity = Boolean(
     raw.name ||
     raw.artistName ||
@@ -109,47 +177,55 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     raw.mainGenre ||
     raw.stats ||
     Array.isArray(raw.songs) ||
+    Array.isArray(raw.albums) ||
+    Array.isArray(raw.tours) ||
+    Array.isArray(raw.billboardHistory) ||
+    Array.isArray(raw.tweets) ||
+    Array.isArray(raw.youtubeVideos) ||
     Array.isArray(raw.groupMembers) ||
-    Array.isArray(raw.members)
+    Array.isArray(raw.members) ||
+    typeof raw.streams === 'number' ||
+    typeof raw.followers === 'number' ||
+    typeof raw.currentYear === 'number'
   );
   if (!hasCoreIdentity) return null;
 
   const rawStats = (raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats)) ? raw.stats : {};
-  const currentYear = Math.max(1950, Math.floor(Number(raw.currentYear) || 2024));
-  const rawMonth = Number(raw.currentMonth);
-  const currentMonth = !isNaN(rawMonth) ? Math.min(11, Math.max(0, Math.floor(rawMonth))) : 0;
-  const currentDay = Math.min(31, Math.max(1, Math.floor(Number(raw.currentDay) || 1)));
+  const currentYear = Math.max(1950, Math.floor(toSafeNum(raw.currentYear, 2024)));
+  const rawMonth = toSafeNum(raw.currentMonth, 0);
+  const currentMonth = Math.min(11, Math.max(0, Math.floor(rawMonth)));
+  const currentDay = Math.min(31, Math.max(1, Math.floor(toSafeNum(raw.currentDay, 1))));
   const totalDays = (currentYear * 365) + (currentMonth * 30) + currentDay;
 
   const mergedStats = {
-    streams: Number(rawStats.streams) || 0,
-    appleMusicStreams: Number(rawStats.appleMusicStreams) || 0,
-    amazonMusicStreams: Number(rawStats.amazonMusicStreams) || 0,
-    youtubeMusicStreams: Number(rawStats.youtubeMusicStreams) || 0,
-    soundCloudStreams: Number(rawStats.soundCloudStreams) || 0,
-    itunesSales: Number(rawStats.itunesSales) || 0,
-    sales: Number(rawStats.sales) || 0,
-    money: typeof rawStats.money === 'number' && !isNaN(rawStats.money) ? rawStats.money : 10000,
-    followers: Number(rawStats.followers) || 1000,
-    baseFollowers: Number(rawStats.baseFollowers) || Number(rawStats.followers) || 1000,
-    monthlyListeners: Number(rawStats.monthlyListeners) || 0,
-    appleMusicMonthlyListeners: Number(rawStats.appleMusicMonthlyListeners) || 0,
-    amazonMusicMonthlyListeners: Number(rawStats.amazonMusicMonthlyListeners) || 0,
-    soundCloudMonthlyListeners: Number(rawStats.soundCloudMonthlyListeners) || 0,
-    youtubeMusicMonthlyListeners: Number(rawStats.youtubeMusicMonthlyListeners) || 0,
-    youtubeSubscribers: Number(rawStats.youtubeSubscribers) || 500,
-    tiktokFollowers: Number(rawStats.tiktokFollowers) || 800,
-    tiktokLikes: Number(rawStats.tiktokLikes) || 2500,
-    twitterFollowers: Number(rawStats.twitterFollowers) || 600,
-    twitterFollowing: Number(rawStats.twitterFollowing) || 15,
-    instagramFollowers: Number(rawStats.instagramFollowers) || 1200,
-    instagramFollowing: Number(rawStats.instagramFollowing) || 25,
-    snapchatFollowers: Number(rawStats.snapchatFollowers) || 300,
-    snapchatDailyRevenue: Number(rawStats.snapchatDailyRevenue) || 0,
-    soundCloudFollowers: Number(rawStats.soundCloudFollowers) || 100,
-    loyalty: typeof rawStats.loyalty === 'number' ? rawStats.loyalty : 50,
-    satisfaction: typeof rawStats.satisfaction === 'number' ? rawStats.satisfaction : 50,
-    prestige: typeof rawStats.prestige === 'number' ? rawStats.prestige : 10,
+    streams: toSafeNum(rawStats.streams ?? raw.streams, 0),
+    appleMusicStreams: toSafeNum(rawStats.appleMusicStreams, 0),
+    amazonMusicStreams: toSafeNum(rawStats.amazonMusicStreams, 0),
+    youtubeMusicStreams: toSafeNum(rawStats.youtubeMusicStreams, 0),
+    soundCloudStreams: toSafeNum(rawStats.soundCloudStreams, 0),
+    itunesSales: toSafeNum(rawStats.itunesSales, 0),
+    sales: toSafeNum(rawStats.sales ?? raw.sales, 0),
+    money: toSafeNum(rawStats.money ?? raw.money, 10000),
+    followers: toSafeNum(rawStats.followers ?? raw.followers, 1000),
+    baseFollowers: toSafeNum(rawStats.baseFollowers, toSafeNum(rawStats.followers ?? raw.followers, 1000)),
+    monthlyListeners: toSafeNum(rawStats.monthlyListeners ?? raw.monthlyListeners, 0),
+    appleMusicMonthlyListeners: toSafeNum(rawStats.appleMusicMonthlyListeners, 0),
+    amazonMusicMonthlyListeners: toSafeNum(rawStats.amazonMusicMonthlyListeners, 0),
+    soundCloudMonthlyListeners: toSafeNum(rawStats.soundCloudMonthlyListeners, 0),
+    youtubeMusicMonthlyListeners: toSafeNum(rawStats.youtubeMusicMonthlyListeners, 0),
+    youtubeSubscribers: toSafeNum(rawStats.youtubeSubscribers, 500),
+    tiktokFollowers: toSafeNum(rawStats.tiktokFollowers, 800),
+    tiktokLikes: toSafeNum(rawStats.tiktokLikes, 2500),
+    twitterFollowers: toSafeNum(rawStats.twitterFollowers, 600),
+    twitterFollowing: toSafeNum(rawStats.twitterFollowing, 15),
+    instagramFollowers: toSafeNum(rawStats.instagramFollowers, 1200),
+    instagramFollowing: toSafeNum(rawStats.instagramFollowing, 25),
+    snapchatFollowers: toSafeNum(rawStats.snapchatFollowers, 300),
+    snapchatDailyRevenue: toSafeNum(rawStats.snapchatDailyRevenue, 0),
+    soundCloudFollowers: toSafeNum(rawStats.soundCloudFollowers, 100),
+    loyalty: toSafeNum(rawStats.loyalty, 50),
+    satisfaction: toSafeNum(rawStats.satisfaction, 50),
+    prestige: toSafeNum(rawStats.prestige, 10),
   };
 
   const rawSongs = (Array.isArray(raw.songs) ? raw.songs : []).filter((s: any) => s && typeof s === 'object');
@@ -157,8 +233,8 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   const releasedRawSongs = rawSongs.filter((s: any) => {
     if (!s) return false;
     return s.status === 'Released' || 
-           (s.releaseDate && typeof s.releaseDate.year === 'number') || 
-           (typeof s.streams === 'number' && s.streams > 0) ||
+           (s.releaseDate && (typeof s.releaseDate === 'object' ? toSafeNum(s.releaseDate.year, 0) > 0 : Boolean(s.releaseDate))) || 
+           toSafeNum(s.streams, 0) > 0 ||
            (Array.isArray(s.dailyStreamGains) && s.dailyStreamGains.length > 0);
   });
   const playerSongIds = new Set(releasedRawSongs.map((s: any) => s?.id).filter(Boolean));
@@ -173,8 +249,9 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   });
   if (Array.isArray(raw.albums)) {
     raw.albums.forEach((a: any) => {
-      if (a && typeof a === 'string') {
-        const p = a.toLowerCase().trim();
+      const albumTitle = typeof a === 'string' ? a : (a && typeof a === 'object' ? (a.title || a.projectTitle || a.name) : '');
+      if (albumTitle && typeof albumTitle === 'string') {
+        const p = albumTitle.toLowerCase().trim();
         playerAlbumTitles.add(p);
         playerAlbumTitles.add(p.replace(' (deluxe)', '').replace(' (re-up)', '').trim());
       }
@@ -225,6 +302,17 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   if (Array.isArray(raw.members)) raw.members.forEach((m: any) => artistNamesSet.add(String(m).toLowerCase().trim()));
   if (Array.isArray(raw.groupMembers)) raw.groupMembers.forEach((m: any) => m?.name && artistNamesSet.add(String(m.name).toLowerCase().trim()));
 
+  const competitorNames = getCompetitorArtistNamesSet();
+  const coverArtCache = new Map<string, string>();
+  const getCachedAiCover = (artistName: any, defaultLogo: string, itemTitle: any, isAlbum: boolean): string => {
+    const cacheKey = `${String(artistName || '')}|${String(itemTitle || '')}|${isAlbum ? '1' : '0'}|${defaultLogo}`;
+    const hit = coverArtCache.get(cacheKey);
+    if (hit !== undefined) return hit;
+    const computed = getAIChartCoverArt(artistName, defaultLogo, itemTitle, isAlbum);
+    coverArtCache.set(cacheKey, computed);
+    return computed;
+  };
+
   const normalizeChartHistory = (historyArr: any[], isAlbumChart = false, defaultAiCover: string = BILLBOARD_CHART_AI_COVER) => {
     if (!Array.isArray(historyArr)) return [];
     const seenDates = new Set<string>();
@@ -242,46 +330,43 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
           entries: entries
             .filter((e: any) => e && typeof e === 'object')
             .map((e: any) => {
-            const titleLower = String(e.title || '').toLowerCase().trim();
-            const canonTitle = titleLower.replace(' (deluxe)', '').replace(' (re-up)', '').trim();
-            const entryArtist = String(e.artistName || '').toLowerCase().trim();
-            const isCompetitor =
-              REAL_ARTISTS.some(ra => ra.name.toLowerCase() === entryArtist) ||
-              KOREAN_TOP_ARTISTS.some(ka => ka.name.toLowerCase() === entryArtist) ||
-              REAL_KOREAN_ARTISTS.some(ka => ka.name.toLowerCase() === entryArtist);
+              const titleLower = String(e.title || '').toLowerCase().trim();
+              const canonTitle = titleLower.replace(' (deluxe)', '').replace(' (re-up)', '').trim();
+              const entryArtist = String(e.artistName || '').toLowerCase().trim();
+              const isCompetitor = competitorNames.has(entryArtist);
 
-            if (isAlbumChart) {
-              const albumMatches = playerAlbumTitles.has(titleLower) || playerAlbumTitles.has(canonTitle);
-              if (!albumMatches || isCompetitor) {
+              if (isAlbumChart) {
+                const albumMatches = playerAlbumTitles.has(titleLower) || playerAlbumTitles.has(canonTitle);
+                if (!albumMatches || isCompetitor) {
+                  return {
+                    ...e,
+                    isPlayer: false,
+                    coverArt: getCachedAiCover(e.artistName, defaultAiCover, e.title, true)
+                  };
+                }
                 return {
                   ...e,
-                  isPlayer: false,
-                  coverArt: getAIChartCoverArt(e.artistName, defaultAiCover, e.title, true)
+                  isPlayer: true,
+                  artistName: e.artistName || raw.name || 'Artist'
                 };
-              }
-              return {
-                ...e,
-                isPlayer: true,
-                artistName: e.artistName || raw.name || 'Artist'
-              };
-            } else {
-              const songIdMatches = Boolean(e.songId && playerSongIds.has(e.songId));
-              const titleMatches = playerSongTitles.has(titleLower) || playerSongTitles.has(canonTitle);
-              
-              if ((!songIdMatches && !titleMatches) || isCompetitor) {
+              } else {
+                const songIdMatches = Boolean(e.songId && playerSongIds.has(e.songId));
+                const titleMatches = playerSongTitles.has(titleLower) || playerSongTitles.has(canonTitle);
+
+                if ((!songIdMatches && !titleMatches) || isCompetitor) {
+                  return {
+                    ...e,
+                    isPlayer: false,
+                    coverArt: getCachedAiCover(e.artistName, defaultAiCover, e.title, false)
+                  };
+                }
                 return {
                   ...e,
-                  isPlayer: false,
-                  coverArt: getAIChartCoverArt(e.artistName, defaultAiCover, e.title, false)
+                  isPlayer: true,
+                  artistName: e.artistName || raw.name || 'Artist'
                 };
               }
-              return {
-                ...e,
-                isPlayer: true,
-                artistName: e.artistName || raw.name || 'Artist'
-              };
-            }
-          })
+            })
         };
       });
   };
@@ -417,16 +502,19 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
       const normalizedReleaseDate = (() => {
         const rd = cleanSong.releaseDate;
         if (!rd) return undefined;
-        if (typeof rd === 'object' && typeof rd.year === 'number') {
-          const m = Number(rd.month);
-          const d = Number(rd.day);
-          return {
-            year: Math.max(1950, Math.floor(rd.year)),
-            month: !isNaN(m) ? Math.min(11, Math.max(0, Math.floor(m))) : 0,
-            day: !isNaN(d) ? Math.min(31, Math.max(1, Math.floor(d))) : 1,
-          };
+        if (typeof rd === 'object') {
+          const y = toSafeNum(rd.year, 0);
+          if (y > 0) {
+            const m = toSafeNum(rd.month, 0);
+            const d = toSafeNum(rd.day, 1);
+            return {
+              year: Math.max(1950, Math.floor(y)),
+              month: Math.min(11, Math.max(0, Math.floor(m))),
+              day: Math.min(31, Math.max(1, Math.floor(d))),
+            };
+          }
         }
-        if (typeof rd === 'string') {
+        if (typeof rd === 'string' || typeof rd === 'number') {
           const parsedDate = new Date(rd);
           if (!isNaN(parsedDate.getTime())) {
             return {
@@ -462,9 +550,9 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         dailyUkSalesGains: Array.isArray(s.dailyUkSalesGains) ? s.dailyUkSalesGains : [],
         dailyRadioSpins: Array.isArray(s.dailyRadioSpins) ? s.dailyRadioSpins : [],
         dailyPreSaveGains: Array.isArray(s.dailyPreSaveGains) ? s.dailyPreSaveGains : [],
-        streams: Number(s.streams) || 0,
-        sales: Number(s.sales) || 0,
-        quality: Number(s.quality) || 50,
+        streams: toSafeNum(s.streams, 0),
+        sales: toSafeNum(s.sales, 0),
+        quality: toSafeNum(s.quality, 50),
         status: s.status || 'Recorded',
         releaseType: cleanSong.releaseType || (finalProjectTitle ? ReleaseType.ALBUM : ReleaseType.SINGLE),
         monthlyListeners: sMonthlyListeners,
@@ -476,9 +564,17 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   const normalizedYouTubeVideos: YouTubeVideo[] = (Array.isArray(raw.youtubeVideos) ? raw.youtubeVideos : [])
     .filter((v: any) => v && typeof v === 'object')
     .map((rawVideo: any) => {
+    const normalizedUploadDate = rawVideo.uploadDate && typeof rawVideo.uploadDate === 'object'
+      ? {
+          year: toSafeNum(rawVideo.uploadDate.year, currentYear),
+          month: Math.min(11, Math.max(0, Math.floor(toSafeNum(rawVideo.uploadDate.month, 0)))),
+          day: Math.min(31, Math.max(1, Math.floor(toSafeNum(rawVideo.uploadDate.day, 1)))),
+        }
+      : undefined;
     const v: YouTubeVideo = {
       ...rawVideo,
       title: typeof rawVideo.title === 'string' ? rawVideo.title : String(rawVideo.title ?? ''),
+      uploadDate: normalizedUploadDate || rawVideo.uploadDate,
     };
     if (
       v.type !== 'Official Music Video' ||
@@ -748,8 +844,8 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
 
       if (updatedT.snapshotData && isSingleTweet) {
         // Enforce that single song tweets ALWAYS stay 1 song with the original song template
-        const matchSong = (raw.songs || []).find((s: any) => 
-          (updatedT.id && updatedT.id.includes(s.id)) ||
+        const matchSong = normalizedSongsForProfile.find((s: any) => 
+          (updatedT.id && s.id && updatedT.id.includes(s.id)) ||
           (s.title && updatedT.snapshotData.title && cleanT(s.title) === cleanT(updatedT.snapshotData.title))
         );
         const songTitle = matchSong?.title || updatedT.snapshotData.title || updatedT.snapshotData.albumSongs?.[0]?.title || 'Single';
@@ -779,7 +875,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         const albumTitle = updatedT.snapshotData.title;
         const canonicalAlbum = cleanT(albumTitle);
 
-        const projectSongs = (raw.songs || []).filter((s: any) => {
+        const projectSongs = normalizedSongsForProfile.filter((s: any) => {
           if (s.status !== 'Released') return false;
           const sProj = cleanT(s.projectTitle);
           return sProj && sProj === canonicalAlbum;
@@ -1156,9 +1252,10 @@ const App: React.FC = () => {
       const initialSlots = loadInitialSlots();
       const savedSlotId = localStorage.getItem('agora_active_slot_id');
       const parsedSlotId = savedSlotId !== null ? parseInt(savedSlotId, 10) : null;
-      const hasArtist = parsedSlotId !== null && initialSlots.some(s => s.id === parsedSlotId && !s.isEmpty && s.artist);
+      const matched = parsedSlotId !== null ? initialSlots.find(s => s.id === parsedSlotId && !s.isEmpty && s.artist) : undefined;
+      const isMinimalStub = Boolean(matched?.artist && (matched.artist as any)._isMinimalFallback);
       if (saved === 'CREATION') return 'CREATION';
-      if (saved && (saved === 'HOME' || saved === 'CONTRACT') && hasArtist) {
+      if (saved && (saved === 'HOME' || saved === 'CONTRACT') && matched && !isMinimalStub) {
         return 'HOME';
       }
     } catch (e) {}
@@ -1440,23 +1537,31 @@ const App: React.FC = () => {
 
           const currentLocalSlots = slotsRef.current.length > 0 ? slotsRef.current : loadInitialSlots();
           const mergedSlots = dbSlots.map((dbSlot, idx) => {
-            const localSlot = currentLocalSlots.find(s => s.id === dbSlot.id) || currentLocalSlots[idx];
-            if (userModifiedSlotsRef.current.has(dbSlot.id) && localSlot) {
+            const normalizedDbArtist = (!dbSlot.isEmpty && dbSlot.artist) ? ensureValidArtist(dbSlot.artist) : null;
+            const safeDbSlot: SaveSlotData = {
+              id: dbSlot.id,
+              isEmpty: !normalizedDbArtist,
+              artist: normalizedDbArtist,
+              lastPlayed: dbSlot.lastPlayed || null,
+            };
+            const localSlot = currentLocalSlots.find(s => s.id === safeDbSlot.id) || currentLocalSlots[idx];
+            if (userModifiedSlotsRef.current.has(safeDbSlot.id) && localSlot) {
               return localSlot;
             }
             if (!localSlot || localSlot.isEmpty || !localSlot.artist) {
-              return dbSlot;
+              return safeDbSlot;
             }
-            if (dbSlot.isEmpty || !dbSlot.artist) {
+            if (safeDbSlot.isEmpty || !safeDbSlot.artist) {
               return localSlot;
             }
             // Both have artist: union-merge chart histories, songs, and retain maximum progress
-            const merged = mergeArtistProfiles(localSlot.artist, dbSlot.artist);
+            const mergedRaw = mergeArtistProfiles(localSlot.artist, safeDbSlot.artist);
+            const merged = mergedRaw ? ensureValidArtist(mergedRaw) : null;
             return {
-              id: dbSlot.id,
+              id: safeDbSlot.id,
               isEmpty: !merged,
               artist: merged,
-              lastPlayed: localSlot.lastPlayed || dbSlot.lastPlayed || null
+              lastPlayed: localSlot.lastPlayed || safeDbSlot.lastPlayed || null
             };
           });
 
@@ -3153,7 +3258,8 @@ const App: React.FC = () => {
         }
         const latestCanHot100 = artist.canadianHot100History?.[artist.canadianHot100History.length - 1];
         const isStaleCanHot100 = !artist.canadianHot100History || artist.canadianHot100History.length === 0 || Boolean(
-          latestCanHot100?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
+          Array.isArray(latestCanHot100?.entries) &&
+          latestCanHot100.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
         );
         if (isStaleCanHot100) {
           const freshList = safeChartList(() => generateBillboardChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, false, false, false, true));
@@ -3166,7 +3272,8 @@ const App: React.FC = () => {
         }
         const latestCanAlbums = artist.canadianAlbumsHistory?.[artist.canadianAlbumsHistory.length - 1];
         const isStaleCanAlbums = !artist.canadianAlbumsHistory || artist.canadianAlbumsHistory.length === 0 || Boolean(
-          latestCanAlbums?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
+          Array.isArray(latestCanAlbums?.entries) &&
+          latestCanAlbums.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
         );
         if (isStaleCanAlbums) {
           const freshList = safeChartList(() => generateBillboard200Chart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, true));
@@ -3271,7 +3378,8 @@ const App: React.FC = () => {
         : safeChartList(() => generateCircleAlbumChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay));
       const latestImportedCanHot100 = profile.canadianHot100History?.[profile.canadianHot100History.length - 1];
       const isStaleImportedCanHot100 = !profile.canadianHot100History || profile.canadianHot100History.length === 0 || Boolean(
-        latestImportedCanHot100?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
+        Array.isArray(latestImportedCanHot100?.entries) &&
+        latestImportedCanHot100.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
       );
       const historyCanadianHot100 = !isStaleImportedCanHot100
         ? profile.canadianHot100History!
@@ -3281,7 +3389,8 @@ const App: React.FC = () => {
 
       const latestImportedCanAlbums = profile.canadianAlbumsHistory?.[profile.canadianAlbumsHistory.length - 1];
       const isStaleImportedCanAlbums = !profile.canadianAlbumsHistory || profile.canadianAlbumsHistory.length === 0 || Boolean(
-        latestImportedCanAlbums?.entries?.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
+        Array.isArray(latestImportedCanAlbums?.entries) &&
+        latestImportedCanAlbums.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
       );
       const historyCanadianAlbums = !isStaleImportedCanAlbums
         ? profile.canadianAlbumsHistory!
@@ -3322,7 +3431,11 @@ const App: React.FC = () => {
       const updatedSlots = baseSlots.map(slot => slot.id === id ? { ...slot, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
       slotsRef.current = updatedSlots;
       setSlots(updatedSlots);
-      await saveLocalSlotsImmediate(updatedSlots);
+      try {
+        await saveLocalSlotsImmediate(updatedSlots);
+      } catch (storageErr) {
+        console.warn('Local storage persistence skipped during import:', storageErr);
+      }
       if (userRef.current) {
         saveUserSlot(userRef.current.uid, id, updatedSlots.find(s => s.id === id)!).catch(() => {});
       }
@@ -12800,27 +12913,33 @@ const App: React.FC = () => {
         )}
         {view === 'CREATION' && (
           <div className="h-full overflow-y-auto custom-scroll">
-            <React.Suspense fallback={<ScreenLoader />}>
-              <ArtistCreation onBack={handleBack} onSave={handleCreateArtist} />
-            </React.Suspense>
+            <ScreenErrorBoundary onReset={handleBack}>
+              <React.Suspense fallback={<ScreenLoader />}>
+                <ArtistCreation onBack={handleBack} onSave={handleCreateArtist} />
+              </React.Suspense>
+            </ScreenErrorBoundary>
           </div>
         )}
         {view === 'CONTRACT' && currentArtist && (
           <div className="h-full overflow-y-auto custom-scroll">
-            <React.Suspense fallback={<ScreenLoader />}>
-              <ContractScreen artist={currentArtist} onSign={handleSignContract} />
-            </React.Suspense>
+            <ScreenErrorBoundary onReset={handleBack}>
+              <React.Suspense fallback={<ScreenLoader />}>
+                <ContractScreen artist={currentArtist} onSign={handleSignContract} />
+              </React.Suspense>
+            </ScreenErrorBoundary>
           </div>
         )}
         {view === 'HOME' && currentArtist && (
           <div className="h-full overflow-hidden">
-            <HomeScreen 
-              artist={currentArtist} 
-              onUpdateArtist={handleUpdateArtist}
-              onExit={handleBack}
-              onNextDay={handleNextDay}
-              onFastForwardHiatus={handleFastForwardHiatus}
-            />
+            <ScreenErrorBoundary onReset={handleBack}>
+              <HomeScreen 
+                artist={currentArtist} 
+                onUpdateArtist={handleUpdateArtist}
+                onExit={handleBack}
+                onNextDay={handleNextDay}
+                onFastForwardHiatus={handleFastForwardHiatus}
+              />
+            </ScreenErrorBoundary>
           </div>
         )}
         

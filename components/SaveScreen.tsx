@@ -85,17 +85,28 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
     try {
       showToast('Reading and restoring save file...', 'info', 15000);
       const profile = await parseSaveFile(file);
-      if (
-        profile &&
-        (profile.name ||
-          (profile as any).artistName ||
-          (profile as any).groupName ||
-          (profile as any).stageName ||
-          profile.stats ||
-          profile.songs ||
-          profile.groupMembers ||
-          profile.members)
-      ) {
+      const rawProfile = profile as any;
+      const hasCareerData = Boolean(
+        rawProfile &&
+        (rawProfile.name ||
+          rawProfile.artistName ||
+          rawProfile.groupName ||
+          rawProfile.stageName ||
+          rawProfile.mainGenre ||
+          rawProfile.stats ||
+          Array.isArray(rawProfile.songs) ||
+          Array.isArray(rawProfile.albums) ||
+          Array.isArray(rawProfile.tours) ||
+          Array.isArray(rawProfile.billboardHistory) ||
+          Array.isArray(rawProfile.tweets) ||
+          Array.isArray(rawProfile.youtubeVideos) ||
+          Array.isArray(rawProfile.groupMembers) ||
+          Array.isArray(rawProfile.members) ||
+          typeof rawProfile.streams === 'number' ||
+          typeof rawProfile.followers === 'number' ||
+          typeof rawProfile.currentYear === 'number')
+      );
+      if (hasCareerData) {
         const importResult = await onImportSlot(slotNum, profile);
         if (importResult && typeof importResult === 'object' && importResult.success === false) {
           showToast(`Could not import save file: ${importResult.error || 'Invalid career data.'}`, 'error');
@@ -140,7 +151,9 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
       <input
         type="file"
         ref={fileInputRef}
-        className="hidden"
+        className="fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none"
+        tabIndex={-1}
+        aria-hidden="true"
         onChange={handleFileChange}
       />
 

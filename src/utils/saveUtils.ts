@@ -316,145 +316,327 @@ export async function downloadSaveFile(
   }
 }
 
+function isIdentChar(ch: string): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) || // a-z
+    code === 95 || // _
+    code === 36 // $
+  );
+}
+
+function isHexChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 70) ||
+    (code >= 97 && code <= 102)
+  );
+}
+
 /**
- * Replaces bare non-JSON tokens (undefined, NaN, Infinity, -Infinity) and trailing commas
- * strictly OUTSIDE of JSON string literals so tweet text/lyrics are never altered.
+ * Single-pass contiguous-slice JSON repair (zero per-character allocations so 30MB+
+ * legacy saves do not OOM mobile browsers). Repairs:
+ * - Unescaped control chars & invalid backslash escapes inside strings
+ * - Bare undefined / NaN / Infinity / -Infinity tokens outside strings
+ * - JS comments outside strings
+ * - Trailing commas before } or ] outside strings
  */
 function repairSaveJsonText(raw: string): string {
   const out: string[] = [];
   const len = raw.length;
+  let segStart = 0;
   let i = 0;
 
   while (i < len) {
     const ch = raw[i];
+
     if (ch === '"') {
-      out.push('"');
       i++;
       while (i < len) {
         const c = raw[i];
         if (c === '\\') {
-          if (i + 1 < len) {
-            out.push(c, raw[i + 1]);
-            i += 2;
-          } else {
-            out.push('\\\\');
+          if (i + 1 >= len) {
+            out.push(raw.slice(segStart, i), '\\\\');
             i++;
+            segStart = i;
+            break;
+          }
+          const next = raw[i + 1];
+          if (
+            next === '"' ||
+            next === '\\' ||
+            next === '/' ||
+            next === 'b' ||
+            next === 'f' ||
+            next === 'n' ||
+            next === 'r' ||
+            next === 't'
+          ) {
+            i += 2;
+          } else if (next === 'u') {
+            if (
+              i + 5 < len &&
+              isHexChar(raw.charCodeAt(i + 2)) &&
+              isHexChar(raw.charCodeAt(i + 3)) &&
+              isHexChar(raw.charCodeAt(i + 4)) &&
+              isHexChar(raw.charCodeAt(i + 5))
+            ) {
+              i += 6;
+            } else {
+              out.push(raw.slice(segStart, i), '\\\\u');
+              i += 2;
+              segStart = i;
+            }
+          } else {
+            out.push(raw.slice(segStart, i), next === "'" ? "'" : `\\\\${next}`);
+            i += 2;
+            segStart = i;
           }
         } else if (c === '"') {
-          out.push('"');
           i++;
           break;
         } else {
           const code = c.charCodeAt(0);
           if (code < 0x20) {
+            out.push(raw.slice(segStart, i));
             if (c === '\n') out.push('\\n');
             else if (c === '\r') out.push('\\r');
             else if (c === '\t') out.push('\\t');
+            else if (c === '\b') out.push('\\b');
+            else if (c === '\f') out.push('\\f');
+            i++;
+            segStart = i;
           } else {
-            out.push(c);
+            i++;
           }
-          i++;
         }
       }
       continue;
     }
 
-    // Strip ASCII NUL / invalid control chars outside strings
     const code = raw.charCodeAt(i);
     if (code === 0) {
+      out.push(raw.slice(segStart, i));
       i++;
+      segStart = i;
       continue;
+    }
+
+    // Strip JS-style comments outside strings
+    if (ch === '/' && i + 1 < len) {
+      const next = raw[i + 1];
+      if (next === '/') {
+        out.push(raw.slice(segStart, i));
+        i += 2;
+        while (i < len && raw[i] !== '\n' && raw[i] !== '\r') i++;
+        segStart = i;
+        continue;
+      }
+      if (next === '*') {
+        out.push(raw.slice(segStart, i));
+        const endComment = raw.indexOf('*/', i + 2);
+        i = endComment === -1 ? len : endComment + 2;
+        segStart = i;
+        continue;
+      }
+    }
+
+    // Strip trailing commas before } or ] outside strings
+    if (ch === ',') {
+      let k = i + 1;
+      while (k < len) {
+        const wc = raw.charCodeAt(k);
+        if (wc === 32 || wc === 10 || wc === 13 || wc === 9) k++;
+        else break;
+      }
+      if (k < len && (raw[k] === '}' || raw[k] === ']')) {
+        out.push(raw.slice(segStart, i));
+        i++;
+        segStart = i;
+        continue;
+      }
     }
 
     // Replace bare undefined / NaN / Infinity / -Infinity tokens outside strings
     if (
       (ch === 'u' || ch === 'N' || ch === 'I' || ch === '-') &&
-      (i === 0 || !/[a-zA-Z0-9_$]/.test(raw[i - 1]))
+      (i === 0 || !isIdentChar(raw[i - 1]))
     ) {
-      if (raw.startsWith('undefined', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 9] || '')) {
-        out.push('null');
+      if (raw.startsWith('undefined', i) && !isIdentChar(raw[i + 9] || '')) {
+        out.push(raw.slice(segStart, i), 'null');
         i += 9;
+        segStart = i;
         continue;
       }
-      if (raw.startsWith('NaN', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 3] || '')) {
-        out.push('null');
+      if (raw.startsWith('NaN', i) && !isIdentChar(raw[i + 3] || '')) {
+        out.push(raw.slice(segStart, i), 'null');
         i += 3;
+        segStart = i;
         continue;
       }
-      if (raw.startsWith('Infinity', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 8] || '')) {
-        out.push('null');
+      if (raw.startsWith('Infinity', i) && !isIdentChar(raw[i + 8] || '')) {
+        out.push(raw.slice(segStart, i), 'null');
         i += 8;
+        segStart = i;
         continue;
       }
-      if (raw.startsWith('-Infinity', i) && !/[a-zA-Z0-9_$]/.test(raw[i + 9] || '')) {
-        out.push('null');
+      if (raw.startsWith('-Infinity', i) && !isIdentChar(raw[i + 9] || '')) {
+        out.push(raw.slice(segStart, i), 'null');
         i += 9;
+        segStart = i;
         continue;
       }
     }
 
-    out.push(ch);
     i++;
   }
 
-  // Second pass: remove trailing commas before } or ] outside strings
-  const repaired = out.join('');
-  const finalOut: string[] = [];
-  let j = 0;
-  while (j < repaired.length) {
-    const ch = repaired[j];
-    if (ch === '"') {
-      const start = j;
-      j++;
-      while (j < repaired.length) {
-        if (repaired[j] === '\\') j += 2;
-        else if (repaired[j] === '"') {
-          j++;
-          break;
-        } else j++;
+  if (segStart === 0) return raw;
+  out.push(raw.slice(segStart));
+  return out.join('');
+}
+
+function findJsonStartIndex(text: string): number {
+  const firstBrace = text.indexOf('{');
+  const firstBracket = text.indexOf('[');
+  if (firstBrace !== -1 && firstBracket !== -1) {
+    return Math.min(firstBrace, firstBracket);
+  }
+  return Math.max(firstBrace, firstBracket);
+}
+
+function extractBalancedJson(text: string, startIdx: number): string | null {
+  const len = text.length;
+  let depth = 0;
+  let inString = false;
+
+  for (let i = startIdx; i < len; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === '"') {
+        inString = false;
       }
-      finalOut.push(repaired.slice(start, j));
       continue;
     }
-    if (ch === ',') {
-      let k = j + 1;
-      while (k < repaired.length && /\s/.test(repaired[k])) k++;
-      if (repaired[k] === '}' || repaired[k] === ']') {
-        j++;
-        continue;
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{' || ch === '[') {
+      depth++;
+    } else if (ch === '}' || ch === ']') {
+      depth--;
+      if (depth === 0) {
+        return text.slice(startIdx, i + 1);
       }
     }
-    finalOut.push(ch);
-    j++;
+  }
+  return null;
+}
+
+function salvageTruncatedJson(text: string): string | null {
+  const startIdx = findJsonStartIndex(text);
+  if (startIdx === -1) return null;
+
+  const stack: string[] = [];
+  let inString = false;
+  let escaped = false;
+
+  for (let i = startIdx; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      stack.push('}');
+    } else if (ch === '[') {
+      stack.push(']');
+    } else if ((ch === '}' || ch === ']') && stack.length > 0) {
+      stack.pop();
+    }
   }
 
-  return finalOut.join('');
+  if (stack.length === 0 && !inString) return null;
+
+  let truncated = text.slice(startIdx);
+  if (inString) {
+    if (escaped) truncated = truncated.slice(0, -1);
+    truncated += '"';
+  }
+
+  // Trim incomplete trailing syntax (dangling colon, key without value, or partial token)
+  truncated = truncated
+    .replace(/,\s*("[^"\\]*(?:\\.[^"\\]*)*"\s*:?\s*)?$/, '')
+    .replace(/:\s*$/, ':null')
+    .replace(/,\s*$/, '');
+
+  // Recalculate stack after cleanup
+  const cleanStack: string[] = [];
+  let sIn = false;
+  let sEsc = false;
+  for (let i = 0; i < truncated.length; i++) {
+    const ch = truncated[i];
+    if (sIn) {
+      if (sEsc) sEsc = false;
+      else if (ch === '\\') sEsc = true;
+      else if (ch === '"') sIn = false;
+      continue;
+    }
+    if (ch === '"') sIn = true;
+    else if (ch === '{') cleanStack.push('}');
+    else if (ch === '[') cleanStack.push(']');
+    else if ((ch === '}' || ch === ']') && cleanStack.length > 0) cleanStack.pop();
+  }
+
+  if (cleanStack.length > 0) {
+    truncated += cleanStack.reverse().join('');
+  }
+  return truncated;
 }
 
 function tryParseWithRepair(text: string): any {
   try {
     return JSON.parse(text);
   } catch (initialErr) {
+    const repaired = repairSaveJsonText(text);
     try {
-      return JSON.parse(repairSaveJsonText(text));
+      return JSON.parse(repaired);
     } catch {
-      // Try extracting JSON object/array wrapped inside markdown fences or outer text
-      const firstBrace = text.indexOf('{');
-      const firstBracket = text.indexOf('[');
-      const startIdx =
-        firstBrace !== -1 && firstBracket !== -1
-          ? Math.min(firstBrace, firstBracket)
-          : Math.max(firstBrace, firstBracket);
+      const startIdx = findJsonStartIndex(repaired);
       if (startIdx !== -1) {
-        const endChar = text[startIdx] === '{' ? '}' : ']';
-        const lastEnd = text.lastIndexOf(endChar);
+        const balanced = extractBalancedJson(repaired, startIdx);
+        if (balanced) {
+          try {
+            return JSON.parse(balanced);
+          } catch {}
+        }
+
+        const endChar = repaired[startIdx] === '{' ? '}' : ']';
+        const lastEnd = repaired.lastIndexOf(endChar);
         if (lastEnd > startIdx) {
-          const sliced = text.slice(startIdx, lastEnd + 1);
+          const sliced = repaired.slice(startIdx, lastEnd + 1);
           try {
             return JSON.parse(sliced);
-          } catch {
-            return JSON.parse(repairSaveJsonText(sliced));
-          }
+          } catch {}
+        }
+
+        const salvaged = salvageTruncatedJson(repaired);
+        if (salvaged) {
+          try {
+            return JSON.parse(repairSaveJsonText(salvaged));
+          } catch {}
         }
       }
       throw initialErr;
@@ -471,8 +653,16 @@ function isArtistLikeObject(obj: any): boolean {
     obj.stageName ||
     obj.stats ||
     Array.isArray(obj.songs) ||
+    Array.isArray(obj.albums) ||
+    Array.isArray(obj.tours) ||
+    Array.isArray(obj.billboardHistory) ||
+    Array.isArray(obj.tweets) ||
+    Array.isArray(obj.youtubeVideos) ||
     Array.isArray(obj.groupMembers) ||
-    Array.isArray(obj.members)
+    Array.isArray(obj.members) ||
+    typeof obj.streams === 'number' ||
+    typeof obj.followers === 'number' ||
+    typeof obj.currentYear === 'number'
   );
 }
 
@@ -490,7 +680,7 @@ function pickBestSlotCandidate(items: any[]): any | null {
  * Parses and restores an imported save file (either standard .json or gzip-compressed .json.gz).
  * Restores 100% of deduplicated image assets across all songs, charts, and media.
  * Automatically repairs corrupted save files containing literal undefined/NaN/Infinity values,
- * unescaped control characters, trailing commas, or wrapped envelopes.
+ * unescaped control characters, invalid escapes, trailing commas, truncated tails, or wrapped envelopes.
  */
 export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   let jsonText = await decompressBlob(fileOrBlob);
@@ -533,9 +723,14 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   const outerMediaMap = parsed._mediaMap || parsed.__mediaMap || null;
 
   // Restore any root-level deduplicated image pointers first
-  let candidate: any = (parsed._mediaMap || parsed.__mediaMap)
-    ? restoreDeduplicatedImages(parsed)
-    : parsed;
+  let candidate: any = parsed;
+  try {
+    if (parsed._mediaMap || parsed.__mediaMap) {
+      candidate = restoreDeduplicatedImages(parsed);
+    }
+  } catch (err) {
+    console.warn('Root restoreDeduplicatedImages failed, continuing with raw save:', err);
+  }
 
   // Support importing wrapped slot objects, slot arrays/maps, or envelopes
   for (let depth = 0; depth < 6 && candidate && typeof candidate === 'object'; depth++) {
@@ -566,11 +761,21 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
       const envelopeKeys = [
         'artist',
         'artistProfile',
+        'artistData',
+        'artistInfo',
         'profile',
+        'profileData',
         'career',
+        'careerData',
+        'player',
+        'gameState',
+        'gameData',
         'save',
+        'saveData',
+        'savedData',
         'saveSlot',
         'slot',
+        'export',
         'data',
         'payload',
         'result',
@@ -620,8 +825,13 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   }
 
   // Restore any deduplicated image pointers on the unwrapped profile
-  const restored = restoreDeduplicatedImages(candidate);
-  return restored as ArtistProfile;
+  try {
+    const restored = restoreDeduplicatedImages(candidate);
+    return restored as ArtistProfile;
+  } catch (err) {
+    console.warn('Profile restoreDeduplicatedImages failed, returning candidate:', err);
+    return candidate as ArtistProfile;
+  }
 }
 
 /**

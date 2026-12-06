@@ -7,11 +7,16 @@ const STORE_META = 'metadata';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
+function resetDB() {
+  dbPromise = null;
+}
+
 function getDB(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
 
   dbPromise = new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !window.indexedDB) {
+      dbPromise = null;
       return reject(new Error('IndexedDB not supported in this environment'));
     }
 
@@ -28,12 +33,27 @@ function getDB(): Promise<IDBDatabase> {
     };
 
     request.onsuccess = () => {
-      resolve(request.result);
+      const db = request.result;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {}
+        resetDB();
+      };
+      db.onclose = () => {
+        resetDB();
+      };
+      resolve(db);
     };
 
     request.onerror = () => {
-      dbPromise = null;
+      resetDB();
       reject(request.error || new Error('Failed to open IndexedDB'));
+    };
+
+    request.onblocked = () => {
+      resetDB();
+      reject(new Error('IndexedDB open blocked'));
     };
   });
 
@@ -69,80 +89,103 @@ function toCloneableSlot(slot: SaveSlotData): SaveSlotData {
 
 /**
  * Saves all 3 save slots to IndexedDB with 100% fidelity.
- * IndexedDB has virtually no quota limit (hundreds of MBs) and does not require string serialization,
- * completely preventing RangeError and QuotaExceededError.
+ * Retries once if mobile Safari closed the background IDB connection.
  */
 export async function saveSlotsToIDB(slots: SaveSlotData[]): Promise<boolean> {
-  try {
-    const db = await getDB();
-    const safeSlots = slots.map(toCloneableSlot);
-    return new Promise((resolve) => {
-      const transaction = db.transaction([STORE_SLOTS], 'readwrite');
-      const store = transaction.objectStore(STORE_SLOTS);
-
-      safeSlots.forEach((slot) => {
+  const safeSlots = slots.map(toCloneableSlot);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const db = await getDB();
+      const ok = await new Promise<boolean>((resolve) => {
+        let transaction: IDBTransaction;
         try {
-          store.put(slot);
-        } catch {
-          try {
-            store.put(JSON.parse(JSON.stringify(slot)));
-          } catch {}
+          transaction = db.transaction([STORE_SLOTS], 'readwrite');
+        } catch (txErr) {
+          resetDB();
+          throw txErr;
         }
-      });
+        const store = transaction.objectStore(STORE_SLOTS);
 
-      transaction.oncomplete = () => resolve(true);
-      transaction.onerror = () => {
-        console.warn('saveSlotsToIDB transaction error:', transaction.error);
-        resolve(false);
-      };
-      transaction.onabort = () => {
-        console.warn('saveSlotsToIDB transaction aborted:', transaction.error);
-        resolve(false);
-      };
-    });
-  } catch (err) {
-    console.warn('saveSlotsToIDB failed:', err);
-    return false;
+        safeSlots.forEach((slot) => {
+          try {
+            store.put(slot);
+          } catch {
+            try {
+              store.put(JSON.parse(JSON.stringify(slot)));
+            } catch {}
+          }
+        });
+
+        transaction.oncomplete = () => resolve(true);
+        transaction.onerror = () => {
+          console.warn('saveSlotsToIDB transaction error:', transaction.error);
+          resolve(false);
+        };
+        transaction.onabort = () => {
+          console.warn('saveSlotsToIDB transaction aborted:', transaction.error);
+          resolve(false);
+        };
+      });
+      if (ok) return true;
+    } catch (err) {
+      resetDB();
+      if (attempt === 1) {
+        console.warn('saveSlotsToIDB failed:', err);
+        return false;
+      }
+    }
   }
+  return false;
 }
 
 /**
- * Loads all slots from IndexedDB.
+ * Loads all slots from IndexedDB, retrying once if the connection was closed in background.
  */
 export async function loadSlotsFromIDB(): Promise<SaveSlotData[] | null> {
-  try {
-    const db = await getDB();
-    return new Promise((resolve) => {
-      const transaction = db.transaction([STORE_SLOTS], 'readonly');
-      const store = transaction.objectStore(STORE_SLOTS);
-      const request = store.getAll();
-
-      request.onsuccess = () => {
-        const result = request.result;
-        if (Array.isArray(result) && result.length > 0) {
-          // Normalize to [0, 1, 2] array
-          const slots: SaveSlotData[] = [0, 1, 2].map((id) => {
-            const found = result.find((s: any) => s && s.id === id);
-            if (found) {
-              return found;
-            }
-            return { id, isEmpty: true };
-          });
-          resolve(slots);
-        } else {
-          resolve(null);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const db = await getDB();
+      return await new Promise<SaveSlotData[] | null>((resolve) => {
+        let transaction: IDBTransaction;
+        try {
+          transaction = db.transaction([STORE_SLOTS], 'readonly');
+        } catch (txErr) {
+          resetDB();
+          throw txErr;
         }
-      };
+        const store = transaction.objectStore(STORE_SLOTS);
+        const request = store.getAll();
 
-      request.onerror = () => {
-        console.warn('loadSlotsFromIDB request error:', request.error);
-        resolve(null);
-      };
-    });
-  } catch (err) {
-    console.warn('loadSlotsFromIDB failed:', err);
-    return null;
+        request.onsuccess = () => {
+          const result = request.result;
+          if (Array.isArray(result) && result.length > 0) {
+            const slots: SaveSlotData[] = [0, 1, 2].map((id) => {
+              const found = result.find((s: any) => s && s.id === id);
+              if (found) {
+                return found;
+              }
+              return { id, isEmpty: true };
+            });
+            resolve(slots);
+          } else {
+            resolve(null);
+          }
+        };
+
+        request.onerror = () => {
+          console.warn('loadSlotsFromIDB request error:', request.error);
+          resolve(null);
+        };
+      });
+    } catch (err) {
+      resetDB();
+      if (attempt === 1) {
+        console.warn('loadSlotsFromIDB failed:', err);
+        return null;
+      }
+    }
   }
+  return null;
 }
 
 /**
