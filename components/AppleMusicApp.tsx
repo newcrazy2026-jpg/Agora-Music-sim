@@ -19,7 +19,11 @@ import {
   Sparkles,
   Sliders,
   X,
-  Volume2
+  Volume2,
+  Star,
+  ChevronDown,
+  ChevronUp,
+  MapPin
 } from 'lucide-react';
 import { ArtistProfile, ReleaseType, Song, Genre, Gender } from '../types';
 import { Icons, MONTHS, REAL_ARTISTS, POP_BASE_AVATAR, getSongCoverArt, APPLE_MUSIC_TWEET_LOGO, getAIChartCoverArt } from '../constants';
@@ -51,8 +55,22 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
   const [isShuffle, setIsShuffle] = useState<boolean>(false);
   
   // UI toggles & Modals
+  const [artistScrollY, setArtistScrollY] = useState<number>(0);
   const [isBioExpanded, setIsBioExpanded] = useState<boolean>(false);
   const [isAlbumBlurbExpanded, setIsAlbumBlurbExpanded] = useState<boolean>(false);
+  const [isEditorBoxOpen, setIsEditorBoxOpen] = useState<boolean>(true);
+  const [addedSongIds, setAddedSongIds] = useState<Set<string>>(() => new Set());
+  const [activePlaylistModal, setActivePlaylistModal] = useState<{
+    id: string;
+    title: string;
+    subtitle: string;
+    description: string;
+    gradientClass: string;
+    coverArt?: string;
+    songs: Song[];
+    tourInfo?: string;
+  } | null>(null);
+  const [selectedSimilarArtist, setSelectedSimilarArtist] = useState<(typeof REAL_ARTISTS)[number] | null>(null);
   const [showActionSheet, setShowActionSheet] = useState<boolean>(false);
   const [showFidelityModal, setShowFidelityModal] = useState<boolean>(false);
   const [selectedFidelityTab, setSelectedFidelityTab] = useState<'all' | 'adm' | 'dolby' | 'lossless'>('all');
@@ -63,6 +81,30 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
   const [chartRegion, setChartRegion] = useState<string>('Global');
   const [chartGenre, setChartGenre] = useState<'Rap' | 'Pop' | 'Country' | 'R&B'>('Rap');
   const [showToast, setShowToast] = useState<string | null>(null);
+
+  const isFavorite = Boolean(artist.appleMusicFavorite);
+
+  const handleToggleFavorite = () => {
+    const nextFav = !isFavorite;
+    if (onUpdateArtist) {
+      onUpdateArtist({ ...artist, appleMusicFavorite: nextFav });
+    }
+    triggerToast(nextFav ? `Favorited ${artist.name}` : `Removed ${artist.name} from Favorites`);
+  };
+
+  const handleToggleAddSong = (song: Song) => {
+    setAddedSongIds(prev => {
+      const next = new Set(prev);
+      if (next.has(song.id)) {
+        next.delete(song.id);
+        triggerToast(`Removed "${song.title}" from Library`);
+      } else {
+        next.add(song.id);
+        triggerToast(`Added "${song.title}" to Library`);
+      }
+      return next;
+    });
+  };
 
   const triggerToast = (msg: string) => {
     setShowToast(msg);
@@ -120,20 +162,62 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
     });
   }, [releasedSongs, artist.name]);
 
-  const albums = useMemo(() => {
-    return projects.filter(p => 
-      p.releaseType === ReleaseType.ALBUM || 
-      p.releaseType === ReleaseType.EP || 
-      p.releaseType === ReleaseType.DELUXE ||
-      p.songs.length > 2
+  const liveAlbums = useMemo(() => {
+    return projects.filter(p =>
+      p.releaseType === ReleaseType.LIVE_ALBUM ||
+      p.title.toLowerCase().includes('live from') ||
+      p.title.toLowerCase().includes('live at') ||
+      p.title.toLowerCase().includes('(live)')
     );
   }, [projects]);
 
+  const compilations = useMemo(() => {
+    return projects.filter(p =>
+      p.releaseType === ReleaseType.COMPILATION ||
+      p.title.toLowerCase().includes('greatest hits') ||
+      p.title.toLowerCase().includes('anthology') ||
+      p.title.toLowerCase().includes('collection') ||
+      p.title.toLowerCase().includes('essentials')
+    );
+  }, [projects]);
+
+  const albums = useMemo(() => {
+    const liveIds = new Set(liveAlbums.map(a => a.id));
+    const compIds = new Set(compilations.map(a => a.id));
+    return projects.filter(p =>
+      !liveIds.has(p.id) &&
+      !compIds.has(p.id) &&
+      (
+        p.releaseType === ReleaseType.ALBUM ||
+        p.releaseType === ReleaseType.DELUXE ||
+        (p.releaseType === ReleaseType.EP && p.songs.length > 3) ||
+        p.songs.length > 2
+      )
+    );
+  }, [projects, liveAlbums, compilations]);
+
+  const essentialAlbums = useMemo(() => {
+    if (albums.length === 0) return [];
+    return [...albums]
+      .sort((a, b) => {
+        const streamsA = a.songs.reduce((acc, s) => acc + (s.appleMusicStreams || 0), 0);
+        const streamsB = b.songs.reduce((acc, s) => acc + (s.appleMusicStreams || 0), 0);
+        return streamsB - streamsA;
+      })
+      .slice(0, 3);
+  }, [albums]);
+
   const singlesAndEPs = useMemo(() => {
-    const list = [...projects.filter(p => 
-      p.releaseType === ReleaseType.SINGLE || 
-      p.releaseType === ReleaseType.EP ||
-      p.songs.length <= 2
+    const albumIds = new Set(albums.map(a => a.id));
+    const liveIds = new Set(liveAlbums.map(a => a.id));
+    const compIds = new Set(compilations.map(a => a.id));
+    const list = [...projects.filter(p =>
+      !albumIds.has(p.id) &&
+      !liveIds.has(p.id) &&
+      !compIds.has(p.id) &&
+      (p.releaseType === ReleaseType.SINGLE ||
+        p.releaseType === ReleaseType.EP ||
+        p.songs.length <= 2)
     )];
 
     releasedSongs.forEach(s => {
@@ -154,12 +238,70 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
       const dateB = b.releaseDate ? b.releaseDate.year * 10000 + b.releaseDate.month * 100 + b.releaseDate.day : 0;
       return dateB - dateA;
     });
-  }, [projects, releasedSongs, artist.name]);
+  }, [projects, albums, liveAlbums, compilations, releasedSongs, artist.name]);
 
   // Latest release item
   const latestRelease = useMemo(() => {
     return projects[0] || null;
   }, [projects]);
+
+  const activeTour = useMemo(() => {
+    const tours = artist.tours || [];
+    return tours.find(t => t.status === 'Active') || tours.find(t => t.status === 'Planning') || tours[0] || null;
+  }, [artist.tours]);
+
+  const setListSongs = useMemo(() => {
+    if (activeTour?.setlist && activeTour.setlist.length > 0) {
+      const mapped = activeTour.setlist
+        .map(id => releasedSongs.find(s => s.id === id))
+        .filter((s): s is Song => Boolean(s));
+      if (mapped.length > 0) return mapped;
+    }
+    return topSongs.slice(0, 12);
+  }, [activeTour, releasedSongs, topSongs]);
+
+  const careerStartYear = useMemo(() => {
+    const years = releasedSongs
+      .map(s => s.releaseDate?.year)
+      .filter((y): y is number => typeof y === 'number' && y > 1950);
+    return years.length > 0 ? Math.min(...years) : artist.currentYear;
+  }, [releasedSongs, artist.currentYear]);
+
+  const decadeActiveLabel = useMemo(() => {
+    const decade = Math.floor(careerStartYear / 10) * 10;
+    const endDecade = Math.floor(artist.currentYear / 10) * 10;
+    return decade === endDecade ? `${decade}s` : `${decade}s – ${endDecade}s`;
+  }, [careerStartYear, artist.currentYear]);
+
+  const hasMotionHero = useMemo(() => {
+    return releasedSongs.some(s => Boolean(s.appleMusicMotionCover) || Boolean(s.spatialAudioDolbyAtmos));
+  }, [releasedSongs]);
+
+  const getProjectAudioBadges = (project: ProjectGroup) => {
+    const hasAtmos = project.songs.some(s =>
+      Boolean(s.spatialAudioDolbyAtmos) ||
+      s.studioTier === 'TopTier' ||
+      s.studioTier === 'Top Tier Studio ($5,000)' ||
+      s.studioTier === 'Commercial' ||
+      s.studioTier === 'Legendary'
+    );
+    const hasAdm = project.songs.some(s =>
+      Boolean(s.appleDigitalMaster) ||
+      s.studioTier === 'Indie' ||
+      s.studioTier === 'Indie Studio ($1,200)' ||
+      s.studioTier === 'Commercial' ||
+      s.studioTier === 'TopTier' ||
+      s.studioTier === 'Top Tier Studio ($5,000)' ||
+      s.studioTier === 'Legendary'
+    );
+    const losslessTier = project.songs.find(s => s.losslessTier)?.losslessTier || 'Lossless';
+    return {
+      dolbyAtmos: hasAtmos,
+      spatialAudio: hasAtmos,
+      appleDigitalMaster: hasAdm,
+      lossless: losslessTier
+    };
+  };
 
   // Similar artists pool
   const similarArtists = useMemo(() => {
@@ -336,80 +478,136 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
             </div>
 
             {/* Project Header Info */}
-            <div className="px-6 pt-2 pb-6 flex flex-col items-center text-center relative z-10 space-y-4">
-              {/* Large Cover Art with Rounded Corners */}
-              <div className="w-56 h-56 sm:w-60 sm:h-60 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.9)] border border-white/10 bg-zinc-900 shrink-0">
-                <img 
-                  src={viewingProject.coverArt || POP_BASE_AVATAR} 
-                  alt={viewingProject.title} 
-                  className="w-full h-full object-cover" 
-                />
-              </div>
+            {(() => {
+              const badges = getProjectAudioBadges(viewingProject);
+              const projectIsExplicit = viewingProject.songs.some(s => s.isExplicit);
+              return (
+                <div className="px-6 pt-2 pb-6 flex flex-col items-center text-center relative z-10 space-y-4">
+                  {/* Large Cover Art with Rounded Corners */}
+                  <div className="w-56 h-56 sm:w-60 sm:h-60 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.9)] border border-white/10 bg-zinc-900 shrink-0 relative">
+                    <img 
+                      src={viewingProject.coverArt || POP_BASE_AVATAR} 
+                      alt={viewingProject.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover" 
+                    />
+                    {viewingProject.songs.some(s => s.appleMusicMotionCover) && (
+                      <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-md border border-white/20 text-[9px] font-bold text-white flex items-center gap-1">
+                        <Sparkles size={10} className="text-[#fa2d48]" /> Motion Art
+                      </span>
+                    )}
+                  </div>
 
-              {/* Title, Artist & Audio Fidelity Badges */}
-              <div className="space-y-1">
-                <h1 className="text-2xl font-black text-white tracking-tight flex items-center justify-center gap-1.5">
-                  {viewingProject.title} <Icons.Explicit size={14} className="text-zinc-400 shrink-0" />
-                </h1>
-                <p 
-                  onClick={() => setViewingProject(null)}
-                  className="text-base font-bold text-[#fa2d48] active:opacity-70 cursor-pointer"
-                >
-                  {artist.name}
-                </p>
-                <p className="text-[11px] font-semibold text-zinc-400 tracking-wide flex items-center justify-center gap-1.5 flex-wrap pt-0.5">
-                  <span>{viewingProject.songs[0]?.genre || artist.mainGenre}</span>
-                  <span>·</span>
-                  <span>{viewingProject.releaseDate?.year || artist.currentYear}</span>
-                  <span>·</span>
-                  <span className="flex items-center gap-1">🎧 Dolby Atmos</span>
-                  <span>·</span>
-                  <span className="flex items-center gap-0.5 font-serif font-black"> Lossless</span>
-                </p>
-              </div>
+                  {/* Title, Artist & Audio Fidelity Badges */}
+                  <div className="space-y-1.5">
+                    <h1 className="text-2xl font-black text-white tracking-tight flex items-center justify-center gap-1.5">
+                      <span>{viewingProject.title}</span>
+                      {projectIsExplicit && <Icons.Explicit size={14} className="text-zinc-400 shrink-0" />}
+                    </h1>
+                    <p 
+                      onClick={() => setViewingProject(null)}
+                      className="text-base font-bold text-[#fa2d48] active:opacity-70 cursor-pointer"
+                    >
+                      {artist.name}
+                    </p>
+                    <p className="text-[11px] font-semibold text-zinc-400 tracking-wide uppercase">
+                      {viewingProject.songs[0]?.genre || artist.mainGenre} · {viewingProject.releaseDate?.year || artist.currentYear}
+                    </p>
 
-              {/* Action Buttons Row (Shuffle, Play, Plus) */}
-              <div className="flex items-center justify-center gap-3 w-full pt-1">
-                <button 
-                  onClick={() => {
-                    setIsShuffle(!isShuffle);
-                    triggerToast(isShuffle ? "Shuffle Off" : "Shuffle On");
-                  }}
-                  className={`w-11 h-11 rounded-full flex items-center justify-center transition-all ${
-                    isShuffle ? 'bg-[#fa2d48] text-white' : 'bg-white/15 text-white active:bg-white/25'
-                  }`}
-                >
-                  <Shuffle size={18} />
-                </button>
+                    {/* Real Apple Music Audio Quality & Mastering Badges Row */}
+                    <div
+                      onClick={() => setShowFidelityModal(true)}
+                      className="flex items-center justify-center gap-1.5 flex-wrap pt-1 cursor-pointer"
+                    >
+                      {badges.dolbyAtmos && (
+                        <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[10px] font-bold text-zinc-200 flex items-center gap-1">
+                          <span>🎧</span> Dolby Atmos
+                        </span>
+                      )}
+                      {badges.spatialAudio && (
+                        <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-400/30 text-[10px] font-bold text-cyan-200">
+                          Spatial Audio
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[10px] font-bold text-zinc-200">
+                         {badges.lossless}
+                      </span>
+                      {badges.appleDigitalMaster && (
+                        <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[10px] font-bold text-zinc-200">
+                           Digital Master
+                        </span>
+                      )}
+                    </div>
+                  </div>
 
-                <button 
-                  onClick={() => handlePlayProject(viewingProject)}
-                  className="flex-1 max-w-[200px] h-11 bg-white text-black font-black text-sm rounded-full flex items-center justify-center gap-2 shadow-xl hover:bg-zinc-200 active:scale-95 transition-transform"
-                >
-                  <Play size={16} fill="currentColor" /> Play
-                </button>
+                  {/* Action Buttons Row (Shuffle, Play, Plus) */}
+                  <div className="flex items-center justify-center gap-3 w-full pt-1">
+                    <button 
+                      onClick={() => {
+                        setIsShuffle(!isShuffle);
+                        triggerToast(isShuffle ? "Shuffle Off" : "Shuffle On");
+                      }}
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-all ${
+                        isShuffle ? 'bg-[#fa2d48] text-white' : 'bg-white/15 text-white active:bg-white/25'
+                      }`}
+                    >
+                      <Shuffle size={18} />
+                    </button>
 
-                <button 
-                  onClick={() => triggerToast("Added to Apple Music Library")}
-                  className="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center text-white active:bg-white/25 transition-all"
-                >
-                  <Plus size={20} />
-                </button>
-              </div>
+                    <button 
+                      onClick={() => handlePlayProject(viewingProject)}
+                      className="flex-1 max-w-[200px] h-11 bg-white text-black font-black text-sm rounded-full flex items-center justify-center gap-2 shadow-xl hover:bg-zinc-200 active:scale-95 transition-transform"
+                    >
+                      <Play size={16} fill="currentColor" /> Play
+                    </button>
 
-              {/* Editorial Notes / Review */}
-              <div className="text-left w-full pt-2">
-                <p className={`text-xs text-zinc-300 leading-relaxed font-medium ${isAlbumBlurbExpanded ? '' : 'line-clamp-2'}`}>
-                  {getProjectEditorialBlurb(viewingProject)}
-                </p>
-                <button 
-                  onClick={() => setIsAlbumBlurbExpanded(!isAlbumBlurbExpanded)}
-                  className="text-[10px] font-black uppercase text-zinc-400 mt-1 hover:text-white"
-                >
-                  {isAlbumBlurbExpanded ? 'LESS' : 'MORE'}
-                </button>
-              </div>
-            </div>
+                    <button 
+                      onClick={() => triggerToast("Added to Apple Music Library")}
+                      className="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center text-white active:bg-white/25 transition-all"
+                    >
+                      <Plus size={20} />
+                    </button>
+                  </div>
+
+                  {/* Collapsible "From the Editor" Review Card */}
+                  <div className="text-left w-full rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 mt-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        onClick={() => setIsEditorBoxOpen(!isEditorBoxOpen)}
+                        className="flex items-center gap-1.5 text-left flex-1"
+                      >
+                        <span className="text-[11px] font-black uppercase tracking-wider text-zinc-300">From the Editor</span>
+                        {isEditorBoxOpen ? <ChevronUp size={14} className="text-zinc-400" /> : <ChevronDown size={14} className="text-zinc-400" />}
+                      </button>
+                      {onUpdateArtist && (
+                        <button
+                          onClick={() => {
+                            setEditingNotesText(getProjectEditorialBlurb(viewingProject));
+                            setShowEditorNotesModal(true);
+                          }}
+                          className="text-[10px] font-bold text-[#fa2d48] hover:underline"
+                        >
+                          Edit
+                        </button>
+                      )}
+                    </div>
+                    {isEditorBoxOpen && (
+                      <div className="pt-2">
+                        <p className={`text-xs text-zinc-300 leading-relaxed font-medium ${isAlbumBlurbExpanded ? '' : 'line-clamp-3'}`}>
+                          {getProjectEditorialBlurb(viewingProject)}
+                        </p>
+                        <button 
+                          onClick={() => setIsAlbumBlurbExpanded(!isAlbumBlurbExpanded)}
+                          className="text-[10px] font-black uppercase text-zinc-400 mt-1.5 hover:text-white"
+                        >
+                          {isAlbumBlurbExpanded ? 'LESS' : 'MORE'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Tracklist Rows */}
             <div className="px-4 divide-y divide-white/5 relative z-10">
@@ -433,7 +631,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                           {isCurrentlyPlaying ? (
                             <span className="w-2 h-2 rounded-full bg-[#fa2d48] animate-pulse" />
                           ) : (
-                            <span className="text-sm font-semibold text-zinc-400">{trackNum}</span>
+                            <span className="text-sm font-semibold text-zinc-400 tabular-nums">{trackNum}</span>
                           )}
                         </div>
                       ) : isCurrentlyPlaying ? (
@@ -446,7 +644,8 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         <h4 className={`text-sm font-bold truncate flex items-center gap-1.5 ${
                           isCurrentlyPlaying ? 'text-[#fa2d48]' : 'text-white'
                         }`}>
-                          {song.title} <Icons.Explicit size={11} className="text-zinc-500 shrink-0" />
+                          <span className="truncate">{song.title}</span>
+                          {song.isExplicit && <Icons.Explicit size={11} className="text-zinc-500 shrink-0" />}
                         </h4>
                         {(song.featuredArtists?.length || song.primaryArtist) && (
                           <p className="text-[11px] text-zinc-500 truncate font-medium">
@@ -919,85 +1118,156 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
           </div>
         ) : (
           /* ======================================================== */
-          /* MAIN ARTIST PAGE (Images 2, 3, 4, 5, 6, 7, 8, 14, 15, 17) */
+          /* MAIN ARTIST PAGE (Apple Music Real-Life Layout) */
           /* ======================================================== */
-          <div className="flex-1 overflow-y-auto custom-scroll pb-28 relative">
-            
-            {/* Edge-to-Edge Hero Image Banner (Using Artist Profile Pic) */}
-            <div className="relative w-full h-[360px] overflow-hidden bg-zinc-950">
+          <div
+            onScroll={(e) => setArtistScrollY(e.currentTarget.scrollTop)}
+            className="flex-1 overflow-y-auto custom-scroll pb-28 relative"
+          >
+            {/* Full-Bleed Parallax Hero Banner */}
+            <div className="relative w-full h-[395px] overflow-hidden bg-zinc-950">
               <img 
                 src={artist.profilePic || artist.headerPic || POP_BASE_AVATAR} 
-                alt={artist.name} 
-                className="w-full h-full object-cover object-center"
+                alt={artist.name}
+                referrerPolicy="no-referrer"
+                style={{
+                  transform: `translateY(${Math.min(artistScrollY * 0.35, 110)}px) scale(${1.04 + Math.max(0, 60 - artistScrollY) * 0.0005})`,
+                }}
+                className={`w-full h-full object-cover object-center transition-transform duration-75 ${hasMotionHero ? 'animate-pulse-slow' : ''}`}
               />
 
-              {/* Gradient Vignettes: subtle top fade for buttons, bottom fade for name */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#000000] via-black/25 to-black/30 pointer-events-none" />
+              {/* Gradient Vignettes */}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#000000] via-black/30 to-black/35 pointer-events-none" />
 
               {/* Top Floating Action Bar */}
               <div className="absolute top-3 left-4 right-4 z-20 flex items-center justify-between">
                 <button 
                   onClick={onBack}
-                  className="w-9 h-9 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90 transition-transform"
+                  className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-90 transition-transform"
                 >
                   <ChevronLeft size={22} className="-ml-0.5" />
                 </button>
 
-                <button 
-                  onClick={() => setShowActionSheet(true)}
-                  className="w-9 h-9 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90 transition-transform"
-                >
-                  <MoreHorizontal size={18} />
-                </button>
+                <div className="flex items-center gap-2">
+                  {hasMotionHero && (
+                    <span className="px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-[10px] font-bold text-white flex items-center gap-1">
+                      <Sparkles size={11} className="text-[#fa2d48]" /> Motion Artwork
+                    </span>
+                  )}
+                  <button
+                    onClick={handleToggleFavorite}
+                    aria-label={isFavorite ? 'Remove Favorite' : 'Favorite Artist'}
+                    className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center active:scale-90 transition-all ${
+                      isFavorite
+                        ? 'bg-[#fa2d48]/90 border-[#fa2d48] text-white shadow-[0_0_16px_rgba(250,45,72,0.5)]'
+                        : 'bg-black/45 border-white/15 text-white'
+                    }`}
+                  >
+                    <Star size={17} fill={isFavorite ? 'currentColor' : 'none'} />
+                  </button>
+                  <button 
+                    onClick={() => setShowActionSheet(true)}
+                    className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-90 transition-transform"
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                </div>
               </div>
 
-              {/* Bottom Artist Name & Iconic Apple Music Red Play Button */}
-              <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between z-20">
-                <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow-xl truncate pr-3">
+              {/* Centered Bottom Artist Name + Play / Star / More Controls */}
+              <div className="absolute bottom-5 left-5 right-5 flex flex-col items-center text-center z-20 space-y-3">
+                <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow-2xl max-w-full truncate">
                   {artist.name}
                 </h1>
 
-                {/* Apple Music Floating Play Button */}
-                <button 
-                  onClick={() => {
-                    if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
-                  }}
-                  className="w-14 h-14 rounded-full bg-[#fa2d48] hover:bg-[#ff3b52] flex items-center justify-center text-white shadow-[0_8px_25px_rgba(250,45,72,0.5)] active:scale-90 transition-transform shrink-0"
-                >
-                  {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="ml-1" />}
-                </button>
+                <div className="flex items-center justify-center gap-3">
+                  <button 
+                    onClick={() => {
+                      if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
+                      else triggerToast('No released tracks yet');
+                    }}
+                    className="h-10 px-6 rounded-full bg-[#fa2d48] hover:bg-[#ff3b52] flex items-center justify-center gap-2 text-white text-sm font-black shadow-[0_8px_25px_rgba(250,45,72,0.5)] active:scale-95 transition-transform"
+                  >
+                    {isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                    <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                  </button>
+
+                  <button
+                    onClick={handleToggleFavorite}
+                    className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center active:scale-90 transition-all ${
+                      isFavorite
+                        ? 'bg-white text-[#fa2d48] border-white'
+                        : 'bg-white/15 text-white border-white/15 hover:bg-white/25'
+                    }`}
+                    title={isFavorite ? 'Favorited' : 'Favorite'}
+                  >
+                    <Star size={17} fill={isFavorite ? 'currentColor' : 'none'} />
+                  </button>
+
+                  <button
+                    onClick={() => setShowActionSheet(true)}
+                    className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-90 transition-transform"
+                    title="More Options"
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* Content Body Below Hero Banner */}
-            <div className="px-5 pt-3 space-y-7">
+            <div className="px-5 pt-4 space-y-7">
               
-              {/* Latest Release / Pre-Release Feature Card (Images 4, 5, 6, 7) */}
-              {latestRelease && (
-                <div 
-                  onClick={() => setViewingProject(latestRelease)}
-                  className="rounded-2xl bg-zinc-950/80 border border-white/10 p-3.5 flex items-center gap-4 cursor-pointer hover:bg-zinc-900 transition-colors shadow-lg active:scale-[0.99]"
-                >
-                  <img 
-                    src={latestRelease.coverArt || POP_BASE_AVATAR} 
-                    alt={latestRelease.title} 
-                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl object-cover shadow-md shrink-0 border border-white/10" 
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-                      {formatReleaseDateShort(latestRelease.releaseDate)}
-                    </p>
-                    <h3 className="text-base sm:text-lg font-black text-white truncate flex items-center gap-1.5">
-                      {latestRelease.title} <Icons.Explicit size={12} className="text-zinc-500 shrink-0" />
-                    </h3>
-                    <p className="text-xs text-zinc-400 font-medium">
-                      {latestRelease.songs.length} {latestRelease.songs.length === 1 ? 'song' : 'songs'}
-                    </p>
+              {/* Latest Release / Pre-Release Feature Card */}
+              {latestRelease && (() => {
+                const badges = getProjectAudioBadges(latestRelease);
+                const latestExplicit = latestRelease.songs.some(s => s.isExplicit);
+                return (
+                  <div className="space-y-2.5">
+                    <h2 className="text-lg font-black text-white tracking-tight">Latest Release</h2>
+                    <div 
+                      onClick={() => setViewingProject(latestRelease)}
+                      className="rounded-2xl bg-zinc-950/90 border border-white/10 p-3.5 flex items-center gap-4 cursor-pointer hover:bg-zinc-900 transition-colors shadow-lg active:scale-[0.99]"
+                    >
+                      <img 
+                        src={latestRelease.coverArt || POP_BASE_AVATAR} 
+                        alt={latestRelease.title}
+                        referrerPolicy="no-referrer"
+                        className="w-24 h-24 rounded-xl object-cover shadow-md shrink-0 border border-white/10" 
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
+                          {formatReleaseDateShort(latestRelease.releaseDate)}
+                        </p>
+                        <h3 className="text-base sm:text-lg font-black text-white truncate flex items-center gap-1.5">
+                          <span className="truncate">{latestRelease.title}</span>
+                          {latestExplicit && <Icons.Explicit size={12} className="text-zinc-400 shrink-0" />}
+                        </h3>
+                        <p className="text-xs text-zinc-400 font-medium">
+                          {latestRelease.songs.length} {latestRelease.songs.length === 1 ? 'song' : 'songs'}
+                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                          {badges.dolbyAtmos && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+                              Dolby Atmos
+                            </span>
+                          )}
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+                             {badges.lossless}
+                          </span>
+                          {badges.appleDigitalMaster && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+                              Digital Master
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
-              {/* Top Songs Section (Apple Music Mobile Horizontal Carousel of 4 Songs per Column) */}
+              {/* Top Songs Section (Apple Music 4-track-per-column swipeable grid + quick Add button) */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-1.5 cursor-pointer">
@@ -1027,6 +1297,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                                 ? `${song.title} - EP` 
                                 : song.title;
                           const year = song.releaseDate?.year || artist.currentYear;
+                          const isAdded = addedSongIds.has(song.id);
 
                           return (
                             <div 
@@ -1037,7 +1308,8 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                               <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
                                 <img 
                                   src={song.coverArt || song.originalCoverArt || POP_BASE_AVATAR} 
-                                  alt={song.title} 
+                                  alt={song.title}
+                                  referrerPolicy="no-referrer"
                                   className="w-12 h-12 rounded-lg object-cover shadow-sm shrink-0 border border-white/5" 
                                 />
                                 <div className="min-w-0 flex-1">
@@ -1045,7 +1317,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                                     isCurrentlyPlaying ? 'text-[#fa2d48]' : 'text-white'
                                   }`}>
                                     <span className="truncate">{song.title}</span>
-                                    <Icons.Explicit size={10} className="text-zinc-500 shrink-0" />
+                                    {song.isExplicit && <Icons.Explicit size={10} className="text-zinc-500 shrink-0" />}
                                   </h4>
                                   <p className="text-xs text-zinc-400 font-normal truncate mt-0.5">
                                     {projectSubtitle} · {year}
@@ -1054,14 +1326,26 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggleAddSong(song);
+                                  }}
+                                  aria-label={isAdded ? 'Added to Library' : 'Add to Library'}
+                                  className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+                                    isAdded ? 'text-[#fa2d48]' : 'text-zinc-400 hover:text-white'
+                                  }`}
+                                >
+                                  {isAdded ? <Check size={16} strokeWidth={2.5} /> : <Plus size={17} />}
+                                </button>
                                 <button 
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setShowActionSheet(true);
                                   }}
-                                  className="p-1.5 text-zinc-400 hover:text-white active:scale-90"
+                                  className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white active:scale-90"
                                 >
-                                  <MoreHorizontal size={18} />
+                                  <MoreHorizontal size={17} />
                                 </button>
                               </div>
                             </div>
@@ -1073,30 +1357,149 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                 )}
               </div>
 
-              {/* Albums Section (Images 3, 4, 5, 14) */}
+              {/* Essential Albums Shelf */}
+              {essentialAlbums.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="text-lg font-black text-white tracking-tight">Essential Albums</h2>
+                  <div className="flex gap-4 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
+                    {essentialAlbums.map((album) => {
+                      const isExp = album.songs.some(s => s.isExplicit);
+                      const badges = getProjectAudioBadges(album);
+                      return (
+                        <div 
+                          key={`ess-${album.id}`}
+                          onClick={() => setViewingProject(album)}
+                          className="w-52 shrink-0 space-y-2 cursor-pointer group"
+                        >
+                          <div className="aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 shadow-lg group-active:scale-95 transition-transform relative">
+                            <img 
+                              src={album.coverArt || POP_BASE_AVATAR} 
+                              alt={album.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover" 
+                            />
+                            {badges.dolbyAtmos && (
+                              <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-md text-[9px] font-bold text-zinc-200 border border-white/15">
+                                Dolby Atmos
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-white truncate flex items-center gap-1">
+                              <span className="truncate">{album.title}</span>
+                              {isExp && <Icons.Explicit size={10} className="text-zinc-500 shrink-0" />}
+                            </p>
+                            <p className="text-[11px] font-semibold text-zinc-500">
+                              {album.releaseDate?.year || artist.currentYear} · {badges.lossless}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Albums Section */}
               {albums.length > 0 && (
                 <div className="space-y-3">
                   <h2 className="text-lg font-black text-white tracking-tight">Albums</h2>
                   <div className="flex gap-4 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
-                    {albums.map((album) => (
+                    {albums.map((album) => {
+                      const isExp = album.songs.some(s => s.isExplicit);
+                      const badges = getProjectAudioBadges(album);
+                      return (
+                        <div 
+                          key={album.id}
+                          onClick={() => setViewingProject(album)}
+                          className="w-44 sm:w-48 shrink-0 space-y-2 cursor-pointer group"
+                        >
+                          <div className="aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 shadow-lg group-active:scale-95 transition-transform">
+                            <img 
+                              src={album.coverArt || POP_BASE_AVATAR} 
+                              alt={album.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover" 
+                            />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-white truncate flex items-center gap-1">
+                              <span className="truncate">{album.title}</span>
+                              {isExp && <Icons.Explicit size={10} className="text-zinc-500 shrink-0" />}
+                            </p>
+                            <p className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1">
+                              <span>{album.releaseDate?.year || artist.currentYear}</span>
+                              {badges.appleDigitalMaster && <span>· Digital Master</span>}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Singles & EPs Section */}
+              {singlesAndEPs.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="text-lg font-black text-white tracking-tight">Singles & EPs</h2>
+                  <div className="flex gap-4 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
+                    {singlesAndEPs.map((single) => {
+                      const isExp = single.songs.some(s => s.isExplicit);
+                      const suffix = single.releaseType === ReleaseType.EP ? 'EP' : 'Single';
+                      return (
+                        <div 
+                          key={single.id}
+                          onClick={() => setViewingProject(single)}
+                          className="w-40 shrink-0 space-y-2 cursor-pointer group"
+                        >
+                          <div className="aspect-square rounded-xl overflow-hidden bg-zinc-900 border border-white/10 shadow-md group-active:scale-95 transition-transform">
+                            <img 
+                              src={single.coverArt || POP_BASE_AVATAR} 
+                              alt={single.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover" 
+                            />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-white truncate flex items-center gap-1">
+                              <span className="truncate">{single.title} - {suffix}</span>
+                              {isExp && <Icons.Explicit size={10} className="text-zinc-500 shrink-0" />}
+                            </p>
+                            <p className="text-[11px] font-semibold text-zinc-500">
+                              {single.releaseDate?.year || artist.currentYear}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Live Albums Section */}
+              {liveAlbums.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="text-lg font-black text-white tracking-tight">Live Albums</h2>
+                  <div className="flex gap-4 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
+                    {liveAlbums.map((live) => (
                       <div 
-                        key={album.id}
-                        onClick={() => setViewingProject(album)}
-                        className="w-48 sm:w-52 shrink-0 space-y-2 cursor-pointer group"
+                        key={live.id}
+                        onClick={() => setViewingProject(live)}
+                        className="w-44 shrink-0 space-y-2 cursor-pointer group"
                       >
-                        <div className="aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 shadow-lg group-active:scale-95 transition-transform">
+                        <div className="aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 shadow-md group-active:scale-95 transition-transform">
                           <img 
-                            src={album.coverArt || POP_BASE_AVATAR} 
-                            alt={album.title} 
+                            src={live.coverArt || POP_BASE_AVATAR} 
+                            alt={live.title}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover" 
                           />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-white truncate flex items-center gap-1">
-                            {album.title} <Icons.Explicit size={10} className="text-zinc-500 shrink-0" />
-                          </p>
+                          <p className="text-xs font-bold text-white truncate">{live.title}</p>
                           <p className="text-[11px] font-semibold text-zinc-500">
-                            {album.releaseDate?.year || artist.currentYear}
+                            {live.releaseDate?.year || artist.currentYear} · Spatial Audio
                           </p>
                         </div>
                       </div>
@@ -1105,18 +1508,57 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                 </div>
               )}
 
-              {/* Music Videos Section (Images 3, 8, 11, 12, 13, 14) */}
+              {/* Compilations Section */}
+              {compilations.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="text-lg font-black text-white tracking-tight">Compilations</h2>
+                  <div className="flex gap-4 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
+                    {compilations.map((comp) => (
+                      <div 
+                        key={comp.id}
+                        onClick={() => setViewingProject(comp)}
+                        className="w-44 shrink-0 space-y-2 cursor-pointer group"
+                      >
+                        <div className="aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 shadow-md group-active:scale-95 transition-transform">
+                          <img 
+                            src={comp.coverArt || POP_BASE_AVATAR} 
+                            alt={comp.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover" 
+                          />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-white truncate">{comp.title}</p>
+                          <p className="text-[11px] font-semibold text-zinc-500">
+                            {comp.releaseDate?.year || artist.currentYear}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Music Videos Section */}
               {musicVideos.length > 0 && (
                 <div className="space-y-3">
                   <h2 className="text-lg font-black text-white tracking-tight">Music Videos</h2>
                   <div className="flex gap-3 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
                     {musicVideos.map((mv) => (
-                      <div key={mv.id} className="w-56 shrink-0 space-y-1.5 cursor-pointer">
+                      <div
+                        key={mv.id}
+                        onClick={() => {
+                          const linkedSong = releasedSongs.find(s => s.title.toLowerCase() === mv.title.toLowerCase()) || topSongs[0];
+                          if (linkedSong) handleTogglePlaySong(linkedSong);
+                          triggerToast(`Playing Video: ${mv.title}`);
+                        }}
+                        className="w-56 shrink-0 space-y-1.5 cursor-pointer"
+                      >
                         <div className="aspect-video rounded-xl overflow-hidden bg-zinc-900 border border-white/10 relative shadow-md">
-                          <img src={mv.thumbnail || POP_BASE_AVATAR} alt={mv.title} className="w-full h-full object-cover" />
+                          <img src={mv.thumbnail || POP_BASE_AVATAR} alt={mv.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                           <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
-                            <div className="w-8 h-8 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-                              <Play size={14} fill="currentColor" />
+                            <div className="w-9 h-9 rounded-full bg-white/25 backdrop-blur-md flex items-center justify-center text-white">
+                              <Play size={14} fill="currentColor" className="ml-0.5" />
                             </div>
                           </div>
                         </div>
@@ -1128,13 +1570,21 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                 </div>
               )}
 
-              {/* Artist Playlists Section (Images 8, 14, 15, 17, 18) */}
+              {/* Artist Playlists Section (Essentials + Dynamic Concert Set List) */}
               <div className="space-y-3">
                 <h2 className="text-lg font-black text-white tracking-tight">Artist Playlists</h2>
                 <div className="flex gap-3 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
                   {/* Playlist 1: Essentials */}
                   <div 
-                    onClick={() => triggerToast(`Opening ${artist.name} Essentials`)}
+                    onClick={() => setActivePlaylistModal({
+                      id: 'essentials',
+                      title: `${artist.name} Essentials`,
+                      subtitle: 'Apple Music',
+                      description: `The defining hits, signature vocal moments, and chart-topping singles from ${artist.name}'s discography.`,
+                      gradientClass: 'from-[#fcd34d] to-[#f59e0b]',
+                      coverArt: artist.profilePic || POP_BASE_AVATAR,
+                      songs: topSongs.slice(0, 12)
+                    })}
                     className="w-40 shrink-0 space-y-1.5 cursor-pointer"
                   >
                     <div className="aspect-square rounded-2xl overflow-hidden bg-gradient-to-b from-[#fcd34d] to-[#f59e0b] border border-white/10 relative shadow-md flex flex-col justify-between p-2.5">
@@ -1143,34 +1593,30 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         <span>Music</span>
                       </div>
                       <div className="w-full h-24 rounded-lg overflow-hidden mt-auto">
-                        <img src={artist.profilePic || POP_BASE_AVATAR} alt="Essentials" className="w-full h-full object-cover" />
+                        <img src={artist.profilePic || POP_BASE_AVATAR} alt="Essentials" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                       </div>
                     </div>
                     <p className="text-xs font-bold text-white truncate">{artist.name} Essentials</p>
                     <p className="text-[11px] text-zinc-500">Apple Music</p>
                   </div>
 
-                  {/* Playlist 2: Summertime Sounds */}
+                  {/* Playlist 2: Dynamic Apple Music Set List */}
                   <div 
-                    onClick={() => triggerToast(`Opening ${artist.name}'s Summertime Sounds`)}
-                    className="w-40 shrink-0 space-y-1.5 cursor-pointer"
-                  >
-                    <div className="aspect-square rounded-2xl overflow-hidden bg-gradient-to-br from-pink-300 via-purple-300 to-indigo-300 border border-white/10 relative shadow-md flex flex-col justify-between p-2.5">
-                      <div className="flex items-center justify-between text-purple-900 text-[8px] font-black uppercase tracking-wider">
-                        <span>Summertime Sounds</span>
-                        <span>Music</span>
-                      </div>
-                      <div className="w-full h-24 rounded-lg overflow-hidden mt-auto grayscale contrast-125">
-                        <img src={artist.profilePic || POP_BASE_AVATAR} alt="Summer" className="w-full h-full object-cover" />
-                      </div>
-                    </div>
-                    <p className="text-xs font-bold text-white truncate">{artist.name}'s Summertime Sounds</p>
-                    <p className="text-[11px] text-zinc-500">Apple Music Summertime Sounds</p>
-                  </div>
-
-                  {/* Playlist 3: Set List */}
-                  <div 
-                    onClick={() => triggerToast(`Opening ${artist.name}'s Set List`)}
+                    onClick={() => {
+                      const nextShow = activeTour?.shows?.find(sh => sh.status === 'Upcoming') || activeTour?.shows?.[0];
+                      setActivePlaylistModal({
+                        id: 'setlist',
+                        title: `${artist.name} Set List`,
+                        subtitle: activeTour ? `${activeTour.name} · Apple Music Pop` : 'Apple Music Live',
+                        description: activeTour
+                          ? `Catch every track from ${artist.name}'s ${activeTour.name}${nextShow ? `, including upcoming stops like ${nextShow.city}` : ''}.`
+                          : `Live stage staples and arena fan favorites curated for ${artist.name}'s concert performances.`,
+                        gradientClass: 'from-amber-200 via-amber-400 to-amber-600',
+                        coverArt: artist.headerPic || artist.profilePic || POP_BASE_AVATAR,
+                        songs: setListSongs,
+                        tourInfo: nextShow ? `${nextShow.venueName} · ${nextShow.city}` : activeTour?.name
+                      });
+                    }}
                     className="w-40 shrink-0 space-y-1.5 cursor-pointer"
                   >
                     <div className="aspect-square rounded-2xl overflow-hidden bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 border border-white/10 relative shadow-md flex flex-col justify-between p-2.5">
@@ -1178,49 +1624,50 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         <span>Set List</span>
                         <span>Music</span>
                       </div>
-                      <div className="w-full h-24 rounded-lg overflow-hidden mt-auto">
-                        <img src={artist.profilePic || artist.headerPic || POP_BASE_AVATAR} alt="Set List" className="w-full h-full object-cover" />
+                      <div className="w-full h-24 rounded-lg overflow-hidden mt-auto relative">
+                        <img src={artist.headerPic || artist.profilePic || POP_BASE_AVATAR} alt="Set List" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                        {activeTour && (
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[8px] font-black text-amber-300 uppercase">
+                            {activeTour.status === 'Active' ? 'On Tour' : 'Tour Ready'}
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <p className="text-xs font-bold text-white truncate">{artist.name}'s Tour Set List</p>
-                    <p className="text-[11px] text-zinc-500">Apple Music Pop</p>
+                    <p className="text-xs font-bold text-white truncate">{artist.name} Set List</p>
+                    <p className="text-[11px] text-zinc-500 truncate">
+                      {activeTour ? activeTour.name : 'Apple Music Concert Set List'}
+                    </p>
+                  </div>
+
+                  {/* Playlist 3: Summertime Sounds / Deep Cuts */}
+                  <div 
+                    onClick={() => setActivePlaylistModal({
+                      id: 'summer',
+                      title: `${artist.name}: Deep Cuts`,
+                      subtitle: 'Apple Music Editorial',
+                      description: `Standout album tracks and fan-favorite deep cuts spanning ${artist.name}'s evolution.`,
+                      gradientClass: 'from-pink-300 via-purple-300 to-indigo-300',
+                      coverArt: artist.profilePic || POP_BASE_AVATAR,
+                      songs: [...releasedSongs].slice(0, 10)
+                    })}
+                    className="w-40 shrink-0 space-y-1.5 cursor-pointer"
+                  >
+                    <div className="aspect-square rounded-2xl overflow-hidden bg-gradient-to-br from-pink-300 via-purple-300 to-indigo-300 border border-white/10 relative shadow-md flex flex-col justify-between p-2.5">
+                      <div className="flex items-center justify-between text-purple-950 text-[8px] font-black uppercase tracking-wider">
+                        <span>Deep Cuts</span>
+                        <span>Music</span>
+                      </div>
+                      <div className="w-full h-24 rounded-lg overflow-hidden mt-auto grayscale contrast-125">
+                        <img src={artist.profilePic || POP_BASE_AVATAR} alt="Deep Cuts" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      </div>
+                    </div>
+                    <p className="text-xs font-bold text-white truncate">{artist.name}: Deep Cuts</p>
+                    <p className="text-[11px] text-zinc-500">Apple Music</p>
                   </div>
                 </div>
               </div>
 
-              {/* Singles & EPs Section (Images 15, 17, 18) */}
-              {singlesAndEPs.length > 0 && (
-                <div className="space-y-3">
-                  <h2 className="text-lg font-black text-white tracking-tight">Singles & EPs</h2>
-                  <div className="flex gap-4 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
-                    {singlesAndEPs.map((single) => (
-                      <div 
-                        key={single.id}
-                        onClick={() => setViewingProject(single)}
-                        className="w-40 shrink-0 space-y-2 cursor-pointer group"
-                      >
-                        <div className="aspect-square rounded-xl overflow-hidden bg-zinc-900 border border-white/10 shadow-md group-active:scale-95 transition-transform">
-                          <img 
-                            src={single.coverArt || POP_BASE_AVATAR} 
-                            alt={single.title} 
-                            className="w-full h-full object-cover" 
-                          />
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold text-white truncate">
-                            {single.title} - Single
-                          </p>
-                          <p className="text-[11px] font-semibold text-zinc-500">
-                            {single.releaseDate?.year || artist.currentYear}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Appears On Section (Images 15, 18) */}
+              {/* Appears On Section */}
               {appearsOnSongs.length > 0 && (
                 <div className="space-y-3">
                   <h2 className="text-lg font-black text-white tracking-tight">Appears On</h2>
@@ -1234,7 +1681,8 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         <div className="aspect-square rounded-xl overflow-hidden bg-zinc-900 border border-white/10 shadow-md group-active:scale-95 transition-transform">
                           <img 
                             src={collab.coverArt || collab.originalCoverArt || POP_BASE_AVATAR} 
-                            alt={collab.title} 
+                            alt={collab.title}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover" 
                           />
                         </div>
@@ -1250,37 +1698,40 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                 </div>
               )}
 
-              {/* More to Hear Section (Images 12, 16) */}
+              {/* More to Hear Section */}
               <div className="space-y-3">
                 <h2 className="text-lg font-black text-white tracking-tight">More to Hear</h2>
                 <div className="flex gap-3 overflow-x-auto custom-scroll pb-2 -mx-5 px-5">
                   <div 
-                    onClick={() => triggerToast(`Streaming ${artist.name} on The Zane Lowe Show`)}
+                    onClick={() => {
+                      if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
+                      triggerToast(`Streaming ${artist.name} on The Zane Lowe Show`);
+                    }}
                     className="w-48 shrink-0 space-y-1.5 cursor-pointer"
                   >
                     <div className="aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 relative shadow-md">
-                      <img src={artist.profilePic || POP_BASE_AVATAR} alt="Zane Lowe" className="w-full h-full object-cover" />
+                      <img src={artist.profilePic || POP_BASE_AVATAR} alt="Zane Lowe" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                       <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 text-[9px] font-black uppercase text-white backdrop-blur-md">
-                        Music
+                        Music 1
                       </div>
                       <div className="absolute bottom-2 left-2 right-2 text-white text-xs font-black drop-shadow">
                         {artist.name} & Zane Lowe
                       </div>
                     </div>
-                    <p className="text-xs font-bold text-white truncate">{artist.name}: The Zane Lowe Show</p>
+                    <p className="text-xs font-bold text-white truncate">{artist.name}: The Zane Lowe Interview</p>
                     <p className="text-[11px] text-zinc-500">The Zane Lowe Show</p>
                   </div>
                 </div>
               </div>
 
-              {/* About [Artist Name] Section (Image 2) */}
+              {/* About [Artist Name] Section + Full Metadata Footer */}
               <div className="space-y-4 pt-4 border-t border-white/5">
                 <h2 className="text-xl font-black text-white tracking-tight">About {artist.name}</h2>
                 
                 {/* Artist Bio Quote with MORE expander */}
                 <div className="space-y-1">
-                  <p className={`text-sm text-zinc-300 font-medium leading-relaxed italic ${isBioExpanded ? '' : 'line-clamp-3'}`}>
-                    "{artist.name} has emerged as one of the defining voices of modern {artist.mainGenre.toLowerCase()} music, blending infectious melodies, unapologetic songwriting, and world-class production. Born in {birthYear}, {artist.gender === Gender.FEMALE ? 'she' : 'he'} has captured over {formatNumber(artist.stats.appleMusicStreams || 0)} streams across Apple Music worldwide."
+                  <p className={`text-sm text-zinc-300 font-medium leading-relaxed ${isBioExpanded ? '' : 'line-clamp-3'}`}>
+                    {artist.name} has emerged as one of the defining voices of modern {artist.mainGenre.toLowerCase()} music, blending infectious melodies, unapologetic songwriting, and world-class production. Born in {birthYear}, {artist.gender === Gender.FEMALE ? 'she' : 'he'} has captured over {formatNumber(artist.stats.appleMusicStreams || 0)} streams across Apple Music worldwide.
                   </p>
                   <button 
                     onClick={() => setIsBioExpanded(!isBioExpanded)}
@@ -1290,35 +1741,44 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                   </button>
                 </div>
 
-                {/* Metadata List: From, Born, Genre */}
-                <div className="space-y-4 pt-2">
-                  <div className="space-y-0.5">
-                    <p className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">From</p>
+                {/* Metadata Grid: Hometown, Born, Genre, Decade Active */}
+                <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/5">
+                  <div className="space-y-0.5 pt-2">
+                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Hometown</p>
                     <p className="text-sm font-bold text-white">{artistLocation}</p>
                   </div>
 
+                  <div className="space-y-0.5 pt-2">
+                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Genre</p>
+                    <p className="text-sm font-bold text-white">{artist.mainGenre}</p>
+                  </div>
+
                   <div className="space-y-0.5">
-                    <p className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Born</p>
+                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Born</p>
                     <p className="text-sm font-bold text-white">{birthMonthName} {birthDayNumber}, {birthYear}</p>
                   </div>
 
                   <div className="space-y-0.5">
-                    <p className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Genre</p>
-                    <p className="text-sm font-bold text-white">{artist.mainGenre}</p>
+                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Decade Active</p>
+                    <p className="text-sm font-bold text-white">{decadeActiveLabel}</p>
                   </div>
                 </div>
               </div>
 
-              {/* Similar Artists > Section (Image 2) */}
+              {/* Similar Artists > Section */}
               <div className="space-y-3 pt-2">
                 <h2 className="text-lg font-black text-white tracking-tight flex items-center gap-1">
                   Similar Artists <ChevronRight size={18} className="text-zinc-500" />
                 </h2>
                 <div className="flex gap-4 overflow-x-auto custom-scroll pb-4 -mx-5 px-5">
                   {similarArtists.map((sim, i) => (
-                    <div key={i} className="w-20 shrink-0 flex flex-col items-center space-y-1.5 cursor-pointer">
-                      <div className="w-20 h-20 rounded-full overflow-hidden bg-zinc-900 border border-white/10 shadow-md">
-                        <img src={sim.photo} alt={sim.name} className="w-full h-full object-cover" />
+                    <div
+                      key={i}
+                      onClick={() => setSelectedSimilarArtist(sim)}
+                      className="w-20 shrink-0 flex flex-col items-center space-y-1.5 cursor-pointer group"
+                    >
+                      <div className="w-20 h-20 rounded-full overflow-hidden bg-zinc-900 border border-white/10 shadow-md group-active:scale-95 transition-transform">
+                        <img src={sim.photo} alt={sim.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                       </div>
                       <p className="text-xs font-semibold text-white text-center truncate w-full">
                         {sim.name}
@@ -1632,6 +2092,125 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                 className="flex-1 py-2.5 rounded-xl bg-[#fa2d48] hover:bg-[#ff3b52] text-white text-xs font-black"
               >
                 Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* APPLE MUSIC PLAYLIST SHEET (Essentials / Set List / Deep Cuts) */}
+      {/* ======================================================== */}
+      {activePlaylistModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-[420px] max-h-[85vh] bg-[#161618] border border-white/15 rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl">
+            <div className={`p-5 bg-gradient-to-br ${activePlaylistModal.gradientClass} text-black relative`}>
+              <button
+                onClick={() => setActivePlaylistModal(null)}
+                className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/25 text-white flex items-center justify-center hover:bg-black/40"
+              >
+                <X size={16} />
+              </button>
+              <div className="flex items-end gap-4 pt-2">
+                <div className="w-20 h-20 rounded-xl overflow-hidden shadow-lg shrink-0 bg-black/20">
+                  <img src={activePlaylistModal.coverArt || POP_BASE_AVATAR} alt={activePlaylistModal.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-black uppercase tracking-wider opacity-80">{activePlaylistModal.subtitle}</p>
+                  <h3 className="text-lg font-black leading-tight truncate">{activePlaylistModal.title}</h3>
+                  {activePlaylistModal.tourInfo && (
+                    <p className="text-[11px] font-bold opacity-85 truncate flex items-center gap-1 mt-0.5">
+                      <MapPin size={11} /> {activePlaylistModal.tourInfo}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs font-semibold opacity-90 mt-3 leading-snug">{activePlaylistModal.description}</p>
+              <div className="flex items-center gap-2 mt-3">
+                <button
+                  onClick={() => {
+                    if (activePlaylistModal.songs.length > 0) {
+                      setPlayingSong(activePlaylistModal.songs[0]);
+                      setIsPlaying(true);
+                    }
+                  }}
+                  className="px-4 py-1.5 rounded-full bg-black text-white text-xs font-black flex items-center gap-1.5 active:scale-95 transition-transform"
+                >
+                  <Play size={12} fill="currentColor" /> Play
+                </button>
+                <button
+                  onClick={() => {
+                    if (activePlaylistModal.songs.length > 0) {
+                      const rand = activePlaylistModal.songs[Math.floor(Math.random() * activePlaylistModal.songs.length)];
+                      setPlayingSong(rand);
+                      setIsPlaying(true);
+                    }
+                  }}
+                  className="px-4 py-1.5 rounded-full bg-black/20 text-black text-xs font-black flex items-center gap-1.5"
+                >
+                  <Shuffle size={12} /> Shuffle
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto custom-scroll divide-y divide-white/5 px-4 py-2">
+              {activePlaylistModal.songs.length === 0 ? (
+                <p className="text-xs text-zinc-400 py-8 text-center">No tracks available yet.</p>
+              ) : (
+                activePlaylistModal.songs.map((s, idx) => (
+                  <div
+                    key={`${activePlaylistModal.id}-${s.id}-${idx}`}
+                    onClick={() => handleTogglePlaySong(s)}
+                    className="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/5 px-2 rounded-xl"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="text-xs font-bold text-zinc-500 w-5 text-center tabular-nums">{idx + 1}</span>
+                      <img src={s.coverArt || s.originalCoverArt || POP_BASE_AVATAR} alt={s.title} referrerPolicy="no-referrer" className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className={`text-xs font-bold truncate flex items-center gap-1 ${playingSong?.id === s.id && isPlaying ? 'text-[#fa2d48]' : 'text-white'}`}>
+                          <span className="truncate">{s.title}</span>
+                          {s.isExplicit && <Icons.Explicit size={10} className="text-zinc-500 shrink-0" />}
+                        </p>
+                        <p className="text-[11px] text-zinc-400 truncate">{s.projectTitle || artist.name}</p>
+                      </div>
+                    </div>
+                    <span className="text-[11px] text-zinc-500 font-mono">{s.duration || '3:15'}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SIMILAR ARTIST PREVIEW MODAL */}
+      {/* ======================================================== */}
+      {selectedSimilarArtist && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-5 animate-in fade-in duration-200">
+          <div className="bg-[#18181a] border border-white/15 rounded-3xl max-w-xs w-full p-5 text-center space-y-4 shadow-2xl">
+            <div className="w-24 h-24 rounded-full overflow-hidden mx-auto border-2 border-white/20 shadow-lg">
+              <img src={selectedSimilarArtist.photo} alt={selectedSimilarArtist.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+            </div>
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-[#fa2d48]">Similar Artist</p>
+              <h3 className="text-xl font-black text-white mt-0.5">{selectedSimilarArtist.name}</h3>
+              <p className="text-xs text-zinc-400 mt-1">{artist.mainGenre || 'Pop'} · Spatial Audio Catalog</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  triggerToast(`Opened ${selectedSimilarArtist.name} station on Apple Music`);
+                  setSelectedSimilarArtist(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#fa2d48] text-white text-xs font-black"
+              >
+                Create Station
+              </button>
+              <button
+                onClick={() => setSelectedSimilarArtist(null)}
+                className="px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs font-bold"
+              >
+                Close
               </button>
             </div>
           </div>

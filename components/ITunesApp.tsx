@@ -25,6 +25,10 @@ import {
   ShieldAlert,
   X,
   SlidersHorizontal,
+  Video,
+  Bell,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
 import { REAL_ARTISTS, getAlbumCoverArt, getSongCoverArt } from '../constants';
 import {
@@ -75,8 +79,7 @@ const GENRE_FILTERS = [
   'Rock',
 ];
 
-const FALLBACK_ARTWORK =
-  'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300';
+const FALLBACK_ARTWORK = '';
 
 const ArtworkTile: React.FC<{
   src?: string | null;
@@ -124,9 +127,26 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
   const [chartRegion, setChartRegion] = useState<ItunesRegion>('USA');
   const [chartGenre, setChartGenre] = useState<string>('All');
 
-  // Artist Pricing view controls
+  // Artist Storefront & Pricing view controls
+  const [artistTabMode, setArtistTabMode] = useState<'store' | 'pricing'>('store');
+  const [selectedStoreArtistName, setSelectedStoreArtistName] = useState<string>(artist.name);
   const [artistPricingScope, setArtistPricingScope] = useState<'songs' | 'albums'>('songs');
   const [expandedPricingId, setExpandedPricingId] = useState<string | null>(null);
+  const [localPurchasedIds, setLocalPurchasedIds] = useState<Set<string>>(() => new Set(artist.itunesPurchasedIds || []));
+  const [preOrderedIds, setPreOrderedIds] = useState<Set<string>>(() => new Set());
+  const [followedStoreArtists, setFollowedStoreArtists] = useState<Set<string>>(() => new Set([artist.name]));
+
+  const purchasedIds = useMemo(() => {
+    const combined = new Set(localPurchasedIds);
+    (artist.itunesPurchasedIds || []).forEach((id) => combined.add(id));
+    return combined;
+  }, [localPurchasedIds, artist.itunesPurchasedIds]);
+
+  const openArtistStorefront = (artistName: string) => {
+    setSelectedStoreArtistName(artistName);
+    setArtistTabMode('store');
+    setActiveTab('Artist');
+  };
 
   // Search view state
   const [searchQuery, setSearchQuery] = useState('');
@@ -186,6 +206,11 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     [artist.songs]
   );
 
+  const scheduledSongs = useMemo(
+    () => (artist.songs || []).filter((s) => s.status === 'Scheduled'),
+    [artist.songs]
+  );
+
   const playerAlbums = useMemo(() => {
     const groups: Record<
       string,
@@ -221,6 +246,39 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
 
     return Object.values(groups).sort((a, b) => b.sales - a.sales);
   }, [releasedSongs, artist.currentYear]);
+
+  const scheduledAlbums = useMemo(() => {
+    const groups: Record<
+      string,
+      {
+        title: string;
+        cover: string | null;
+        type: ReleaseType;
+        year: number;
+        genre: string;
+        tracks: Song[];
+      }
+    > = {};
+
+    scheduledSongs.forEach((s) => {
+      if (isProjectReleaseType(s.releaseType)) {
+        const projectTitle = (s.projectTitle || '').trim() || s.title;
+        if (!groups[projectTitle]) {
+          groups[projectTitle] = {
+            title: projectTitle,
+            cover: s.coverArt || s.originalCoverArt || null,
+            type: s.releaseType || ReleaseType.ALBUM,
+            year: s.releaseDate?.year || artist.currentYear || 2026,
+            genre: normalizeItunesGenre(s.genre),
+            tracks: [],
+          };
+        }
+        groups[projectTitle].tracks.push(s);
+      }
+    });
+
+    return Object.values(groups);
+  }, [scheduledSongs, artist.currentYear]);
 
   // Real Top 100 Songs & Top 100 Albums Charts (Player + Real Artists)
   const topSongsChart = useMemo(
@@ -450,7 +508,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
       song.coverArt ||
       song.originalCoverArt ||
       artist.profilePic ||
-      FALLBACK_ARTWORK;
+      '';
 
     const memberMatch =
       song.memberId && artist.groupMembers
@@ -514,7 +572,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
       },
     };
 
-    const albumCover = album.cover || artist.profilePic || FALLBACK_ARTWORK;
+    const albumCover = album.cover || artist.profilePic || '';
     const firstTrack = album.tracks[0];
     const memberMatch =
       firstTrack?.memberId && artist.groupMembers
@@ -645,9 +703,26 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
       const fansFormulaGain = purchaseCopies * (purchaseItem.song ? 25 : 180);
       const followersFormulaGain = purchaseCopies * (purchaseItem.song ? 45 : 320);
 
+      const newlyPurchasedId = purchaseItem.song
+        ? `song-${purchaseItem.song.id}`
+        : purchaseItem.album
+        ? `album-${purchaseItem.album.title}`
+        : null;
+      const nextPurchasedList = Array.from(
+        new Set([...(artist.itunesPurchasedIds || []), ...(newlyPurchasedId ? [newlyPurchasedId] : [])])
+      );
+      if (newlyPurchasedId) {
+        setLocalPurchasedIds((prev) => {
+          const next = new Set(prev);
+          next.add(newlyPurchasedId);
+          return next;
+        });
+      }
+
       onUpdateArtist({
         ...artist,
         songs: updatedSongs,
+        itunesPurchasedIds: nextPurchasedList,
         stats: {
           ...artist.stats,
           followers: (artist.stats.followers || 0) + fansFormulaGain,
@@ -765,6 +840,260 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     }, 0);
   }, [releasedSongs, artist]);
 
+  // Helper to mark an NPC item/video as purchased
+  const handleStorefrontPurchaseDirect = (itemId: string, title: string, price: number) => {
+    if (purchasedIds.has(itemId)) {
+      showToast(`"${title}" is already in your Purchased library.`);
+      return;
+    }
+    const nextList = Array.from(new Set([...(artist.itunesPurchasedIds || []), itemId]));
+    setLocalPurchasedIds((prev) => {
+      const next = new Set(prev);
+      next.add(itemId);
+      return next;
+    });
+    onUpdateArtist({
+      ...artist,
+      itunesPurchasedIds: nextList,
+    });
+    showToast(`Purchased "${title}" for $${price.toFixed(2)} ✓`);
+  };
+
+  // Storefront data builder for ANY artist (Player or REAL_ARTISTS)
+  const storefrontArtistData = useMemo(() => {
+    const isPlayerArtist =
+      selectedStoreArtistName.toLowerCase() === artist.name.toLowerCase();
+
+    if (isPlayerArtist) {
+      const topStoreSongs = [...releasedSongs]
+        .sort((a, b) => (b.itunesSales || 0) - (a.itunesSales || 0))
+        .map((s) => {
+          const pricing = getEffectiveSongItunesPrice(s, artist);
+          return {
+            id: `song-${s.id}`,
+            rawId: s.id,
+            title: s.title,
+            albumTitle: s.projectTitle || `${s.title} - Single`,
+            cover: s.coverArt || s.originalCoverArt || artist.profilePic || null,
+            price: pricing.price,
+            originalPrice: pricing.originalPrice,
+            isDiscounted: pricing.isDiscounted,
+            isExplicit: Boolean(s.isExplicit),
+            isPreOrder: false,
+            playerSong: s,
+          };
+        });
+
+      const scheduledStoreSongs = scheduledSongs.map((s) => ({
+        id: `preorder-song-${s.id}`,
+        rawId: s.id,
+        title: s.title,
+        albumTitle: s.projectTitle || `${s.title} - Single`,
+        cover: s.coverArt || s.originalCoverArt || artist.profilePic || null,
+        price: 1.29,
+        originalPrice: 1.29,
+        isDiscounted: false,
+        isExplicit: Boolean(s.isExplicit),
+        isPreOrder: true,
+        playerSong: s,
+      }));
+
+      const topStoreAlbums = [
+        ...scheduledAlbums.map((alb) => ({
+          id: `preorder-album-${alb.title}`,
+          title: alb.title,
+          cover: alb.cover || artist.profilePic || null,
+          year: alb.year,
+          trackCount: alb.tracks.length,
+          trackIds: alb.tracks.map((t) => `song-${t.id}`),
+          price: alb.type === ReleaseType.EP ? 6.99 : 9.99,
+          originalPrice: alb.type === ReleaseType.EP ? 6.99 : 9.99,
+          isDiscounted: false,
+          isExplicit: alb.tracks.some((t) => t.isExplicit),
+          isPreOrder: true,
+          type: alb.type,
+          sales: 0,
+        })),
+        ...playerAlbums.map((alb) => {
+          const pricing = getEffectiveAlbumItunesPrice(alb.title, artist, alb.type);
+          return {
+            id: `album-${alb.title}`,
+            title: alb.title,
+            cover: alb.cover || artist.profilePic || null,
+            year: alb.year,
+            trackCount: alb.tracks.length,
+            trackIds: alb.tracks.map((t) => `song-${t.id}`),
+            price: pricing.price,
+            originalPrice: pricing.originalPrice,
+            isDiscounted: pricing.isDiscounted,
+            isExplicit: alb.tracks.some((t) => t.isExplicit),
+            isPreOrder: false,
+            type: alb.type,
+            sales: alb.sales,
+          };
+        }),
+      ];
+
+      const storeVideos =
+        artist.youtubeVideos && artist.youtubeVideos.length > 0
+          ? artist.youtubeVideos.slice(0, 6).map((v) => ({
+              id: `mv-${v.id}`,
+              title: v.title,
+              cover: v.thumbnail || artist.profilePic || null,
+              price: 1.99,
+            }))
+          : releasedSongs.slice(0, 4).map((s) => ({
+              id: `mv-${s.id}`,
+              title: `${s.title} (Music Video)`,
+              cover: s.coverArt || s.originalCoverArt || artist.profilePic || null,
+              price: 1.99,
+            }));
+
+      return {
+        isPlayer: true,
+        name: artist.name,
+        photo: artist.profilePic || artist.headerPic || null,
+        genre: normalizeItunesGenre(artist.mainGenre),
+        songs: [...scheduledStoreSongs, ...topStoreSongs],
+        albums: topStoreAlbums,
+        videos: storeVideos,
+        avgRating: reviewsList.length
+          ? (
+              reviewsList.reduce((acc, r) => acc + r.stars, 0) / reviewsList.length
+            ).toFixed(1)
+          : '4.9',
+        ratingCount: Math.max(142, totalItunesSalesCount + reviewsList.length * 38),
+        starBreakdown: [
+          { stars: 5, pct: 84 },
+          { stars: 4, pct: 11 },
+          { stars: 3, pct: 3 },
+          { stars: 2, pct: 1 },
+          { stars: 1, pct: 1 },
+        ],
+        reviews: reviewsList.slice(0, 4),
+      };
+    }
+
+    // Match NPC artist from REAL_ARTISTS
+    const npc =
+      REAL_ARTISTS.find(
+        (r) =>
+          r.name.toLowerCase() === selectedStoreArtistName.toLowerCase() ||
+          (selectedStoreArtistName === 'Sexyy Red' && r.name === 'Sexxy Red') ||
+          (selectedStoreArtistName === 'Chxrry' && r.name === 'Chxrry22')
+      ) || REAL_ARTISTS[0];
+
+    const npcCanonical =
+      npc.name === 'Sexxy Red' ? 'Sexyy Red' : npc.name === 'Chxrry22' ? 'Chxrry' : npc.name;
+
+    const inferredGenre = normalizeItunesGenre(artist.mainGenre);
+    const npcIdx = REAL_ARTISTS.findIndex((r) => r.name === npc.name);
+    const pseudoPopularity = 78 + ((npcIdx >= 0 ? npcIdx : 3) % 18);
+
+    const npcSongs = (npc.songs || []).map((title, idx) => ({
+      id: `real-song-${npcCanonical}-${title}`,
+      rawId: `real-song-${idx}`,
+      title,
+      albumTitle: npc.albums?.[0] || `${title} - Single`,
+      cover: getSongCoverArt(npc.name, title, npc.photo),
+      price: idx === 0 && pseudoPopularity > 85 ? 0.69 : 1.29,
+      originalPrice: 1.29,
+      isDiscounted: idx === 0 && pseudoPopularity > 85,
+      isExplicit: inferredGenre === 'Hip-Hop/Rap' || idx % 3 === 0,
+      isPreOrder: false,
+      playerSong: undefined as Song | undefined,
+    }));
+
+    const npcAlbums = (npc.albums || []).map((aTitle, idx) => ({
+      id: `real-album-${npcCanonical}-${aTitle}`,
+      title: aTitle,
+      cover: getAlbumCoverArt(npc.name, aTitle, npc.photo),
+      year: artist.currentYear - idx,
+      trackCount: 12 + idx * 2,
+      trackIds: npcSongs.slice(0, 2).map((s) => s.id),
+      price: idx === 1 ? 7.99 : 9.99,
+      originalPrice: 9.99,
+      isDiscounted: idx === 1,
+      isExplicit: inferredGenre === 'Hip-Hop/Rap',
+      isPreOrder: false,
+      type: ReleaseType.ALBUM,
+      sales: 0,
+    }));
+
+    const npcVideos = (npc.songs || []).slice(0, 3).map((title) => ({
+      id: `real-mv-${npcCanonical}-${title}`,
+      title: `${title} (Official Video)`,
+      cover: getSongCoverArt(npc.name, title, npc.photo),
+      price: 1.99,
+    }));
+
+    return {
+      isPlayer: false,
+      name: npcCanonical,
+      photo: npc.photo,
+      genre: inferredGenre,
+      songs: npcSongs,
+      albums: npcAlbums,
+      videos: npcVideos,
+      avgRating: '4.8',
+      ratingCount: 1240 + pseudoPopularity * 29,
+      starBreakdown: [
+        { stars: 5, pct: 81 },
+        { stars: 4, pct: 12 },
+        { stars: 3, pct: 4 },
+        { stars: 2, pct: 2 },
+        { stars: 1, pct: 1 },
+      ],
+      reviews: [
+        {
+          id: `npc-rev-1-${npcCanonical}`,
+          songTitle: npcAlbums[0]?.title || npcSongs[0]?.title || 'Release',
+          author: 'itunes_chart_watcher',
+          stars: 5,
+          headline: `${npcCanonical} never misses`,
+          content: `Immediate digital buy. Sound quality and vocal mixing on this ${inferredGenre} era are top tier.`,
+          date: 'Recent',
+        },
+        {
+          id: `npc-rev-2-${npcCanonical}`,
+          songTitle: npcSongs[0]?.title || 'Lead Single',
+          author: 'lossless_collector',
+          stars: 5,
+          headline: 'Replay button broken',
+          content: `Worth adding straight to my permanent iTunes library.`,
+          date: 'Recent',
+        },
+      ],
+    };
+  }, [
+    selectedStoreArtistName,
+    artist,
+    releasedSongs,
+    scheduledSongs,
+    scheduledAlbums,
+    playerAlbums,
+    reviewsList,
+    totalItunesSalesCount,
+  ]);
+
+  // Listeners Also Bought shelf
+  const listenersAlsoBought = useMemo(() => {
+    return REAL_ARTISTS.filter(
+      (r) => r.name.toLowerCase() !== storefrontArtistData.name.toLowerCase()
+    )
+      .slice(0, 6)
+      .map((r) => {
+        const canonical = r.name === 'Sexxy Red' ? 'Sexyy Red' : r.name === 'Chxrry22' ? 'Chxrry' : r.name;
+        const albumTitle = r.albums?.[0] || `${canonical} Essentials`;
+        return {
+          artistName: canonical,
+          albumTitle,
+          cover: getAlbumCoverArt(r.name, albumTitle, r.photo),
+          price: 9.99,
+        };
+      });
+  }, [storefrontArtistData.name]);
+
   return (
     <div className="h-full w-full bg-[#E5E5EA] flex justify-center overflow-hidden select-none">
     <div className="h-full w-full max-w-[430px] mx-auto bg-[#F2F2F7] text-[#1C1C1E] flex flex-col font-sans overflow-hidden relative border-x border-[#D1D1D6] shadow-2xl">
@@ -816,7 +1145,10 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() => setActiveTab('Artist')}
+            onClick={() => {
+              setArtistTabMode('pricing');
+              setActiveTab('Artist');
+            }}
             className="min-h-[36px] px-2 py-1 rounded-md text-[#007AFF] hover:bg-[#007AFF]/10 text-[12px] font-medium whitespace-nowrap flex items-center gap-1"
           >
             <Tag size={14} />
@@ -998,7 +1330,13 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                                 </span>
                               )}
                             </div>
-                            <p className="text-[13px] text-[#8E8E93] truncate">
+                            <p
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openArtistStorefront(entry.artistName);
+                              }}
+                              className="text-[13px] text-[#007AFF] hover:underline truncate cursor-pointer"
+                            >
                               {entry.artistName}
                               {entry.isPlayer ? ' · Yours' : ''}
                             </p>
@@ -1047,7 +1385,13 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                       <p className="text-[14px] font-medium text-[#1C1C1E] truncate leading-snug">
                         {alb.title}
                       </p>
-                      <p className="text-[12px] text-[#8E8E93] truncate">
+                      <p
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openArtistStorefront(alb.artistName);
+                        }}
+                        className="text-[12px] text-[#007AFF] hover:underline truncate"
+                      >
                         {alb.artistName}
                       </p>
                       <p className="text-[12px] font-semibold text-[#007AFF] mt-0.5 tabular-nums">
@@ -1276,9 +1620,15 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-[13px] text-[#8E8E93] truncate">
+                        <p
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openArtistStorefront(entry.artistName);
+                          }}
+                          className="text-[13px] text-[#007AFF] hover:underline truncate cursor-pointer"
+                        >
                           {entry.artistName}
-                          {entry.isPlayer ? ' · Your Release' : ` · ${entry.genre}`}
+                          {entry.isPlayer ? ' · Your Store ›' : ` · ${entry.genre}`}
                         </p>
                       </div>
 
@@ -1362,6 +1712,46 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                 </div>
               ) : (
                 <div className="space-y-6">
+                  {/* Matching Artist Storefronts */}
+                  {(() => {
+                    const q = searchQuery.trim().toLowerCase();
+                    const matchingArtists = [
+                      ...(artist.name.toLowerCase().includes(q)
+                        ? [{ name: artist.name, photo: artist.profilePic || '', genre: normalizeItunesGenre(artist.mainGenre), isPlayer: true }]
+                        : []),
+                      ...REAL_ARTISTS.filter((r) => r.name.toLowerCase().includes(q)).slice(0, 5).map((r) => ({
+                        name: r.name === 'Sexxy Red' ? 'Sexyy Red' : r.name === 'Chxrry22' ? 'Chxrry' : r.name,
+                        photo: r.photo,
+                        genre: normalizeItunesGenre(artist.mainGenre),
+                        isPlayer: false,
+                      })),
+                    ];
+                    if (matchingArtists.length === 0) return null;
+                    return (
+                      <section>
+                        <h2 className="text-[17px] font-bold text-[#1C1C1E] mb-2">
+                          Artist Storefronts ({matchingArtists.length})
+                        </h2>
+                        <div className="bg-white rounded-xl border border-[#E5E5EA] divide-y divide-[#E5E5EA]">
+                          {matchingArtists.map((a) => (
+                            <div
+                              key={a.name}
+                              onClick={() => openArtistStorefront(a.name)}
+                              className="px-4 py-2.5 flex items-center gap-3 cursor-pointer hover:bg-[#F2F2F7]"
+                            >
+                              <ArtworkTile src={a.photo} alt={a.name} className="w-11 h-11 rounded-full" />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-[15px] font-semibold text-[#1C1C1E] truncate">{a.name}</p>
+                                <p className="text-[12px] text-[#8E8E93] truncate">{a.genre} · Artist Page</p>
+                              </div>
+                              <ChevronRight size={16} className="text-[#007AFF]" />
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })()}
+
                   {searchResults.songs.length > 0 && (
                     <section>
                       <h2 className="text-[17px] font-bold text-[#1C1C1E] mb-2">
@@ -1390,7 +1780,13 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                               <p className="text-[15px] font-medium text-[#1C1C1E] truncate">
                                 {entry.title}
                               </p>
-                              <p className="text-[13px] text-[#8E8E93] truncate">
+                              <p
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openArtistStorefront(entry.artistName);
+                                }}
+                                className="text-[13px] text-[#007AFF] hover:underline truncate cursor-pointer"
+                              >
                                 {entry.artistName}
                               </p>
                             </div>
@@ -1422,7 +1818,13 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                               <p className="text-[15px] font-medium text-[#1C1C1E] truncate">
                                 {entry.title}
                               </p>
-                              <p className="text-[13px] text-[#8E8E93] truncate">
+                              <p
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openArtistStorefront(entry.artistName);
+                                }}
+                                className="text-[13px] text-[#007AFF] hover:underline truncate cursor-pointer"
+                              >
                                 {entry.artistName} · Album
                               </p>
                             </div>
@@ -1438,291 +1840,762 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
           )}
 
           {/* ==============================================================
-              TAB 4: ARTIST STOREFRONT — REAL ITUNES PRICING & DISCOUNTS
+              TAB 4: ARTIST STOREFRONT + REAL ITUNES PRICING MANAGER
              ============================================================== */}
           {activeTab === 'Artist' && (
             <div className="p-4 space-y-5">
-              {/* Verified Artist Banner Card */}
-              <div className="bg-white rounded-2xl border border-[#E5E5EA] p-4 flex items-center gap-3.5 shadow-sm">
-                <ArtworkTile
-                  src={artist.profilePic}
-                  alt={artist.name}
-                  className="w-16 h-16 rounded-full border border-[#E5E5EA]"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#FF2D55]">
-                    iTunes Artist Storefront
-                  </p>
-                  <h1 className="text-[20px] font-bold text-[#1C1C1E] truncate">
-                    {artist.name}
-                  </h1>
-                  <p className="text-[13px] text-[#8E8E93] tabular-nums">
-                    {releasedSongs.length} Singles · {playerAlbums.length} Albums ·{' '}
-                    {activeDiscountCount} Active {activeDiscountCount === 1 ? 'Discount' : 'Discounts'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Info Notice about @chartdata & Sales Boost */}
-              <div className="bg-white rounded-xl border border-[#E5E5EA] px-4 py-3 text-[13px] text-[#636366] leading-snug">
-                Set official iTunes store prices or launch a <strong className="text-[#FF2D55]">$0.69 single</strong> or <strong className="text-[#FF2D55]">$4.99 album discount</strong> to boost daily pure sales and climb the US &amp; Worldwide iTunes Charts. Price updates are reported by <strong className="text-[#1C1C1E]">@chartdata</strong>.
-              </div>
-
-              {/* Scope Switcher: Singles | Albums */}
+              {/* Top Mode Switcher: Store Page | Manage Pricing */}
               <div className="bg-[#E5E5EA] p-1 rounded-xl grid grid-cols-2 gap-1">
                 <button
                   type="button"
-                  onClick={() => setArtistPricingScope('songs')}
-                  className={`min-h-[38px] rounded-lg text-[14px] font-semibold transition-all ${
-                    artistPricingScope === 'songs'
+                  onClick={() => setArtistTabMode('store')}
+                  className={`min-h-[38px] rounded-lg text-[13px] font-semibold transition-all ${
+                    artistTabMode === 'store'
                       ? 'bg-white text-[#1C1C1E] shadow-sm'
                       : 'text-[#636366]'
                   }`}
                 >
-                  Songs ({releasedSongs.length})
+                  Artist Store Page
                 </button>
                 <button
                   type="button"
-                  onClick={() => setArtistPricingScope('albums')}
-                  className={`min-h-[38px] rounded-lg text-[14px] font-semibold transition-all ${
-                    artistPricingScope === 'albums'
+                  onClick={() => setArtistTabMode('pricing')}
+                  className={`min-h-[38px] rounded-lg text-[13px] font-semibold transition-all ${
+                    artistTabMode === 'pricing'
                       ? 'bg-white text-[#1C1C1E] shadow-sm'
                       : 'text-[#636366]'
                   }`}
                 >
-                  Albums ({playerAlbums.length})
+                  Manage Pricing
                 </button>
               </div>
 
-              {/* SONGS PRICING LIST */}
-              {artistPricingScope === 'songs' && (
-                <div className="space-y-3">
-                  {releasedSongs.length === 0 ? (
-                    <div className="bg-white rounded-xl border border-[#E5E5EA] p-10 text-center space-y-1">
-                      <p className="text-[15px] font-semibold text-[#1C1C1E]">
-                        No Released Songs Yet
-                      </p>
-                      <p className="text-[13px] text-[#8E8E93]">
-                        Release a single or album first to manage iTunes Store pricing.
-                      </p>
-                    </div>
-                  ) : (
-                    releasedSongs.map((song) => {
-                      const pricing = getEffectiveSongItunesPrice(song, artist);
-                      const isExpanded = expandedPricingId === `song-${song.id}`;
-                      return (
-                        <div
-                          key={song.id}
-                          className="bg-white rounded-xl border border-[#E5E5EA] overflow-hidden"
-                        >
-                          <div className="p-3.5 flex items-center gap-3">
-                            <ArtworkTile
-                              src={song.coverArt || song.originalCoverArt || artist.profilePic}
-                              alt={song.title}
-                              className="w-12 h-12 rounded-lg"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[15px] font-semibold text-[#1C1C1E] truncate">
-                                {song.title}
-                              </p>
-                              <p className="text-[12px] text-[#8E8E93] truncate tabular-nums">
-                                {formatNumber(song.itunesSales || 0)} iTunes Sales ·{' '}
-                                {pricing.isDiscounted ? (
-                                  <span className="text-[#FF2D55] font-semibold">
-                                    On Sale (${pricing.price.toFixed(2)})
-                                  </span>
-                                ) : (
-                                  <span>${pricing.price.toFixed(2)}</span>
-                                )}
-                              </p>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                              {!pricing.isDiscounted ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleSetSongPrice(song, 0.69)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF2D55] hover:bg-[#E0244A] text-white text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
-                                >
-                                  Discount $0.69
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleSetSongPrice(song, 1.29)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#007AFF] text-[#007AFF] hover:bg-[#007AFF]/10 text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
-                                >
-                                  Reset $1.29
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedPricingId(isExpanded ? null : `song-${song.id}`)
-                                }
-                                className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F2F2F7] text-[#1C1C1E] flex items-center justify-center hover:bg-[#E5E5EA]"
-                                aria-label="Choose price tier"
-                              >
-                                <SlidersHorizontal size={16} />
-                              </button>
-                            </div>
-                          </div>
-
-                          {isExpanded && (
-                            <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E5E5EA] bg-[#F9F9FB]">
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93] mb-2">
-                                Select Official iTunes Single Price
-                              </p>
-                              <div className="grid grid-cols-2 gap-2">
-                                {ITUNES_SINGLE_PRICE_TIERS.map((tier) => {
-                                  const isSelected = Math.abs(pricing.price - tier.price) < 0.005;
-                                  return (
-                                    <button
-                                      key={tier.price}
-                                      type="button"
-                                      onClick={() => handleSetSongPrice(song, tier.price)}
-                                      className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition-all ${
-                                        isSelected
-                                          ? 'border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]'
-                                          : 'border-[#E5E5EA] bg-white text-[#1C1C1E] hover:bg-[#F2F2F7]'
-                                      }`}
-                                    >
-                                      <p className="text-[14px] font-bold tabular-nums leading-tight">
-                                        {tier.label}
-                                      </p>
-                                      <p className="text-[11px] text-[#8E8E93] leading-tight mt-0.5">
-                                        {tier.tag}
-                                      </p>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
+              {artistTabMode === 'store' ? (
+                /* ---------------------------------------------------------- */
+                /* AUTHENTIC CLICKABLE iTUNES ARTIST STOREFRONT               */
+                /* ---------------------------------------------------------- */
+                <div className="space-y-5">
+                  {!storefrontArtistData.isPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStoreArtistName(artist.name)}
+                      className="text-[13px] font-medium text-[#007AFF] flex items-center gap-1"
+                    >
+                      <ChevronLeft size={15} />
+                      <span>Back to {artist.name}&apos;s Storefront</span>
+                    </button>
                   )}
-                </div>
-              )}
 
-              {/* ALBUMS PRICING LIST */}
-              {artistPricingScope === 'albums' && (
-                <div className="space-y-3">
-                  {playerAlbums.length === 0 ? (
-                    <div className="bg-white rounded-xl border border-[#E5E5EA] p-10 text-center space-y-1">
-                      <p className="text-[15px] font-semibold text-[#1C1C1E]">
-                        No Released Albums or EPs Yet
+                  {/* iOS iTunes Artist Header Banner */}
+                  <div className="bg-white rounded-2xl border border-[#E5E5EA] p-4 flex items-center gap-3.5 shadow-sm">
+                    <ArtworkTile
+                      src={storefrontArtistData.photo}
+                      alt={storefrontArtistData.name}
+                      className="w-16 h-16 rounded-full border border-[#E5E5EA]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#FF2D55]">
+                        iTunes Store · {storefrontArtistData.genre}
                       </p>
-                      <p className="text-[13px] text-[#8E8E93]">
-                        Release an album or EP to set album pricing and launch sale weeks.
-                      </p>
+                      <h1 className="text-[20px] font-bold text-[#1C1C1E] truncate">
+                        {storefrontArtistData.name}
+                      </h1>
+                      <div className="flex items-center gap-1.5 text-[12px] text-[#8E8E93] tabular-nums">
+                        <Star size={12} className="text-[#FF9500] fill-[#FF9500]" />
+                        <span className="font-semibold text-[#1C1C1E]">{storefrontArtistData.avgRating}</span>
+                        <span>({storefrontArtistData.ratingCount.toLocaleString()} Ratings)</span>
+                      </div>
                     </div>
-                  ) : (
-                    playerAlbums.map((album) => {
-                      const pricing = getEffectiveAlbumItunesPrice(
-                        album.title,
-                        artist,
-                        album.type
-                      );
-                      const isExpanded = expandedPricingId === `album-${album.title}`;
-                      const standardPrice = album.type === ReleaseType.EP ? 6.99 : 9.99;
-                      return (
-                        <div
-                          key={album.title}
-                          className="bg-white rounded-xl border border-[#E5E5EA] overflow-hidden"
-                        >
-                          <div className="p-3.5 flex items-center gap-3">
-                            <ArtworkTile
-                              src={album.cover || artist.profilePic}
-                              alt={album.title}
-                              className="w-14 h-14 rounded-lg"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[15px] font-semibold text-[#1C1C1E] truncate">
-                                {album.title}
-                              </p>
-                              <p className="text-[12px] text-[#8E8E93] truncate tabular-nums">
-                                {album.tracks.length} Tracks · {formatNumber(album.sales)} Sales ·{' '}
-                                {pricing.isDiscounted ? (
-                                  <span className="text-[#FF2D55] font-semibold">
-                                    Discounted (${pricing.price.toFixed(2)})
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFollowedStoreArtists((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(storefrontArtistData.name)) {
+                            next.delete(storefrontArtistData.name);
+                            showToast(`Release alerts off for ${storefrontArtistData.name}`);
+                          } else {
+                            next.add(storefrontArtistData.name);
+                            showToast(`Alert set for new ${storefrontArtistData.name} releases`);
+                          }
+                          return next;
+                        });
+                      }}
+                      className={`min-h-[34px] px-3 rounded-full text-[12px] font-semibold flex items-center gap-1 shrink-0 transition-colors ${
+                        followedStoreArtists.has(storefrontArtistData.name)
+                          ? 'bg-[#007AFF] text-white'
+                          : 'bg-[#F2F2F7] text-[#007AFF]'
+                      }`}
+                    >
+                      <Bell size={12} />
+                      <span>{followedStoreArtists.has(storefrontArtistData.name) ? 'Alert On' : 'Follow'}</span>
+                    </button>
+                  </div>
+
+                  {/* TOP SONGS SHELF (with 30s Animated Equalizer + PURCHASED / PRE-ORDER) */}
+                  <section className="bg-white rounded-2xl border border-[#E5E5EA] overflow-hidden">
+                    <div className="px-4 py-3 border-b border-[#E5E5EA] flex items-center justify-between">
+                      <h2 className="text-[18px] font-bold text-[#1C1C1E]">Top Songs</h2>
+                      <span className="text-[12px] text-[#8E8E93]">Tap track for 30s preview</span>
+                    </div>
+
+                    {storefrontArtistData.songs.length === 0 ? (
+                      <div className="p-8 text-center text-[13px] text-[#8E8E93]">
+                        No singles released on iTunes yet.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[#E5E5EA]">
+                        {storefrontArtistData.songs.slice(0, 10).map((songItem, idx) => {
+                          const isPreviewing = currentTrack?.id === songItem.id && isPlaying;
+                          const isPurchased = purchasedIds.has(songItem.id);
+                          const isPreOrdered = preOrderedIds.has(songItem.id);
+
+                          return (
+                            <div
+                              key={songItem.id}
+                              onClick={() =>
+                                handlePlayPreview({
+                                  id: songItem.id,
+                                  title: songItem.title,
+                                  artistName: storefrontArtistData.name,
+                                  coverArt: songItem.cover || '',
+                                })
+                              }
+                              className="px-4 py-2.5 flex items-center gap-3 cursor-pointer hover:bg-[#F9F9FB] transition-colors"
+                            >
+                              <span className="w-5 text-center text-[13px] font-semibold text-[#8E8E93] tabular-nums shrink-0">
+                                {isPreviewing ? (
+                                  <span className="inline-flex items-end gap-0.5 h-3.5 justify-center">
+                                    <span className="w-0.5 h-3 bg-[#FF2D55] animate-pulse rounded-full" />
+                                    <span className="w-0.5 h-2 bg-[#FF2D55] animate-bounce rounded-full" />
+                                    <span className="w-0.5 h-3.5 bg-[#FF2D55] animate-pulse rounded-full" />
                                   </span>
                                 ) : (
-                                  <span>${pricing.price.toFixed(2)}</span>
+                                  idx + 1
                                 )}
-                              </p>
-                            </div>
+                              </span>
 
-                            <div className="flex items-center gap-2 shrink-0">
-                              {!pricing.isDiscounted ? (
+                              <ArtworkTile
+                                src={songItem.cover}
+                                alt={songItem.title}
+                                className="w-11 h-11 rounded-lg"
+                              />
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <p className={`text-[14px] font-semibold truncate ${isPreviewing ? 'text-[#FF2D55]' : 'text-[#1C1C1E]'}`}>
+                                    {songItem.title}
+                                  </p>
+                                  {songItem.isExplicit && (
+                                    <span className="shrink-0 w-3.5 h-3.5 rounded-[2px] bg-[#8E8E93] text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                                      E
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[12px] text-[#8E8E93] truncate">
+                                  {songItem.albumTitle}
+                                  {isPreviewing ? ' · Playing 30s Preview' : ''}
+                                </p>
+                              </div>
+
+                              {isPurchased ? (
+                                <span className="min-h-[32px] px-2.5 rounded-md bg-[#E5E5EA] text-[#636366] text-[10px] font-bold flex items-center gap-1 shrink-0 uppercase">
+                                  <Check size={12} strokeWidth={2.5} /> Purchased
+                                </span>
+                              ) : songItem.isPreOrder ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleSetAlbumPrice(album, 4.99)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF2D55] hover:bg-[#E0244A] text-white text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPreOrderedIds((prev) => {
+                                      const next = new Set(prev);
+                                      next.add(songItem.id);
+                                      return next;
+                                    });
+                                    showToast(`Pre-ordered "${songItem.title}" ($${songItem.price.toFixed(2)})`);
+                                  }}
+                                  className={`min-h-[32px] px-2.5 rounded-md text-[11px] font-bold shrink-0 uppercase ${
+                                    isPreOrdered
+                                      ? 'bg-[#34C759]/15 text-[#248A3D] border border-[#34C759]/40'
+                                      : 'border border-[#007AFF] text-[#007AFF] hover:bg-[#007AFF] hover:text-white'
+                                  }`}
                                 >
-                                  Discount $4.99
+                                  {isPreOrdered ? 'Pre-Ordered ✓' : `Pre-Order $${songItem.price.toFixed(2)}`}
                                 </button>
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => handleSetAlbumPrice(album, standardPrice)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#007AFF] text-[#007AFF] hover:bg-[#007AFF]/10 text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (songItem.playerSong) {
+                                      setPurchaseItem({
+                                        song: songItem.playerSong,
+                                        unitPrice: songItem.price,
+                                      });
+                                      setPurchaseCopies(1);
+                                      setCompletedInvoice(null);
+                                    } else {
+                                      handleStorefrontPurchaseDirect(songItem.id, songItem.title, songItem.price);
+                                    }
+                                  }}
+                                  className="min-h-[34px] min-w-[66px] px-2.5 py-1 rounded-md border border-[#007AFF] hover:bg-[#007AFF] text-[#007AFF] hover:text-white text-[12px] font-semibold flex flex-col items-center justify-center shrink-0 tabular-nums transition-colors"
                                 >
-                                  Reset ${standardPrice.toFixed(2)}
+                                  {songItem.isDiscounted && (
+                                    <span className="text-[9px] leading-none line-through opacity-75">
+                                      ${songItem.originalPrice.toFixed(2)}
+                                    </span>
+                                  )}
+                                  <span>${songItem.price.toFixed(2)}</span>
                                 </button>
                               )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
 
-                              <button
-                                type="button"
+                  {/* TOP ALBUMS SHELF (with PRE-ORDER & Complete My Album Credit Notice) */}
+                  <section className="space-y-2.5">
+                    <h2 className="text-[18px] font-bold text-[#1C1C1E] px-1">Top Albums</h2>
+                    {storefrontArtistData.albums.length === 0 ? (
+                      <div className="bg-white rounded-2xl border border-[#E5E5EA] p-6 text-center text-[13px] text-[#8E8E93]">
+                        No albums listed yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {storefrontArtistData.albums.map((alb) => {
+                          const isPurchased = purchasedIds.has(alb.id);
+                          const isPreOrdered = preOrderedIds.has(alb.id);
+                          const ownedSinglesCount = alb.trackIds.filter((tid) => purchasedIds.has(tid)).length;
+                          const completeCredit = ownedSinglesCount > 0 ? Math.min(alb.price - 0.99, ownedSinglesCount * 1.29) : 0;
+                          const effectiveAlbumPrice = Math.max(0.99, parseFloat((alb.price - completeCredit).toFixed(2)));
+
+                          return (
+                            <div
+                              key={alb.id}
+                              className="bg-white rounded-2xl border border-[#E5E5EA] p-3.5 space-y-2.5 shadow-sm"
+                            >
+                              <div className="flex items-center gap-3.5">
+                                <ArtworkTile
+                                  src={alb.cover}
+                                  alt={alb.title}
+                                  className="w-16 h-16 rounded-xl border border-black/5"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="text-[15px] font-bold text-[#1C1C1E] truncate">{alb.title}</p>
+                                    {alb.isExplicit && (
+                                      <span className="shrink-0 w-3.5 h-3.5 rounded-[2px] bg-[#8E8E93] text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                                        E
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[12px] text-[#8E8E93] truncate">
+                                    {alb.year} · {alb.trackCount} {alb.trackCount === 1 ? 'Song' : 'Songs'}
+                                  </p>
+                                </div>
+
+                                {isPurchased ? (
+                                  <span className="min-h-[34px] px-3 rounded-md bg-[#E5E5EA] text-[#636366] text-[10px] font-bold flex items-center gap-1 shrink-0 uppercase">
+                                    <Check size={12} strokeWidth={2.5} /> Purchased
+                                  </span>
+                                ) : alb.isPreOrder ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPreOrderedIds((prev) => {
+                                        const next = new Set(prev);
+                                        next.add(alb.id);
+                                        return next;
+                                      });
+                                      showToast(`Pre-ordered album "${alb.title}" ($${alb.price.toFixed(2)})`);
+                                    }}
+                                    className={`min-h-[36px] px-3 rounded-md text-[11px] font-bold shrink-0 uppercase ${
+                                      isPreOrdered
+                                        ? 'bg-[#34C759]/15 text-[#248A3D] border border-[#34C759]/40'
+                                        : 'border border-[#007AFF] text-[#007AFF] hover:bg-[#007AFF] hover:text-white'
+                                    }`}
+                                  >
+                                    {isPreOrdered ? 'Pre-Ordered ✓' : `Pre-Order $${alb.price.toFixed(2)}`}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (storefrontArtistData.isPlayer) {
+                                        setPurchaseItem({
+                                          album: {
+                                            title: alb.title,
+                                            cover: alb.cover,
+                                            sales: alb.sales,
+                                            type: alb.type,
+                                          },
+                                          unitPrice: effectiveAlbumPrice,
+                                        });
+                                        setPurchaseCopies(1);
+                                        setCompletedInvoice(null);
+                                      } else {
+                                        handleStorefrontPurchaseDirect(alb.id, alb.title, effectiveAlbumPrice);
+                                      }
+                                    }}
+                                    className="min-h-[36px] min-w-[72px] px-3 py-1 rounded-md border border-[#007AFF] hover:bg-[#007AFF] text-[#007AFF] hover:text-white text-[12px] font-semibold flex flex-col items-center justify-center shrink-0 tabular-nums transition-colors"
+                                  >
+                                    {(alb.isDiscounted || completeCredit > 0) && (
+                                      <span className="text-[9px] leading-none line-through opacity-75">
+                                        ${alb.originalPrice.toFixed(2)}
+                                      </span>
+                                    )}
+                                    <span>${effectiveAlbumPrice.toFixed(2)}</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Complete My Album Credit Notice */}
+                              {!isPurchased && !alb.isPreOrder && completeCredit > 0 && (
+                                <div className="px-3 py-2 rounded-xl bg-[#007AFF]/[0.08] border border-[#007AFF]/20 flex items-center justify-between gap-2 text-[11.5px] text-[#007AFF]">
+                                  <span className="font-semibold flex items-center gap-1.5">
+                                    <Sparkles size={13} />
+                                    Complete My Album · {ownedSinglesCount} single{ownedSinglesCount > 1 ? 's' : ''} owned
+                                  </span>
+                                  <span className="font-bold tabular-nums">-${completeCredit.toFixed(2)} credit</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* MUSIC VIDEOS SHELF */}
+                  {storefrontArtistData.videos.length > 0 && (
+                    <section className="bg-white rounded-2xl border border-[#E5E5EA] py-3.5 space-y-2.5">
+                      <div className="px-4 flex items-center justify-between">
+                        <h2 className="text-[18px] font-bold text-[#1C1C1E] flex items-center gap-1.5">
+                          <Video size={17} className="text-[#FF2D55]" />
+                          <span>Music Videos</span>
+                        </h2>
+                        <span className="text-[12px] text-[#8E8E93]">HD Purchase</span>
+                      </div>
+                      <div className="flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar">
+                        {storefrontArtistData.videos.map((mv) => {
+                          const isPurchased = purchasedIds.has(mv.id);
+                          return (
+                            <div key={mv.id} className="w-44 shrink-0 space-y-1.5">
+                              <div
                                 onClick={() =>
-                                  setExpandedPricingId(
-                                    isExpanded ? null : `album-${album.title}`
-                                  )
+                                  handlePlayPreview({
+                                    id: mv.id,
+                                    title: mv.title,
+                                    artistName: storefrontArtistData.name,
+                                    coverArt: mv.cover || '',
+                                  })
                                 }
-                                className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F2F2F7] text-[#1C1C1E] flex items-center justify-center hover:bg-[#E5E5EA]"
-                                aria-label="Choose album price tier"
+                                className="aspect-video rounded-xl overflow-hidden bg-[#E5E5EA] relative cursor-pointer border border-black/5"
                               >
-                                <SlidersHorizontal size={16} />
-                              </button>
+                                <ArtworkTile src={mv.cover} alt={mv.title} className="w-full h-full" />
+                                <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
+                                  <div className="w-8 h-8 rounded-full bg-white/85 flex items-center justify-center text-[#1C1C1E] shadow">
+                                    <Play size={13} className="fill-current ml-0.5" />
+                                  </div>
+                                </div>
+                              </div>
+                              <p className="text-[13px] font-semibold text-[#1C1C1E] truncate">{mv.title}</p>
+                              {isPurchased ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[#636366] bg-[#E5E5EA] px-2 py-0.5 rounded">
+                                  <Check size={10} /> Purchased
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStorefrontPurchaseDirect(mv.id, mv.title, mv.price)}
+                                  className="px-2.5 py-0.5 rounded border border-[#007AFF] text-[#007AFF] hover:bg-[#007AFF] hover:text-white text-[11px] font-semibold tabular-nums transition-colors"
+                                >
+                                  ${mv.price.toFixed(2)}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* CUSTOMER RATINGS 5-STAR BREAKDOWN & REVIEWS */}
+                  <section className="bg-white rounded-2xl border border-[#E5E5EA] p-4 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-[18px] font-bold text-[#1C1C1E]">Ratings &amp; Reviews</h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('Library')}
+                        className="text-[12px] font-semibold text-[#007AFF]"
+                      >
+                        Write a Review
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-5">
+                      <div className="text-center shrink-0">
+                        <p className="text-[36px] font-black text-[#1C1C1E] leading-none tabular-nums">
+                          {storefrontArtistData.avgRating}
+                        </p>
+                        <p className="text-[11px] font-semibold text-[#8E8E93] mt-1">out of 5</p>
+                      </div>
+
+                      <div className="flex-1 space-y-1">
+                        {storefrontArtistData.starBreakdown.map((row) => (
+                          <div key={row.stars} className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-[#8E8E93] w-4 text-right tabular-nums">
+                              {row.stars}★
+                            </span>
+                            <div className="flex-1 h-1.5 rounded-full bg-[#E5E5EA] overflow-hidden">
+                              <div
+                                className="h-full bg-[#FF9500] rounded-full"
+                                style={{ width: `${row.pct}%` }}
+                              />
                             </div>
                           </div>
+                        ))}
+                        <p className="text-[11px] text-[#8E8E93] text-right tabular-nums pt-0.5">
+                          {storefrontArtistData.ratingCount.toLocaleString()} Ratings
+                        </p>
+                      </div>
+                    </div>
 
-                          {isExpanded && (
-                            <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E5E5EA] bg-[#F9F9FB]">
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93] mb-2">
-                                Select Official iTunes Album Price
-                              </p>
-                              <div className="grid grid-cols-2 gap-2">
-                                {ITUNES_ALBUM_PRICE_TIERS.map((tier) => {
-                                  const isSelected = Math.abs(pricing.price - tier.price) < 0.005;
-                                  return (
-                                    <button
-                                      key={tier.price}
-                                      type="button"
-                                      onClick={() => handleSetAlbumPrice(album, tier.price)}
-                                      className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition-all ${
-                                        isSelected
-                                          ? 'border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]'
-                                          : 'border-[#E5E5EA] bg-white text-[#1C1C1E] hover:bg-[#F2F2F7]'
-                                      }`}
-                                    >
-                                      <p className="text-[14px] font-bold tabular-nums leading-tight">
-                                        {tier.label}
-                                      </p>
-                                      <p className="text-[11px] text-[#8E8E93] leading-tight mt-0.5">
-                                        {tier.tag}
-                                      </p>
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                    <div className="space-y-2.5 pt-2 border-t border-[#E5E5EA]">
+                      {storefrontArtistData.reviews.slice(0, 3).map((rev) => (
+                        <div key={rev.id} className="p-3 rounded-xl bg-[#F2F2F7] space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[13px] font-bold text-[#1C1C1E] truncate">{rev.headline}</p>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Star
+                                  key={i}
+                                  size={10}
+                                  className={i < rev.stars ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#D1D1D6]'}
+                                />
+                              ))}
                             </div>
-                          )}
+                          </div>
+                          <p className="text-[11px] text-[#8E8E93]">{rev.author} · {rev.songTitle}</p>
+                          <p className="text-[12px] text-[#3A3A3C] leading-snug">{rev.content}</p>
                         </div>
-                      );
-                    })
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* LISTENERS ALSO BOUGHT SHELF */}
+                  <section className="bg-white rounded-2xl border border-[#E5E5EA] py-3.5 space-y-2.5">
+                    <div className="px-4">
+                      <h2 className="text-[18px] font-bold text-[#1C1C1E]">Listeners Also Bought</h2>
+                    </div>
+                    <div className="flex gap-3.5 overflow-x-auto px-4 pb-1 no-scrollbar">
+                      {listenersAlsoBought.map((item) => (
+                        <div
+                          key={`${item.artistName}-${item.albumTitle}`}
+                          onClick={() => openArtistStorefront(item.artistName)}
+                          className="w-28 shrink-0 cursor-pointer group"
+                        >
+                          <div className="aspect-square rounded-xl overflow-hidden border border-black/5 shadow-sm mb-1.5">
+                            <ArtworkTile src={item.cover} alt={item.albumTitle} className="w-full h-full" />
+                          </div>
+                          <p className="text-[12.5px] font-semibold text-[#1C1C1E] truncate">{item.albumTitle}</p>
+                          <p className="text-[11px] text-[#007AFF] truncate">{item.artistName}</p>
+                          <p className="text-[11px] font-semibold text-[#8E8E93] tabular-nums">${item.price.toFixed(2)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+              ) : (
+                /* ---------------------------------------------------------- */
+                /* MANAGE PRICING DASHBOARD (EXISTING MECHANIC PRESERVED)     */
+                /* ---------------------------------------------------------- */
+                <div className="space-y-5">
+                  {/* Verified Artist Banner Card */}
+                  <div className="bg-white rounded-2xl border border-[#E5E5EA] p-4 flex items-center gap-3.5 shadow-sm">
+                    <ArtworkTile
+                      src={artist.profilePic}
+                      alt={artist.name}
+                      className="w-16 h-16 rounded-full border border-[#E5E5EA]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#FF2D55]">
+                        iTunes Price Manager
+                      </p>
+                      <h1 className="text-[20px] font-bold text-[#1C1C1E] truncate">
+                        {artist.name}
+                      </h1>
+                      <p className="text-[13px] text-[#8E8E93] tabular-nums">
+                        {releasedSongs.length} Singles · {playerAlbums.length} Albums ·{' '}
+                        {activeDiscountCount} Active {activeDiscountCount === 1 ? 'Discount' : 'Discounts'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Info Notice about @chartdata & Sales Boost */}
+                  <div className="bg-white rounded-xl border border-[#E5E5EA] px-4 py-3 text-[13px] text-[#636366] leading-snug">
+                    Set official iTunes store prices or launch a <strong className="text-[#FF2D55]">$0.69 single</strong> or <strong className="text-[#FF2D55]">$4.99 album discount</strong> to boost daily pure sales and climb the US &amp; Worldwide iTunes Charts. Price updates are reported by <strong className="text-[#1C1C1E]">@chartdata</strong>.
+                  </div>
+
+                  {/* Scope Switcher: Singles | Albums */}
+                  <div className="bg-[#E5E5EA] p-1 rounded-xl grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setArtistPricingScope('songs')}
+                      className={`min-h-[38px] rounded-lg text-[14px] font-semibold transition-all ${
+                        artistPricingScope === 'songs'
+                          ? 'bg-white text-[#1C1C1E] shadow-sm'
+                          : 'text-[#636366]'
+                      }`}
+                    >
+                      Songs ({releasedSongs.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setArtistPricingScope('albums')}
+                      className={`min-h-[38px] rounded-lg text-[14px] font-semibold transition-all ${
+                        artistPricingScope === 'albums'
+                          ? 'bg-white text-[#1C1C1E] shadow-sm'
+                          : 'text-[#636366]'
+                      }`}
+                    >
+                      Albums ({playerAlbums.length})
+                    </button>
+                  </div>
+
+                  {/* SONGS PRICING LIST */}
+                  {artistPricingScope === 'songs' && (
+                    <div className="space-y-3">
+                      {releasedSongs.length === 0 ? (
+                        <div className="bg-white rounded-xl border border-[#E5E5EA] p-10 text-center space-y-1">
+                          <p className="text-[15px] font-semibold text-[#1C1C1E]">
+                            No Released Songs Yet
+                          </p>
+                          <p className="text-[13px] text-[#8E8E93]">
+                            Release a single or album first to manage iTunes Store pricing.
+                          </p>
+                        </div>
+                      ) : (
+                        releasedSongs.map((song) => {
+                          const pricing = getEffectiveSongItunesPrice(song, artist);
+                          const isExpanded = expandedPricingId === `song-${song.id}`;
+                          return (
+                            <div
+                              key={song.id}
+                              className="bg-white rounded-xl border border-[#E5E5EA] overflow-hidden"
+                            >
+                              <div className="p-3.5 flex items-center gap-3">
+                                <ArtworkTile
+                                  src={song.coverArt || song.originalCoverArt || artist.profilePic}
+                                  alt={song.title}
+                                  className="w-12 h-12 rounded-lg"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-[15px] font-semibold text-[#1C1C1E] truncate">
+                                    {song.title}
+                                  </p>
+                                  <p className="text-[12px] text-[#8E8E93] truncate tabular-nums">
+                                    {formatNumber(song.itunesSales || 0)} iTunes Sales ·{' '}
+                                    {pricing.isDiscounted ? (
+                                      <span className="text-[#FF2D55] font-semibold">
+                                        On Sale (${pricing.price.toFixed(2)})
+                                      </span>
+                                    ) : (
+                                      <span>${pricing.price.toFixed(2)}</span>
+                                    )}
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {!pricing.isDiscounted ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetSongPrice(song, 0.69)}
+                                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF2D55] hover:bg-[#E0244A] text-white text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
+                                    >
+                                      Discount $0.69
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetSongPrice(song, 1.29)}
+                                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#007AFF] text-[#007AFF] hover:bg-[#007AFF]/10 text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
+                                    >
+                                      Reset $1.29
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedPricingId(isExpanded ? null : `song-${song.id}`)
+                                    }
+                                    className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F2F2F7] text-[#1C1C1E] flex items-center justify-center hover:bg-[#E5E5EA]"
+                                    aria-label="Choose price tier"
+                                  >
+                                    <SlidersHorizontal size={16} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {isExpanded && (
+                                <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E5E5EA] bg-[#F9F9FB]">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93] mb-2">
+                                    Select Official iTunes Single Price
+                                  </p>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    {ITUNES_SINGLE_PRICE_TIERS.map((tier) => {
+                                      const isSelected = Math.abs(pricing.price - tier.price) < 0.005;
+                                      return (
+                                        <button
+                                          key={tier.price}
+                                          type="button"
+                                          onClick={() => handleSetSongPrice(song, tier.price)}
+                                          className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition-all ${
+                                            isSelected
+                                              ? 'border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]'
+                                              : 'border-[#E5E5EA] bg-white text-[#1C1C1E] hover:bg-[#F2F2F7]'
+                                          }`}
+                                        >
+                                          <p className="text-[14px] font-bold tabular-nums leading-tight">
+                                            {tier.label}
+                                          </p>
+                                          <p className="text-[11px] text-[#8E8E93] leading-tight mt-0.5">
+                                            {tier.tag}
+                                          </p>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+
+                  {/* ALBUMS PRICING LIST */}
+                  {artistPricingScope === 'albums' && (
+                    <div className="space-y-3">
+                      {playerAlbums.length === 0 ? (
+                        <div className="bg-white rounded-xl border border-[#E5E5EA] p-10 text-center space-y-1">
+                          <p className="text-[15px] font-semibold text-[#1C1C1E]">
+                            No Released Albums or EPs Yet
+                          </p>
+                          <p className="text-[13px] text-[#8E8E93]">
+                            Release an album or EP to set album pricing and launch sale weeks.
+                          </p>
+                        </div>
+                      ) : (
+                        playerAlbums.map((album) => {
+                          const pricing = getEffectiveAlbumItunesPrice(
+                            album.title,
+                            artist,
+                            album.type
+                          );
+                          const isExpanded = expandedPricingId === `album-${album.title}`;
+                          const standardPrice = album.type === ReleaseType.EP ? 6.99 : 9.99;
+                          return (
+                            <div
+                              key={album.title}
+                              className="bg-white rounded-xl border border-[#E5E5EA] overflow-hidden"
+                            >
+                              <div className="p-3.5 flex items-center gap-3">
+                                <ArtworkTile
+                                  src={album.cover || artist.profilePic}
+                                  alt={album.title}
+                                  className="w-14 h-14 rounded-lg"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-[15px] font-semibold text-[#1C1C1E] truncate">
+                                    {album.title}
+                                  </p>
+                                  <p className="text-[12px] text-[#8E8E93] truncate tabular-nums">
+                                    {album.tracks.length} Tracks · {formatNumber(album.sales)} Sales ·{' '}
+                                    {pricing.isDiscounted ? (
+                                      <span className="text-[#FF2D55] font-semibold">
+                                        Discounted (${pricing.price.toFixed(2)})
+                                      </span>
+                                    ) : (
+                                      <span>${pricing.price.toFixed(2)}</span>
+                                    )}
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {!pricing.isDiscounted ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetAlbumPrice(album, 4.99)}
+                                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF2D55] hover:bg-[#E0244A] text-white text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
+                                    >
+                                      Discount $4.99
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetAlbumPrice(album, standardPrice)}
+                                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#007AFF] text-[#007AFF] hover:bg-[#007AFF]/10 text-[12px] font-semibold whitespace-nowrap active:scale-95 transition-all"
+                                    >
+                                      Reset ${standardPrice.toFixed(2)}
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedPricingId(
+                                        isExpanded ? null : `album-${album.title}`
+                                      )
+                                    }
+                                    className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F2F2F7] text-[#1C1C1E] flex items-center justify-center hover:bg-[#E5E5EA]"
+                                    aria-label="Choose album price tier"
+                                  >
+                                    <SlidersHorizontal size={16} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {isExpanded && (
+                                <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E5E5EA] bg-[#F9F9FB]">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93] mb-2">
+                                    Select Official iTunes Album Price
+                                  </p>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    {ITUNES_ALBUM_PRICE_TIERS.map((tier) => {
+                                      const isSelected = Math.abs(pricing.price - tier.price) < 0.005;
+                                      return (
+                                        <button
+                                          key={tier.price}
+                                          type="button"
+                                          onClick={() => handleSetAlbumPrice(album, tier.price)}
+                                          className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition-all ${
+                                            isSelected
+                                              ? 'border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]'
+                                              : 'border-[#E5E5EA] bg-white text-[#1C1C1E] hover:bg-[#F2F2F7]'
+                                          }`}
+                                        >
+                                          <p className="text-[14px] font-bold tabular-nums leading-tight">
+                                            {tier.label}
+                                          </p>
+                                          <p className="text-[11px] text-[#8E8E93] leading-tight mt-0.5">
+                                            {tier.tag}
+                                          </p>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
                   )}
                 </div>
               )}

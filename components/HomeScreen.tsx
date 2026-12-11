@@ -2066,7 +2066,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     );
   }
 
-  if (openApp === 'spotify') return <React.Suspense fallback={<SubAppLoader />}><SpotifyApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></React.Suspense>;
+  if (openApp === 'spotify') return <React.Suspense fallback={<SubAppLoader />}><SpotifyApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'applemusic') return <React.Suspense fallback={<SubAppLoader />}><AppleMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'youtubemusic') return <React.Suspense fallback={<SubAppLoader />}><YouTubeMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'youtube') return <React.Suspense fallback={<SubAppLoader />}><YouTubeApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;

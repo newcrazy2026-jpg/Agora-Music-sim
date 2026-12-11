@@ -25,7 +25,12 @@ import {
   ExternalLink,
   Laptop,
   Smartphone,
-  ListMusic
+  ListMusic,
+  Clock,
+  Lock,
+  Film,
+  Edit3,
+  Music
 } from 'lucide-react';
 
 interface SpotifyAppProps {
@@ -55,12 +60,23 @@ interface TourEventItem {
   dateStr: string;
 }
 
+interface SpotifyPlaylistCard {
+  id: string;
+  title: string;
+  subtitle: string;
+  coverArt: string | null;
+  accentGradient: string;
+  isThisIs?: boolean;
+  songs: Song[];
+}
+
 export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdateArtist }) => {
   // Navigation & Sub-views
   const [activeBottomNav, setActiveBottomNav] = useState<'home' | 'search' | 'library'>('home');
   const [activeTab, setActiveTab] = useState<'Music' | 'Clips' | 'Events' | 'Merch'>('Music');
   const [viewingReleases, setViewingReleases] = useState<boolean>(false);
   const [releasesFilter, setReleasesFilter] = useState<'all' | 'albums' | 'singles' | 'compilations' | 'features'>('all');
+  const [musicReleasesFilter, setMusicReleasesFilter] = useState<'popular' | 'albums' | 'singles' | 'compilations'>('popular');
   const [viewingProject, setViewingProject] = useState<ProjectGroup | null>(null);
   
   // Toggles & Expansion
@@ -69,8 +85,13 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   const [showFullPlayer, setShowFullPlayer] = useState<boolean>(false);
   const [showAboutModal, setShowAboutModal] = useState<boolean>(false);
   const [showActionSheet, setShowActionSheet] = useState<boolean>(false);
+  const [showEditPickModal, setShowEditPickModal] = useState<boolean>(false);
+  const [countdownModalProject, setCountdownModalProject] = useState<ProjectGroup | null>(null);
+  const [activePlaylistModal, setActivePlaylistModal] = useState<SpotifyPlaylistCard | null>(null);
   const [trackedEvents, setTrackedEvents] = useState<Record<string, boolean>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [localPreSaves, setLocalPreSaves] = useState<Record<string, boolean>>({});
+  const [showCanvasInPlayer, setShowCanvasInPlayer] = useState<boolean>(true);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -78,13 +99,19 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   // Audio & Playback state
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [isShuffle, setIsShuffle] = useState<boolean>(false);
+  const [shuffleMode, setShuffleMode] = useState<'off' | 'smart' | 'standard'>('off');
+  const isShuffle = shuffleMode !== 'off';
   const [isRepeat, setIsRepeat] = useState<boolean>(false);
   const [isPlayerDismissed, setIsPlayerDismissed] = useState<boolean>(false);
   const [likedSongIds, setLikedSongIds] = useState<Record<string, boolean>>({});
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
   const [durationSec, setDurationSec] = useState<number>(210);
   const [scrolledDown, setScrolledDown] = useState<boolean>(false);
+
+  // Artist Pick draft state
+  const [pickCommentDraft, setPickCommentDraft] = useState<string>(
+    artist.spotifyArtistPick?.comment || 'Stream the latest drop now!'
+  );
 
   // Audio HTML element ref
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -225,13 +252,15 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     });
   }, [releasedSongs, artist.name]);
 
-  // Separate Albums vs Singles/EPs
+  // Separate Albums, Singles/EPs & Compilations
   const albumProjects = useMemo(() => {
     return projectGroups.filter(p => 
       p.type === ReleaseType.ALBUM || 
       p.type === ReleaseType.DELUXE || 
       p.type === ReleaseType.RE_UP || 
-      p.songs.length > 2
+      p.type === ReleaseType.COLLAB_ALBUM ||
+      p.type === ReleaseType.MIXTAPE ||
+      (p.type !== ReleaseType.COMPILATION && p.type !== ReleaseType.LIVE_ALBUM && p.songs.length > 2)
     );
   }, [projectGroups]);
 
@@ -240,19 +269,160 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       p.type === ReleaseType.SINGLE || 
       p.type === ReleaseType.EP || 
       p.type === ReleaseType.ALBUM_SINGLE || 
-      p.songs.length <= 2
+      (p.type !== ReleaseType.COMPILATION && p.songs.length <= 2)
     );
   }, [projectGroups]);
+
+  const compilationProjects = useMemo(() => {
+    return projectGroups.filter(p => 
+      p.type === ReleaseType.COMPILATION || 
+      p.type === ReleaseType.LIVE_ALBUM
+    );
+  }, [projectGroups]);
+
+  // Scheduled upcoming projects for Countdown / Pre-save cards
+  const scheduledProjects = useMemo((): ProjectGroup[] => {
+    const scheduledSongs = (artist.songs || []).filter(s => s.status === 'Scheduled');
+    if (scheduledSongs.length === 0) return [];
+    const grouped: Record<string, ProjectGroup> = {};
+
+    scheduledSongs.forEach(song => {
+      const key = (song.projectTitle || '').trim() || song.title;
+      if (!grouped[key]) {
+        const releasedSameProject = (artist.songs || []).filter(
+          s => s.status === 'Released' && ((s.projectTitle || '').trim() === key)
+        );
+        grouped[key] = {
+          id: `countdown-${song.id}`,
+          title: key,
+          artist: artist.name,
+          coverArt: song.coverArt || song.originalCoverArt || artist.profilePic || null,
+          releaseDate: song.releaseDate,
+          type: song.releaseType || ReleaseType.ALBUM,
+          songs: [...releasedSameProject],
+          status: 'Scheduled',
+        };
+      }
+      if (!grouped[key].songs.some(x => x.id === song.id)) {
+        grouped[key].songs.push(song);
+      }
+    });
+
+    return Object.values(grouped).map(g => ({
+      ...g,
+      songs: [...g.songs].sort((a, b) => (a.trackNumber || 0) - (b.trackNumber || 0))
+    }));
+  }, [artist.songs, artist.name, artist.profilePic]);
 
   // Latest Release for banner & "Latest release" section
   const latestRelease = useMemo(() => {
     return projectGroups[0] || null;
   }, [projectGroups]);
 
-  // Popular Releases (top 4 for the music tab, matching screenshot 6)
-  const popularReleases = useMemo(() => {
-    return projectGroups.slice(0, 4);
-  }, [projectGroups]);
+  // Music tab Popular Releases filtered by selected chip
+  const filteredMusicReleases = useMemo(() => {
+    if (musicReleasesFilter === 'albums') return albumProjects.slice(0, 6);
+    if (musicReleasesFilter === 'singles') return singlesAndEps.slice(0, 6);
+    if (musicReleasesFilter === 'compilations') return compilationProjects.slice(0, 6);
+    return projectGroups.slice(0, 5);
+  }, [musicReleasesFilter, projectGroups, albumProjects, singlesAndEps, compilationProjects]);
+
+  // Featuring [Artist] playlists
+  const featuringPlaylists = useMemo((): SpotifyPlaylistCard[] => {
+    return [
+      {
+        id: 'this-is-artist',
+        title: `This Is ${artist.name}`,
+        subtitle: `This is ${artist.name}. The essential tracks, all in one playlist.`,
+        coverArt: artist.profilePic || artist.headerPic || latestRelease?.coverArt || null,
+        accentGradient: 'from-[#1ed760] to-[#0f5a2b]',
+        isThisIs: true,
+        songs: popularSongs.slice(0, 10),
+      },
+      {
+        id: 'artist-radio',
+        title: `${artist.name} Radio`,
+        subtitle: `With ${REAL_ARTISTS[0]?.name || 'Top Artists'}, ${REAL_ARTISTS[1]?.name || 'Stars'} and more`,
+        coverArt: latestRelease?.coverArt || artist.profilePic || null,
+        accentGradient: 'from-violet-600 to-indigo-900',
+        songs: popularSongs.slice(0, 8),
+      },
+      {
+        id: 'genre-mix',
+        title: `${artist.mainGenre} Mix`,
+        subtitle: `${artist.name} and today's biggest ${artist.mainGenre} hits`,
+        coverArt: popularSongs[1]?.coverArt || artist.headerPic || artist.profilePic || null,
+        accentGradient: 'from-amber-500 to-rose-800',
+        songs: popularSongs.slice(0, 6),
+      },
+    ];
+  }, [artist.name, artist.profilePic, artist.headerPic, artist.mainGenre, latestRelease, popularSongs]);
+
+  // Discovered On playlists (from actual playlistPlacements + genre flagship fallback)
+  const discoveredOnPlaylists = useMemo((): SpotifyPlaylistCard[] => {
+    const cards: SpotifyPlaylistCard[] = [];
+    const seen = new Set<string>();
+
+    (artist.playlistPlacements || []).forEach((pl, idx) => {
+      if (!pl.playlistName || seen.has(pl.playlistName.toLowerCase())) return;
+      seen.add(pl.playlistName.toLowerCase());
+      const matchingSongs = releasedSongs.filter(s =>
+        (artist.playlistPlacements || []).some(p => p.playlistName === pl.playlistName && p.songId === s.id)
+      );
+      cards.push({
+        id: `pl-${idx}-${pl.playlistName}`,
+        title: pl.playlistName,
+        subtitle: `Featured at #${pl.position || 1} on Spotify`,
+        coverArt: pl.playlistCover || matchingSongs[0]?.coverArt || artist.profilePic || null,
+        accentGradient: 'from-emerald-600 to-zinc-900',
+        songs: matchingSongs.length > 0 ? matchingSongs : popularSongs.slice(0, 5),
+      });
+    });
+
+    const fallbacks: Array<{ title: string; subtitle: string; gradient: string }> = [
+      { title: "Today's Top Hits", subtitle: `${artist.name} is on top of the Hottest 50!`, gradient: 'from-rose-600 to-amber-700' },
+      { title: 'Pop Rising', subtitle: `Next-gen stars featuring ${artist.name}.`, gradient: 'from-fuchsia-600 to-purple-900' },
+      { title: 'New Music Friday', subtitle: 'The very best in new music this week.', gradient: 'from-blue-600 to-cyan-800' },
+      { title: 'Hot Hits USA', subtitle: 'The biggest songs in the country right now.', gradient: 'from-orange-500 to-red-800' },
+    ];
+
+    fallbacks.forEach((fb, idx) => {
+      if (cards.length >= 6 || seen.has(fb.title.toLowerCase())) return;
+      cards.push({
+        id: `fb-pl-${idx}`,
+        title: fb.title,
+        subtitle: fb.subtitle,
+        coverArt: popularSongs[idx]?.coverArt || artist.profilePic || null,
+        accentGradient: fb.gradient,
+        songs: popularSongs.slice(0, 6),
+      });
+    });
+
+    return cards.slice(0, 6);
+  }, [artist.playlistPlacements, artist.name, artist.profilePic, releasedSongs, popularSongs]);
+
+  // Active Pinned Artist Pick
+  const activeArtistPick = useMemo(() => {
+    if (artist.spotifyArtistPick) return artist.spotifyArtistPick;
+    if (latestRelease) {
+      return {
+        targetType: (latestRelease.songs.length > 1 ? 'album' : 'song') as 'album' | 'song',
+        targetId: latestRelease.id,
+        title: latestRelease.title,
+        subtitle: `${latestRelease.type} · Listen now`,
+        comment: `Out now! Stream ${latestRelease.title}`,
+        coverArt: latestRelease.coverArt || artist.profilePic || null,
+      };
+    }
+    return {
+      targetType: 'playlist' as const,
+      targetId: 'this-is-artist',
+      title: `This Is ${artist.name}`,
+      subtitle: 'Spotify Playlist',
+      comment: `All my essential tracks in one place`,
+      coverArt: artist.profilePic || artist.headerPic || null,
+    };
+  }, [artist.spotifyArtistPick, latestRelease, artist.name, artist.profilePic, artist.headerPic]);
 
   // Features list
   const featuredSongs = useMemo(() => {
@@ -518,7 +688,63 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   }, [searchQuery, releasedSongs, projectGroups]);
 
   // Hero image uses artist's profile pic (matching real Spotify artist headers)
-  const heroImage = artist.profilePic || artist.headerPic || 'https://images.unsplash.com/photo-1514525253361-7a46d19cd819?w=1200&auto=format&fit=crop&q=80';
+  const heroImage = artist.profilePic || artist.headerPic || '';
+
+  const getDaysUntilRelease = (date: { day: number; month: number; year: number } | null) => {
+    if (!date) return 7;
+    const nowDays = (artist.currentYear || 2026) * 365 + (artist.currentMonth || 0) * 30 + (artist.currentDay || 1);
+    const targetDays = date.year * 365 + date.month * 30 + date.day;
+    return Math.max(1, targetDays - nowDays);
+  };
+
+  const isPreSaved = (title: string) =>
+    Boolean(localPreSaves[title] || (artist.spotifyPreSavedProjectTitles || []).includes(title));
+
+  const togglePreSave = (proj: ProjectGroup) => {
+    const currentlySaved = isPreSaved(proj.title);
+    const nextSaved = !currentlySaved;
+    setLocalPreSaves(prev => ({ ...prev, [proj.title]: nextSaved }));
+    if (onUpdateArtist) {
+      const existing = artist.spotifyPreSavedProjectTitles || [];
+      const nextList = nextSaved
+        ? Array.from(new Set([...existing, proj.title]))
+        : existing.filter(t => t !== proj.title);
+      onUpdateArtist({ ...artist, spotifyPreSavedProjectTitles: nextList });
+    }
+    triggerToast(nextSaved ? `Pre-saved "${proj.title}"` : `Removed pre-save for "${proj.title}"`);
+  };
+
+  const handleOpenArtistPick = () => {
+    if (activeArtistPick.targetType === 'tour') {
+      setActiveTab('Events');
+      return;
+    }
+    if (activeArtistPick.targetType === 'playlist') {
+      setActivePlaylistModal(featuringPlaylists[0]);
+      return;
+    }
+    const foundProj = projectGroups.find(p => p.id === activeArtistPick.targetId || p.title === activeArtistPick.title);
+    if (foundProj) {
+      setViewingProject(foundProj);
+      return;
+    }
+    const foundSong = releasedSongs.find(s => s.id === activeArtistPick.targetId || s.title === activeArtistPick.title);
+    if (foundSong) {
+      handleTogglePlaySong(foundSong);
+    }
+  };
+
+  const cycleShuffleMode = () => {
+    const next = shuffleMode === 'off' ? 'smart' : shuffleMode === 'smart' ? 'standard' : 'off';
+    setShuffleMode(next);
+    triggerToast(
+      next === 'smart'
+        ? 'Smart Shuffle On'
+        : next === 'standard'
+          ? 'Shuffle On'
+          : 'Shuffle Off'
+    );
+  };
 
   return (
     <div className="h-full w-full bg-[#000000] text-white flex flex-col font-sans select-none overflow-hidden relative">
@@ -782,13 +1008,14 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
                 <div className="flex items-center gap-4">
                   <button 
-                    onClick={() => {
-                      setIsShuffle(!isShuffle);
-                      triggerToast(isShuffle ? "Shuffle Off" : "Shuffle On");
-                    }}
-                    className={`transition-colors ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3]'}`}
+                    onClick={cycleShuffleMode}
+                    className={`relative transition-colors ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3]'}`}
+                    title={shuffleMode === 'smart' ? 'Smart Shuffle On' : isShuffle ? 'Shuffle On' : 'Shuffle Off'}
                   >
                     <Shuffle size={20} />
+                    {shuffleMode === 'smart' && (
+                      <Sparkles size={10} className="absolute -top-1.5 -right-1.5 text-[#1ed760]" />
+                    )}
                   </button>
                   <button 
                     onClick={() => {
@@ -822,9 +1049,16 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                         <h4 className={`text-sm font-bold truncate ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
                           {song.title}
                         </h4>
-                        <p className="text-[11px] text-[#b3b3b3] truncate mt-0.5">
-                          {song.artistName || artist.name}
-                        </p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          {song.isExplicit && (
+                            <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[9px] font-black leading-none shrink-0">
+                              E
+                            </span>
+                          )}
+                          <p className="text-[11px] text-[#b3b3b3] truncate">
+                            {song.artistName || artist.name}
+                          </p>
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
@@ -991,66 +1225,84 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               </button>
             </div>
 
-            {/* ARTIST HERO HEADER (Screenshots 1, 2, 8, 9, 10) */}
-            <div className="relative -mt-14 w-full h-[340px] sm:h-[370px] overflow-hidden bg-zinc-900">
-              <img 
-                src={heroImage} 
-                alt={artist.name} 
-                className="w-full h-full object-cover object-top" 
-              />
-              {/* Subtle bottom vignette so name & Verified by Spotify stay legible over any photo */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
+            {/* ARTIST HERO HEADER */}
+            <div className="relative -mt-14 w-full h-[340px] sm:h-[370px] overflow-hidden bg-gradient-to-br from-zinc-800 via-zinc-900 to-black">
+              {heroImage ? (
+                <img 
+                  src={heroImage} 
+                  alt={artist.name} 
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-top" 
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-emerald-950/50 via-zinc-900 to-black">
+                  <Music size={64} className="text-zinc-700" />
+                </div>
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-              {/* Artist Name & Green Verified Badge Overlay */}
+              {/* Artist Name & Blue Verified Badge Overlay */}
               <div className="absolute bottom-3.5 left-4 right-4 z-10 space-y-1.5">
-                <h1 className="text-5xl sm:text-6xl font-black text-white tracking-tight leading-none drop-shadow-md">
-                  {artist.name}
-                </h1>
                 <div className="flex items-center gap-1.5">
                   <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0 drop-shadow" aria-hidden="true">
                     <path
-                      fill="#95e6ad"
+                      fill="#3d91ff"
                       d="M12 1.5l2.35 1.58 2.83-.13 1.38 2.47 2.58 1.15.13 2.83L22.85 11.75 21.27 14.1l.13 2.83-2.47 1.38-1.15 2.58-2.83.13L12 22.6l-2.35-1.58-2.83.13-1.38-2.47-2.58-1.15-.13-2.83L1.15 12.25 2.73 9.9l-.13-2.83 2.47-1.38 1.15-2.58 2.83-.13L12 1.5z"
                     />
                     <path
                       fill="none"
-                      stroke="#121212"
+                      stroke="#ffffff"
                       strokeWidth="2.4"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       d="M8.5 12.3l2.3 2.3 4.8-5"
                     />
                   </svg>
-                  <span className="text-[13px] font-bold text-white drop-shadow">
-                    Verified by Spotify
+                  <span className="text-[12px] font-bold text-white drop-shadow">
+                    Verified Artist
                   </span>
                 </div>
+                <h1 className="text-5xl sm:text-6xl font-black text-white tracking-tight leading-none drop-shadow-md">
+                  {artist.name}
+                </h1>
               </div>
             </div>
 
-            {/* MONTHLY LISTENERS ON BLACK BACKGROUND ABOVE CONTROLS */}
-            <div className="px-4 pt-3 pb-0.5 bg-[#121212]">
-              <p className="text-[13px] font-semibold text-[#b3b3b3]">
+            {/* MONTHLY LISTENERS & GLOBAL RANK */}
+            <div className="px-4 pt-3 pb-0.5 bg-[#121212] flex items-center justify-between gap-2">
+              <p className="text-[13px] font-semibold text-[#b3b3b3] tabular-nums">
                 {formatMonthlyListeners(artist.stats?.monthlyListeners)} monthly listeners
               </p>
+              {worldRank && (
+                <button
+                  type="button"
+                  onClick={() => setShowAboutModal(true)}
+                  className="text-[11px] font-bold text-[#3d91ff] hover:underline whitespace-nowrap shrink-0"
+                >
+                  {worldRank}
+                </button>
+              )}
             </div>
 
-            {/* ACTION CONTROLS ROW (Screenshots 1, 2, 8, 9, 10) */}
+            {/* ACTION CONTROLS ROW */}
             <div className="px-4 pt-2.5 pb-3 flex items-center justify-between">
               {/* Left: Avatar Thumbnail + Follow Button + Options */}
               <div className="flex items-center gap-3">
-                {/* Square Avatar with subtle border */}
                 <div 
                   onClick={() => setShowAboutModal(true)}
                   className="w-9 h-9 rounded-md overflow-hidden border border-white/20 bg-zinc-800 shrink-0 cursor-pointer active:scale-95 transition-transform"
                 >
-                  <img src={artist.profilePic || heroImage} alt="" className="w-full h-full object-cover" />
+                  {artist.profilePic || heroImage ? (
+                    <img src={artist.profilePic || heroImage} alt={artist.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-xs font-black text-zinc-400">{artist.name.charAt(0)}</div>
+                  )}
                 </div>
 
                 {/* Follow / Following Pill */}
                 <button
                   onClick={toggleFollow}
-                  className="px-4 py-1.5 rounded-full border border-zinc-500 hover:border-white text-xs font-bold text-white transition-all active:scale-95"
+                  className="px-4 py-1.5 rounded-full border border-zinc-500 hover:border-white text-xs font-bold text-white transition-all active:scale-95 min-h-[34px]"
                 >
                   {isFollowing ? 'Following' : 'Follow'}
                 </button>
@@ -1058,23 +1310,25 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                 {/* Three dots */}
                 <button 
                   onClick={() => setShowActionSheet(true)}
-                  className="text-[#b3b3b3] hover:text-white p-1 transition-colors"
+                  className="text-[#b3b3b3] hover:text-white p-1.5 transition-colors"
+                  aria-label="More options"
                 >
                   <MoreHorizontal size={22} />
                 </button>
               </div>
 
-              {/* Right: Shuffle Icon + Big Green Play Button */}
+              {/* Right: Smart Shuffle Toggle + Big Green Play Button */}
               <div className="flex items-center gap-4">
                 <button 
-                  onClick={() => {
-                    setIsShuffle(!isShuffle);
-                    triggerToast(isShuffle ? "Shuffle Off" : "Shuffle On");
-                  }}
-                  className={`transition-colors p-1 ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3] hover:text-white'}`}
-                  title="Shuffle"
+                  onClick={cycleShuffleMode}
+                  className={`relative transition-colors p-1.5 ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3] hover:text-white'}`}
+                  title={shuffleMode === 'smart' ? 'Smart Shuffle On' : isShuffle ? 'Shuffle On' : 'Smart Shuffle'}
+                  aria-label="Toggle shuffle"
                 >
                   <Shuffle size={22} />
+                  {shuffleMode === 'smart' && (
+                    <Sparkles size={11} className="absolute -top-0.5 -right-0.5 text-[#1ed760]" />
+                  )}
                 </button>
 
                 <button 
@@ -1091,7 +1345,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               </div>
             </div>
 
-            {/* "Listen to the new album >" BANNER (Screenshots 1 & 2) */}
+            {/* "Listen to the new album >" BANNER */}
             {latestRelease && (
               <div className="px-4 pb-3">
                 <div 
@@ -1099,13 +1353,18 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   className="bg-[#242424] hover:bg-[#2e2e2e] active:bg-[#1f1f1f] rounded-xl px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition-colors border border-white/5 shadow-md"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <img 
-                      src={latestRelease.coverArt || artist.profilePic || ''} 
-                      alt="" 
-                      className="w-8 h-8 rounded object-cover shadow-sm"
-                    />
+                    {latestRelease.coverArt || artist.profilePic ? (
+                      <img 
+                        src={latestRelease.coverArt || artist.profilePic || ''} 
+                        alt="" 
+                        referrerPolicy="no-referrer"
+                        className="w-8 h-8 rounded object-cover shadow-sm shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded bg-zinc-700 shrink-0" />
+                    )}
                     <span className="text-xs font-bold text-white truncate">
-                      Listen to the new album
+                      Listen to {latestRelease.title}
                     </span>
                   </div>
                   <ChevronRight size={18} className="text-zinc-400 shrink-0" />
@@ -1113,7 +1372,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               </div>
             )}
 
-            {/* TABS BAR (Screenshots 1, 2, 8, 9, 10): Music, Clips, Events, Merch */}
+            {/* TABS BAR: Music, Clips, Events, Merch */}
             <div className="px-4 flex items-center gap-6 border-b border-white/5 shrink-0">
               {(['Music', 'Clips', 'Events', 'Merch'] as const).map(tab => {
                 const isActive = activeTab === tab;
@@ -1137,50 +1396,210 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             </div>
 
             {/* ======================================================== */}
-            {/* TAB CONTENT: MUSIC (Screenshots 6, 7, 8, 9, 10) */}
+            {/* TAB CONTENT: MUSIC */}
             {/* ======================================================== */}
             {activeTab === 'Music' && (
               <div className="px-4 py-4 space-y-7">
-                {/* 1. POPULAR TRACKS (Screenshots 8, 9, 10) */}
+                {/* 0A. ARTIST PICK (Pinned Card with Speech Bubble & Customize) */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-black text-white tracking-tight">Artist Pick</h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickCommentDraft(activeArtistPick.comment);
+                        setShowEditPickModal(true);
+                      }}
+                      className="text-xs font-bold text-[#b3b3b3] hover:text-white flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/5 transition-colors"
+                    >
+                      <Edit3 size={12} />
+                      <span>Edit pick</span>
+                    </button>
+                  </div>
+
+                  <div
+                    onClick={handleOpenArtistPick}
+                    className="rounded-2xl bg-[#242424] hover:bg-[#2a2a2a] border border-white/5 p-3.5 space-y-3 cursor-pointer active:scale-[0.99] transition-all shadow-lg"
+                  >
+                    {/* Tiny Artist Avatar + White Speech Bubble */}
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-700 shrink-0">
+                        {artist.profilePic || heroImage ? (
+                          <img src={artist.profilePic || heroImage} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                        ) : null}
+                      </div>
+                      <div className="bg-white text-[#121212] text-[11px] font-bold px-3 py-1 rounded-full max-w-[85%] truncate shadow-sm">
+                        {activeArtistPick.comment}
+                      </div>
+                    </div>
+
+                    {/* Pinned Content Row */}
+                    <div className="flex items-center gap-3">
+                      <div className="w-16 h-16 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                        {activeArtistPick.coverArt || artist.profilePic ? (
+                          <img
+                            src={activeArtistPick.coverArt || artist.profilePic || ''}
+                            alt={activeArtistPick.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-500">
+                            <Music size={22} />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-[#b3b3b3]">
+                          Posted by {artist.name}
+                        </p>
+                        <h3 className="text-sm font-black text-white truncate mt-0.5">
+                          {activeArtistPick.title}
+                        </h3>
+                        <p className="text-xs text-[#b3b3b3] truncate mt-0.5">
+                          {activeArtistPick.subtitle}
+                        </p>
+                      </div>
+                      <ChevronRight size={18} className="text-[#b3b3b3] shrink-0" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 0B. COUNTDOWN / PRE-SAVE MODULE (Shown for scheduled upcoming releases) */}
+                {scheduledProjects.length > 0 && (
+                  <div className="space-y-3">
+                    <h2 className="text-xl font-black text-white tracking-tight">Upcoming Release</h2>
+                    {scheduledProjects.slice(0, 1).map(proj => {
+                      const daysLeft = getDaysUntilRelease(proj.releaseDate);
+                      const hoursLeft = ((artist.currentDay || 1) * 7) % 24;
+                      const minsLeft = ((artist.currentMonth || 1) * 19) % 60;
+                      const saved = isPreSaved(proj.title);
+                      return (
+                        <div
+                          key={proj.id}
+                          onClick={() => setCountdownModalProject(proj)}
+                          className="rounded-2xl bg-gradient-to-br from-[#2a233b] via-[#1f1f24] to-[#181818] border border-white/10 p-4 space-y-3.5 cursor-pointer shadow-xl"
+                        >
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-18 h-18 rounded-lg overflow-hidden bg-zinc-800 shrink-0 shadow-lg">
+                              {proj.coverArt || artist.profilePic ? (
+                                <img src={proj.coverArt || artist.profilePic || ''} alt={proj.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center"><Music size={22} className="text-zinc-500" /></div>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[11px] font-bold text-[#1ed760] flex items-center gap-1">
+                                <Clock size={12} />
+                                <span>Countdown Page · {proj.type}</span>
+                              </p>
+                              <h3 className="text-base font-black text-white truncate mt-0.5">{proj.title}</h3>
+                              <p className="text-xs text-[#b3b3b3] mt-0.5 tabular-nums">
+                                Releasing in {daysLeft}d {hoursLeft}h {minsLeft}m
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Countdown Timer Grid + Pre-Save CTA */}
+                          <div className="flex items-center justify-between gap-3 pt-1">
+                            <div className="flex items-center gap-2 tabular-nums">
+                              {[
+                                { val: String(daysLeft).padStart(2, '0'), label: 'Days' },
+                                { val: String(hoursLeft).padStart(2, '0'), label: 'Hours' },
+                                { val: String(minsLeft).padStart(2, '0'), label: 'Mins' },
+                              ].map(unit => (
+                                <div key={unit.label} className="bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-center min-w-[48px]">
+                                  <p className="text-sm font-black text-white leading-none">{unit.val}</p>
+                                  <p className="text-[9px] text-[#b3b3b3] font-semibold mt-0.5">{unit.label}</p>
+                                </div>
+                              ))}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                togglePreSave(proj);
+                              }}
+                              className={`px-4 py-2 rounded-full text-xs font-extrabold transition-all active:scale-95 shrink-0 flex items-center gap-1.5 ${
+                                saved
+                                  ? 'bg-[#242424] text-[#1ed760] border border-[#1ed760]/50'
+                                  : 'bg-[#1ed760] text-black hover:bg-[#1fdf64]'
+                              }`}
+                            >
+                              {saved ? <Check size={14} /> : <Plus size={14} />}
+                              <span>{saved ? 'Pre-saved' : 'Pre-save'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 1. POPULAR TRACKS */}
                 <div className="space-y-3">
                   <h2 className="text-xl font-black text-white tracking-tight">Popular</h2>
                   
                   <div className="space-y-2">
                     {displayedPopular.map((song, idx) => {
                       const isThisPlaying = currentSong?.id === song.id && isPlaying;
+                      const hasCanvas = Boolean(song.coverArt || (artist.youtubeVideos || []).some(v => v.songId === song.id));
                       return (
                         <div 
                           key={song.id}
                           onClick={() => handleTogglePlaySong(song)}
                           className="flex items-center justify-between group active:bg-white/5 py-1.5 px-1 rounded-lg transition-colors cursor-pointer"
                         >
-                          {/* Rank number (1, 2, 3...) */}
                           <div className="flex items-center gap-3.5 min-w-0 flex-1 pr-2">
-                            <span className={`w-3.5 text-xs font-bold text-center ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                            <span className={`w-4 text-xs font-bold text-center tabular-nums ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
                               {idx + 1}
                             </span>
                             
-                            {/* Artwork thumbnail */}
-                            <div className="w-12 h-12 rounded overflow-hidden bg-zinc-800 shrink-0 shadow-sm">
-                              <img 
-                                src={song.coverArt || song.originalCoverArt || artist.profilePic || ''} 
-                                alt={song.title} 
-                                className="w-full h-full object-cover" 
-                              />
+                            {/* Artwork thumbnail with subtle looping Canvas visual indicator */}
+                            <div className="w-12 h-12 rounded overflow-hidden bg-zinc-800 shrink-0 shadow-sm relative">
+                              {song.coverArt || song.originalCoverArt || artist.profilePic ? (
+                                <img 
+                                  src={song.coverArt || song.originalCoverArt || artist.profilePic || ''} 
+                                  alt={song.title} 
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover" 
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                                  <Music size={16} />
+                                </div>
+                              )}
+                              {hasCanvas && (
+                                <span
+                                  title="Spotify Canvas visual available"
+                                  className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-sm bg-black/75 flex items-center justify-center text-[#1ed760]"
+                                >
+                                  <Film size={9} />
+                                </span>
+                              )}
                             </div>
 
-                            {/* Title & Stream Count with commas (Screenshots 8 & 10) */}
+                            {/* Title, Explicit Tag & Stream Count */}
                             <div className="min-w-0 flex-1">
-                              <p className={`text-sm font-bold truncate leading-snug ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
-                                {song.title}
-                              </p>
-                              <p className="text-xs text-[#b3b3b3] tabular-nums mt-0.5 font-medium">
-                                {formatStreamsFull(song.streams ?? 0)}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p className={`text-sm font-bold truncate leading-snug ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                                  {song.title}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                {song.isExplicit && (
+                                  <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[9px] font-black leading-none shrink-0">
+                                    E
+                                  </span>
+                                )}
+                                <p className="text-xs text-[#b3b3b3] tabular-nums font-medium truncate">
+                                  {formatStreamsFull(song.streams ?? 0)}
+                                </p>
+                              </div>
                             </div>
                           </div>
 
-                          {/* Three dots on right */}
                           <button 
                             onClick={(e) => {
                               e.stopPropagation();
@@ -1195,7 +1614,6 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     })}
                   </div>
 
-                  {/* See more / See less button (Screenshots 8 & 9) */}
                   {popularSongs.length > 5 && (
                     <div className="pt-2 flex justify-center">
                       <button 
@@ -1208,10 +1626,10 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   )}
                 </div>
 
-                {/* 2. POPULAR RELEASES (Screenshot 6) */}
+                {/* 2. DISCOGRAPHY WITH INTERACTIVE FILTER CHIPS */}
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-black text-white tracking-tight">Popular Releases</h2>
+                    <h2 className="text-xl font-black text-white tracking-tight">Discography</h2>
                     <button 
                       onClick={() => setViewingReleases(true)}
                       className="text-xs font-bold text-[#b3b3b3] hover:text-white active:scale-95 transition-all cursor-pointer"
@@ -1220,31 +1638,78 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     </button>
                   </div>
 
-                  <div className="space-y-3">
-                    {popularReleases.map(release => (
-                      <div 
-                        key={release.id}
-                        onClick={() => setViewingProject(release)}
-                        className="flex items-center gap-3.5 p-1 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
+                  {/* Filter Chips Row */}
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                    {(
+                      [
+                        { id: 'popular', label: 'Popular releases' },
+                        { id: 'albums', label: 'Albums' },
+                        { id: 'singles', label: 'Singles and EPs' },
+                        { id: 'compilations', label: 'Compilations' },
+                      ] as const
+                    ).map(chip => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setMusicReleasesFilter(chip.id)}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition-all ${
+                          musicReleasesFilter === chip.id
+                            ? 'bg-white text-black'
+                            : 'bg-[#242424] text-white hover:bg-[#2e2e2e]'
+                        }`}
                       >
-                        <div className="w-16 h-16 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
-                          <img 
-                            src={release.coverArt || artist.profilePic || ''} 
-                            alt="" 
-                            className="w-full h-full object-cover" 
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="font-bold text-sm text-white truncate">{release.title}</h3>
-                          <p className="text-xs text-[#b3b3b3] mt-0.5">
-                            {release.type} • {release.releaseDate?.year || 2024}
-                          </p>
-                        </div>
-                      </div>
+                        {chip.label}
+                      </button>
                     ))}
                   </div>
 
-                  {/* See discography button (Screenshot 6) */}
+                  {filteredMusicReleases.length === 0 ? (
+                    <p className="text-xs text-[#b3b3b3] py-3">
+                      No releases in this category yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredMusicReleases.map(release => {
+                        const isExplicitRelease = release.songs.some(s => s.isExplicit);
+                        return (
+                          <div 
+                            key={release.id}
+                            onClick={() => setViewingProject(release)}
+                            className="flex items-center gap-3.5 p-1 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
+                          >
+                            <div className="w-16 h-16 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                              {release.coverArt || artist.profilePic ? (
+                                <img 
+                                  src={release.coverArt || artist.profilePic || ''} 
+                                  alt={release.title} 
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover" 
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                                  <Music size={20} />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <h3 className="font-bold text-sm text-white truncate">{release.title}</h3>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                {isExplicitRelease && (
+                                  <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[9px] font-black leading-none shrink-0">
+                                    E
+                                  </span>
+                                )}
+                                <p className="text-xs text-[#b3b3b3] truncate">
+                                  {release.releaseDate?.year || 2025} · {release.type}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <div className="pt-2 flex justify-center">
                     <button 
                       onClick={() => setViewingReleases(true)}
@@ -1255,7 +1720,118 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   </div>
                 </div>
 
-                {/* 3. ABOUT SECTION CARD (Screenshot 7) */}
+                {/* 2B. COMPACT MERCH STRIP ON MUSIC TAB */}
+                {merchItems.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xl font-black text-white tracking-tight">Merch</h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('Merch')}
+                        className="text-xs font-bold text-[#b3b3b3] hover:text-white transition-colors"
+                      >
+                        Shop all
+                      </button>
+                    </div>
+                    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                      {merchItems.slice(0, 3).map(item => (
+                        <div
+                          key={`music-merch-${item.id}`}
+                          onClick={() => setActiveTab('Merch')}
+                          className="w-36 shrink-0 rounded-xl bg-[#181818] border border-white/5 p-2.5 space-y-2 cursor-pointer hover:bg-[#222222] transition-colors"
+                        >
+                          <div className="aspect-square rounded-lg bg-[#242424] overflow-hidden flex items-center justify-center p-2">
+                            {item.productImage || artist.profilePic ? (
+                              <img
+                                src={item.productImage || artist.profilePic || ''}
+                                alt={item.name}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain"
+                              />
+                            ) : (
+                              <ShoppingBag size={24} className="text-zinc-500" />
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-white truncate">{item.name}</p>
+                            <p className="text-[11px] text-[#b3b3b3] tabular-nums mt-0.5">${item.price}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. FEATURING [ARTIST] PLAYLIST SHELF */}
+                <div className="space-y-3 pt-2">
+                  <h2 className="text-xl font-black text-white tracking-tight">Featuring {artist.name}</h2>
+                  <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
+                    {featuringPlaylists.map(pl => (
+                      <div
+                        key={pl.id}
+                        onClick={() => setActivePlaylistModal(pl)}
+                        className="w-36 shrink-0 space-y-2 cursor-pointer group"
+                      >
+                        <div className={`aspect-square rounded-lg overflow-hidden bg-gradient-to-br ${pl.accentGradient} relative shadow-lg p-2.5 flex flex-col justify-between`}>
+                          {pl.coverArt && (
+                            <img
+                              src={pl.coverArt}
+                              alt={pl.title}
+                              referrerPolicy="no-referrer"
+                              className="w-20 h-20 rounded-md object-cover shadow-xl mx-auto mt-1 group-hover:scale-105 transition-transform"
+                            />
+                          )}
+                          <p className="text-[11px] font-black text-white tracking-tight leading-tight drop-shadow mt-auto truncate">
+                            {pl.title}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-white truncate">{pl.title}</p>
+                          <p className="text-[11px] text-[#b3b3b3] line-clamp-2 leading-snug">{pl.subtitle}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 4. DISCOVERED ON PLAYLIST CAROUSEL */}
+                <div className="space-y-3 pt-2">
+                  <h2 className="text-xl font-black text-white tracking-tight">Discovered on</h2>
+                  <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
+                    {discoveredOnPlaylists.map(pl => (
+                      <div
+                        key={pl.id}
+                        onClick={() => setActivePlaylistModal(pl)}
+                        className="w-36 shrink-0 space-y-2 cursor-pointer group"
+                      >
+                        <div className={`aspect-square rounded-lg overflow-hidden bg-gradient-to-br ${pl.accentGradient} relative shadow-lg`}>
+                          {pl.coverArt ? (
+                            <img
+                              src={pl.coverArt}
+                              alt={pl.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <ListMusic size={28} className="text-white/80" />
+                            </div>
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                          <span className="absolute bottom-2 left-2 right-2 text-xs font-black text-white drop-shadow truncate">
+                            {pl.title}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-white truncate">{pl.title}</p>
+                          <p className="text-[11px] text-[#b3b3b3] truncate">{pl.subtitle}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 5. ABOUT SECTION CARD WITH BLUE GLOBAL RANK CIRCLE BADGE */}
                 <div className="space-y-3 pt-2">
                   <h2 className="text-xl font-black text-white tracking-tight">About</h2>
                   
@@ -1265,32 +1841,46 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   >
                     {/* Top Hero Photo */}
                     <div className="relative h-64 sm:h-72 w-full overflow-hidden bg-zinc-800">
-                      <img 
-                        src={artist.profilePic || heroImage} 
-                        alt="" 
-                        className="w-full h-full object-cover object-top" 
-                      />
+                      {artist.profilePic || heroImage ? (
+                        <img 
+                          src={artist.profilePic || heroImage} 
+                          alt={artist.name} 
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top" 
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-zinc-700 to-zinc-900" />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#242424] via-transparent to-transparent pointer-events-none" />
+
+                      {/* Blue Circular Global Rank Badge (#X in the world) */}
+                      {worldRank && (
+                        <div className="absolute top-4 right-4 w-16 h-16 rounded-full bg-[#3d91ff] text-white shadow-xl flex flex-col items-center justify-center text-center px-1 border-2 border-white/20">
+                          <span className="text-base font-black leading-none tabular-nums">
+                            {worldRank.split(' ')[0]}
+                          </span>
+                          <span className="text-[8px] font-bold leading-tight mt-0.5">
+                            in the world
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* About Content Card Body */}
                     <div className="p-5 pt-1 space-y-3">
                       <div className="flex items-center justify-between">
                         <div>
-                          {worldRank && <p className="text-xs font-bold text-white/90">{worldRank}</p>}
                           <h3 className="text-2xl font-black text-white tracking-tight flex items-center gap-1.5 mt-0.5">
                             <span>{artist.name}</span>
-                            {/* Blue Verified Checkmark */}
                             <svg viewBox="0 0 24 24" className="w-5 h-5 fill-[#3d91ff] shrink-0">
                               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1.8 14.2l-3.5-3.5 1.4-1.4 2.1 2.1 5.9-5.9 1.4 1.4-7.3 7.3z" />
                             </svg>
                           </h3>
-                          <p className="text-xs font-semibold text-[#b3b3b3] mt-1">
+                          <p className="text-xs font-semibold text-[#b3b3b3] mt-1 tabular-nums">
                             {formatMonthlyListeners(artist.stats?.monthlyListeners)} monthly listeners
                           </p>
                         </div>
 
-                        {/* Following Pill inside Card */}
                         <button 
                           onClick={(e) => {
                             e.stopPropagation();
@@ -1302,7 +1892,6 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                         </button>
                       </div>
 
-                      {/* Bio snippet with "... see more" */}
                       <p className="text-xs text-zinc-300 leading-relaxed font-medium line-clamp-3">
                         {artist.name} remains one of the defining voices in modern music. With millions of streams across the globe, a fiercely loyal fanbase, and acclaimed chart-topping releases, their creative impact continues to expand worldwide... <span className="font-bold text-white underline">see more</span>
                       </p>
@@ -1310,14 +1899,14 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   </div>
                 </div>
 
-                {/* 4. FANS ALSO LIKE */}
+                {/* 6. FANS ALSO LIKE */}
                 <div className="space-y-3 pt-2">
                   <h2 className="text-xl font-black text-white tracking-tight">Fans Also Like</h2>
                   <div className="flex items-center gap-4 overflow-x-auto no-scrollbar pb-2">
                     {similarArtists.map(other => (
                       <div key={other.name} className="flex flex-col items-center text-center w-28 shrink-0 cursor-pointer">
                         <div className="w-24 h-24 rounded-full overflow-hidden bg-zinc-800 shadow-md mb-2">
-                          <img src={other.photo} alt={other.name} className="w-full h-full object-cover" />
+                          <img src={other.photo} alt={other.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                         </div>
                         <p className="font-bold text-xs text-white truncate w-full">{other.name}</p>
                         <p className="text-[10px] text-[#b3b3b3]">Artist</p>
@@ -1575,21 +2164,42 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             </div>
           </div>
 
-          {/* Large Artwork Square */}
-          <div className="flex-1 flex items-center justify-center py-4">
-            <div className="w-72 h-72 sm:w-80 sm:h-80 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.8)] bg-zinc-900 border border-white/10">
+          {/* Large Artwork Square / Canvas Visual */}
+          <div className="flex-1 flex flex-col items-center justify-center py-4 gap-3">
+            <div className="w-72 h-72 sm:w-80 sm:h-80 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.8)] bg-zinc-900 border border-white/10 relative">
               <img 
                 src={currentSong.coverArt || currentSong.originalCoverArt || artist.profilePic || ''} 
                 alt={currentSong.title} 
-                className="w-full h-full object-cover" 
+                referrerPolicy="no-referrer"
+                className={`w-full h-full object-cover transition-transform duration-1000 ${isPlaying && showCanvasInPlayer ? 'scale-105' : 'scale-100'}`} 
               />
+              {showCanvasInPlayer && (
+                <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded bg-black/70 backdrop-blur-md text-[10px] font-bold text-[#1ed760] flex items-center gap-1">
+                  <Film size={11} />
+                  <span>Canvas</span>
+                </div>
+              )}
             </div>
+            <button
+              type="button"
+              onClick={() => setShowCanvasInPlayer(!showCanvasInPlayer)}
+              className="text-[11px] font-semibold text-[#b3b3b3] hover:text-white transition-colors"
+            >
+              {showCanvasInPlayer ? 'Hide Canvas visual' : 'Show Canvas visual'}
+            </button>
           </div>
 
           {/* Song Info Row */}
           <div className="flex items-center justify-between py-4">
             <div className="min-w-0 flex-1 pr-3">
-              <h2 className="text-xl font-black text-white truncate">{currentSong.title}</h2>
+              <div className="flex items-center gap-1.5">
+                {currentSong.isExplicit && (
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[10px] font-black leading-none shrink-0">
+                    E
+                  </span>
+                )}
+                <h2 className="text-xl font-black text-white truncate">{currentSong.title}</h2>
+              </div>
               <p className="text-sm font-semibold text-[#b3b3b3] truncate mt-0.5">{currentSong.artistName || artist.name}</p>
             </div>
             <button 
@@ -1630,13 +2240,13 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           {/* Full Player Control Buttons */}
           <div className="flex items-center justify-between py-6">
             <button 
-              onClick={() => {
-                setIsShuffle(!isShuffle);
-                triggerToast(isShuffle ? "Shuffle Off" : "Shuffle On");
-              }}
-              className={`p-2 transition-colors ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3] hover:text-white'}`}
+              onClick={cycleShuffleMode}
+              className={`relative p-2 transition-colors ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3] hover:text-white'}`}
             >
               <Shuffle size={22} />
+              {shuffleMode === 'smart' && (
+                <Sparkles size={10} className="absolute top-0.5 right-0.5 text-[#1ed760]" />
+              )}
             </button>
 
             <button 
@@ -1866,6 +2476,246 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             >
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* EDIT ARTIST PICK MODAL */}
+      {/* ======================================================== */}
+      {showEditPickModal && (
+        <div
+          onClick={() => setShowEditPickModal(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-[430px] max-h-[82vh] bg-[#242424] rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-4 border border-white/10 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-white">Customize Artist Pick</h3>
+              <button
+                type="button"
+                onClick={() => setShowEditPickModal(false)}
+                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#b3b3b3]">Comment bubble</label>
+              <input
+                type="text"
+                maxLength={60}
+                value={pickCommentDraft}
+                onChange={e => setPickCommentDraft(e.target.value)}
+                placeholder="Write a short note for fans..."
+                className="w-full h-11 px-3 rounded-xl bg-[#181818] border border-white/10 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-[#1ed760]"
+              />
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scroll space-y-2 pr-1">
+              <p className="text-xs font-bold text-[#b3b3b3]">Choose pinned item</p>
+
+              {[
+                ...projectGroups.slice(0, 6).map(p => ({
+                  targetType: (p.songs.length > 1 ? 'album' : 'song') as 'album' | 'song',
+                  targetId: p.id,
+                  title: p.title,
+                  subtitle: `${p.type} · ${p.releaseDate?.year || 2026}`,
+                  coverArt: p.coverArt || artist.profilePic || null,
+                })),
+                {
+                  targetType: 'playlist' as const,
+                  targetId: 'this-is-artist',
+                  title: `This Is ${artist.name}`,
+                  subtitle: 'Spotify Playlist',
+                  coverArt: artist.profilePic || artist.headerPic || null,
+                },
+                ...(tourEvents.slice(0, 2).map(ev => ({
+                  targetType: 'tour' as const,
+                  targetId: ev.id,
+                  title: `${ev.city} — ${ev.month} ${ev.day}`,
+                  subtitle: `Live Event · ${ev.venue}`,
+                  coverArt: artist.headerPic || artist.profilePic || null,
+                }))),
+              ].map(option => (
+                <button
+                  key={`${option.targetType}-${option.targetId}`}
+                  type="button"
+                  onClick={() => {
+                    if (onUpdateArtist) {
+                      onUpdateArtist({
+                        ...artist,
+                        spotifyArtistPick: {
+                          ...option,
+                          comment: pickCommentDraft.trim() || `Stream ${option.title}!`,
+                        },
+                      });
+                    }
+                    setShowEditPickModal(false);
+                    triggerToast(`Pinned "${option.title}" as Artist Pick`);
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-[#181818] hover:bg-[#2e2e2e] flex items-center gap-3 text-left transition-colors"
+                >
+                  <div className="w-11 h-11 rounded bg-zinc-800 overflow-hidden shrink-0">
+                    {option.coverArt && (
+                      <img src={option.coverArt} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-white truncate">{option.title}</p>
+                    <p className="text-xs text-[#b3b3b3] truncate">{option.subtitle}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* COUNTDOWN PAGE / PRE-SAVE MODAL */}
+      {/* ======================================================== */}
+      {countdownModalProject && (
+        <div
+          onClick={() => setCountdownModalProject(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-[430px] max-h-[86vh] bg-gradient-to-b from-[#2b2240] via-[#16161a] to-[#121212] rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-4 border border-white/10 shadow-2xl overflow-y-auto custom-scroll"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#1ed760]">Countdown Page</span>
+              <button
+                type="button"
+                onClick={() => setCountdownModalProject(null)}
+                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center text-center gap-3">
+              <div className="w-44 h-44 rounded-xl overflow-hidden shadow-2xl bg-zinc-800">
+                {countdownModalProject.coverArt && (
+                  <img src={countdownModalProject.coverArt} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                )}
+              </div>
+              <div>
+                <h3 className="text-xl font-black text-white">{countdownModalProject.title}</h3>
+                <p className="text-xs text-[#b3b3b3] mt-0.5">
+                  {artist.name} · Releases in {getDaysUntilRelease(countdownModalProject.releaseDate)} days
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePreSave(countdownModalProject)}
+                className={`px-6 py-2.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                  isPreSaved(countdownModalProject.title)
+                    ? 'bg-[#242424] text-[#1ed760] border border-[#1ed760]/50'
+                    : 'bg-[#1ed760] text-black hover:bg-[#1fdf64]'
+                }`}
+              >
+                {isPreSaved(countdownModalProject.title) ? <Check size={14} /> : <Plus size={14} />}
+                <span>{isPreSaved(countdownModalProject.title) ? 'Pre-saved to Library' : 'Pre-save'}</span>
+              </button>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-white/10">
+              <p className="text-xs font-bold text-[#b3b3b3]">Tracklist Preview</p>
+              {countdownModalProject.songs.map((track, idx) => {
+                const isReleased = track.status === 'Released';
+                return (
+                  <div
+                    key={track.id}
+                    onClick={() => isReleased && handleTogglePlaySong(track)}
+                    className={`py-2 px-2 rounded-lg flex items-center justify-between ${
+                      isReleased ? 'hover:bg-white/5 cursor-pointer' : 'opacity-55'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="text-xs font-bold text-[#b3b3b3] w-4 tabular-nums">{idx + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-white truncate">{track.title}</p>
+                        <p className="text-[11px] text-[#b3b3b3]">
+                          {isReleased ? 'Available now' : 'Unlocks on release day'}
+                        </p>
+                      </div>
+                    </div>
+                    {isReleased ? (
+                      <Play size={15} className="text-[#1ed760] shrink-0" />
+                    ) : (
+                      <Lock size={14} className="text-[#b3b3b3] shrink-0" />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SPOTIFY PLAYLIST PREVIEW MODAL (Featuring / Discovered On) */}
+      {/* ======================================================== */}
+      {activePlaylistModal && (
+        <div
+          onClick={() => setActivePlaylistModal(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-[430px] max-h-[84vh] bg-[#181818] rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-4 border border-white/10 shadow-2xl overflow-y-auto custom-scroll"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#1ed760]">Spotify Playlist</span>
+              <button
+                type="button"
+                onClick={() => setActivePlaylistModal(null)}
+                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3.5">
+              <div className={`w-20 h-20 rounded-lg overflow-hidden bg-gradient-to-br ${activePlaylistModal.accentGradient} shrink-0 shadow-lg`}>
+                {activePlaylistModal.coverArt && (
+                  <img src={activePlaylistModal.coverArt} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-lg font-black text-white truncate">{activePlaylistModal.title}</h3>
+                <p className="text-xs text-[#b3b3b3] line-clamp-2 mt-0.5">{activePlaylistModal.subtitle}</p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 divide-y divide-white/5">
+              {activePlaylistModal.songs.length === 0 ? (
+                <p className="text-xs text-[#b3b3b3] py-4">Release songs to see playlist placements.</p>
+              ) : (
+                activePlaylistModal.songs.map((song, idx) => (
+                  <div
+                    key={`pl-song-${song.id}-${idx}`}
+                    onClick={() => handleTogglePlaySong(song)}
+                    className="pt-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/5 p-1.5 rounded-lg"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="text-xs font-bold text-[#b3b3b3] w-4 tabular-nums">{idx + 1}</span>
+                      <img src={song.coverArt || artist.profilePic || ''} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded object-cover shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-white truncate">{song.title}</p>
+                        <p className="text-[11px] text-[#b3b3b3] truncate">{song.artistName || artist.name}</p>
+                      </div>
+                    </div>
+                    <Play size={16} className="text-[#1ed760] shrink-0" />
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}

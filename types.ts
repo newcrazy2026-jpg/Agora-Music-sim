@@ -1405,6 +1405,18 @@ export interface ArtistProfile {
   myspaceData?: MySpaceData;
   albumItunesPrices?: Record<string, { price: number; originalPrice?: number; isDiscounted?: boolean; updatedDay?: number }>;
   lastItunesChartRanks?: Record<string, number>;
+  spotifyArtistPick?: {
+    targetType: 'song' | 'album' | 'playlist' | 'tour';
+    targetId: string;
+    title: string;
+    subtitle: string;
+    comment: string;
+    coverArt?: string | null;
+  };
+  spotifyPreSavedProjectTitles?: string[];
+  appleMusicFavorite?: boolean;
+  itunesPurchasedIds?: string[];
+  salesGraphColors?: Record<string, string>;
 }
 
 export interface PatreonTier {

@@ -23,10 +23,15 @@ import {
   Volume2,
   VolumeX,
   ListMusic,
-  ExternalLink
+  ExternalLink,
+  ThumbsUp,
+  ThumbsDown,
+  MapPin,
+  Ticket,
+  Film
 } from 'lucide-react';
 import { ArtistProfile, ReleaseType, Song, YouTubeVideo } from '../types';
-import { Icons, MONTHS, getSongCoverArt, POP_BASE_AVATAR } from '../constants';
+import { Icons, MONTHS, REAL_ARTISTS, getSongCoverArt, POP_BASE_AVATAR } from '../constants';
 import { VevoLogo, AutoFitYouTubeTitle, YT_TITLE_STEPS_14 } from './YouTubeApp';
 
 interface YouTubeMusicAppProps {
@@ -65,9 +70,94 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
     return artist.stats.youtubeSubscribers || 3060000;
   });
 
-  // Action Sheet / Menu state
+  // Action Sheet / Menu & Interactive States
+  const [showAllTopSongs, setShowAllTopSongs] = useState<boolean>(false);
+  const [likedSongIds, setLikedSongIds] = useState<Set<string>>(() => new Set());
+  const [dislikedSongIds, setDislikedSongIds] = useState<Set<string>>(() => new Set());
+  const [downloadedSongIds, setDownloadedSongIds] = useState<Set<string>>(() => new Set());
+  const [activeVideoModal, setActiveVideoModal] = useState<{
+    id: string;
+    title: string;
+    thumbnail: string | null;
+    views: number;
+    type: string;
+    isVevo?: boolean;
+    songId?: string;
+  } | null>(null);
+  const [activeShortModal, setActiveShortModal] = useState<{
+    id: string;
+    title: string;
+    thumbnail: string | null;
+    views: number;
+    category: string;
+  } | null>(null);
+  const [selectedConcertShow, setSelectedConcertShow] = useState<{
+    tourName: string;
+    venueName: string;
+    city: string;
+    dateStr: string;
+    capacity: number;
+    status: string;
+  } | null>(null);
+  const [activePlaylistModal, setActivePlaylistModal] = useState<{
+    name: string;
+    subtitle: string;
+    cover: string;
+    songs: Song[];
+  } | null>(null);
+  const [selectedSimilarArtist, setSelectedSimilarArtist] = useState<(typeof REAL_ARTISTS)[number] | null>(null);
   const [actionMenuSong, setActionMenuSong] = useState<Song | null>(null);
   const [actionMenuProject, setActionMenuProject] = useState<ProjectGroup | null>(null);
+
+  const toggleLikeSong = (song: Song) => {
+    setLikedSongIds(prev => {
+      const next = new Set(prev);
+      if (next.has(song.id)) {
+        next.delete(song.id);
+      } else {
+        next.add(song.id);
+        setDislikedSongIds(d => {
+          const nd = new Set(d);
+          nd.delete(song.id);
+          return nd;
+        });
+        showToast(`Added "${song.title}" to Liked Music`);
+      }
+      return next;
+    });
+  };
+
+  const toggleDislikeSong = (song: Song) => {
+    setDislikedSongIds(prev => {
+      const next = new Set(prev);
+      if (next.has(song.id)) {
+        next.delete(song.id);
+      } else {
+        next.add(song.id);
+        setLikedSongIds(l => {
+          const nl = new Set(l);
+          nl.delete(song.id);
+          return nl;
+        });
+        showToast(`Disliked "${song.title}"`);
+      }
+      return next;
+    });
+  };
+
+  const toggleDownloadSong = (song: Song) => {
+    setDownloadedSongIds(prev => {
+      const next = new Set(prev);
+      if (next.has(song.id)) {
+        next.delete(song.id);
+        showToast(`Removed "${song.title}" from downloads`);
+      } else {
+        next.add(song.id);
+        showToast(`Downloaded "${song.title}" for offline playback`);
+      }
+      return next;
+    });
+  };
 
   // Toast notification
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -109,16 +199,20 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
     return (artist.songs || []).filter(s => s.status === 'Released');
   }, [artist.songs]);
 
-  // Top Songs sorted by YouTube Music streams or total streams
-  const topSongs = useMemo(() => {
+  // Top Songs sorted by YouTube Music streams or total streams (slice up to 12 for Show All)
+  const topSongsAll = useMemo(() => {
     return [...releasedSongs]
       .sort((a, b) => {
         const streamA = (a.youtubeMusicStreams || 0) + (a.streams ? a.streams * 0.4 : 0);
         const streamB = (b.youtubeMusicStreams || 0) + (b.streams ? b.streams * 0.4 : 0);
         return streamB - streamA;
       })
-      .slice(0, 8);
+      .slice(0, 12);
   }, [releasedSongs]);
+
+  const topSongs = useMemo(() => {
+    return showAllTopSongs ? topSongsAll : topSongsAll.slice(0, 5);
+  }, [topSongsAll, showAllTopSongs]);
 
   // Projects grouped by projectTitle or single title
   const { albums, singlesAndEPs } = useMemo(() => {
@@ -165,7 +259,6 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
       return dateB - dateA;
     });
 
-    // Also include any standalone released singles from albums that were marked as singles
     releasedSongs.forEach(s => {
       if ((s.wasSingle || s.releaseType === ReleaseType.ALBUM_SINGLE) && s.projectTitle) {
         if (!singleList.some(p => p.title.toLowerCase() === s.title.toLowerCase())) {
@@ -185,22 +278,164 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
     return { albums: albumList, singlesAndEPs: singleList };
   }, [releasedSongs, artist.name]);
 
-  // Music Videos
-  const musicVideos = useMemo(() => {
-    if (artist.youtubeVideos && artist.youtubeVideos.length > 0) {
-      return artist.youtubeVideos;
+  // Split Videos (MV / Lyric / Visualizer) vs Live Performances
+  const { musicVideos, livePerformances } = useMemo(() => {
+    const channelVideos = artist.youtubeVideos || [];
+    const live = channelVideos.filter(v =>
+      v.type === 'Live Performance' ||
+      v.type === 'Performance Video' ||
+      v.title.toLowerCase().includes('live')
+    );
+    const official = channelVideos.filter(v =>
+      v.type !== 'Live Performance' &&
+      v.type !== 'Performance Video' &&
+      !v.title.toLowerCase().includes('live')
+    );
+
+    const officialVideos = official.length > 0
+      ? official
+      : releasedSongs.slice(0, 4).map((s, idx) => ({
+          id: `mv-${s.id}-${idx}`,
+          title: `${s.title} (Official Music Video)`,
+          thumbnail: s.coverArt || s.originalCoverArt || artist.profilePic || artist.headerPic,
+          views: (s.youtubeMusicStreams || 15000) * 3,
+          uploadDate: s.releaseDate || { day: 1, month: 1, year: artist.currentYear },
+          songId: s.id,
+          type: 'Official Music Video' as const,
+          isVevo: true
+        }));
+
+    const liveList = live.length > 0
+      ? live
+      : (artist.tours && artist.tours.length > 0 && releasedSongs.length > 0)
+        ? releasedSongs.slice(0, 3).map((s, idx) => ({
+            id: `live-${s.id}-${idx}`,
+            title: `${s.title} (Live from ${artist.tours[0].name})`,
+            thumbnail: artist.headerPic || s.coverArt || artist.profilePic,
+            views: Math.max(8500, Math.floor((s.youtubeMusicStreams || 12000) * 1.4)),
+            uploadDate: s.releaseDate || { day: 1, month: 1, year: artist.currentYear },
+            songId: s.id,
+            type: 'Live Performance' as const,
+            isVevo: false
+          }))
+        : releasedSongs.slice(0, 2).map((s, idx) => ({
+            id: `live-ses-${s.id}-${idx}`,
+            title: `${s.title} (VEVO Live Session)`,
+            thumbnail: artist.headerPic || s.coverArt || artist.profilePic,
+            views: Math.max(5200, Math.floor((s.youtubeMusicStreams || 10000) * 0.9)),
+            uploadDate: s.releaseDate || { day: 1, month: 1, year: artist.currentYear },
+            songId: s.id,
+            type: 'Live Performance' as const,
+            isVevo: true
+          }));
+
+    return { musicVideos: officialVideos, livePerformances: liveList };
+  }, [artist.youtubeVideos, artist.tours, releasedSongs, artist.profilePic, artist.headerPic, artist.currentYear]);
+
+  // Shorts / Promo Clips shelf
+  const shortsClips = useMemo(() => {
+    if (artist.youtubeShorts && artist.youtubeShorts.length > 0) {
+      return artist.youtubeShorts.slice(0, 8).map(sh => ({
+        id: sh.id,
+        title: sh.title,
+        thumbnail: sh.thumbnail || artist.profilePic || POP_BASE_AVATAR,
+        views: sh.views,
+        category: sh.category
+      }));
     }
-    return releasedSongs.slice(0, 4).map((s, idx) => ({
-      id: `mv-${s.id}-${idx}`,
-      title: `${artist.name} - ${s.title} (Official Music Video)`,
-      thumbnail: s.coverArt || s.originalCoverArt || artist.profilePic || artist.headerPic,
-      views: (s.youtubeMusicStreams || 15000) * 3,
-      uploadDate: s.releaseDate || { day: 1, month: 1, year: 2025 },
-      songId: s.id,
-      type: 'Official Music Video' as const,
-      isVevo: true
+    if (artist.tiktokVideos && artist.tiktokVideos.length > 0) {
+      return artist.tiktokVideos.slice(0, 8).map(tt => ({
+        id: tt.id,
+        title: tt.caption || 'Promo Clip',
+        thumbnail: tt.thumbnail || artist.profilePic || POP_BASE_AVATAR,
+        views: tt.views,
+        category: 'Clip'
+      }));
+    }
+    return topSongsAll.slice(0, 4).map((s, idx) => ({
+      id: `clip-${s.id}-${idx}`,
+      title: `${s.title} — Official Visualizer Clip`,
+      thumbnail: s.coverArt || s.originalCoverArt || artist.profilePic || POP_BASE_AVATAR,
+      views: Math.max(42000, Math.floor((s.youtubeMusicStreams || 30000) * 1.8)),
+      category: 'Shorts'
     }));
-  }, [artist.youtubeVideos, releasedSongs, artist.profilePic, artist.headerPic, artist.name]);
+  }, [artist.youtubeShorts, artist.tiktokVideos, artist.profilePic, topSongsAll]);
+
+  // Upcoming / Active Concerts from artist.tours
+  const upcomingConcerts = useMemo(() => {
+    const showsList: Array<{
+      id: string;
+      tourName: string;
+      venueName: string;
+      city: string;
+      dateStr: string;
+      capacity: number;
+      status: string;
+    }> = [];
+    (artist.tours || []).forEach(tour => {
+      if (tour.status === 'Completed') return;
+      (tour.shows || []).forEach(show => {
+        if (show.status !== 'Cancelled') {
+          const monthAbbr = MONTHS[show.date?.month]?.slice(0, 3) || 'Jun';
+          showsList.push({
+            id: show.id,
+            tourName: tour.name,
+            venueName: show.venueName,
+            city: show.city,
+            dateStr: `${monthAbbr} ${show.date?.day || 1}, ${show.date?.year || artist.currentYear}`,
+            capacity: show.capacity || 18000,
+            status: show.status
+          });
+        }
+      });
+    });
+    return showsList.slice(0, 8);
+  }, [artist.tours, artist.currentYear]);
+
+  // Featured On Playlists
+  const featuredPlaylists = useMemo(() => {
+    const defaultPlaylists = [
+      {
+        name: 'RELEASED',
+        subtitle: 'YouTube Music • New Music This Week',
+        gradient: 'from-rose-600 via-red-600 to-zinc-900',
+        cover: artist.profilePic || POP_BASE_AVATAR,
+        songs: topSongsAll.slice(0, 6)
+      },
+      {
+        name: `${artist.mainGenre} Hotlist`,
+        subtitle: `YouTube Music • Trending in ${artist.mainGenre}`,
+        gradient: 'from-amber-500 via-orange-600 to-zinc-900',
+        cover: artist.headerPic || artist.profilePic || POP_BASE_AVATAR,
+        songs: topSongsAll.slice(0, 6)
+      },
+      {
+        name: 'Hit List',
+        subtitle: 'YouTube Music • Biggest Songs Worldwide',
+        gradient: 'from-indigo-600 via-purple-600 to-zinc-900',
+        cover: topSongsAll[0]?.coverArt || artist.profilePic || POP_BASE_AVATAR,
+        songs: topSongsAll.slice(0, 6)
+      }
+    ];
+    if (artist.playlistPlacements && artist.playlistPlacements.length > 0) {
+      const custom = artist.playlistPlacements.slice(0, 3).map(pl => ({
+        name: pl.playlistName,
+        subtitle: `Playlist • #${pl.position} Peak`,
+        gradient: 'from-emerald-600 via-teal-600 to-zinc-900',
+        cover: pl.playlistCover || artist.profilePic || POP_BASE_AVATAR,
+        songs: topSongsAll.slice(0, 6)
+      }));
+      return [...custom, ...defaultPlaylists.slice(0, 2)];
+    }
+    return defaultPlaylists;
+  }, [artist.playlistPlacements, artist.mainGenre, artist.profilePic, artist.headerPic, topSongsAll]);
+
+  // Fans Might Also Like circular artists
+  const fansMightLikeArtists = useMemo(() => {
+    return REAL_ARTISTS
+      .filter(a => a.name.toLowerCase() !== artist.name.toLowerCase())
+      .slice(0, 8);
+  }, [artist.name]);
 
   // Audio Playback simulation or real audio
   useEffect(() => {
@@ -538,63 +773,64 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
               </div>
             </div>
 
-            {/* Hero / Header Section (Image 4) */}
-            <div className="relative w-full h-[360px] overflow-hidden">
+            {/* Hero Banner with Subscribe + Dual Shuffle/Radio Action Overlay */}
+            <div className="relative w-full h-[375px] overflow-hidden">
               <img 
                 src={artist.headerPic || artist.profilePic || POP_BASE_AVATAR} 
-                alt={artist.name} 
+                alt={artist.name}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover" 
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#030303] via-[#030303]/40 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#030303] via-[#030303]/45 to-black/25" />
 
               {/* Bottom Hero Overlay */}
-              <div className="absolute bottom-4 left-4 right-4 space-y-4 z-10">
+              <div className="absolute bottom-4 left-4 right-4 space-y-3.5 z-10">
                 <div>
-                  <h1 className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none drop-shadow-md">
+                  <h1 className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none drop-shadow-md truncate">
                     {artist.name}
                   </h1>
-                  <p className="text-xs text-zinc-300 font-medium mt-2">
-                    {formatNumber(artist.stats.youtubeMusicMonthlyListeners || 14900000)} monthly audience
+                  <p className="text-xs text-zinc-300 font-medium mt-2 tabular-nums">
+                    {formatNumber(artist.stats.youtubeMusicMonthlyListeners || 14900000)} monthly audience • {formatNumber(subscribersCount)} subscribers
                   </p>
                 </div>
 
-                {/* Hero Action Row: Subscribed Pill, Radio Circle, Big White Play */}
-                <div className="flex items-center justify-between pt-1">
-                  <div className="flex items-center gap-3">
-                    {/* Subscribed / Subscribe Pill */}
-                    <button 
-                      onClick={handleToggleSubscribe}
-                      className={`px-4 py-2 rounded-full text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 ${
-                        isSubscribed 
-                          ? 'bg-white/15 text-white hover:bg-white/25 border border-white/10' 
-                          : 'bg-white text-black hover:bg-zinc-200'
-                      }`}
-                    >
-                      {isSubscribed ? `Subscribed ${formatNumber(subscribersCount)}` : `Subscribe ${formatNumber(subscribersCount)}`}
-                    </button>
+                {/* Subscribe Toggle + Side-by-Side Shuffle & Radio Pill Buttons */}
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button 
+                    onClick={handleToggleSubscribe}
+                    className={`px-4 py-2 rounded-full text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 shrink-0 ${
+                      isSubscribed 
+                        ? 'bg-white/15 text-white hover:bg-white/25 border border-white/15 backdrop-blur-md' 
+                        : 'bg-white text-black hover:bg-zinc-200'
+                    }`}
+                  >
+                    {isSubscribed ? `Subscribed ${formatNumber(subscribersCount)}` : `Subscribe ${formatNumber(subscribersCount)}`}
+                  </button>
 
-                    {/* Radio Icon Button */}
-                    <button 
-                      onClick={() => {
-                        if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
-                        showToast(`Playing ${artist.name} Radio`);
-                      }}
-                      className="w-10 h-10 rounded-full bg-white/15 text-white hover:bg-white/25 flex items-center justify-center border border-white/10 active:scale-90 transition-transform"
-                      title="Radio"
-                    >
-                      <Radio size={18} />
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => {
+                      if (topSongsAll.length === 0) return;
+                      const nextShuffle = !isShuffle;
+                      setIsShuffle(nextShuffle);
+                      const pick = topSongsAll[Math.floor(Math.random() * topSongsAll.length)];
+                      handleTogglePlaySong(pick);
+                      showToast(`Shuffling ${artist.name}`);
+                    }}
+                    className="flex-1 py-2 px-3 rounded-full bg-white text-black hover:bg-zinc-200 active:scale-95 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg transition-all"
+                  >
+                    <Shuffle size={14} />
+                    <span>Shuffle</span>
+                  </button>
 
-                  {/* Big White Circular Play Button */}
                   <button 
                     onClick={() => {
-                      if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
+                      if (topSongsAll.length > 0) handleTogglePlaySong(topSongsAll[0]);
+                      showToast(`Playing ${artist.name} Radio`);
                     }}
-                    className="w-14 h-14 rounded-full bg-white text-black flex items-center justify-center shadow-2xl hover:bg-zinc-200 active:scale-95 transition-all"
-                    title="Play top song"
+                    className="flex-1 py-2 px-3 rounded-full bg-white/15 text-white hover:bg-white/25 border border-white/15 backdrop-blur-md active:scale-95 text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
                   >
-                    <Play size={24} fill="black" className="ml-0.5" />
+                    <Radio size={14} />
+                    <span>Radio</span>
                   </button>
                 </div>
               </div>
@@ -604,41 +840,45 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
             <div className="px-4 py-6 space-y-8">
               
               {/* ========================================================= */}
-              {/* SECTION: TOP SONGS (Images 3 & 4)                         */}
+              {/* SECTION: DENSE TOP SONGS ROWS                             */}
               {/* ========================================================= */}
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xl font-black text-white tracking-tight">
                     Top songs
                   </h3>
-                  <button 
-                    onClick={() => {
-                      if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
-                    }}
-                    className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/15 active:scale-95 text-xs font-bold text-zinc-300 flex items-center gap-1 transition-all"
-                  >
-                    <span>Play all</span>
-                    <ChevronRight size={14} />
-                  </button>
+                  {topSongsAll.length > 5 && (
+                    <button 
+                      onClick={() => setShowAllTopSongs(!showAllTopSongs)}
+                      className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/15 active:scale-95 text-xs font-bold text-zinc-200 border border-white/10 transition-all"
+                    >
+                      {showAllTopSongs ? 'Show less' : 'Show all'}
+                    </button>
+                  )}
                 </div>
 
                 <div className="space-y-1">
                   {topSongs.map((song) => {
                     const isCurrentlyPlaying = playingSong?.id === song.id && isPlaying;
                     const playsCount = (song.youtubeMusicStreams || 0) + (song.streams ? Math.floor(song.streams * 0.4) : 12000000);
+                    const albumTitle = song.projectTitle || `${song.title} - Single`;
+                    const isLiked = likedSongIds.has(song.id);
+                    const isDisliked = dislikedSongIds.has(song.id);
+                    const isDownloaded = downloadedSongIds.has(song.id);
 
                     return (
                       <div 
                         key={song.id}
                         onClick={() => handleTogglePlaySong(song)}
-                        className="py-2 flex items-center justify-between rounded-xl active:bg-white/10 hover:bg-white/5 transition-colors cursor-pointer group"
+                        className="py-2 flex items-center justify-between rounded-xl active:bg-white/10 hover:bg-white/5 transition-colors cursor-pointer group px-1"
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
                           {/* Square Thumbnail */}
-                          <div className="w-12 h-12 rounded-lg overflow-hidden bg-zinc-800 shrink-0 relative shadow-sm">
+                          <div className="w-12 h-12 rounded-md overflow-hidden bg-zinc-800 shrink-0 relative shadow-sm">
                             <img 
                               src={song.coverArt || song.originalCoverArt || getSongCoverArt(song.title, undefined, artist.name)} 
-                              alt={song.title} 
+                              alt={song.title}
+                              referrerPolicy="no-referrer"
                               className="w-full h-full object-cover" 
                             />
                             {isCurrentlyPlaying && (
@@ -649,34 +889,73 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <h4 className={`text-sm font-bold truncate ${
+                            <h4 className={`text-sm font-bold truncate flex items-center gap-1.5 ${
                               isCurrentlyPlaying ? 'text-red-500' : 'text-white'
                             }`}>
-                              {song.title}
-                            </h4>
-                            <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-normal truncate mt-0.5">
+                              <span className="truncate">{song.title}</span>
                               {song.isExplicit && (
-                                <span className="text-[9px] font-black px-1 py-0.2 bg-zinc-700/80 text-zinc-300 rounded-sm shrink-0">
+                                <span className="text-[9px] font-black px-1 py-0.2 bg-zinc-700/90 text-zinc-200 rounded-sm shrink-0">
                                   E
                                 </span>
                               )}
-                              <span className="truncate">{artist.name}</span>
-                              <span>•</span>
-                              <span>{formatNumber(playsCount)} plays</span>
-                            </div>
+                            </h4>
+                            <p className="text-[11px] text-zinc-400 font-normal truncate mt-0.5 tabular-nums">
+                              {artist.name} • {formatNumber(playsCount)} plays • {albumTitle}
+                            </p>
                           </div>
                         </div>
 
-                        {/* 3 Dots */}
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActionMenuSong(song);
-                          }}
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white active:bg-white/10 shrink-0"
-                        >
-                          <MoreVertical size={18} />
-                        </button>
+                        {/* Inline Thumbs Down, Thumbs Up, Download & 3-Dot Controls */}
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleDislikeSong(song);
+                            }}
+                            aria-label="Dislike"
+                            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                              isDisliked ? 'text-white bg-white/15' : 'text-zinc-500 hover:text-zinc-200'
+                            }`}
+                          >
+                            <ThumbsDown size={13} fill={isDisliked ? 'currentColor' : 'none'} />
+                          </button>
+
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleLikeSong(song);
+                            }}
+                            aria-label="Like"
+                            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                              isLiked ? 'text-white bg-white/15' : 'text-zinc-500 hover:text-zinc-200'
+                            }`}
+                          >
+                            <ThumbsUp size={13} fill={isLiked ? 'currentColor' : 'none'} />
+                          </button>
+
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleDownloadSong(song);
+                            }}
+                            aria-label="Download"
+                            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                              isDownloaded ? 'text-emerald-400' : 'text-zinc-500 hover:text-zinc-200'
+                            }`}
+                          >
+                            {isDownloaded ? <CheckCircle2 size={14} /> : <ArrowDownToLine size={14} />}
+                          </button>
+
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActionMenuSong(song);
+                            }}
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white active:bg-white/10"
+                          >
+                            <MoreVertical size={16} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -684,7 +963,7 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
               </section>
 
               {/* ========================================================= */}
-              {/* SECTION: ALBUMS (Images 2 & 3)                            */}
+              {/* SECTION: ALBUMS                                           */}
               {/* ========================================================= */}
               {albums.length > 0 && (
                 <section className="space-y-3">
@@ -694,38 +973,43 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                     </h3>
                   </div>
 
-                  {/* Horizontal Scroll Carousel */}
                   <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 scroll-smooth">
-                    {albums.map((album) => (
-                      <div 
-                        key={album.id}
-                        onClick={() => setViewingProject(album)}
-                        className="w-36 shrink-0 cursor-pointer active:scale-95 transition-transform group"
-                      >
-                        <div className="w-36 h-36 rounded-xl overflow-hidden bg-zinc-800 shadow-lg border border-white/5 relative">
-                          <img 
-                            src={album.coverArt || POP_BASE_AVATAR} 
-                            alt={album.title} 
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                          />
+                    {albums.map((album) => {
+                      const isExp = album.songs.some(s => s.isExplicit);
+                      return (
+                        <div 
+                          key={album.id}
+                          onClick={() => setViewingProject(album)}
+                          className="w-36 shrink-0 cursor-pointer active:scale-95 transition-transform group"
+                        >
+                          <div className="w-36 h-36 rounded-xl overflow-hidden bg-zinc-800 shadow-lg border border-white/5 relative">
+                            <img 
+                              src={album.coverArt || POP_BASE_AVATAR} 
+                              alt={album.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
+                            />
+                          </div>
+                          <h4 className="text-sm font-bold text-white truncate mt-2 leading-tight">
+                            {album.title}
+                          </h4>
+                          <p className="text-xs text-zinc-400 flex items-center gap-1 mt-0.5 font-medium">
+                            {isExp && (
+                              <span className="text-[9px] font-black px-1 py-0.2 bg-zinc-700/80 text-zinc-300 rounded-sm shrink-0">
+                                E
+                              </span>
+                            )}
+                            <span>Album • {album.releaseDate?.year || artist.currentYear}</span>
+                          </p>
                         </div>
-                        <h4 className="text-sm font-bold text-white truncate mt-2 leading-tight">
-                          {album.title}
-                        </h4>
-                        <p className="text-xs text-zinc-400 flex items-center gap-1 mt-0.5 font-medium">
-                          <span className="text-[9px] font-black px-1 py-0.2 bg-zinc-700/80 text-zinc-300 rounded-sm shrink-0">
-                            E
-                          </span>
-                          <span>{album.releaseDate?.year || 2025}</span>
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
 
               {/* ========================================================= */}
-              {/* SECTION: SINGLES & EPS (Images 2 & 4)                      */}
+              {/* SECTION: SINGLES & EPS                                    */}
               {/* ========================================================= */}
               {singlesAndEPs.length > 0 && (
                 <section className="space-y-3">
@@ -736,44 +1020,50 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                     </h3>
                   </div>
 
-                  {/* Horizontal Scroll Carousel */}
                   <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 scroll-smooth">
-                    {singlesAndEPs.map((single) => (
-                      <div 
-                        key={single.id}
-                        onClick={() => setViewingProject(single)}
-                        className="w-36 shrink-0 cursor-pointer active:scale-95 transition-transform group"
-                      >
-                        <div className="w-36 h-36 rounded-xl overflow-hidden bg-zinc-800 shadow-lg border border-white/5 relative">
-                          <img 
-                            src={single.coverArt || POP_BASE_AVATAR} 
-                            alt={single.title} 
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                          />
+                    {singlesAndEPs.map((single) => {
+                      const isExp = single.songs.some(s => s.isExplicit);
+                      const typeStr = single.releaseType === ReleaseType.EP ? 'EP' : 'Single';
+                      return (
+                        <div 
+                          key={single.id}
+                          onClick={() => setViewingProject(single)}
+                          className="w-36 shrink-0 cursor-pointer active:scale-95 transition-transform group"
+                        >
+                          <div className="w-36 h-36 rounded-xl overflow-hidden bg-zinc-800 shadow-lg border border-white/5 relative">
+                            <img 
+                              src={single.coverArt || POP_BASE_AVATAR} 
+                              alt={single.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
+                            />
+                          </div>
+                          <h4 className="text-sm font-bold text-white truncate mt-2 leading-tight">
+                            {single.title}
+                          </h4>
+                          <p className="text-xs text-zinc-400 flex items-center gap-1 mt-0.5 font-medium">
+                            {isExp && (
+                              <span className="text-[9px] font-black px-1 py-0.2 bg-zinc-700/80 text-zinc-300 rounded-sm shrink-0">
+                                E
+                              </span>
+                            )}
+                            <span>{typeStr} • {single.releaseDate?.year || artist.currentYear}</span>
+                          </p>
                         </div>
-                        <h4 className="text-sm font-bold text-white truncate mt-2 leading-tight">
-                          {single.title}
-                        </h4>
-                        <p className="text-xs text-zinc-400 flex items-center gap-1 mt-0.5 font-medium">
-                          <span className="text-[9px] font-black px-1 py-0.2 bg-zinc-700/80 text-zinc-300 rounded-sm shrink-0">
-                            E
-                          </span>
-                          <span>Single • {single.releaseDate?.year || 2025}</span>
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
 
               {/* ========================================================= */}
-              {/* SECTION: MUSIC VIDEOS                                     */}
+              {/* SECTION: VIDEOS (Official MVs, Lyric Videos, Visualizers) */}
               {/* ========================================================= */}
               {musicVideos.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-1">
-                      <span>Music videos</span>
+                      <span>Videos</span>
                       <ChevronRight size={18} className="text-zinc-400" />
                     </h3>
                   </div>
@@ -782,13 +1072,24 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                     {musicVideos.map((video) => (
                       <div 
                         key={video.id}
-                        onClick={() => showToast(`Opening "${video.title}" video`)}
+                        onClick={() => {
+                          setActiveVideoModal({
+                            id: video.id,
+                            title: video.title,
+                            thumbnail: video.thumbnail,
+                            views: video.views,
+                            type: video.type,
+                            isVevo: video.isVevo,
+                            songId: video.songId
+                          });
+                        }}
                         className="w-60 shrink-0 cursor-pointer active:scale-95 transition-transform group"
                       >
                         <div className="w-60 h-36 rounded-xl overflow-hidden bg-zinc-800 shadow-lg border border-white/5 relative">
                           <img 
                             src={video.thumbnail || POP_BASE_AVATAR} 
-                            alt={video.title} 
+                            alt={video.title}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
                           />
                           {video.isVevo && (
@@ -796,7 +1097,10 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                               <VevoLogo className="h-3 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]" />
                             </div>
                           )}
-                          <div className="absolute bottom-2 right-2 bg-black/80 px-1.5 py-0.5 rounded text-[10px] font-bold text-white">
+                          <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-bold text-zinc-200">
+                            {video.type === 'Official Lyric Video' ? 'Lyric Video' : video.type === 'Official Visualizer' ? 'Visualizer' : 'Official MV'}
+                          </div>
+                          <div className="absolute bottom-2 right-2 bg-black/80 px-1.5 py-0.5 rounded text-[10px] font-bold text-white tabular-nums">
                             3:25
                           </div>
                         </div>
@@ -806,7 +1110,7 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                           sizeSteps={YT_TITLE_STEPS_14}
                           className="font-bold text-white line-clamp-2 mt-2"
                         />
-                        <p className="text-xs text-zinc-400 mt-0.5 font-medium">
+                        <p className="text-xs text-zinc-400 mt-0.5 font-medium tabular-nums">
                           {artist.name} • {formatNumber(video.views)} views
                         </p>
                       </div>
@@ -814,6 +1118,210 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                   </div>
                 </section>
               )}
+
+              {/* ========================================================= */}
+              {/* SECTION: LIVE PERFORMANCES                                */}
+              {/* ========================================================= */}
+              {livePerformances.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-1">
+                      <span>Live performances</span>
+                      <ChevronRight size={18} className="text-zinc-400" />
+                    </h3>
+                  </div>
+
+                  <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 scroll-smooth">
+                    {livePerformances.map((live) => (
+                      <div 
+                        key={live.id}
+                        onClick={() => {
+                          setActiveVideoModal({
+                            id: live.id,
+                            title: live.title,
+                            thumbnail: live.thumbnail,
+                            views: live.views,
+                            type: 'Live Performance',
+                            isVevo: live.isVevo,
+                            songId: live.songId
+                          });
+                        }}
+                        className="w-60 shrink-0 cursor-pointer active:scale-95 transition-transform group"
+                      >
+                        <div className="w-60 h-36 rounded-xl overflow-hidden bg-zinc-800 shadow-lg border border-white/5 relative">
+                          <img 
+                            src={live.thumbnail || POP_BASE_AVATAR} 
+                            alt={live.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
+                          />
+                          <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-red-600/90 text-[9px] font-black uppercase text-white tracking-wider">
+                            LIVE
+                          </div>
+                          <div className="absolute bottom-2 right-2 bg-black/80 px-1.5 py-0.5 rounded text-[10px] font-bold text-white tabular-nums">
+                            4:12
+                          </div>
+                        </div>
+                        <AutoFitYouTubeTitle
+                          as="h4"
+                          text={live.title}
+                          sizeSteps={YT_TITLE_STEPS_14}
+                          className="font-bold text-white line-clamp-2 mt-2"
+                        />
+                        <p className="text-xs text-zinc-400 mt-0.5 font-medium tabular-nums">
+                          {artist.name} • {formatNumber(live.views)} views
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* ========================================================= */}
+              {/* SECTION: SHORTS / CLIPS                                   */}
+              {/* ========================================================= */}
+              {shortsClips.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
+                      <Film size={18} className="text-red-500" />
+                      <span>Shorts & Clips</span>
+                    </h3>
+                  </div>
+
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 scroll-smooth">
+                    {shortsClips.map((clip) => (
+                      <div
+                        key={clip.id}
+                        onClick={() => setActiveShortModal(clip)}
+                        className="w-28 shrink-0 cursor-pointer active:scale-95 transition-transform group"
+                      >
+                        <div className="w-28 aspect-[9/16] rounded-xl overflow-hidden bg-zinc-900 border border-white/10 relative shadow-lg">
+                          <img
+                            src={clip.thumbnail || POP_BASE_AVATAR}
+                            alt={clip.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/20" />
+                          <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-[8px] font-black uppercase text-white">
+                            {clip.category}
+                          </div>
+                          <div className="absolute bottom-2 left-2 right-2 space-y-0.5">
+                            <p className="text-[11px] font-bold text-white line-clamp-2 leading-tight">{clip.title}</p>
+                            <p className="text-[10px] text-zinc-300 font-medium tabular-nums">{formatNumber(clip.views)} views</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* ========================================================= */}
+              {/* SECTION: CONCERTS (Synced with Artist Tours)              */}
+              {/* ========================================================= */}
+              {upcomingConcerts.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
+                      <Ticket size={18} className="text-zinc-300" />
+                      <span>Concerts</span>
+                    </h3>
+                    <span className="text-[11px] font-bold text-zinc-400 tabular-nums">{upcomingConcerts.length} dates</span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {upcomingConcerts.map((show) => (
+                      <div
+                        key={show.id}
+                        onClick={() => setSelectedConcertShow(show)}
+                        className="p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-[10px] font-black uppercase tracking-wider text-red-400">
+                            {show.dateStr} • {show.tourName}
+                          </p>
+                          <h4 className="text-sm font-bold text-white truncate">{show.venueName}</h4>
+                          <p className="text-xs text-zinc-400 flex items-center gap-1 truncate">
+                            <MapPin size={11} /> {show.city}
+                          </p>
+                        </div>
+                        <span className="px-3 py-1.5 rounded-full bg-white text-black text-[11px] font-black shrink-0">
+                          Tickets
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* ========================================================= */}
+              {/* SECTION: FEATURED ON PLAYLISTS                            */}
+              {/* ========================================================= */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-1">
+                    <span>Featured on</span>
+                    <ChevronRight size={18} className="text-zinc-400" />
+                  </h3>
+                </div>
+
+                <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 scroll-smooth">
+                  {featuredPlaylists.map((pl, idx) => (
+                    <div
+                      key={`${pl.name}-${idx}`}
+                      onClick={() => setActivePlaylistModal({
+                        name: pl.name,
+                        subtitle: pl.subtitle,
+                        cover: pl.cover,
+                        songs: pl.songs
+                      })}
+                      className="w-36 shrink-0 cursor-pointer active:scale-95 transition-transform group"
+                    >
+                      <div className={`w-36 h-36 rounded-xl overflow-hidden bg-gradient-to-br ${pl.gradient} shadow-lg border border-white/10 relative p-2.5 flex flex-col justify-between`}>
+                        <span className="text-[9px] font-black uppercase tracking-wider bg-black/50 text-white px-2 py-0.5 rounded-full self-start backdrop-blur-sm">
+                          YouTube Music
+                        </span>
+                        <div className="w-16 h-16 rounded-lg overflow-hidden shadow-md self-end border border-white/20">
+                          <img src={pl.cover} alt={pl.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                        </div>
+                      </div>
+                      <h4 className="text-sm font-bold text-white truncate mt-2 leading-tight">{pl.name}</h4>
+                      <p className="text-[11px] text-zinc-400 truncate mt-0.5">{pl.subtitle}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* ========================================================= */}
+              {/* SECTION: FANS MIGHT ALSO LIKE                             */}
+              {/* ========================================================= */}
+              <section className="space-y-3">
+                <h3 className="text-xl font-black text-white tracking-tight">Fans might also like</h3>
+                <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 scroll-smooth">
+                  {fansMightLikeArtists.map((sim, idx) => (
+                    <div
+                      key={`${sim.name}-${idx}`}
+                      onClick={() => setSelectedSimilarArtist(sim)}
+                      className="w-28 shrink-0 flex flex-col items-center text-center cursor-pointer active:scale-95 transition-transform group"
+                    >
+                      <div className="w-24 h-24 rounded-full overflow-hidden bg-zinc-800 border border-white/10 shadow-lg">
+                        <img
+                          src={sim.photo}
+                          alt={sim.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-white truncate w-full mt-2">{sim.name}</h4>
+                      <p className="text-[11px] text-zinc-400 truncate w-full tabular-nums">
+                        {formatNumber((72 + ((idx * 7) % 24)) * 180000)} subscribers
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
 
               {/* About Artist Section */}
               <section className="pt-2 pb-6 space-y-2 border-t border-white/5">
@@ -1203,6 +1711,242 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
               >
                 <Share2 size={18} />
                 <span>Share</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* VIDEO / LIVE PERFORMANCE WATCH MODAL                                      */}
+      {/* ========================================================================= */}
+      {activeVideoModal && (
+        <div
+          onClick={() => setActiveVideoModal(null)}
+          className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[420px] bg-[#141414] rounded-3xl border border-white/15 overflow-hidden shadow-2xl"
+          >
+            <div className="relative aspect-video bg-black">
+              <img
+                src={activeVideoModal.thumbnail || POP_BASE_AVATAR}
+                alt={activeVideoModal.title}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+              <button
+                onClick={() => setActiveVideoModal(null)}
+                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/70 text-white flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+              <div className="absolute top-3 left-3 px-2 py-0.5 rounded bg-red-600 text-[10px] font-black uppercase text-white">
+                {activeVideoModal.type}
+              </div>
+              {activeVideoModal.isVevo && (
+                <div className="absolute bottom-3 left-3">
+                  <VevoLogo className="h-3.5 text-white drop-shadow" />
+                </div>
+              )}
+            </div>
+            <div className="p-4 space-y-3">
+              <div>
+                <h4 className="text-base font-black text-white leading-snug">{activeVideoModal.title}</h4>
+                <p className="text-xs text-zinc-400 mt-1 tabular-nums">
+                  {artist.name} • {formatNumber(activeVideoModal.views)} views
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    const matched = releasedSongs.find(s => s.id === activeVideoModal.songId) || topSongsAll[0];
+                    if (matched) handleTogglePlaySong(matched);
+                    setActiveVideoModal(null);
+                  }}
+                  className="flex-1 py-2.5 rounded-full bg-white text-black font-black text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Play size={14} fill="currentColor" /> Play Song Audio
+                </button>
+                <button
+                  onClick={() => handleShare(activeVideoModal.title)}
+                  className="px-4 py-2.5 rounded-full bg-white/10 text-white font-bold text-xs flex items-center gap-1.5"
+                >
+                  <Share2 size={14} /> Share
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* SHORTS / CLIP PREVIEW MODAL                                               */}
+      {/* ========================================================================= */}
+      {activeShortModal && (
+        <div
+          onClick={() => setActiveShortModal(null)}
+          className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[300px] aspect-[9/16] bg-zinc-950 rounded-3xl border border-white/15 overflow-hidden shadow-2xl relative flex flex-col justify-between"
+          >
+            <img
+              src={activeShortModal.thumbnail || POP_BASE_AVATAR}
+              alt={activeShortModal.title}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/40" />
+            <div className="relative z-10 flex items-center justify-between p-4">
+              <span className="px-2.5 py-1 rounded-full bg-red-600 text-[10px] font-black uppercase text-white">
+                {activeShortModal.category}
+              </span>
+              <button
+                onClick={() => setActiveShortModal(null)}
+                className="w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="relative z-10 p-4 space-y-2">
+              <p className="text-xs font-bold text-zinc-300">@{artist.name.toLowerCase().replace(/\s+/g, '')}</p>
+              <h4 className="text-sm font-black text-white leading-snug">{activeShortModal.title}</h4>
+              <p className="text-xs text-zinc-300 tabular-nums">{formatNumber(activeShortModal.views)} views</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* CONCERT TICKET DETAILS MODAL                                              */}
+      {/* ========================================================================= */}
+      {selectedConcertShow && (
+        <div
+          onClick={() => setSelectedConcertShow(null)}
+          className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-md flex items-center justify-center p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs bg-[#1a1a1a] border border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-red-400">{selectedConcertShow.tourName}</p>
+                <h4 className="text-lg font-black text-white mt-0.5">{selectedConcertShow.venueName}</h4>
+              </div>
+              <button
+                onClick={() => setSelectedConcertShow(null)}
+                className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="space-y-1.5 text-xs text-zinc-300">
+              <p className="flex items-center gap-1.5"><MapPin size={14} className="text-zinc-400" /> {selectedConcertShow.city}</p>
+              <p className="flex items-center gap-1.5"><Ticket size={14} className="text-zinc-400" /> {selectedConcertShow.dateStr} • Capacity {selectedConcertShow.capacity.toLocaleString()}</p>
+            </div>
+            <button
+              onClick={() => {
+                showToast(`Ticket reminder set for ${selectedConcertShow.city}!`);
+                setSelectedConcertShow(null);
+              }}
+              className="w-full py-2.5 rounded-full bg-white text-black font-black text-xs"
+            >
+              Get Tickets / Set Reminder
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* FEATURED PLAYLIST MODAL                                                   */}
+      {/* ========================================================================= */}
+      {activePlaylistModal && (
+        <div
+          onClick={() => setActivePlaylistModal(null)}
+          className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[420px] max-h-[82vh] bg-[#141414] border border-white/15 rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl"
+          >
+            <div className="p-4 border-b border-white/10 flex items-center gap-3">
+              <img src={activePlaylistModal.cover} alt={activePlaylistModal.name} referrerPolicy="no-referrer" className="w-14 h-14 rounded-xl object-cover shrink-0" />
+              <div className="min-w-0 flex-1">
+                <h4 className="text-base font-black text-white truncate">{activePlaylistModal.name}</h4>
+                <p className="text-xs text-zinc-400 truncate">{activePlaylistModal.subtitle}</p>
+              </div>
+              <button
+                onClick={() => setActivePlaylistModal(null)}
+                className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto custom-scroll p-3 space-y-1">
+              {activePlaylistModal.songs.length === 0 ? (
+                <p className="text-xs text-zinc-500 text-center py-8">No featured tracks yet.</p>
+              ) : (
+                activePlaylistModal.songs.map(s => (
+                  <div
+                    key={s.id}
+                    onClick={() => handleTogglePlaySong(s)}
+                    className="p-2 rounded-xl hover:bg-white/10 flex items-center gap-3 cursor-pointer"
+                  >
+                    <img src={s.coverArt || s.originalCoverArt || POP_BASE_AVATAR} alt={s.title} referrerPolicy="no-referrer" className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-white truncate">{s.title}</p>
+                      <p className="text-[11px] text-zinc-400 truncate">{artist.name}</p>
+                    </div>
+                    <Play size={14} className="text-zinc-300 shrink-0" />
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* FANS MIGHT ALSO LIKE ARTIST MODAL                                         */}
+      {/* ========================================================================= */}
+      {selectedSimilarArtist && (
+        <div
+          onClick={() => setSelectedSimilarArtist(null)}
+          className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-md flex items-center justify-center p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs bg-[#181818] border border-white/15 rounded-3xl p-5 text-center space-y-4 shadow-2xl"
+          >
+            <div className="w-24 h-24 rounded-full overflow-hidden mx-auto border border-white/15">
+              <img src={selectedSimilarArtist.photo} alt={selectedSimilarArtist.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+            </div>
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-red-400">Fans might also like</p>
+              <h4 className="text-xl font-black text-white mt-0.5">{selectedSimilarArtist.name}</h4>
+              <p className="text-xs text-zinc-400 mt-1 tabular-nums">
+                {artist.mainGenre || 'Pop'} • {formatNumber(((selectedSimilarArtist.songs?.length || 4) * 15 + 65) * 180000)} subscribers
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  showToast(`Playing ${selectedSimilarArtist.name} Mix Radio`);
+                  setSelectedSimilarArtist(null);
+                }}
+                className="flex-1 py-2.5 rounded-full bg-white text-black font-black text-xs"
+              >
+                Start Radio
+              </button>
+              <button
+                onClick={() => setSelectedSimilarArtist(null)}
+                className="px-4 py-2.5 rounded-full bg-white/10 text-white font-bold text-xs"
+              >
+                Close
               </button>
             </div>
           </div>
