@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { ArtistProfile, Song, Genre, PlaylistPlacement, YouTubeVideo, ReleaseType, Tweet, ActiveBoost, YouTubeReactionCommission } from '../types';
+import { ArtistProfile, Song, Genre, PlaylistPlacement, YouTubeVideo, ReleaseType, Tweet, ActiveBoost, YouTubeReactionCommission, MediaAppearanceRecord } from '../types';
 import { Icons, MONTHS, POP_BASE_AVATAR, CHART_DATA_AVATAR } from '../constants';
 
 interface PromotionAppProps {
@@ -891,8 +891,41 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     return reactionVideos.find(v => v.id === selectedReactionVideoId) || reactionVideos[0];
   }, [reactionVideos, selectedReactionVideoId]);
 
+  // Reaction cap helper: 1x per song/MV reaction and 1x per album reaction (so a song can appear at most 2x total: once as song/MV and once via an album reaction)
+  const getReactionCountForTarget = (target: {
+    id: string;
+    targetType: 'music_video' | 'album';
+    videoId?: string;
+    songId?: string;
+    albumTitle?: string;
+    title: string;
+  } | null | undefined): number => {
+    if (!target) return 0;
+    const reactions = artist.youtubeReactions || [];
+    if (target.targetType === 'album') {
+      const targetAlbum = (target.albumTitle || target.title || '').trim().toLowerCase();
+      return reactions.filter(r =>
+        r.targetType === 'album' && (
+          (targetAlbum && (r.albumTitle || '').trim().toLowerCase() === targetAlbum) ||
+          r.videoId === target.id ||
+          r.videoTitle === `${target.title} (Full Album Reaction)` ||
+          r.videoTitle === target.title
+        )
+      ).length;
+    }
+    return reactions.filter(r =>
+      r.targetType !== 'album' && (
+        (target.songId && r.songId === target.songId) ||
+        (target.videoId && r.videoId === target.videoId) ||
+        r.videoId === target.id ||
+        r.videoTitle === target.title
+      )
+    ).length;
+  };
+
   const handleCommissionReaction = (channel: ReactionChannel) => {
     if (!currentSelectedReactionVideo) return;
+    if (getReactionCountForTarget(currentSelectedReactionVideo) >= 1) return;
     if (artist.stats.money < channel.cost) return;
 
     setReactionSubmittingChannelId(channel.id);
@@ -1457,8 +1490,67 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     }
   };
 
+  // Media Network appearance counter: max 2x Performances of the same song/album at each network, and max 2x Sit Down promotions of the same song/album at each network
+  const getMediaPieceUsageCount = (
+    show: TalkShow | null | undefined,
+    segmentType: 'Sit Down' | 'Performance',
+    piece: { songId?: string; songTitle?: string; albumTitle?: string }
+  ): number => {
+    if (!show) return 0;
+    const records = artist.mediaAppearances || [];
+    const trackedVideoIds = new Set(records.map(r => r.videoId).filter(Boolean) as string[]);
+    const normAlbum = piece.albumTitle ? piece.albumTitle.trim().toLowerCase() : '';
+
+    let count = records.filter(rec => {
+      if (rec.showId !== show.id || rec.segmentType !== segmentType) return false;
+      if (normAlbum) {
+        return Boolean(rec.albumTitle && rec.albumTitle.trim().toLowerCase() === normAlbum);
+      }
+      if (piece.songId) {
+        return (rec.songIds || []).includes(piece.songId);
+      }
+      return false;
+    }).length;
+
+    // Include legacy YouTube videos from older saves not yet in mediaAppearances
+    const legacyVideos = (artist.youtubeVideos || []).filter(v => !trackedVideoIds.has(v.id));
+    legacyVideos.forEach(v => {
+      if (segmentType === 'Performance' && v.type === 'Live Performance' && v.title.includes(`(Live on ${show.name})`)) {
+        if (normAlbum && v.title.toLowerCase().includes(`: ${normAlbum} (live on`)) {
+          count += 1;
+        } else if (piece.songId && (v.songId === piece.songId || (piece.songTitle && v.title.includes(`"${piece.songTitle}"`)))) {
+          count += 1;
+        }
+      } else if (segmentType === 'Sit Down' && v.type === 'Interview' && v.title.endsWith(`Interview on ${show.name}`)) {
+        if (!normAlbum && piece.songId && v.songId === piece.songId) {
+          count += 1;
+        }
+      }
+    });
+
+    return count;
+  };
+
+  const selectedMediaCapBlocked = useMemo(() => {
+    if (!selectedShow) return false;
+    if (appearanceAlbumTitle) {
+      return getMediaPieceUsageCount(selectedShow, appearanceType, { albumTitle: appearanceAlbumTitle }) >= 2;
+    }
+    return appearanceSongIds.some(sid => {
+      const s = artist.songs.find(x => x.id === sid);
+      return getMediaPieceUsageCount(selectedShow, appearanceType, { songId: sid, songTitle: s?.title }) >= 2;
+    });
+  }, [selectedShow, appearanceType, appearanceAlbumTitle, appearanceSongIds, artist.mediaAppearances, artist.youtubeVideos, artist.songs]);
+
   const handleBookTalkShow = () => {
     if (!selectedShow || (!appearanceAlbumTitle && appearanceSongIds.length === 0)) return;
+    if (selectedMediaCapBlocked) {
+      setAppearanceResult({
+        success: false,
+        message: `${selectedShow.name} won't let you back on to ${appearanceType === 'Performance' ? 'perform' : 'promote'} this again — you've already reached the 2x limit at this network.`
+      });
+      return;
+    }
     setIsProcessing(true);
     setTimeout(() => {
       let title = '';
@@ -1476,7 +1568,10 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
         title = targetSongs.map(s => `"${s.title}"`).join(' & ');
       }
       
-      if (targetSongs.length === 0) return;
+      if (targetSongs.length === 0) {
+        setIsProcessing(false);
+        return;
+      }
 
       const successChance = (artist.stats.followers / selectedShow.requirement) * 0.5 + 0.3;
       const success = Math.random() < successChance;
@@ -1641,10 +1736,22 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
           };
         }
         
+        const newAppearanceRecord: MediaAppearanceRecord = {
+          id: `media-app-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          showId: selectedShow.id,
+          showName: selectedShow.name,
+          segmentType: appearanceType,
+          songIds: appearanceAlbumTitle ? [] : targetSongs.map(s => s.id),
+          albumTitle: appearanceAlbumTitle || undefined,
+          videoId: newVideo.id,
+          date: appearanceDate
+        };
+
         onUpdateArtist({ 
             ...artist, 
             countryPopularity: updatedPopularity,
             youtubeVideos: [...artist.youtubeVideos, newVideo], 
+            mediaAppearances: [newAppearanceRecord, ...(artist.mediaAppearances || [])],
             activeBoosts: [...(artist.activeBoosts || []), ...newBoosts],
             tweets: [popBaseTweet, ...(artist.tweets || [])],
             stats: { 
@@ -2607,30 +2714,51 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                           <div className="space-y-2.5">
                              <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">STEP 1: SELECT PIECE</h3>
                              <div className="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto pr-1 custom-scroll">
-                                {releasedAlbums.map(album => (
-                                  <button 
-                                    key={`album-${album}`} 
-                                    onClick={() => { setAppearanceAlbumTitle(album); setAppearanceSongIds([]); }} 
-                                    className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left group ${
-                                      appearanceAlbumTitle === album ? 'border-indigo-500 bg-indigo-500/10 shadow-lg' : 'border-white/5 bg-white/[0.01] hover:bg-white/5'
-                                    }`}
-                                  >
-                                    <div className="w-11 h-11 rounded-xl bg-zinc-900 shrink-0 overflow-hidden relative shadow-xl border border-white/10 flex items-center justify-center">
-                                      <Icons.Music />
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-sm font-black text-white truncate uppercase italic tracking-tight leading-none mb-1">{album}</p>
-                                      <p className="text-[9px] font-black text-indigo-400 uppercase tracking-wider italic">FULL ALBUM PERFORMANCE</p>
-                                    </div>
-                                  </button>
-                                ))}
+                                {releasedAlbums.map(album => {
+                                  const usedCount = getMediaPieceUsageCount(selectedShow, appearanceType, { albumTitle: album });
+                                  const isMaxed = usedCount >= 2;
+                                  return (
+                                    <button 
+                                      key={`album-${album}`} 
+                                      disabled={isMaxed}
+                                      onClick={() => {
+                                        if (isMaxed) return;
+                                        setAppearanceAlbumTitle(album);
+                                        setAppearanceSongIds([]);
+                                      }} 
+                                      className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left group ${
+                                        isMaxed ? 'opacity-45 cursor-not-allowed border-red-500/20 bg-red-500/[0.03]' :
+                                        appearanceAlbumTitle === album ? 'border-indigo-500 bg-indigo-500/10 shadow-lg' : 'border-white/5 bg-white/[0.01] hover:bg-white/5'
+                                      }`}
+                                    >
+                                      <div className="w-11 h-11 rounded-xl bg-zinc-900 shrink-0 overflow-hidden relative shadow-xl border border-white/10 flex items-center justify-center">
+                                        <Icons.Music />
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-black text-white truncate uppercase italic tracking-tight leading-none mb-1">{album}</p>
+                                        <p className="text-[9px] font-black text-indigo-400 uppercase tracking-wider italic">
+                                          FULL ALBUM · {usedCount}/2 {appearanceType === 'Performance' ? 'PERFORMED' : 'PROMOTED'}
+                                        </p>
+                                      </div>
+                                      {isMaxed && (
+                                        <span className="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-black text-red-400 uppercase shrink-0">
+                                          MAXED 2/2
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
                                 {releasedSongs.map(s => {
                                   const isSelected = appearanceSongIds.includes(s.id);
+                                  const usedCount = getMediaPieceUsageCount(selectedShow, appearanceType, { songId: s.id, songTitle: s.title });
+                                  const isMaxed = usedCount >= 2;
                                   
                                   return (
                                     <button 
                                       key={s.id} 
+                                      disabled={isMaxed}
                                       onClick={() => {
+                                        if (isMaxed) return;
                                         setAppearanceAlbumTitle('');
                                         if (appearanceSongIds.includes(s.id)) {
                                           setAppearanceSongIds(appearanceSongIds.filter(id => id !== s.id));
@@ -2643,21 +2771,28 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                         }
                                       }} 
                                       className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left group relative ${
+                                        isMaxed ? 'opacity-45 cursor-not-allowed border-red-500/20 bg-red-500/[0.03]' :
                                         isSelected ? 'border-indigo-500 bg-indigo-500/10 shadow-lg' : 'border-white/5 bg-white/[0.01] hover:bg-white/5'
                                       }`}
                                     >
                                       <div className="w-11 h-11 rounded-xl bg-zinc-900 shrink-0 overflow-hidden relative shadow-xl border border-white/10">
                                         {s.coverArt && <img src={s.coverArt} className="w-full h-full object-cover" />}
                                       </div>
-                                      <div className="flex-1 min-w-0 pr-8">
+                                      <div className="flex-1 min-w-0 pr-16">
                                         <p className="text-sm font-black text-white truncate uppercase italic tracking-tight leading-none mb-1">{s.title}</p>
-                                        <p className="text-[9px] font-black text-zinc-500 uppercase tracking-wider italic">{s.status}</p>
+                                        <p className="text-[9px] font-black text-zinc-500 uppercase tracking-wider italic">
+                                          {s.status} · {usedCount}/2 {appearanceType === 'Performance' ? 'Performed' : 'Promoted'}
+                                        </p>
                                       </div>
-                                      {appearanceSongIds.includes(s.id) && (
+                                      {isMaxed ? (
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-black text-red-400 uppercase">
+                                          MAXED 2/2
+                                        </span>
+                                      ) : appearanceSongIds.includes(s.id) ? (
                                         <div className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center text-[10px] font-black text-white shadow-lg">
                                           {appearanceSongIds.indexOf(s.id) + 1}
                                         </div>
-                                      )}
+                                      ) : null}
                                     </button>
                                   );
                                 })}
@@ -2728,13 +2863,18 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                             )}
                           </div>
 
-                          <div className="pt-2 border-t border-white/5">
+                          <div className="pt-2 border-t border-white/5 space-y-2">
+                             {selectedMediaCapBlocked && (
+                               <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-[11px] font-bold text-red-400">
+                                 {selectedShow.name} won&apos;t book the same {appearanceAlbumTitle ? 'album' : 'song'} to {appearanceType === 'Performance' ? 'perform' : 'promote'} more than 2x.
+                               </div>
+                             )}
                              <button 
                                 onClick={handleBookTalkShow} 
-                                disabled={isProcessing || (!appearanceAlbumTitle && appearanceSongIds.length === 0)} 
+                                disabled={isProcessing || (!appearanceAlbumTitle && appearanceSongIds.length === 0) || selectedMediaCapBlocked} 
                                 className="w-full h-12 bg-white text-black hover:bg-zinc-200 disabled:opacity-20 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl transition-all flex items-center justify-center gap-2 active:scale-95"
                              >
-                                {isProcessing ? "NEGOTIATING..." : "PITCH PRODUCERS"}
+                                {isProcessing ? "NEGOTIATING..." : selectedMediaCapBlocked ? "LIMIT REACHED (2/2)" : "PITCH PRODUCERS"}
                              </button>
                           </div>
                        </div>
@@ -2822,9 +2962,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                 <div className="space-y-2 max-h-56 overflow-y-auto custom-scroll pr-1">
                   {filteredReactionVideos.map(video => {
                     const isSelected = currentSelectedReactionVideo?.id === video.id;
-                    const videoReactions = (artist.youtubeReactions || []).filter(
-                      r => r.videoId === video.id || (video.videoId && r.videoId === video.videoId) || r.videoTitle === video.title || (video.songId && r.songId === video.songId) || (video.albumTitle && r.albumTitle === video.albumTitle)
-                    );
+                    const reactionCount = getReactionCountForTarget(video);
 
                     return (
                       <button
@@ -2860,9 +2998,9 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                             }`}>
                               {video.isAlbum ? `ALBUM • ${video.trackCount || 0} Tracks` : video.type}
                             </span>
-                            {videoReactions.length > 0 && (
+                            {reactionCount > 0 && (
                               <span className="text-[8px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0">
-                                ⭐ {videoReactions.length}
+                                1/1 Reacted
                               </span>
                             )}
                           </div>
@@ -2947,16 +3085,26 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
               </div>
 
               {/* View 1: Available Reaction Channels */}
-              {reactionActiveTab === 'channels' && (
+              {reactionActiveTab === 'channels' && (() => {
+                const reactionCapReached = Boolean(
+                  currentSelectedReactionVideo && getReactionCountForTarget(currentSelectedReactionVideo) >= 1
+                );
+                return (
                 <div className="space-y-3">
                   <div>
                     <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
                       CERTIFIED TASTEMAKER CHANNELS
                     </h3>
                     <p className="text-[11px] text-zinc-500 mt-0.5">
-                      Pay top reaction creators to review your music videos and albums.
+                      Each music video and album can receive 1 reaction video (2x for a song if featured on both a song reaction and an album reaction).
                     </p>
                   </div>
+
+                  {reactionCapReached && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-[11px] font-bold text-amber-300">
+                      Reaction limit reached (1/1) for this {currentSelectedReactionVideo?.isAlbum ? 'album' : 'music video'}. Pick another target or an album reaction.
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 gap-3">
                     {YOUTUBE_REACTION_CHANNELS.map(channel => {
@@ -3034,11 +3182,11 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
 
                             <button
                               onClick={() => handleCommissionReaction(channel)}
-                              disabled={!hasSelectedVideo || !canAfford || isSubmitting}
+                              disabled={!hasSelectedVideo || reactionCapReached || !canAfford || isSubmitting}
                               className={`px-4 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg ${
                                 isSubmitting
                                   ? 'bg-red-700 text-white opacity-80 cursor-wait'
-                                  : !hasSelectedVideo
+                                  : !hasSelectedVideo || reactionCapReached
                                   ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
                                   : canAfford
                                   ? 'bg-red-600 hover:bg-red-500 text-white active:scale-95'
@@ -3050,6 +3198,8 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                 ? 'Filming...'
                                 : !hasSelectedVideo
                                 ? 'Select Target'
+                                : reactionCapReached
+                                ? 'Already Reacted (1/1)'
                                 : canAfford
                                 ? (currentSelectedReactionVideo?.isAlbum ? 'Pay Album Reaction' : 'Pay MV Reaction')
                                 : `Need $${(channel.cost - artist.stats.money).toLocaleString()}`}
@@ -3060,7 +3210,8 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                     })}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* View 2: Past Reactions History */}
               {reactionActiveTab === 'history' && (

@@ -106,156 +106,158 @@ export const KoreanAwardsCeremony: React.FC<KoreanAwardsCeremonyProps> = ({ arti
   const showName = awardShow === 'MAMA' ? 'Mnet Asian Music Awards (MAMA)' : 'Golden Disc Awards (골든디스크어워즈)';
 
   return (
-    <div className="min-h-screen bg-[#070709] text-white flex flex-col items-center justify-center p-6 select-none relative overflow-hidden">
-      {/* Background Ambience */}
-      <div className="absolute inset-0 bg-radial from-red-900/15 via-black/90 to-black pointer-events-none" />
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-red-600/10 blur-[130px] pointer-events-none rounded-full" />
+    <div className="h-full w-full bg-black flex justify-center overflow-hidden select-none">
+      <div className="h-full w-full max-w-[430px] mx-auto bg-[#070709] text-white flex flex-col overflow-y-auto custom-scroll border-x border-white/10 shadow-2xl relative p-4">
+        {/* Background Ambience */}
+        <div className="absolute inset-0 bg-radial from-red-900/15 via-black/90 to-black pointer-events-none" />
+        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] h-[320px] bg-red-600/10 blur-[100px] pointer-events-none rounded-full" />
 
-      {/* Main Broadcast Container */}
-      <div className="relative z-10 max-w-2xl w-full bg-zinc-950/80 backdrop-blur-2xl border border-red-500/20 rounded-3xl p-8 shadow-2xl text-center space-y-6">
-        {/* Header Branding */}
-        <div className="flex items-center justify-center gap-3">
-          <img 
-            src={awardLogo} 
-            alt={awardShow} 
-            className="h-14 max-w-[200px] object-contain rounded-lg shadow-md border border-white/10"
-            referrerPolicy="no-referrer"
-          />
-        </div>
-        <p className="text-xs font-mono font-bold tracking-[0.2em] text-red-400 uppercase">
-          Live Telecast • Seoul / Asia World-Expo
-        </p>
-        <h1 className="text-2xl font-black tracking-tight">{showName}</h1>
-
-        {stage === 'intro' && (
-          <div className="py-8 space-y-6">
-            <div className="w-24 h-24 mx-auto rounded-full bg-red-950/50 border border-red-500/30 flex items-center justify-center shadow-inner">
-              <span className="text-4xl">🏆</span>
-            </div>
-            <div className="space-y-2">
-              <p className="text-lg font-bold text-zinc-200">
-                You have received <span className="text-red-400 font-black">{currentYearNoms.length}</span> nominations tonight!
-              </p>
-              <p className="text-sm text-zinc-400 max-w-md mx-auto">
-                Take your seat in the artist section as the grand broadcast begins and the Daesang trophies are presented!
-              </p>
-            </div>
-            <button
-              onClick={handleNext}
-              className="px-8 py-3.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-sm uppercase tracking-wider rounded-xl shadow-lg shadow-red-600/30 transition-all transform active:scale-95"
-            >
-              Enter Ceremony Hall
-            </button>
+        {/* Main Broadcast Container */}
+        <div className="relative z-10 w-full my-auto bg-zinc-950/80 backdrop-blur-2xl border border-red-500/20 rounded-3xl p-5 shadow-2xl text-center space-y-5">
+          {/* Header Branding */}
+          <div className="flex items-center justify-center gap-3">
+            <img
+              src={awardLogo}
+              alt={awardShow}
+              className="h-12 max-w-[180px] object-contain rounded-lg shadow-md border border-white/10"
+              referrerPolicy="no-referrer"
+            />
           </div>
-        )}
+          <p className="text-[10px] font-mono font-bold tracking-[0.2em] text-red-400 uppercase">
+            Live Telecast • Seoul / Asia World-Expo
+          </p>
+          <h1 className="text-xl font-black tracking-tight">{showName}</h1>
 
-        {stage === 'nominees' && currentCategoryData && (
-          <div className="py-6 space-y-6">
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono font-black text-red-400 uppercase tracking-widest bg-red-500/10 px-3 py-1 rounded-full border border-red-500/20">
-                Category {currentCategoryIndex + 1} of {currentYearNoms.length}
-              </span>
-              <h2 className="text-xl font-black text-white mt-2">{currentCategoryData.category}</h2>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-              {currentCategoryData.nominees.map((nom, idx) => (
-                <div
-                  key={idx}
-                  className={`p-3 rounded-2xl border flex items-center gap-3 ${
-                    nom.isPlayer
-                      ? 'bg-red-950/30 border-red-500/50 shadow-lg shadow-red-500/10'
-                      : 'bg-white/[0.02] border-white/5'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-800 flex items-center justify-center font-black text-sm text-zinc-400 shrink-0 overflow-hidden">
-                    {nom.cover ? (
-                      <img src={nom.cover} alt={nom.title} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                    ) : (
-                      <span>🎵</span>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className={`text-sm font-bold truncate ${nom.isPlayer ? 'text-red-300 font-black' : 'text-zinc-200'}`}>
-                      {nom.title}
-                    </p>
-                    <p className="text-[10px] text-zinc-400 truncate uppercase tracking-wider">{nom.artist}</p>
-                  </div>
-                  {nom.isPlayer && (
-                    <span className="text-[9px] font-black uppercase tracking-wider bg-red-500/20 text-red-300 px-2 py-0.5 rounded-full border border-red-500/30">
-                      YOU
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <button
-              onClick={handleNext}
-              className="px-8 py-3 bg-white text-black hover:bg-zinc-200 font-black text-xs uppercase tracking-widest rounded-xl transition-all shadow-md transform active:scale-95"
-            >
-              Open the Golden Envelope
-            </button>
-          </div>
-        )}
-
-        {stage === 'reveal' && (
-          <div className="py-6 space-y-6">
-            <span className="text-[10px] font-mono font-black text-red-400 uppercase tracking-widest">
-              Presenting Award: {activeNom.category}
-            </span>
-            
-            <div className="p-8 rounded-3xl bg-black/60 border border-red-500/30 space-y-4">
-              <div className="text-5xl animate-bounce">✉️</div>
-              <p className="text-xs text-zinc-400 font-mono tracking-widest uppercase">
-                "And the winner is..."
-              </p>
+          {stage === 'intro' && (
+            <div className="py-5 space-y-5">
+              <div className="w-20 h-20 mx-auto rounded-full bg-red-950/50 border border-red-500/30 flex items-center justify-center shadow-inner">
+                <span className="text-3xl">🏆</span>
+              </div>
+              <div className="space-y-2">
+                <p className="text-base font-bold text-zinc-200">
+                  You have received <span className="text-red-400 font-black">{currentYearNoms.length}</span> nominations tonight!
+                </p>
+                <p className="text-xs text-zinc-400">
+                  Take your seat in the artist section as the grand broadcast begins and the Daesang trophies are presented!
+                </p>
+              </div>
               <button
                 onClick={handleNext}
-                className="px-8 py-3.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-sm uppercase tracking-wider rounded-xl shadow-xl transition-all transform active:scale-95"
+                className="w-full py-3.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-red-600/30 transition-all transform active:scale-95"
               >
-                Reveal Winner
+                Enter Ceremony Hall
               </button>
             </div>
-          </div>
-        )}
+          )}
 
-        {stage === 'finished' && (
-          <div className="py-6 space-y-6">
-            <div className="w-20 h-20 mx-auto rounded-full bg-red-950/60 border border-red-500/40 flex items-center justify-center text-3xl">
-              🎉
-            </div>
-            <div className="space-y-2">
-              <h2 className="text-2xl font-black text-white">Ceremony Concluded!</h2>
-              <p className="text-sm text-zinc-300">
-                You won <span className="text-red-400 font-black text-base">{ceremonyResults.filter(r => r.isWinner).length}</span> out of {currentYearNoms.length} awards!
-              </p>
-            </div>
+          {stage === 'nominees' && currentCategoryData && (
+            <div className="py-4 space-y-5">
+              <div className="space-y-1">
+                <span className="text-[10px] font-mono font-black text-red-400 uppercase tracking-widest bg-red-500/10 px-3 py-1 rounded-full border border-red-500/20">
+                  Category {currentCategoryIndex + 1} of {currentYearNoms.length}
+                </span>
+                <h2 className="text-lg font-black text-white mt-2">{currentCategoryData.category}</h2>
+              </div>
 
-            <div className="space-y-2 text-left max-h-60 overflow-y-auto p-2">
-              {ceremonyResults.map((res, i) => (
-                <div key={i} className="flex items-center justify-between p-3 rounded-xl bg-white/[0.03] border border-white/5 text-xs">
-                  <div>
-                    <p className="font-bold text-white">{res.category}</p>
-                    <p className="text-[10px] text-zinc-400">"{res.workTitle}"</p>
+              <div className="grid grid-cols-1 gap-2.5 text-left">
+                {currentCategoryData.nominees.map((nom, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-2xl border flex items-center gap-3 ${
+                      nom.isPlayer
+                        ? 'bg-red-950/30 border-red-500/50 shadow-lg shadow-red-500/10'
+                        : 'bg-white/[0.02] border-white/5'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-zinc-800 flex items-center justify-center font-black text-sm text-zinc-400 shrink-0 overflow-hidden">
+                      {nom.cover ? (
+                        <img src={nom.cover} alt={nom.title} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      ) : (
+                        <span>🎵</span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-sm font-bold truncate ${nom.isPlayer ? 'text-red-300 font-black' : 'text-zinc-200'}`}>
+                        {nom.title}
+                      </p>
+                      <p className="text-[10px] text-zinc-400 truncate uppercase tracking-wider">{nom.artist}</p>
+                    </div>
+                    {nom.isPlayer && (
+                      <span className="shrink-0 text-[9px] font-black uppercase tracking-wider bg-red-500/20 text-red-300 px-2 py-0.5 rounded-full border border-red-500/30">
+                        YOU
+                      </span>
+                    )}
                   </div>
-                  <span className={`px-2.5 py-1 rounded-full font-black uppercase text-[9px] ${
-                    res.isWinner ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-zinc-800 text-zinc-500'
-                  }`}>
-                    {res.isWinner ? '🏆 Winner' : 'Nominee'}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
 
-            <button
-              onClick={() => onFinish(ceremonyResults)}
-              className="px-8 py-3.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all"
-            >
-              Return to Trophy Room
-            </button>
-          </div>
-        )}
+              <button
+                onClick={handleNext}
+                className="w-full py-3.5 bg-white text-black hover:bg-zinc-200 font-black text-xs uppercase tracking-widest rounded-xl transition-all shadow-md transform active:scale-95"
+              >
+                Open the Golden Envelope
+              </button>
+            </div>
+          )}
+
+          {stage === 'reveal' && activeNom && (
+            <div className="py-5 space-y-5">
+              <span className="text-[10px] font-mono font-black text-red-400 uppercase tracking-widest block">
+                Presenting Award: {activeNom.category}
+              </span>
+
+              <div className="p-5 rounded-3xl bg-black/60 border border-red-500/30 space-y-4">
+                <div className="text-4xl animate-bounce">✉️</div>
+                <p className="text-xs text-zinc-400 font-mono tracking-widest uppercase">
+                  "And the winner is..."
+                </p>
+                <button
+                  onClick={handleNext}
+                  className="w-full py-3.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-sm uppercase tracking-wider rounded-xl shadow-xl transition-all transform active:scale-95"
+                >
+                  Reveal Winner
+                </button>
+              </div>
+            </div>
+          )}
+
+          {stage === 'finished' && (
+            <div className="py-5 space-y-5">
+              <div className="w-16 h-16 mx-auto rounded-full bg-red-950/60 border border-red-500/40 flex items-center justify-center text-2xl">
+                🎉
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-xl font-black text-white">Ceremony Concluded!</h2>
+                <p className="text-xs text-zinc-300">
+                  You won <span className="text-red-400 font-black text-sm">{ceremonyResults.filter(r => r.isWinner).length}</span> out of {currentYearNoms.length} awards!
+                </p>
+              </div>
+
+              <div className="space-y-2 text-left max-h-56 overflow-y-auto pr-1 custom-scroll">
+                {ceremonyResults.map((res, i) => (
+                  <div key={i} className="flex items-center justify-between gap-2 p-3 rounded-xl bg-white/[0.03] border border-white/5 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-white truncate">{res.category}</p>
+                      <p className="text-[10px] text-zinc-400 truncate">"{res.workTitle}"</p>
+                    </div>
+                    <span className={`shrink-0 px-2.5 py-1 rounded-full font-black uppercase text-[9px] ${
+                      res.isWinner ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-zinc-800 text-zinc-500'
+                    }`}>
+                      {res.isWinner ? '🏆 Winner' : 'Nominee'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                onClick={() => onFinish(ceremonyResults)}
+                className="w-full py-3.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all"
+              >
+                Return to Trophy Room
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

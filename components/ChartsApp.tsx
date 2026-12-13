@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ArtistProfile } from '../types';
 import { Icons, REAL_ARTISTS, MONTHS, getAdjustedPlayerFactor, SPOTIFY_CHART_AI_COVER, getAIChartCoverArt } from '../constants';
+import { getDeduplicatedRealSongs, getDeduplicatedRealAlbums, getDeduplicatedKoreanSongs, getDeduplicatedKoreanAlbums, rankCatalogForWeek, canonicalizeRealArtistName, normalizeSlug } from '../src/utils/aiChartEngine';
 import { ChevronDown, ChevronLeft, ArrowDown, ArrowUp, Check, Menu, X, ArrowLeft, Search } from 'lucide-react';
 
 interface ChartsAppProps {
@@ -207,6 +208,10 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
           const startOffset = Math.max(0, endOffset - 7);
           sFiltered = endOffset > startOffset ? filteredGains.slice(startOffset, endOffset).reduce((a, b) => a + b, 0) : 0;
           sRaw = endOffset > startOffset ? rawGains.slice(startOffset, endOffset).reduce((a, b) => a + b, 0) : 0;
+          if (sFiltered === 0 && filteredGains.length > 0) {
+            sFiltered = filteredGains.slice(-7).reduce((a, b) => a + b, 0);
+            sRaw = rawGains.slice(-7).reduce((a, b) => a + b, 0);
+          }
         } else {
           sRaw = rawGains.length > 0 ? (rawGains[rawGains.length - 1] || 0) : (s.streams || 0);
           sFiltered = (filteredGains.length > 0 && filteredGains[filteredGains.length - 1] > 0)
@@ -257,6 +262,10 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
           const startOffset = Math.max(0, endOffset - 7);
           sFiltered = endOffset > startOffset ? filteredGains.slice(startOffset, endOffset).reduce((a, b) => a + b, 0) : 0;
           sRaw = endOffset > startOffset ? rawGains.slice(startOffset, endOffset).reduce((a, b) => a + b, 0) : 0;
+          if (sFiltered === 0 && filteredGains.length > 0) {
+            sFiltered = filteredGains.slice(-7).reduce((a, b) => a + b, 0);
+            sRaw = rawGains.slice(-7).reduce((a, b) => a + b, 0);
+          }
         } else {
           sRaw = rawGains.length > 0 ? (rawGains[rawGains.length - 1] || 0) : (s.streams || 0);
           sFiltered = (filteredGains.length > 0 && filteredGains[filteredGains.length - 1] > 0)
@@ -285,118 +294,131 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
     }
 
     const aiEntries: ChartEntry[] = [];
-    const poolSize = 250;
-    const usedItemsPerArtist = new Map<string, Set<string>>();
-    const seenArtistKeys = new Set<string>();
-    const albumsCapableArtists = REAL_ARTISTS.filter(a => Array.isArray(a.albums) && a.albums.length > 0);
-    const songsCapableArtists = REAL_ARTISTS.filter(a => Array.isArray(a.songs) && a.songs.length > 0);
+    const poolSize = 220;
+    const isKor = region === 'South Korea';
+    const isCan = region === 'Canada';
+    const isUkReg = region === 'UK';
+    const isGlb = region === 'Global';
+    const weekNumber = Math.floor(dateSeed / 7);
+    const prevWeekNumber = isWeekly ? Math.max(0, weekNumber - 1) : Math.floor(Math.max(0, dateSeed - 1) / 7);
+    const chartKey = `spotify-${chartCategory}-${region.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
-    for (let i = 0; i < poolSize; i++) {
-      const songSeed = (dateSeed + i + regionKey) % 1000;
-      const sourceList = chartCategory === 'albums' ? albumsCapableArtists : songsCapableArtists;
-      const artistIndex = (i * 17 + Math.floor(dateSeed / 1) + regionKey) % sourceList.length;
-      let artistObj = sourceList[artistIndex];
-      const rank = i + 1;
+    const prevRankMap = new Map<string, number>();
 
-      if (!usedItemsPerArtist.has(artistObj.name)) {
-        usedItemsPerArtist.set(artistObj.name, new Set());
-      }
-      let used = usedItemsPerArtist.get(artistObj.name)!;
+    if (chartCategory === 'artists') {
+      const seenArtists = new Set<string>();
+      const artistPool = REAL_ARTISTS
+        .map(ra => ({ artistName: canonicalizeRealArtistName(ra.name), title: canonicalizeRealArtistName(ra.name), genreTag: 'Pop', popularity: 91 }))
+        .filter(item => {
+          const k = item.artistName.toLowerCase();
+          if (seenArtists.has(k)) return false;
+          seenArtists.add(k);
+          return true;
+        });
 
-      let title = '';
+      const prevRanked = rankCatalogForWeek(artistPool, { chartKey, weekNumber: prevWeekNumber, limit: poolSize, isUk: isUkReg, isCanada: isCan, isGlobal: isGlb, isKorea: isKor });
+      prevRanked.forEach((c, idx) => {
+        prevRankMap.set(c.item.artistName.toLowerCase(), idx + 1);
+      });
 
-      if (chartCategory === 'artists') {
-        if (seenArtistKeys.has(artistObj.name.toLowerCase())) {
-          const nextUnseen = REAL_ARTISTS.find(ra => !seenArtistKeys.has(ra.name.toLowerCase()));
-          if (!nextUnseen) continue;
-          artistObj = nextUnseen;
+      const rankedNow = rankCatalogForWeek(artistPool, { chartKey, weekNumber, limit: poolSize, isUk: isUkReg, isCanada: isCan, isGlobal: isGlb, isKorea: isKor });
+      rankedNow.forEach((c, i) => {
+        const rank = i + 1;
+        const songSeed = (dateSeed + i * 19 + regionKey) % 1000;
+        let baseStreams = config.min + Math.pow(1 - i / Math.max(1, rankedNow.length), 6.2) * (config.max - config.min);
+        baseStreams *= timeFactor * 1.4;
+        const filteredStreams = Math.floor(baseStreams * (0.95 + ((songSeed % 10) / 100)));
+        const rawStreams = Math.floor(filteredStreams * 1.085);
+        const filterRatePct = Math.round(((rawStreams - filteredStreams) / rawStreams) * 1000) / 10;
+        const prevR = prevRankMap.get(c.item.artistName.toLowerCase());
+        const streak = isWeekly
+          ? Math.min(48, Math.max(1, c.eraWeekIndex + 1))
+          : Math.min(200, Math.max(1, (c.eraWeekIndex * 7) + (dateSeed % 7) + 1));
+
+        aiEntries.push({
+          rank: 0,
+          lastRank: (prevR && prevR <= chartLimit && !c.isNewReleaseThisWeek) ? prevR : null,
+          title: c.item.artistName,
+          artistName: `${formatChartStreams(Math.floor(filteredStreams * 1.8))} Monthly Listeners`,
+          coverArt: getAIChartCoverArt(c.item.artistName, SPOTIFY_CHART_AI_COVER, c.item.artistName, false),
+          isPlayer: false,
+          peak: prevR ? Math.min(rank, prevR) : rank,
+          streak,
+          id: `ai-artist-${normalizeSlug(c.item.artistName)}`,
+          streams: filteredStreams,
+          unfilteredStreams: rawStreams,
+          filterRatePct,
+          type: 'artist',
+        });
+      });
+    } else {
+      const basePool = chartCategory === 'albums'
+        ? (isKor ? [...getDeduplicatedKoreanAlbums(), ...getDeduplicatedRealAlbums()] : getDeduplicatedRealAlbums())
+        : (isKor ? [...getDeduplicatedKoreanSongs(), ...getDeduplicatedRealSongs()] : getDeduplicatedRealSongs());
+
+      const seenPoolKeys = new Set<string>();
+      const uniquePool = basePool.filter(item => {
+        const k = `${item.artistName.toLowerCase()}::${item.title.toLowerCase()}`;
+        if (seenPoolKeys.has(k)) return false;
+        seenPoolKeys.add(k);
+        return true;
+      });
+
+      const prevRanked = rankCatalogForWeek(uniquePool, { chartKey, weekNumber: prevWeekNumber, limit: poolSize, isUk: isUkReg, isCanada: isCan, isGlobal: isGlb, isKorea: isKor });
+      prevRanked.forEach((c, idx) => {
+        prevRankMap.set(`${c.item.artistName.toLowerCase()}::${c.item.title.toLowerCase()}`, idx + 1);
+      });
+
+      const rankedNow = rankCatalogForWeek(uniquePool, { chartKey, weekNumber, limit: poolSize, isUk: isUkReg, isCanada: isCan, isGlobal: isGlb, isKorea: isKor });
+      rankedNow.forEach((c, i) => {
+        const rank = i + 1;
+        const songSeed = (dateSeed + i * 23 + regionKey) % 1000;
+        let baseStreams = 0;
+        if (region === 'Global') {
+          if (rank <= 2) baseStreams = 7900000 + (songSeed % 21) * 100000;
+          else if (rank <= 4) baseStreams = 7100000 + (songSeed % 8) * 100000;
+          else if (rank <= 9) baseStreams = 6100000 + (songSeed % 10) * 100000;
+          else if (rank <= 14) baseStreams = 5100000 + (songSeed % 10) * 100000;
+          else if (rank <= 19) baseStreams = 4600000 + (songSeed % 5) * 100000;
+          else if (rank <= 29) baseStreams = 4100000 + (songSeed % 5) * 100000;
+          else if (rank <= 49) baseStreams = 3600000 + (songSeed % 5) * 100000;
+          else if (rank <= 84) baseStreams = 2600000 + (songSeed % 10) * 100000;
+          else if (rank <= 99) baseStreams = 2100000 + (songSeed % 5) * 100000;
+          else if (rank <= 149) baseStreams = 1600000 + (songSeed % 5) * 100000;
+          else baseStreams = 1200000 + (songSeed % 4) * 100000;
+        } else {
+          const rankFactor = 1 - (i / Math.max(1, rankedNow.length));
+          baseStreams = config.min + Math.pow(rankFactor, 7.0) * (config.max - config.min);
         }
-        seenArtistKeys.add(artistObj.name.toLowerCase());
-        title = artistObj.name;
-      } else if (chartCategory === 'albums') {
-        const artistAlbums = artistObj.albums || [];
-        let unusedAlbums = artistAlbums.filter(a => !used.has(a));
-        if (unusedAlbums.length === 0) {
-          const backupArtist = albumsCapableArtists.find(ra => {
-            const raUsed = usedItemsPerArtist.get(ra.name);
-            return (ra.albums || []).some(a => !raUsed?.has(a));
-          });
-          if (backupArtist) {
-            artistObj = backupArtist;
-            if (!usedItemsPerArtist.has(artistObj.name)) {
-              usedItemsPerArtist.set(artistObj.name, new Set());
-            }
-            used = usedItemsPerArtist.get(artistObj.name)!;
-            unusedAlbums = (artistObj.albums || []).filter(a => !used.has(a));
-          }
-        }
-        const pool = unusedAlbums.length > 0 ? unusedAlbums : artistAlbums;
-        const albIdx = (Math.floor(dateSeed / 3) + i + regionKey) % pool.length;
-        title = pool[albIdx];
-        used.add(title);
-      } else {
-        const artistSongs = artistObj.songs || [];
-        let unusedSongs = artistSongs.filter(s => !used.has(s));
-        if (unusedSongs.length === 0) {
-          const backupArtist = songsCapableArtists.find(ra => {
-            const raUsed = usedItemsPerArtist.get(ra.name);
-            return (ra.songs || []).some(s => !raUsed?.has(s));
-          });
-          if (backupArtist) {
-            artistObj = backupArtist;
-            if (!usedItemsPerArtist.has(artistObj.name)) {
-              usedItemsPerArtist.set(artistObj.name, new Set());
-            }
-            used = usedItemsPerArtist.get(artistObj.name)!;
-            unusedSongs = (artistObj.songs || []).filter(s => !used.has(s));
-          }
-        }
-        const pool = unusedSongs.length > 0 ? unusedSongs : artistSongs;
-        const realSongIdx = (Math.floor(dateSeed / 3) + i + regionKey) % pool.length;
-        title = pool[realSongIdx];
-        used.add(title);
-      }
 
-      let baseStreams = 0;
-      if (region === 'Global') {
-        if (rank <= 2) baseStreams = 7900000 + (songSeed % 21) * 100000;
-        else if (rank <= 4) baseStreams = 7100000 + (songSeed % 8) * 100000;
-        else if (rank <= 9) baseStreams = 6100000 + (songSeed % 10) * 100000;
-        else if (rank <= 14) baseStreams = 5100000 + (songSeed % 10) * 100000;
-        else if (rank <= 19) baseStreams = 4600000 + (songSeed % 5) * 100000;
-        else if (rank <= 29) baseStreams = 4100000 + (songSeed % 5) * 100000;
-        else if (rank <= 49) baseStreams = 3600000 + (songSeed % 5) * 100000;
-        else if (rank <= 84) baseStreams = 2600000 + (songSeed % 10) * 100000;
-        else if (rank <= 99) baseStreams = 2100000 + (songSeed % 5) * 100000;
-        else if (rank <= 149) baseStreams = 1600000 + (songSeed % 5) * 100000;
-        else baseStreams = 1200000 + (songSeed % 4) * 100000;
-      } else {
-        const rankFactor = 1 - (i / poolSize);
-        baseStreams = config.min + Math.pow(rankFactor, 7.0) * (config.max - config.min);
-      }
+        baseStreams *= timeFactor;
+        const jitter = 0.95 + ((songSeed % 10) / 100);
+        const filteredStreams = Math.floor(baseStreams * jitter);
+        const rawStreams = Math.floor(filteredStreams * 1.085);
+        const filterRatePct = Math.round(((rawStreams - filteredStreams) / rawStreams) * 1000) / 10;
 
-      baseStreams *= timeFactor;
-      const jitter = 0.95 + ((songSeed % 10) / 100);
-      const filteredStreams = Math.floor(baseStreams * jitter);
-      const rawStreams = Math.floor(filteredStreams * 1.085);
-      const filterRatePct = Math.round(((rawStreams - filteredStreams) / rawStreams) * 1000) / 10;
-      const streak = Math.max(1, (songSeed % (isWeekly ? 24 : 90)) + 1);
-      const peak = Math.max(1, Math.min(rank, (songSeed % 50) + 1));
+        const itemKey = `${c.item.artistName.toLowerCase()}::${c.item.title.toLowerCase()}`;
+        const prevR = prevRankMap.get(itemKey);
+        const isNewEntry = c.isNewReleaseThisWeek || !prevR || prevR > chartLimit;
+        const streak = isWeekly
+          ? (isNewEntry ? 1 : Math.min(48, Math.max(1, c.eraWeekIndex + 1)))
+          : (isNewEntry ? 1 : Math.min(200, Math.max(1, (c.eraWeekIndex * 7) + (dateSeed % 7) + 1)));
 
-      aiEntries.push({
-        rank: 0,
-        lastRank: 0,
-        title,
-        artistName: chartCategory === 'artists' ? `${formatChartStreams(Math.floor(filteredStreams * 1.8))} Monthly Listeners` : artistObj.name,
-        coverArt: getAIChartCoverArt(artistObj.name, SPOTIFY_CHART_AI_COVER, title, chartCategory === 'albums'),
-        isPlayer: false,
-        peak,
-        streak,
-        id: `ai-${i}-${artistObj.name}-${title}`,
-        streams: filteredStreams,
-        unfilteredStreams: rawStreams,
-        filterRatePct,
-        type: chartCategory === 'artists' ? 'artist' : chartCategory === 'albums' ? 'album' : 'song'
+        aiEntries.push({
+          rank: 0,
+          lastRank: isNewEntry ? null : prevR!,
+          title: c.item.title,
+          artistName: c.item.artistName,
+          coverArt: getAIChartCoverArt(c.item.artistName, SPOTIFY_CHART_AI_COVER, c.item.title, chartCategory === 'albums'),
+          isPlayer: false,
+          peak: isNewEntry ? rank : Math.min(rank, prevR!),
+          streak,
+          id: `ai-${normalizeSlug(c.item.artistName)}-${normalizeSlug(c.item.title)}`,
+          streams: filteredStreams,
+          unfilteredStreams: rawStreams,
+          filterRatePct,
+          type: chartCategory === 'albums' ? 'album' : 'song'
+        });
       });
     }
 
@@ -405,15 +427,15 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
 
     return allEntries.slice(0, chartLimit).map((entry, index) => {
       const rank = index + 1;
-      let lastRank: number | null = rank;
-      const isNew = ((dateSeed + index * 13) % 17) === 0;
-      if (isNew && rank > 3) lastRank = null;
-      if (lastRank !== null) {
-        const prevSeed = (dateSeed - (isWeekly ? 7 : 1) + index + regionKey) % 1000;
-        const drift = (prevSeed % 7) - 3;
-        lastRank = Math.max(1, rank + drift);
+      if (entry.isPlayer) {
+        const lastRank = entry.streak <= 1 ? null : Math.max(1, rank + (((dateSeed + index) % 5) - 2));
+        return { ...entry, rank, lastRank, peak: Math.min(entry.peak || rank, rank) };
       }
-      return { ...entry, rank, lastRank };
+      return {
+        ...entry,
+        rank,
+        peak: entry.lastRank === null ? rank : Math.min(entry.peak || rank, rank),
+      };
     });
   }, [artist, activeChart, chartCategory, chartFrequency, chartLimit, currentTotalDays, lastFridayTotalDays, isWeekly]);
 

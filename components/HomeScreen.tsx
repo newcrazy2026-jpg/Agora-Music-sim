@@ -1,7 +1,7 @@
 
 import React, { useRef, useState, useMemo } from 'react';
 import { ArtistProfile, Song, Genre, ReleaseType, VideoType, Tweet, GrammyNomination, StudioTier, LyricDepth, ProductionTier, SongRemixVersion, RemixVersionType, deduplicateTweets } from '../types';
-import { Icons, GENRES, MONTHS, COLLAB_ARTISTS, POP_BASE_AVATAR, MORGAN_WALLEN_TOUR_POSTER, DEMI_LOVATO_TOUR_POSTER, GRAMMY_LOGO, VMA_LOGO, BBMA_LOGO, BRIT_LOGO, IHEART_LOGO, AMA_LOGO, JUNO_LOGO, MAMA_LOGO, GOLDEN_DISC_LOGO } from '../constants';
+import { Icons, GENRES, MONTHS, COLLAB_ARTISTS, POP_BASE_AVATAR, MORGAN_WALLEN_TOUR_POSTER, DEMI_LOVATO_TOUR_POSTER, GRAMMY_LOGO, VMA_LOGO, BBMA_LOGO, BRIT_LOGO, AMA_LOGO, MAMA_LOGO, GOLDEN_DISC_LOGO } from '../constants';
 import { compressImageFile } from '../src/utils/imageUtils';
 const SpotifyApp = React.lazy(() => import('./SpotifyApp'));
 const YouTubeApp = React.lazy(() => import('./YouTubeApp'));
@@ -36,9 +36,7 @@ const VMAsApp = React.lazy(() => import('./VMAsApp'));
 const VMACeremony = React.lazy(() => import('./VMACeremony'));
 const BillboardMusicAwardsApp = React.lazy(() => import('./BillboardMusicAwardsApp'));
 const BritAwardsApp = React.lazy(() => import('./BritAwardsApp'));
-const IHeartAwardsApp = React.lazy(() => import('./IHeartAwardsApp'));
 const AMAsApp = React.lazy(() => import('./AMAsApp'));
-const JunoAwardsApp = React.lazy(() => import('./JunoAwardsApp'));
 const CountryPopularityApp = React.lazy(() => import('./CountryPopularityApp'));
 const BrandDealsApp = React.lazy(() => import('./BrandDealsApp').then(m => ({ default: m.BrandDealsApp })));
 const EmailApp = React.lazy(() => import('./EmailApp').then(m => ({ default: m.EmailApp })));
@@ -178,7 +176,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     );
   }
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'label_hub' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'iheart' | 'amas' | 'juno' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'brand_deals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'label_hub' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'brand_deals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
   const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'label_hub' | 'spotify_charts' | 'apple_music_charts' | null>(null);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
   const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'other'>('hub');
@@ -4760,7 +4758,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           {activeTab === 'canadian_hot100' && <div className="h-full w-full"><BillboardApp artist={effectiveArtist} defaultView="canadianHot100" onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'uk_singles_chart' && <div className="h-full w-full"><BillboardApp artist={effectiveArtist} defaultView="ukSingles" onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'uk_albums_chart' && <div className="h-full w-full"><BillboardApp artist={effectiveArtist} defaultView="ukAlbums" onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
-          {activeTab === 'uk_chart_history' && <div className="h-full w-full"><UKChartHistoryApp artist={effectiveArtist} onBack={() => setActiveTab(awardReturnTab)} /></div>}
+          {activeTab === 'uk_chart_history' && <div className="h-full w-full"><UKChartHistoryApp artist={effectiveArtist} onBack={() => setActiveTab(awardReturnTab)} onOpenUkSingles={() => setActiveTab('uk_singles_chart')} onOpenUkAlbums={() => setActiveTab('uk_albums_chart')} /></div>}
           {activeTab === 'billboard200' && <div className="h-full w-full"><Billboard200App artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'billboard200_rap' && <div className="h-full w-full"><Billboard200App artist={effectiveArtist} genreFilter={Genre.RAP} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'canadian_albums' && <div className="h-full w-full"><Billboard200App artist={effectiveArtist} defaultView="canadianAlbums" onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
@@ -4773,9 +4771,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           {activeTab === 'vmas' && <div className="h-full w-full"><VMAsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'bbmas' && <div className="h-full w-full"><BillboardMusicAwardsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'brit' && <div className="h-full w-full"><BritAwardsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
-          {activeTab === 'iheart' && <div className="h-full w-full"><IHeartAwardsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'amas' && <div className="h-full w-full"><AMAsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
-          {activeTab === 'juno' && <div className="h-full w-full"><JunoAwardsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'mama' && <div className="h-full w-full"><MamaAwardsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'golden_disc' && <div className="h-full w-full"><GoldenDiscAwardsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
 
@@ -5232,9 +5228,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                         { id: 'vmas', name: 'MTV VMAs', subtitle: 'Video Music Awards', logo: VMA_LOGO, color: 'text-pink-400 border-pink-500/30' },
                         { id: 'bbmas', name: 'Billboard Music Awards', subtitle: 'Chart Performance Honors', logo: BBMA_LOGO, color: 'text-blue-400 border-blue-500/30' },
                         { id: 'brit', name: 'BRIT Awards', subtitle: 'British Phonographic Industry', logo: BRIT_LOGO, color: 'text-red-400 border-red-500/30' },
-                        { id: 'iheart', name: 'iHeart Awards', subtitle: 'Radio Airplay Honors', logo: IHEART_LOGO, color: 'text-rose-400 border-rose-500/30' },
                         { id: 'amas', name: 'AMAs', subtitle: 'American Music Awards', logo: AMA_LOGO, color: 'text-amber-300 border-amber-400/30' },
-                        { id: 'juno', name: 'JUNO Awards', subtitle: 'Canadian Music Awards', logo: JUNO_LOGO, color: 'text-cyan-400 border-cyan-500/30' },
                         { id: 'mama', name: 'MAMA Awards', subtitle: 'Mnet Asian Music Awards', logo: MAMA_LOGO, color: 'text-fuchsia-400 border-fuchsia-500/30' },
                         { id: 'golden_disc', name: 'Golden Disc Awards', subtitle: 'South Korea Music Awards', logo: GOLDEN_DISC_LOGO, color: 'text-yellow-400 border-yellow-500/30' }
                       ].map((show) => (
@@ -5560,9 +5554,19 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
 
       {/* Floating Toast Notification */}
       {saveFileToast && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[400px] z-50 px-4 py-3 rounded-2xl bg-indigo-600 border border-indigo-400 text-white font-black text-xs uppercase tracking-wider shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-bottom duration-300">
-          <Icons.Check size={16} className="shrink-0" />
-          <span className="truncate">{saveFileToast}</span>
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[400px] z-50 px-4 py-3 rounded-2xl bg-indigo-600 border border-indigo-400 text-white font-black text-xs uppercase tracking-wider shadow-2xl flex items-center justify-between gap-2.5 animate-in slide-in-from-bottom duration-300">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Icons.Check size={16} className="shrink-0" />
+            <span className="truncate">{saveFileToast}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss toast"
+            onClick={() => setSaveFileToast(null)}
+            className="p-1 text-white/80 hover:text-white hover:bg-white/15 rounded-full transition-colors shrink-0 cursor-pointer"
+          >
+            <Icons.Close size={14} />
+          </button>
         </div>
       )}
 

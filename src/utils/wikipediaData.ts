@@ -969,8 +969,6 @@ export const buildWikipediaPageData = (
   pushAwards(rootArtist.bbmaHistory, 'Billboard Music Awards');
   pushAwards(rootArtist.britHistory, 'BRIT Awards');
   pushAwards(rootArtist.amaHistory, 'American Music Awards');
-  pushAwards(rootArtist.iheartHistory, 'iHeartRadio Music Awards');
-  pushAwards(rootArtist.junoHistory, 'JUNO Awards');
   pushAwards(rootArtist.mamaHistory, 'MAMA Awards');
   pushAwards(rootArtist.goldenDiscHistory, 'Golden Disc Awards');
   (rootArtist.hollywoodHistory || []).forEach(h => {

@@ -11,7 +11,8 @@ const ScreenLoader: React.FC = () => (
     <div className="w-8 h-8 rounded-full border-2 border-indigo-500/20 border-t-indigo-500 animate-spin" />
   </div>
 );
-import { RADIO_STATIONS, MONTHS, AI_SONGS, AI_ARTISTS, COVERING_ARTISTS, POP_BASE_AVATAR, CHART_DATA_AVATAR, US_RADIO_UPDATER_AVATAR, MEDIABASE_POP_AVATAR, REAL_ARTISTS, TOURING_DATA_AVATAR, MERCH_CD_TEMPLATE, MERCH_VINYL_TEMPLATE, getSongCoverArt, getAlbumCoverArt, getAdjustedPlayerFactor, normalizeCountryName, UK_CHART_AI_COVER, BILLBOARD_CHART_AI_COVER, CIRCLE_CHART_LOGO, REAL_KOREAN_ARTISTS, getAIChartCoverArt, HYBE_GEFFEN_LOGO, YG_ENTERTAINMENT_LOGO, ATLANTIC_RECORDS_LOGO, REPUBLIC_RECORDS_LOGO, COLUMBIA_RECORDS_LOGO, CAPITOL_RECORDS_LOGO, RCA_RECORDS_LOGO, EPIC_RECORDS_LOGO, WMG_WARNER_MUSIC_LOGO, KOREAN_TOP_ARTISTS, APPLE_MUSIC_TWEET_LOGO, MORGAN_WALLEN_TOUR_POSTER } from './constants';
+import { RADIO_STATIONS, MONTHS, COVERING_ARTISTS, POP_BASE_AVATAR, CHART_DATA_AVATAR, US_RADIO_UPDATER_AVATAR, MEDIABASE_POP_AVATAR, REAL_ARTISTS, TOURING_DATA_AVATAR, MERCH_CD_TEMPLATE, MERCH_VINYL_TEMPLATE, getSongCoverArt, getAlbumCoverArt, getAdjustedPlayerFactor, normalizeCountryName, UK_CHART_AI_COVER, BILLBOARD_CHART_AI_COVER, CIRCLE_CHART_LOGO, REAL_KOREAN_ARTISTS, getAIChartCoverArt, HYBE_GEFFEN_LOGO, YG_ENTERTAINMENT_LOGO, ATLANTIC_RECORDS_LOGO, REPUBLIC_RECORDS_LOGO, COLUMBIA_RECORDS_LOGO, CAPITOL_RECORDS_LOGO, RCA_RECORDS_LOGO, EPIC_RECORDS_LOGO, WMG_WARNER_MUSIC_LOGO, KOREAN_TOP_ARTISTS, APPLE_MUSIC_TWEET_LOGO, MORGAN_WALLEN_TOUR_POSTER } from './constants';
+import { getDeduplicatedRealSongs, getDeduplicatedRealAlbums, getDeduplicatedKoreanSongs, getDeduplicatedKoreanAlbums, rankCatalogForWeek, canonicalizeRealArtistName, normalizeSlug } from './src/utils/aiChartEngine';
 import { MERCH_STORE_TEMPLATES } from './components/merch/MerchTemplates';
 import { 
   onAuthStateChanged, 
@@ -392,6 +393,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
                   return {
                     ...e,
                     isPlayer: false,
+                    weeksOnChart: typeof e.weeksOnChart === 'number' && e.weeksOnChart > 50 ? 50 : e.weeksOnChart,
                     coverArt: getCachedAiCover(e.artistName, defaultAiCover, e.title, true)
                   };
                 }
@@ -408,6 +410,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
                   return {
                     ...e,
                     isPlayer: false,
+                    weeksOnChart: typeof e.weeksOnChart === 'number' && e.weeksOnChart > 50 ? 50 : e.weeksOnChart,
                     coverArt: getCachedAiCover(e.artistName, defaultAiCover, e.title, false)
                   };
                 }
@@ -1167,7 +1170,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     canadianAlbumsHistory: normalizeChartHistory(raw.canadianAlbumsHistory, true, BILLBOARD_CHART_AI_COVER),
     circleDigitalHistory: normalizeChartHistory(raw.circleDigitalHistory, false, CIRCLE_CHART_LOGO),
     circleAlbumHistory: normalizeChartHistory(raw.circleAlbumHistory, true, CIRCLE_CHART_LOGO),
-    lastBillboardUpdateDay: Number(raw.lastBillboardUpdateDay) || totalDays,
+    lastBillboardUpdateDay: Math.min(totalDays, Number(raw.lastBillboardUpdateDay) || totalDays),
     playlistPlacements: Array.isArray(raw.playlistPlacements) ? raw.playlistPlacements.filter((x: any) => x && typeof x === 'object') : [],
     merch: Array.isArray(raw.merch) ? raw.merch.filter((x: any) => x && typeof x === 'object') : [],
     tours: Array.isArray(raw.tours) ? raw.tours.filter((x: any) => x && typeof x === 'object') : [],
@@ -1236,6 +1239,8 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     evergreenCatalogDailyRoyalties: Number(raw.evergreenCatalogDailyRoyalties) || 0,
     albumItunesPrices: (raw.albumItunesPrices && typeof raw.albumItunesPrices === 'object') ? raw.albumItunesPrices : {},
     lastItunesChartRanks: (raw.lastItunesChartRanks && typeof raw.lastItunesChartRanks === 'object') ? raw.lastItunesChartRanks : {},
+    stationheadData: raw.stationheadData || undefined,
+    mediaAppearances: Array.isArray(raw.mediaAppearances) ? raw.mediaAppearances.filter((x: any) => x && typeof x === 'object') : [],
   };
 
   if ((raw as any)._isMinimalFallback === true) {
@@ -2172,184 +2177,110 @@ const App: React.FC = () => {
     const genreOffset = genreFilter ? genreFilter.length * 13 : 0;
     const ukOffset = isUk ? 79 : 0;
     const canadaOffset = isCanada ? 173 : 0;
-
-    // Distinct Canadian market song pool weighted toward Canadian superstars and Canada-dominant tracks
-    const canadianSongPool: { name: string; song: string }[] = [];
-    if (isCanada) {
-      const canadianFavoriteNames = new Set([
-        'Drake', 'The Weeknd', 'Justin Bieber', 'Tate McRae', 'Shawn Mendes', 'Carly Rae Jepsen',
-        'Avril Lavigne', 'Shania Twain', 'Celine Dion', 'Michael Bublé', 'PARTYNEXTDOOR', 'Daniel Caesar',
-        'Morgan Wallen', 'Zach Bryan', 'Noah Kahan', 'Taylor Swift', 'Sabrina Carpenter', 'Billie Eilish',
-        'Chappell Roan', 'Benson Boone', 'Hozier', 'Gracie Abrams', 'Olivia Rodrigo', 'Teddy Swims',
-        'SZA', 'Post Malone', 'Kendrick Lamar', 'Travis Scott', 'Dua Lipa', 'Lady Gaga'
-      ]);
-      const prioritized: { name: string; song: string; weight: number }[] = [];
-      REAL_ARTISTS.forEach((ra, aIdx) => {
-        const isCanFav = canadianFavoriteNames.has(ra.name);
-        const isNativeCan = ra.name === 'Drake' || ra.name === 'The Weeknd' || ra.name === 'Justin Bieber' || ra.name === 'Tate McRae';
-        (ra.songs || []).forEach((sTitle, sIdx) => {
-          const hash = (sTitle.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) * 19 + aIdx * 31 + weekNumber * 11 + sIdx * 7) % 100;
-          const weight = (isNativeCan ? 85 : isCanFav ? 45 : 0) + hash;
-          prioritized.push({ name: ra.name, song: sTitle, weight });
-        });
-      });
-      prioritized.sort((a, b) => b.weight - a.weight);
-      prioritized.forEach(p => canadianSongPool.push({ name: p.name, song: p.song }));
-    }
-    
     const isGlobalChart = isGlobal || isGlobalExclUs;
-    const aiPoolSize = isKorea ? 35 : isGenreChart ? 75 : isGlobalChart ? 230 : 120;
-    const usedSongsPerArtist = new Map<string, Set<string>>();
-    const allKoreanRealSongs: { name: string; song: string }[] = [];
-    const seenKoreanSongKeys = new Set<string>();
-    KOREAN_TOP_ARTISTS.forEach(ka => {
-      const k = `${ka.name.toLowerCase()}::${ka.song.toLowerCase()}`;
-      if (!seenKoreanSongKeys.has(k)) {
-        seenKoreanSongKeys.add(k);
-        allKoreanRealSongs.push({ name: ka.name, song: ka.song });
+    const limit = isKorea ? 25 : isGlobalChart ? 200 : 100;
+    const chartKey = isKorea
+      ? 'korea'
+      : isCanada
+        ? 'canada'
+        : genreFilter
+          ? `genre-${String(genreFilter).toLowerCase().replace(/[^a-z0-9]/g, '')}`
+          : isGlobal
+            ? 'global'
+            : isGlobalExclUs
+              ? 'globalexclus'
+              : isUk
+                ? 'uk'
+                : 'hot100';
+
+    const prevByArtistTitle = new Map<string, BillboardEntry>();
+    const excludedKeys = new Set<string>();
+    prevEntryMap.forEach((e) => {
+      if (!e || e.isPlayer) return;
+      const canonArtist = canonicalizeRealArtistName(e.artistName || '').toLowerCase();
+      const tLower = String(e.title || '').trim().toLowerCase();
+      if (!canonArtist || !tLower) return;
+      const k = `${canonArtist}::${tLower}`;
+      prevByArtistTitle.set(k, e);
+      if ((e.weeksOnChart || 0) >= 50) {
+        excludedKeys.add(k);
       }
     });
-    REAL_KOREAN_ARTISTS.forEach(ka => {
-      (ka.songs || []).forEach(songTitle => {
-        const k = `${ka.name.toLowerCase()}::${songTitle.toLowerCase()}`;
-        if (!seenKoreanSongKeys.has(k)) {
-          seenKoreanSongKeys.add(k);
-          allKoreanRealSongs.push({ name: ka.name, song: songTitle });
-        }
-      });
+
+    const sourceSongPool = isKorea ? getDeduplicatedKoreanSongs() : getDeduplicatedRealSongs();
+    const aiPoolSize = isKorea ? 30 : isGenreChart ? 110 : isGlobalChart ? 225 : 120;
+    const rankedCandidates = rankCatalogForWeek(sourceSongPool, {
+      chartKey,
+      weekNumber,
+      limit: aiPoolSize,
+      genreFilter,
+      isUk,
+      isCanada,
+      isGlobal: isGlobalChart,
+      isKorea,
+      excludedKeys,
     });
 
-    let aiSuccessCount = 0;
-    
-    // Improved loop: ensure we don't skip points ranks and always fill the slots using real songs only
-    for (let i = 0; aiSuccessCount < aiPoolSize; i++) {
-      let entryArtistName = '';
-      let title = '';
+    const seenAiKeys = new Set<string>();
+    rankedCandidates.forEach((candidate, pointsRank) => {
+      const { item, isNewReleaseThisWeek } = candidate;
+      const itemKey = `${item.artistName.toLowerCase()}::${item.title.toLowerCase()}`;
+      if (seenAiKeys.has(itemKey)) return;
+      seenAiKeys.add(itemKey);
 
+      const songId = `ai-bb-song-${chartKey}-${normalizeSlug(item.artistName)}-${normalizeSlug(item.title)}`;
+      const prevEntry = prevEntryMap.get(songId) || prevByArtistTitle.get(itemKey);
+      if (prevEntry && (prevEntry.weeksOnChart || 0) >= 50) return;
+
+      const poolLimit = isKorea ? 25 : isGenreChart ? 100 : isGlobalChart ? 200 : 100;
+      const rankFactor = Math.max(0, 1 - (pointsRank / Math.max(1, poolLimit)));
+
+      let targetPoints = 0;
       if (isKorea) {
-        const krEntry = allKoreanRealSongs[(i + weekNumber) % allKoreanRealSongs.length];
-        entryArtistName = krEntry.name;
-        title = krEntry.song;
-      } else if (isCanada && canadianSongPool.length > 0) {
-        const caEntry = canadianSongPool[i % canadianSongPool.length];
-        entryArtistName = caEntry.name;
-        title = caEntry.song;
+        targetPoints = 6.0 + (140 - 6.0) * Math.pow(rankFactor, 3.0);
+      } else if (isGenreChart) {
+        targetPoints = 4.5 + (110 - 4.5) * Math.pow(rankFactor, 3.0);
+      } else if (isGlobal) {
+        targetPoints = 95.0 + (950 - 95.0) * Math.pow(rankFactor, 3.4);
+      } else if (isGlobalExclUs) {
+        targetPoints = 60.0 + (620 - 60.0) * Math.pow(rankFactor, 3.4);
+      } else if (isCanada) {
+        targetPoints = 3.5 + (56 - 3.5) * Math.pow(rankFactor, 3.2);
       } else {
-        const realArtistIndex = ((i * 17) + Math.floor(dayCount / 4) + (genreOffset || 0) + ukOffset) % REAL_ARTISTS.length;
-        const realArtist = REAL_ARTISTS[realArtistIndex];
-        entryArtistName = realArtist.name;
-
-        if (!usedSongsPerArtist.has(realArtist.name)) {
-          usedSongsPerArtist.set(realArtist.name, new Set());
-        }
-        const used = usedSongsPerArtist.get(realArtist.name)!;
-
-        const artistSongs = (realArtist.songs || []).filter((s: string) => Boolean(s));
-        const unusedSongs = artistSongs.filter((s: string) => !used.has(s));
-
-        if (unusedSongs.length > 0) {
-          const songPoolIdx = (weekNumber + i) % unusedSongs.length;
-          title = unusedSongs[songPoolIdx];
-          used.add(title);
-        } else {
-          // Pick another real artist that still has unused real songs
-          const fallbackArtist = REAL_ARTISTS.find(ra => {
-            const raUsed = usedSongsPerArtist.get(ra.name);
-            return (ra.songs || []).some(s => !raUsed?.has(s));
-          });
-          if (fallbackArtist) {
-            if (!usedSongsPerArtist.has(fallbackArtist.name)) {
-              usedSongsPerArtist.set(fallbackArtist.name, new Set());
-            }
-            const fbUsed = usedSongsPerArtist.get(fallbackArtist.name)!;
-            const fbUnused = (fallbackArtist.songs || []).filter(s => !fbUsed.has(s));
-            title = fbUnused[(weekNumber + i) % fbUnused.length];
-            fbUsed.add(title);
-            entryArtistName = fallbackArtist.name;
-          } else if (artistSongs.length > 0) {
-            title = artistSongs[(weekNumber + i) % artistSongs.length];
-          }
-        }
+        const maxPoints = isUk ? 340 : 420;
+        const minP = isUk ? 22.0 : 30.0;
+        targetPoints = minP + (maxPoints - minP) * Math.pow(rankFactor, 3.2);
       }
 
-      const realArtist = { name: entryArtistName };
+      if (!isGenreChart && !isKorea && !isCanada && pointsRank < 50) {
+        targetPoints += (50 - pointsRank) * (isGlobal ? 4.5 : isGlobalExclUs ? 3.0 : 1.5);
+      }
 
-      const pointsRank = aiSuccessCount;
-      const songId = `ai-bb-song-${isKorea ? 'korea' : isCanada ? `canada-${entryArtistName.toLowerCase().replace(/[^a-z0-9]/g, '')}-${title.toLowerCase().replace(/[^a-z0-9]/g, '')}` : genreFilter || (isGlobal ? 'global' : isGlobalExclUs ? 'globalexclus' : isUk ? 'uk' : 'all')}-${pointsRank}`;
-      const isFriday = true; 
-      const isNewRelease = isFriday && ((pointsRank + weekNumber) % 40 === 0); 
-      
-       // Realistic and beautiful AI points curves scaling perfectly to the bottom of the Hot 100 / Global 200 / genre charts.
-       const poolLimit = isKorea ? 25 : isGenreChart ? 100 : isGlobalChart ? 200 : 100;
-       
-       let targetPoints = 0;
-       if (isKorea) {
-         const maxPoints = 140;
-         const minPoints = 6.0;
-         const exponent = 3.0;
-         const rankFactor = Math.max(0, 1 - (pointsRank / poolLimit));
-         targetPoints = minPoints + (maxPoints - minPoints) * Math.pow(rankFactor, exponent);
-       } else if (isGenreChart) {
-         const maxPoints = 110;
-         const minPoints = 4.5;
-         const exponent = 3.0;
-         const rankFactor = Math.max(0, 1 - (pointsRank / poolLimit));
-         targetPoints = minPoints + (maxPoints - minPoints) * Math.pow(rankFactor, exponent);
-       } else if (isGlobal) {
-         const maxPoints = 950;
-         const minPoints = 95.0;
-         const exponent = 3.4;
-         const rankFactor = Math.max(0, 1 - (pointsRank / poolLimit));
-         targetPoints = minPoints + (maxPoints - minPoints) * Math.pow(rankFactor, exponent);
-       } else if (isGlobalExclUs) {
-         const maxPoints = 620;
-         const minPoints = 60.0;
-         const exponent = 3.4;
-         const rankFactor = Math.max(0, 1 - (pointsRank / poolLimit));
-         targetPoints = minPoints + (maxPoints - minPoints) * Math.pow(rankFactor, exponent);
-       } else if (isCanada) {
-         const maxPoints = 56;
-         const minPoints = 3.5;
-         const exponent = 3.2;
-         const rankFactor = Math.max(0, 1 - (pointsRank / poolLimit));
-         targetPoints = minPoints + (maxPoints - minPoints) * Math.pow(rankFactor, exponent);
-       } else {
-         const maxPoints = isUk ? 340 : 420;
-         const minPoints = isUk ? 22.0 : 30.0;
-         const exponent = 3.2;
-         const rankFactor = Math.max(0, 1 - (pointsRank / poolLimit));
-         targetPoints = minPoints + (maxPoints - minPoints) * Math.pow(rankFactor, exponent);
-       }
+      if (isNewReleaseThisWeek || !prevEntry) {
+        targetPoints *= 1.08;
+      }
 
-       if (!isGenreChart && !isKorea && !isCanada && pointsRank < 50) {
-         // Boost Top 50 slightly to keep competition fierce for the top spots
-         targetPoints += (50 - pointsRank) * (isGlobal ? 4.5 : isGlobalExclUs ? 3.0 : 1.5);
-       }
+      const fluctuation =
+        Math.sin((weekNumber * 0.5) + (pointsRank * 0.7) + genreOffset + ukOffset + canadaOffset) *
+        (isKorea ? 2.0 : isCanada ? 1.4 : isGenreChart ? 1.5 : isGlobal ? 12.0 : isGlobalExclUs ? 8.0 : isUk ? 4.5 : 6.0);
+      const randomness =
+        ((dayCount + pointsRank * 23 + genreOffset + ukOffset + canadaOffset) % 1000) *
+        (isKorea ? 0.008 : isCanada ? 0.005 : isGenreChart ? 0.005 : isGlobal ? 0.03 : isGlobalExclUs ? 0.02 : isUk ? 0.012 : 0.015);
+      const floorPoints = isKorea ? 5.0 : isCanada ? 3.0 : isGenreChart ? 4.0 : isGlobal ? 90.0 : isGlobalExclUs ? 58.0 : isUk ? 18.0 : 25.0;
+      const points = Math.max(floorPoints, targetPoints + fluctuation + randomness);
 
-       if (isNewRelease) {
-         targetPoints *= 1.25; // Debut week boost
-       }
-       
-       const fluctuation = Math.sin((weekNumber * 0.5) + (pointsRank * 0.7) + genreOffset + ukOffset + canadaOffset) * (isKorea ? 2.0 : isCanada ? 1.8 : isGenreChart ? 1.5 : isGlobal ? 12.0 : isGlobalExclUs ? 8.0 : isUk ? 4.5 : 6.0);
-       const randomness = ((dayCount + pointsRank * 23 + genreOffset + ukOffset + canadaOffset) % 1000) * (isKorea ? 0.008 : isCanada ? 0.006 : isGenreChart ? 0.005 : isGlobal ? 0.03 : isGlobalExclUs ? 0.02 : isUk ? 0.012 : 0.015);
-       const minPoints = isKorea ? 5.0 : isCanada ? 3.0 : isGenreChart ? 4.0 : isGlobal ? 90.0 : isGlobalExclUs ? 58.0 : isUk ? 18.0 : 25.0; 
-       const points = Math.max(minPoints, targetPoints + fluctuation + randomness);
-      
-      // Breakdown points (Simulated for AI logic)
-      // Streams (68% avg), Radio (27% avg), Sales (5% avg) - Global 200, Global Excl. U.S., Korea, and Canada have 0 radio
       const sFactor = isKorea ? 0.85 : isCanada ? 0.90 : isGenreChart ? 0.92 : isGlobalChart ? 0.98 : 0.68;
       const rFactor = (isKorea || isGlobalChart || isCanada) ? 0.0 : isGenreChart ? 0.05 : 0.27;
       const saFactor = isKorea ? 0.15 : isCanada ? 0.10 : isGenreChart ? 0.03 : isGlobalChart ? 0.02 : 0.05;
-      
+
       const streamPoints = points * sFactor;
       const radioPoints = points * rFactor;
       const salesPoints = points * saFactor;
-      
-      // Total points as sum of simulated components
       const totalPoints = streamPoints + radioPoints + salesPoints;
-      
-      // Simulated realistic breakdown metrics
-      const simWeeklyStreams = Math.round(isGlobalChart ? (streamPoints * 650000) : isUk ? (streamPoints * 51428) : isCanada ? (streamPoints * 25000) : isKorea ? (streamPoints * 45000) : (streamPoints * 195000));
+
+      const simWeeklyStreams = Math.round(
+        isGlobalChart ? (streamPoints * 650000) : isUk ? (streamPoints * 51428) : isCanada ? (streamPoints * 25000) : isKorea ? (streamPoints * 45000) : (streamPoints * 195000)
+      );
       const simPaidStreams = Math.round(simWeeklyStreams * 0.62);
       const simAdStreams = Math.round(simWeeklyStreams * 0.28);
       const simVideoStreams = Math.round(simWeeklyStreams * 0.10);
@@ -2373,106 +2304,95 @@ const App: React.FC = () => {
         radioPct: Math.round((radioPoints / Math.max(0.1, totalPoints)) * 100),
         salesPct: Math.round((salesPoints / Math.max(0.1, totalPoints)) * 100),
         combinedVersionsCount: (pointsRank % 7 === 0) ? 2 : 0,
-        versionsList: (pointsRank % 7 === 0) ? [`${title} (Sped Up)`, `${title} (Acoustic)`] : []
+        versionsList: (pointsRank % 7 === 0) ? [`${item.title} (Sped Up)`, `${item.title} (Acoustic)`] : []
       };
 
-      const prevEntry = prevEntryMap.get(songId);
-      const historical = getHistoricalData(songId);
-      
+      // Comeback-as-NEW rule: if AI entry was NOT on last week's chart (new release OR returning after exit), reset to NEW (lastWeek: null, weeksOnChart: 1)
+      const isFreshOrComeback = !prevEntry;
+
       aiEntries.push({
         rank: 0,
-        lastWeek: prevEntry ? prevEntry.rank : null,
-        peak: historical ? historical.peak : (isGlobalChart ? 200 : 100),
-        weeksOnChart: (historical && prevEntry) ? (historical.weeksOnChart + 1) : 1,
+        lastWeek: isFreshOrComeback ? null : prevEntry.rank,
+        peak: isFreshOrComeback ? limit : (prevEntry.peak || limit),
+        weeksOnChart: isFreshOrComeback ? 1 : Math.min(50, (prevEntry.weeksOnChart || 1) + 1),
         songId,
-        title,
-        artistName: realArtist.name,
-        coverArt: getAIChartCoverArt(realArtist.name, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, title, false),
+        title: item.title,
+        artistName: item.artistName,
+        coverArt: getAIChartCoverArt(item.artistName, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, item.title, false),
         isPlayer: false,
         points: totalPoints,
-        debutPosition: historical ? historical.debutPosition : 0,
-        peakDate: historical ? historical.peakDate : weekDate,
+        debutPosition: isFreshOrComeback ? 0 : (prevEntry.debutPosition || prevEntry.rank),
+        peakDate: isFreshOrComeback ? weekDate : (prevEntry.peakDate || weekDate),
         breakdown: aiBreakdown
       });
-      
-      aiSuccessCount++;
-    }
+    });
 
     const allSorted = [...playerEntries, ...aiEntries].sort((a, b) => {
       const pointsDiff = b.points - a.points;
       if (Math.abs(pointsDiff) > 0.001) return pointsDiff;
 
-      // Tiebreaker 1: Pure Streaming Volume
       const streamsA = a.breakdown?.weeklyStreams || 0;
       const streamsB = b.breakdown?.weeklyStreams || 0;
       if (streamsB !== streamsA) return streamsB - streamsA;
 
-      // Tiebreaker 2: Pure Sales Volume
       const salesA = a.breakdown?.weeklySales || 0;
       const salesB = b.breakdown?.weeklySales || 0;
       if (salesB !== salesA) return salesB - salesA;
 
-      // Tiebreaker 3: Radio Impressions
       const radioA = a.breakdown?.weeklyRadioImpressions || 0;
       const radioB = b.breakdown?.weeklyRadioImpressions || 0;
       if (radioB !== radioA) return radioB - radioA;
 
-      // Tiebreaker 4: Alphabetical / Deterministic Title Fallback
       return String(a.title || '').localeCompare(String(b.title || ''));
     });
-    const limit = isKorea ? 25 : isGlobalChart ? 200 : 100;
+
     const finalChartEntries: BillboardEntry[] = [];
+    const usedFinalKeys = new Set<string>();
     let potentialPos = 1;
 
     for (let i = 0; i < allSorted.length && finalChartEntries.length < limit; i++) {
       const entry = allSorted[i];
-      
-      // Standard Billboard Recurrent Rules applied during sorting to determine final rank
+
       const isRecurrent20 = entry.isPlayer && entry.weeksOnChart >= 20 && potentialPos > (isKorea ? 20 : isGlobalChart ? 100 : 50);
       const isRecurrent52 = entry.isPlayer && entry.weeksOnChart >= 52 && potentialPos > (isKorea ? 10 : isGlobalChart ? 50 : 25);
 
       if (isRecurrent20 || isRecurrent52) {
-        potentialPos++; // Increment rank skip counter
-        continue; 
+        potentialPos++;
+        continue;
       }
 
       const rank = finalChartEntries.length + 1;
       const debutPosition = entry.debutPosition === 0 ? rank : entry.debutPosition;
       const peak = Math.min(entry.peak === 0 ? limit : entry.peak, rank);
       const peakDate = rank < (entry.peak || (limit + 1)) ? weekDate : entry.peakDate;
-      
+
+      usedFinalKeys.add(`${canonicalizeRealArtistName(entry.artistName).toLowerCase()}::${entry.title.toLowerCase()}`);
       finalChartEntries.push({ ...entry, rank, debutPosition, peak, peakDate });
       potentialPos++;
     }
 
-    // Ensure chart is ALWAYS completely filled to exactly `limit` entries using real songs only
+    // Ensure chart is ALWAYS completely filled to `limit` unique real entries
     let padIndex = 0;
-    while (finalChartEntries.length < limit) {
+    while (finalChartEntries.length < limit && padIndex < sourceSongPool.length) {
+      const padItem = sourceSongPool[padIndex];
+      padIndex++;
+      const padKey = `${padItem.artistName.toLowerCase()}::${padItem.title.toLowerCase()}`;
+      if (usedFinalKeys.has(padKey) || excludedKeys.has(padKey)) continue;
+      usedFinalKeys.add(padKey);
+
       const rank = finalChartEntries.length + 1;
-      let padArtistName = '';
-      let title = '';
-      if (isKorea) {
-        const krEntry = allKoreanRealSongs[padIndex % allKoreanRealSongs.length];
-        padArtistName = krEntry.name;
-        title = krEntry.song;
-      } else {
-        const ra = REAL_ARTISTS[padIndex % REAL_ARTISTS.length];
-        padArtistName = ra.name;
-        const raSongs = ra.songs || [];
-        title = raSongs[Math.floor(padIndex / REAL_ARTISTS.length) % Math.max(1, raSongs.length)] || raSongs[0] || '';
-      }
-      const songId = `ai-chart-fill-${isKorea ? 'korea' : isCanada ? 'canada' : genreFilter || (isGlobal ? 'global' : isGlobalExclUs ? 'globalexclus' : isUk ? 'uk' : 'hot100')}-${rank}`;
+      const songId = `ai-bb-song-${chartKey}-${normalizeSlug(padItem.artistName)}-${normalizeSlug(padItem.title)}`;
       const pts = Math.max(1, (limit - rank + 1) * (isKorea ? 4 : isCanada ? 0.45 : 0.8));
 
       finalChartEntries.push({
         rank,
-        lastWeek: rank < limit ? rank + 1 : null,
+        lastWeek: null,
         peak: rank,
         weeksOnChart: 1,
         songId,
-        title,
-        artistName: padArtistName,
-        coverArt: getAIChartCoverArt(padArtistName, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, title, false),
+        title: padItem.title,
+        artistName: padItem.artistName,
+        coverArt: getAIChartCoverArt(padItem.artistName, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, padItem.title, false),
         isPlayer: false,
         points: pts,
         debutPosition: rank,
@@ -2497,7 +2417,6 @@ const App: React.FC = () => {
           versionsList: []
         }
       });
-      padIndex++;
     }
 
     return { weekDate, entries: finalChartEntries.slice(0, limit) };
@@ -2769,94 +2688,73 @@ const App: React.FC = () => {
 
     const aiEntries: Billboard200Entry[] = [];
     const weekNumber = Math.floor(dayCount / 7);
-    const genreOffset = genreFilter ? genreFilter.length * 17 : 0;
-    
-    const allCompetitorAlbums: { realArtist: any, albumName: string, isAIGen?: boolean }[] = [];
-    const seenRealAlbums = new Set<string>();
-    REAL_ARTISTS.forEach(artistObj => {
-      (artistObj.albums || []).forEach(album => {
-        const key = `${artistObj.name.toLowerCase()}::${album.toLowerCase()}`;
-        if (!seenRealAlbums.has(key)) {
-          seenRealAlbums.add(key);
-          allCompetitorAlbums.push({ realArtist: artistObj, albumName: album });
-        }
-      });
+    const limit = isUk ? 100 : isCanada ? 100 : 200;
+    const chartKey = isCanada
+      ? 'canada'
+      : isUk
+        ? 'uk'
+        : genreFilter
+          ? `genre-${String(genreFilter).toLowerCase().replace(/[^a-z0-9]/g, '')}`
+          : 'bb200';
+    const albumRegionPrefix = isCanada ? 'ai-canada-album' : isUk ? 'ai-uk-album' : 'ai-bb200-album';
+
+    const prevByArtistTitle = new Map<string, Billboard200Entry>();
+    const excludedKeys = new Set<string>();
+    prevEntryMap.forEach((e) => {
+      if (!e || e.isPlayer) return;
+      const canonArtist = canonicalizeRealArtistName(e.artistName || '').toLowerCase();
+      const tLower = String(e.title || '').trim().toLowerCase();
+      if (!canonArtist || !tLower) return;
+      const k = `${canonArtist}::${tLower}`;
+      prevByArtistTitle.set(k, e);
+      if ((e.weeksOnChart || 0) >= 50) {
+        excludedKeys.add(k);
+      }
     });
 
-    // If needed for 250-pool variety, reuse existing real albums without synthetic titles
-    const baseAlbumCount = allCompetitorAlbums.length;
-    let realAlbumWrapIdx = 0;
-    while (allCompetitorAlbums.length < 250 && baseAlbumCount > 0) {
-      const src = allCompetitorAlbums[realAlbumWrapIdx % baseAlbumCount];
-      allCompetitorAlbums.push({
-        realArtist: src.realArtist,
-        albumName: src.albumName,
-        isAIGen: true
-      });
-      realAlbumWrapIdx++;
-    }
+    const allRealAlbums = getDeduplicatedRealAlbums();
+    const rankedAlbums = rankCatalogForWeek(allRealAlbums, {
+      chartKey,
+      weekNumber,
+      limit: 250,
+      genreFilter,
+      isUk,
+      isCanada,
+      excludedKeys,
+    });
 
-    const canadianAlbumFavorites = new Set([
-      'Drake', 'The Weeknd', 'Justin Bieber', 'Tate McRae', 'Shawn Mendes', 'Carly Rae Jepsen',
-      'Avril Lavigne', 'Shania Twain', 'Celine Dion', 'Michael Bublé', 'PARTYNEXTDOOR', 'Daniel Caesar',
-      'Morgan Wallen', 'Zach Bryan', 'Noah Kahan', 'Taylor Swift', 'Sabrina Carpenter', 'Billie Eilish',
-      'Chappell Roan', 'Benson Boone', 'Hozier', 'Gracie Abrams', 'Olivia Rodrigo', 'Teddy Swims',
-      'SZA', 'Post Malone', 'Kendrick Lamar', 'Travis Scott', 'Dua Lipa', 'Lady Gaga'
-    ]);
+    const getB200TargetSalesBand = (p: number) => {
+      if (p <= 2) return { min: 150000, max: 250000, bStart: 1, bEnd: 2 };
+      if (p <= 4) return { min: 93000, max: 125000, bStart: 3, bEnd: 4 };
+      if (p <= 9) return { min: 65000, max: 92000, bStart: 5, bEnd: 9 };
+      if (p <= 14) return { min: 52000, max: 65000, bStart: 10, bEnd: 14 };
+      if (p <= 19) return { min: 41000, max: 52000, bStart: 15, bEnd: 19 };
+      if (p <= 29) return { min: 35000, max: 40000, bStart: 20, bEnd: 29 };
+      if (p <= 39) return { min: 29000, max: 35000, bStart: 30, bEnd: 39 };
+      if (p <= 59) return { min: 25000, max: 29000, bStart: 40, bEnd: 59 };
+      if (p <= 79) return { min: 22000, max: 25000, bStart: 60, bEnd: 79 };
+      if (p <= 99) return { min: 18000, max: 22000, bStart: 80, bEnd: 99 };
+      if (p <= 119) return { min: 16000, max: 18000, bStart: 100, bEnd: 119 };
+      if (p <= 149) return { min: 14100, max: 16000, bStart: 120, bEnd: 149 };
+      if (p <= 184) return { min: 12600, max: 14000, bStart: 150, bEnd: 184 };
+      if (p <= 200) return { min: 10000, max: 12500, bStart: 185, bEnd: 200 };
+      const scale = Math.max(0.5, 1 - (p - 200) / 100);
+      return { min: Math.floor(6500 * scale), max: Math.floor(9900 * scale), bStart: 201, bEnd: 250 };
+    };
 
-    const sortedCompetitorAlbums = allCompetitorAlbums.map((item, idx) => {
-      const titleHash = item.albumName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-      const artistIndex = item.isAIGen ? (idx % 30) + 15 : REAL_ARTISTS.indexOf(item.realArtist);
-      if (isCanada) {
-        const isNativeCan = item.realArtist.name === 'Drake' || item.realArtist.name === 'The Weeknd' || item.realArtist.name === 'Justin Bieber' || item.realArtist.name === 'Tate McRae';
-        const isCanFav = canadianAlbumFavorites.has(item.realArtist.name);
-        const caFluctuation = Math.sin((weekNumber * 0.85 + titleHash * 1.3 + 211)) * 65;
-        const caHashBonus = ((titleHash * 17 + idx * 29 + weekNumber * 13) % 95);
-        const canBonus = (isNativeCan ? 180 : isCanFav ? 80 : 0) + caHashBonus;
-        const baseScore = 180 - (artistIndex * 11) + canBonus + caFluctuation - (item.isAIGen ? 45 : 0);
-        return { ...item, score: baseScore };
-      }
-      const ukBonus = isUk ? ((titleHash * 13 + idx * 17) % 60) : 0;
-      const fluctuation = Math.sin((weekNumber + titleHash) * 0.5) * 40;
-      const baseScore = 200 - (artistIndex * 15) + fluctuation + ukBonus + genreOffset;
-      return { ...item, score: baseScore };
-    }).sort((a, b) => b.score - a.score);
+    const seenAlbumKeys = new Set<string>();
+    rankedAlbums.forEach((candidate, i) => {
+      const { item } = candidate;
+      const itemKey = `${item.artistName.toLowerCase()}::${item.title.toLowerCase()}`;
+      if (seenAlbumKeys.has(itemKey)) return;
+      seenAlbumKeys.add(itemKey);
 
-    const usedAlbumIds = new Set<string>();
-    sortedCompetitorAlbums.forEach((item, i) => {
-      const realArtist = item.realArtist;
-      const title = item.albumName;
-      const albumRegionPrefix = isCanada ? 'ai-canada-album' : isUk ? 'ai-uk-album' : 'ai-bb200-album';
-      let albumId = `${albumRegionPrefix}-${realArtist.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-      if (usedAlbumIds.has(albumId)) {
-        albumId = `${albumId}-${i}`;
-      }
-      usedAlbumIds.add(albumId);
+      const albumId = `${albumRegionPrefix}-${normalizeSlug(item.artistName)}-${normalizeSlug(item.title)}`;
+      const prevEntry = prevEntryMap.get(albumId) || prevByArtistTitle.get(itemKey);
+      if (prevEntry && (prevEntry.weeksOnChart || 0) >= 50) return;
 
-      const titleHash = title.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-      const isNewRelease = (titleHash + weekNumber) % 8 === 0;
-
+      const titleHash = item.title.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
       const pos = i + 1;
-      
-      const getB200TargetSalesBand = (p: number) => {
-        if (p <= 2) return { min: 150000, max: 250000, bStart: 1, bEnd: 2 };
-        if (p <= 4) return { min: 93000, max: 125000, bStart: 3, bEnd: 4 };
-        if (p <= 9) return { min: 65000, max: 92000, bStart: 5, bEnd: 9 };
-        if (p <= 14) return { min: 52000, max: 65000, bStart: 10, bEnd: 14 };
-        if (p <= 19) return { min: 41000, max: 52000, bStart: 15, bEnd: 19 };
-        if (p <= 29) return { min: 35000, max: 40000, bStart: 20, bEnd: 29 };
-        if (p <= 39) return { min: 29000, max: 35000, bStart: 30, bEnd: 39 };
-        if (p <= 59) return { min: 25000, max: 29000, bStart: 40, bEnd: 59 };
-        if (p <= 79) return { min: 22000, max: 25000, bStart: 60, bEnd: 79 };
-        if (p <= 99) return { min: 18000, max: 22000, bStart: 80, bEnd: 99 };
-        if (p <= 119) return { min: 16000, max: 18000, bStart: 100, bEnd: 119 };
-        if (p <= 149) return { min: 14100, max: 16000, bStart: 120, bEnd: 149 };
-        if (p <= 184) return { min: 12600, max: 14000, bStart: 150, bEnd: 184 };
-        if (p <= 200) return { min: 10000, max: 12500, bStart: 185, bEnd: 200 };
-        const scale = Math.max(0.5, 1 - (p - 200) / 100);
-        return { min: Math.floor(6500 * scale), max: Math.floor(9900 * scale), bStart: 201, bEnd: 250 };
-      };
-
       const band = getB200TargetSalesBand(pos);
       let min = band.min;
       let max = band.max;
@@ -2874,21 +2772,19 @@ const App: React.FC = () => {
       } else if (isGenreChart) {
         min = Math.floor(min * 0.75);
         max = Math.floor(max * 0.75);
-        if (min < 2500) min = 2500; 
+        if (min < 2500) min = 2500;
       }
 
       const bRange = Math.max(1, bEnd - bStart);
       const relPos = (bEnd - pos) / bRange;
-      const jitter = (((dayCount * 7 + i * 13) % 100) / 100) * 0.15;
-      const seed = Math.max(0, Math.min(1, (relPos * 0.85) + jitter)); 
+      const jitter = (((dayCount * 7 + i * 13 + titleHash) % 100) / 100) * 0.15;
+      const seed = Math.max(0, Math.min(1, (relPos * 0.85) + jitter));
       let finalActivity = Math.floor(min + (seed * (max - min)));
-
-      // Strictly enforce user specified boundary: lowest number is the lowest it can sell, highest number is highest
       finalActivity = Math.max(min, Math.min(max, finalActivity));
 
-      const sales = Math.floor(finalActivity * (0.05 + (Math.random() * 0.15)));
+      const sales = Math.floor(finalActivity * (0.05 + (((titleHash + weekNumber) % 15) / 100)));
       const teaUnits = Math.floor(sales * 0.15);
-      const pureSales = sales - teaUnits;
+      const pureSales = Math.max(0, sales - teaUnits);
       const seaUnits = Math.max(0, finalActivity - sales);
       const simStreams = seaUnits * (isUk ? 1200 : isCanada ? 1300 : 1600);
       const totalUnits = Math.max(1, finalActivity);
@@ -2907,18 +2803,17 @@ const App: React.FC = () => {
         trackCount: 12 + ((titleHash % 8) || 0)
       };
 
-      const prevEntry = prevEntryMap.get(albumId);
-      const historical = getHistoricalData(albumId);
+      const isFreshOrComeback = !prevEntry;
 
       aiEntries.push({
         rank: 0,
-        lastWeek: prevEntry ? prevEntry.rank : null,
-        peak: historical ? historical.peak : 200,
-        weeksOnChart: (historical && prevEntry) ? (historical.weeksOnChart + 1) : 1,
+        lastWeek: isFreshOrComeback ? null : prevEntry.rank,
+        peak: isFreshOrComeback ? limit : (prevEntry.peak || limit),
+        weeksOnChart: isFreshOrComeback ? 1 : Math.min(50, (prevEntry.weeksOnChart || 1) + 1),
         albumId,
-        title,
-        artistName: realArtist.name,
-        coverArt: getAIChartCoverArt(realArtist.name, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, title, true),
+        title: item.title,
+        artistName: item.artistName,
+        coverArt: getAIChartCoverArt(item.artistName, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, item.title, true),
         isPlayer: false,
         activity: finalActivity,
         sales: pureSales,
@@ -2927,43 +2822,43 @@ const App: React.FC = () => {
       });
     });
 
-    const limit = isUk ? 100 : isCanada ? 100 : 200;
     const all = [...playerAlbums, ...aiEntries].sort((a, b) => {
       const actDiff = b.activity - a.activity;
       if (Math.abs(actDiff) > 0.001) return actDiff;
 
-      // Tiebreaker 1: Pure Album Sales
       const salesA = (a.sales || a.breakdown?.pureAlbumSales || 0);
       const salesB = (b.sales || b.breakdown?.pureAlbumSales || 0);
       if (salesB !== salesA) return salesB - salesA;
 
-      // Tiebreaker 2: Streaming Equivalent Album (SEA) units
       const seaA = (a.breakdown?.seaUnits || a.breakdown?.weeklyStreams || 0);
       const seaB = (b.breakdown?.seaUnits || b.breakdown?.weeklyStreams || 0);
       if (seaB !== seaA) return seaB - seaA;
 
-      // Tiebreaker 3: Track Equivalent Album (TEA) units
       const teaA = (a.breakdown?.teaUnits || 0);
       const teaB = (b.breakdown?.teaUnits || 0);
       if (teaB !== teaA) return teaB - teaA;
 
-      // Tiebreaker 4: Alphabetical / Deterministic Fallback
       return String(a.title || '').localeCompare(String(b.title || ''));
     });
+
+    const usedFinalAlbumKeys = new Set<string>();
     const topChart = all.slice(0, limit).map((entry, idx) => {
       const rank = idx + 1;
       const peak = Math.min(entry.peak === 0 ? limit : entry.peak, rank);
+      usedFinalAlbumKeys.add(`${canonicalizeRealArtistName(entry.artistName).toLowerCase()}::${entry.title.toLowerCase()}`);
       return { ...entry, rank, peak };
     });
 
-    // Ensure Billboard 200 / UK Albums / Canadian Albums / Genre 200 is ALWAYS filled to exactly `limit` entries with real albums
     let padIndex = 0;
-    while (topChart.length < limit && allCompetitorAlbums.length > 0) {
+    while (topChart.length < limit && padIndex < allRealAlbums.length) {
+      const padItem = allRealAlbums[padIndex];
+      padIndex++;
+      const padKey = `${padItem.artistName.toLowerCase()}::${padItem.title.toLowerCase()}`;
+      if (usedFinalAlbumKeys.has(padKey) || excludedKeys.has(padKey)) continue;
+      usedFinalAlbumKeys.add(padKey);
+
       const rank = topChart.length + 1;
-      const fallbackItem = allCompetitorAlbums[padIndex % allCompetitorAlbums.length];
-      const realArtist = fallbackItem.realArtist;
-      const title = fallbackItem.albumName;
-      const albumId = `ai-bb200-fallback-${rank}`;
+      const albumId = `${albumRegionPrefix}-${normalizeSlug(padItem.artistName)}-${normalizeSlug(padItem.title)}`;
       let units = Math.max(500, (limit - rank + 1) * 60);
       if (!isUk && !isCanada && !isGenreChart && rank <= 200) {
         if (rank >= 185) units = Math.floor(10000 + ((200 - rank) / 15) * 2500);
@@ -2975,13 +2870,13 @@ const App: React.FC = () => {
 
       topChart.push({
         rank,
-        lastWeek: rank < limit ? rank + 1 : null,
+        lastWeek: null,
         peak: rank,
         weeksOnChart: 1,
         albumId,
-        title,
-        artistName: realArtist.name,
-        coverArt: getAIChartCoverArt(realArtist.name, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, title, true),
+        title: padItem.title,
+        artistName: padItem.artistName,
+        coverArt: getAIChartCoverArt(padItem.artistName, isUk ? UK_CHART_AI_COVER : BILLBOARD_CHART_AI_COVER, padItem.title, true),
         isPlayer: false,
         activity: units,
         sales: Math.round(units * 0.1),
@@ -3000,7 +2895,6 @@ const App: React.FC = () => {
           trackCount: 12
         }
       });
-      padIndex++;
     }
 
     return { weekDate, entries: topChart.slice(0, limit) };
@@ -3012,22 +2906,28 @@ const App: React.FC = () => {
     const prevChart = history.length > 0 ? history[history.length - 1] : null;
 
     const prevEntryMap = new Map<string, BillboardEntry>();
+    const prevAiByKey = new Map<string, BillboardEntry>();
+    const excludedKeys = new Set<string>();
     if (prevChart && Array.isArray(prevChart.entries)) {
       for (const e of prevChart.entries) {
-        if (e && e.songId) prevEntryMap.set(e.songId, e);
+        if (!e) continue;
+        if (e.songId) prevEntryMap.set(e.songId, e);
+        if (!e.isPlayer) {
+          const canon = `${canonicalizeRealArtistName(e.artistName || '').toLowerCase()}::${String(e.title || '').trim().toLowerCase()}`;
+          prevAiByKey.set(canon, e);
+          if ((e.weeksOnChart || 0) >= 50) excludedKeys.add(canon);
+        }
       }
     }
 
-    const latestHistoricalMap = new Map<string, BillboardEntry>();
+    const latestPlayerMap = new Map<string, BillboardEntry>();
     for (let i = 0; i < history.length; i++) {
       const hEntries = history[i]?.entries;
       if (!Array.isArray(hEntries)) continue;
       for (const entry of hEntries) {
-        if (entry && entry.songId) latestHistoricalMap.set(entry.songId, entry);
+        if (entry && entry.songId && entry.isPlayer) latestPlayerMap.set(entry.songId, entry);
       }
     }
-
-    const getHistorical = (id: string) => latestHistoricalMap.get(id) || null;
 
     const playerEntries: BillboardEntry[] = (artist.songs || [])
       .filter(s => s.status === 'Released')
@@ -3037,7 +2937,7 @@ const App: React.FC = () => {
         const zombieMultiplier = hasZombie ? 1.55 : 1.0;
         const indexScore = Math.floor((streams * 19 + 500000) * zombieMultiplier);
 
-        const hist = getHistorical(s.id);
+        const hist = latestPlayerMap.get(s.id) || null;
         const prevEntry = prevEntryMap.get(s.id);
         const weeksOnChart = (hist ? hist.weeksOnChart : 0) + 1;
 
@@ -3057,80 +2957,92 @@ const App: React.FC = () => {
         };
       });
 
-    const circleSongPool: { name: string; song: string }[] = [];
-    const seenCircleSongs = new Set<string>();
-    KOREAN_TOP_ARTISTS.forEach(ka => {
-      const k = `${ka.name.toLowerCase()}::${ka.song.toLowerCase()}`;
-      if (!seenCircleSongs.has(k)) {
-        seenCircleSongs.add(k);
-        circleSongPool.push({ name: ka.name, song: ka.song });
-      }
-    });
-    REAL_KOREAN_ARTISTS.forEach(ka => {
-      (ka.songs || []).forEach(songTitle => {
-        const k = `${ka.name.toLowerCase()}::${songTitle.toLowerCase()}`;
-        if (!seenCircleSongs.has(k)) {
-          seenCircleSongs.add(k);
-          circleSongPool.push({ name: ka.name, song: songTitle });
-        }
-      });
+    const krSongs = getDeduplicatedKoreanSongs();
+    const intlSongs = getDeduplicatedRealSongs();
+    const seenPoolKeys = new Set<string>(krSongs.map(k => `${k.artistName.toLowerCase()}::${k.title.toLowerCase()}`));
+    const circleCombinedPool = [
+      ...krSongs,
+      ...intlSongs.filter(s => !seenPoolKeys.has(`${s.artistName.toLowerCase()}::${s.title.toLowerCase()}`))
+    ];
+
+    const weekNumber = Math.floor(dayCount / 7);
+    const rankedCircleSongs = rankCatalogForWeek(circleCombinedPool, {
+      chartKey: 'circle-digital',
+      weekNumber,
+      limit: 240,
+      isKorea: true,
+      excludedKeys,
     });
 
     const aiEntries: BillboardEntry[] = [];
+    const seenAiKeys = new Set<string>();
     const dateSeed = currentDay + currentMonth * 31 + currentYear * 365;
-    for (let i = 0; i < 250; i++) {
-      const comp = circleSongPool[i % circleSongPool.length];
+    rankedCircleSongs.forEach((candidate, i) => {
+      const { item, isNewReleaseThisWeek } = candidate;
+      const itemKey = `${item.artistName.toLowerCase()}::${item.title.toLowerCase()}`;
+      if (seenAiKeys.has(itemKey)) return;
+      seenAiKeys.add(itemKey);
+
+      const songId = `ai-circle-d-${normalizeSlug(item.artistName)}-${normalizeSlug(item.title)}`;
+      const prevEntry = prevEntryMap.get(songId) || prevAiByKey.get(itemKey);
+      if (prevEntry && (prevEntry.weeksOnChart || 0) >= 50) return;
+
       const songSeed = (dateSeed + i * 7) % 1000;
-      const rankFactor = 1 - (i / 250);
-      const score = Math.floor(1200000 + Math.pow(rankFactor, 3.8) * 27000000 + (songSeed % 50000));
-      const songId = `ai-circle-d-${i}`;
-      const hist = getHistorical(songId);
-      const prevEntry = prevEntryMap.get(songId);
+      const rankFactor = Math.max(0, 1 - (i / 240));
+      let score = Math.floor(1200000 + Math.pow(rankFactor, 3.8) * 27000000 + (songSeed % 50000));
+      if (isNewReleaseThisWeek) score = Math.floor(score * 1.06);
+
+      const isFreshOrComeback = !prevEntry;
       aiEntries.push({
         rank: 0,
-        lastWeek: prevEntry ? prevEntry.rank : null,
-        peak: hist ? hist.peak : 0,
-        weeksOnChart: (hist ? hist.weeksOnChart : 0) + 1,
+        lastWeek: isFreshOrComeback ? null : prevEntry.rank,
+        peak: isFreshOrComeback ? 0 : (prevEntry.peak || 0),
+        weeksOnChart: isFreshOrComeback ? 1 : Math.min(50, (prevEntry.weeksOnChart || 1) + 1),
         songId,
-        title: comp.song,
-        artistName: comp.name,
-        coverArt: getAIChartCoverArt(comp.name, CIRCLE_CHART_LOGO),
+        title: item.title,
+        artistName: item.artistName,
+        coverArt: getAIChartCoverArt(item.artistName, CIRCLE_CHART_LOGO, item.title, false),
         isPlayer: false,
         points: score,
-        debutPosition: hist ? hist.debutPosition : 0,
-        peakDate: hist ? hist.peakDate : weekDate,
+        debutPosition: isFreshOrComeback ? 0 : (prevEntry.debutPosition || prevEntry.rank),
+        peakDate: isFreshOrComeback ? weekDate : (prevEntry.peakDate || weekDate),
       });
-    }
+    });
 
     const all = [...playerEntries, ...aiEntries].sort((a, b) => b.points - a.points);
+    const usedFinalKeys = new Set<string>();
     const finalEntries: BillboardEntry[] = all.slice(0, 200).map((entry, idx) => {
       const rank = idx + 1;
       const debutPosition = entry.debutPosition === 0 ? rank : entry.debutPosition;
       const peak = Math.min(entry.peak === 0 ? 200 : entry.peak, rank);
       const peakDate = rank < (entry.peak || 201) ? weekDate : entry.peakDate;
+      usedFinalKeys.add(`${canonicalizeRealArtistName(entry.artistName).toLowerCase()}::${entry.title.toLowerCase()}`);
       return { ...entry, rank, debutPosition, peak, peakDate };
     });
 
-    // Ensure strictly 200 entries are always filled
     let padIndex = 0;
-    while (finalEntries.length < 200) {
+    while (finalEntries.length < 200 && padIndex < circleCombinedPool.length) {
+      const comp = circleCombinedPool[padIndex];
+      padIndex++;
+      const padKey = `${comp.artistName.toLowerCase()}::${comp.title.toLowerCase()}`;
+      if (usedFinalKeys.has(padKey) || excludedKeys.has(padKey)) continue;
+      usedFinalKeys.add(padKey);
+
       const rank = finalEntries.length + 1;
-      const comp = circleSongPool[padIndex % circleSongPool.length];
       finalEntries.push({
         rank,
-        lastWeek: rank < 200 ? rank + 1 : null,
+        lastWeek: null,
         peak: rank,
         weeksOnChart: 1,
-        songId: `ai-circle-d-pad-${rank}`,
-        title: comp.song,
-        artistName: comp.name,
-        coverArt: getAIChartCoverArt(comp.name, CIRCLE_CHART_LOGO),
+        songId: `ai-circle-d-${normalizeSlug(comp.artistName)}-${normalizeSlug(comp.title)}`,
+        title: comp.title,
+        artistName: comp.artistName,
+        coverArt: getAIChartCoverArt(comp.artistName, CIRCLE_CHART_LOGO, comp.title, false),
         isPlayer: false,
         points: Math.max(500000, 2000000 - rank * 7500),
         debutPosition: rank,
         peakDate: weekDate,
       });
-      padIndex++;
     }
 
     return { weekDate, entries: finalEntries.slice(0, 200) };
@@ -3142,22 +3054,28 @@ const App: React.FC = () => {
     const prevChart = history.length > 0 ? history[history.length - 1] : null;
 
     const prevEntryMap = new Map<string, Billboard200Entry>();
+    const prevAiByKey = new Map<string, Billboard200Entry>();
+    const excludedKeys = new Set<string>();
     if (prevChart && Array.isArray(prevChart.entries)) {
       for (const e of prevChart.entries) {
-        if (e && e.albumId) prevEntryMap.set(e.albumId, e);
+        if (!e) continue;
+        if (e.albumId) prevEntryMap.set(e.albumId, e);
+        if (!e.isPlayer) {
+          const canon = `${canonicalizeRealArtistName(e.artistName || '').toLowerCase()}::${String(e.title || '').trim().toLowerCase()}`;
+          prevAiByKey.set(canon, e);
+          if ((e.weeksOnChart || 0) >= 50) excludedKeys.add(canon);
+        }
       }
     }
 
-    const latestHistoricalMap = new Map<string, Billboard200Entry>();
+    const latestPlayerMap = new Map<string, Billboard200Entry>();
     for (let i = 0; i < history.length; i++) {
       const hEntries = history[i]?.entries;
       if (!Array.isArray(hEntries)) continue;
       for (const entry of hEntries) {
-        if (entry && entry.albumId) latestHistoricalMap.set(entry.albumId, entry);
+        if (entry && entry.albumId && entry.isPlayer) latestPlayerMap.set(entry.albumId, entry);
       }
     }
-
-    const getHistorical = (id: string) => latestHistoricalMap.get(id) || null;
 
     const playerProjects = (artist.songs || [])
       .filter(s => s.status === 'Released' && s.projectTitle && isAlbumReleased(artist.songs, s.projectTitle, currentYear, currentMonth, currentDay, true))
@@ -3176,7 +3094,7 @@ const App: React.FC = () => {
         const shipments = Math.floor(baseSales * physicalMult);
 
         if (!acc[albumKey]) {
-          const hist = getHistorical(albumKey);
+          const hist = latestPlayerMap.get(albumKey) || null;
           const prevEntry = prevEntryMap.get(albumKey);
           acc[albumKey] = {
             rank: 0,
@@ -3191,7 +3109,6 @@ const App: React.FC = () => {
             activity: shipments,
             sales: shipments,
             label: "AGORA KOREA / DOMESTIC",
-            debutPosition: hist ? hist.peak : 0,
           };
         }
         return acc;
@@ -3199,79 +3116,91 @@ const App: React.FC = () => {
 
     const playerList = Object.values(playerProjects);
 
-    const circleAlbumPool: { name: string; album: string; albumSales: number }[] = [];
-    const seenCircleAlbums = new Set<string>();
-    KOREAN_TOP_ARTISTS.forEach(ka => {
-      const k = `${ka.name.toLowerCase()}::${ka.album.toLowerCase()}`;
-      if (!seenCircleAlbums.has(k)) {
-        seenCircleAlbums.add(k);
-        circleAlbumPool.push({ name: ka.name, album: ka.album, albumSales: ka.albumSales });
-      }
-    });
-    REAL_KOREAN_ARTISTS.forEach(ka => {
-      (ka.albums || []).forEach(albumTitle => {
-        const k = `${ka.name.toLowerCase()}::${albumTitle.toLowerCase()}`;
-        if (!seenCircleAlbums.has(k)) {
-          seenCircleAlbums.add(k);
-          circleAlbumPool.push({ name: ka.name, album: albumTitle, albumSales: 850000 });
-        }
-      });
+    const krAlbums = getDeduplicatedKoreanAlbums();
+    const intlAlbums = getDeduplicatedRealAlbums();
+    const seenKrAlbumKeys = new Set<string>(krAlbums.map(k => `${k.artistName.toLowerCase()}::${k.title.toLowerCase()}`));
+    const circleCombinedAlbums = [
+      ...krAlbums,
+      ...intlAlbums.filter(a => !seenKrAlbumKeys.has(`${a.artistName.toLowerCase()}::${a.title.toLowerCase()}`))
+    ];
+
+    const weekNumber = Math.floor(dayCount / 7);
+    const rankedCircleAlbums = rankCatalogForWeek(circleCombinedAlbums, {
+      chartKey: 'circle-album',
+      weekNumber,
+      limit: 140,
+      isKorea: true,
+      excludedKeys,
     });
 
     const aiAlbums: Billboard200Entry[] = [];
+    const seenAiKeys = new Set<string>();
     const dateSeed = currentDay + currentMonth * 31 + currentYear * 365;
-    for (let i = 0; i < 150; i++) {
-      const comp = circleAlbumPool[i % circleAlbumPool.length];
+    rankedCircleAlbums.forEach((candidate, i) => {
+      const { item, isNewReleaseThisWeek } = candidate;
+      const itemKey = `${item.artistName.toLowerCase()}::${item.title.toLowerCase()}`;
+      if (seenAiKeys.has(itemKey)) return;
+      seenAiKeys.add(itemKey);
+
+      const albumId = `ai-circle-a-${normalizeSlug(item.artistName)}-${normalizeSlug(item.title)}`;
+      const prevEntry = prevEntryMap.get(albumId) || prevAiByKey.get(itemKey);
+      if (prevEntry && (prevEntry.weeksOnChart || 0) >= 50) return;
+
       const albumSeed = (dateSeed + i * 11) % 1000;
-      const rankFactor = 1 - (i / 150);
-      const sales = Math.floor(25000 + Math.pow(rankFactor, 4.2) * comp.albumSales + (albumSeed % 5000));
-      const albumId = `ai-circle-a-${i}`;
-      const hist = getHistorical(albumId);
-      const prevEntry = prevEntryMap.get(albumId);
+      const rankFactor = Math.max(0, 1 - (i / 140));
+      let sales = Math.floor(25000 + Math.pow(rankFactor, 4.2) * (item.albumSalesHint || 850000) + (albumSeed % 5000));
+      if (isNewReleaseThisWeek) sales = Math.floor(sales * 1.08);
+
+      const isFreshOrComeback = !prevEntry;
       aiAlbums.push({
         rank: 0,
-        lastWeek: prevEntry ? prevEntry.rank : null,
-        peak: hist ? hist.peak : 0,
-        weeksOnChart: (hist ? hist.weeksOnChart : 0) + 1,
+        lastWeek: isFreshOrComeback ? null : prevEntry.rank,
+        peak: isFreshOrComeback ? 100 : (prevEntry.peak || 100),
+        weeksOnChart: isFreshOrComeback ? 1 : Math.min(50, (prevEntry.weeksOnChart || 1) + 1),
         albumId,
-        title: comp.album,
-        artistName: comp.name,
-        coverArt: getAIChartCoverArt(comp.name, CIRCLE_CHART_LOGO),
+        title: item.title,
+        artistName: item.artistName,
+        coverArt: getAIChartCoverArt(item.artistName, CIRCLE_CHART_LOGO, item.title, true),
         activity: sales,
         sales,
         isPlayer: false,
-        label: "CIRCLE DOMESTIC",
+        label: item.isKorean ? "CIRCLE DOMESTIC" : "CIRCLE GLOBAL",
       });
-    }
+    });
 
     const all = [...playerList, ...aiAlbums].sort((a, b) => b.activity - a.activity);
+    const usedFinalKeys = new Set<string>();
     const finalEntries: Billboard200Entry[] = all.slice(0, 100).map((entry, idx) => {
       const rank = idx + 1;
       const peak = Math.min(entry.peak === 0 ? 100 : entry.peak, rank);
+      usedFinalKeys.add(`${canonicalizeRealArtistName(entry.artistName).toLowerCase()}::${entry.title.toLowerCase()}`);
       return { ...entry, rank, peak };
     });
 
-    // Ensure strictly 100 entries are always filled
     let padIndex = 0;
-    while (finalEntries.length < 100) {
+    while (finalEntries.length < 100 && padIndex < circleCombinedAlbums.length) {
+      const comp = circleCombinedAlbums[padIndex];
+      padIndex++;
+      const padKey = `${comp.artistName.toLowerCase()}::${comp.title.toLowerCase()}`;
+      if (usedFinalKeys.has(padKey) || excludedKeys.has(padKey)) continue;
+      usedFinalKeys.add(padKey);
+
       const rank = finalEntries.length + 1;
-      const comp = circleAlbumPool[padIndex % circleAlbumPool.length];
       const sales = Math.max(10000, 150000 - rank * 1200);
       finalEntries.push({
         rank,
-        lastWeek: rank < 100 ? rank + 1 : null,
+        lastWeek: null,
         peak: rank,
         weeksOnChart: 1,
-        albumId: `ai-circle-a-pad-${rank}`,
-        title: comp.album,
-        artistName: comp.name,
-        coverArt: getAIChartCoverArt(comp.name, CIRCLE_CHART_LOGO),
+        albumId: `ai-circle-a-${normalizeSlug(comp.artistName)}-${normalizeSlug(comp.title)}`,
+        title: comp.title,
+        artistName: comp.artistName,
+        coverArt: getAIChartCoverArt(comp.artistName, CIRCLE_CHART_LOGO, comp.title, true),
         activity: sales,
         sales,
         isPlayer: false,
-        label: "CIRCLE DOMESTIC",
+        label: comp.isKorean ? "CIRCLE DOMESTIC" : "CIRCLE GLOBAL",
       });
-      padIndex++;
     }
 
     return { weekDate, entries: finalEntries.slice(0, 100) };
@@ -3361,31 +3290,43 @@ const App: React.FC = () => {
           updatedArtist.circleAlbumHistory = safeChartList(() => generateCircleAlbumChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay));
           needsUpdate = true;
         }
+        const latestMainHot100Date = updatedArtist.billboardHistory?.[updatedArtist.billboardHistory.length - 1]?.weekDate;
         const latestCanHot100 = artist.canadianHot100History?.[artist.canadianHot100History.length - 1];
-        const isStaleCanHot100 = !artist.canadianHot100History || artist.canadianHot100History.length === 0 || Boolean(
+        const isStaleCanHot100 = !artist.canadianHot100History || artist.canadianHot100History.length === 0 || (
+          Boolean(latestMainHot100Date && latestCanHot100?.weekDate && latestCanHot100.weekDate !== latestMainHot100Date)
+        ) || Boolean(
           Array.isArray(latestCanHot100?.entries) &&
-          latestCanHot100.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
+          latestCanHot100.entries.some(e => Boolean(e) && !e.isPlayer && (
+            (typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-')) ||
+            (e.weeksOnChart || 0) > 50
+          ))
         );
         if (isStaleCanHot100) {
-          const freshList = safeChartList(() => generateBillboardChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, false, false, false, true));
+          const freshList = safeChartList(() => generateBillboardChart(updatedArtist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, false, false, false, true));
           if (freshList.length > 0) {
-            updatedArtist.canadianHot100History = (artist.canadianHot100History && artist.canadianHot100History.length > 1)
+            updatedArtist.canadianHot100History = (artist.canadianHot100History && artist.canadianHot100History.length > 1 && latestCanHot100?.weekDate === latestMainHot100Date)
               ? [...artist.canadianHot100History.slice(0, -1), freshList[0]]
-              : freshList;
+              : [...(artist.canadianHot100History || []), freshList[0]].slice(-120);
             needsUpdate = true;
           }
         }
+        const latestMainBB200Date = updatedArtist.billboard200History?.[updatedArtist.billboard200History.length - 1]?.weekDate;
         const latestCanAlbums = artist.canadianAlbumsHistory?.[artist.canadianAlbumsHistory.length - 1];
-        const isStaleCanAlbums = !artist.canadianAlbumsHistory || artist.canadianAlbumsHistory.length === 0 || Boolean(
+        const isStaleCanAlbums = !artist.canadianAlbumsHistory || artist.canadianAlbumsHistory.length === 0 || (
+          Boolean(latestMainBB200Date && latestCanAlbums?.weekDate && latestCanAlbums.weekDate !== latestMainBB200Date)
+        ) || Boolean(
           Array.isArray(latestCanAlbums?.entries) &&
-          latestCanAlbums.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
+          latestCanAlbums.entries.some(e => Boolean(e) && !e.isPlayer && (
+            (typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-')) ||
+            (e.weeksOnChart || 0) > 50
+          ))
         );
         if (isStaleCanAlbums) {
-          const freshList = safeChartList(() => generateBillboard200Chart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, true));
+          const freshList = safeChartList(() => generateBillboard200Chart(updatedArtist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, true));
           if (freshList.length > 0) {
-            updatedArtist.canadianAlbumsHistory = (artist.canadianAlbumsHistory && artist.canadianAlbumsHistory.length > 1)
+            updatedArtist.canadianAlbumsHistory = (artist.canadianAlbumsHistory && artist.canadianAlbumsHistory.length > 1 && latestCanAlbums?.weekDate === latestMainBB200Date)
               ? [...artist.canadianAlbumsHistory.slice(0, -1), freshList[0]]
-              : freshList;
+              : [...(artist.canadianAlbumsHistory || []), freshList[0]].slice(-120);
             needsUpdate = true;
           }
         }
@@ -3487,27 +3428,39 @@ const App: React.FC = () => {
       const historyCircleAlbum = (profile.circleAlbumHistory && profile.circleAlbumHistory.length > 0)
         ? profile.circleAlbumHistory
         : safeChartList(() => generateCircleAlbumChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay));
+      const latestMainHot100Date = history?.[history.length - 1]?.weekDate;
       const latestImportedCanHot100 = profile.canadianHot100History?.[profile.canadianHot100History.length - 1];
-      const isStaleImportedCanHot100 = !profile.canadianHot100History || profile.canadianHot100History.length === 0 || Boolean(
+      const isStaleImportedCanHot100 = !profile.canadianHot100History || profile.canadianHot100History.length === 0 || (
+        Boolean(latestMainHot100Date && latestImportedCanHot100?.weekDate && latestImportedCanHot100.weekDate !== latestMainHot100Date)
+      ) || Boolean(
         Array.isArray(latestImportedCanHot100?.entries) &&
-        latestImportedCanHot100.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-'))
+        latestImportedCanHot100.entries.some(e => Boolean(e) && !e.isPlayer && (
+          (typeof e.songId === 'string' && e.songId.startsWith('ai-bb-song-all-')) ||
+          (e.weeksOnChart || 0) > 50
+        ))
       );
       const historyCanadianHot100 = !isStaleImportedCanHot100
         ? profile.canadianHot100History!
-        : (profile.canadianHot100History && profile.canadianHot100History.length > 1)
+        : (profile.canadianHot100History && profile.canadianHot100History.length > 1 && latestImportedCanHot100?.weekDate === latestMainHot100Date)
           ? [...profile.canadianHot100History.slice(0, -1), ...safeChartList(() => generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, true))]
-          : safeChartList(() => generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, true));
+          : [...(profile.canadianHot100History || []), ...safeChartList(() => generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, true))].slice(-120);
 
+      const latestMainBB200Date = history200?.[history200.length - 1]?.weekDate;
       const latestImportedCanAlbums = profile.canadianAlbumsHistory?.[profile.canadianAlbumsHistory.length - 1];
-      const isStaleImportedCanAlbums = !profile.canadianAlbumsHistory || profile.canadianAlbumsHistory.length === 0 || Boolean(
+      const isStaleImportedCanAlbums = !profile.canadianAlbumsHistory || profile.canadianAlbumsHistory.length === 0 || (
+        Boolean(latestMainBB200Date && latestImportedCanAlbums?.weekDate && latestImportedCanAlbums.weekDate !== latestMainBB200Date)
+      ) || Boolean(
         Array.isArray(latestImportedCanAlbums?.entries) &&
-        latestImportedCanAlbums.entries.some(e => Boolean(e) && !e.isPlayer && typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-'))
+        latestImportedCanAlbums.entries.some(e => Boolean(e) && !e.isPlayer && (
+          (typeof e.albumId === 'string' && e.albumId.startsWith('ai-bb200-album-')) ||
+          (e.weeksOnChart || 0) > 50
+        ))
       );
       const historyCanadianAlbums = !isStaleImportedCanAlbums
         ? profile.canadianAlbumsHistory!
-        : (profile.canadianAlbumsHistory && profile.canadianAlbumsHistory.length > 1)
+        : (profile.canadianAlbumsHistory && profile.canadianAlbumsHistory.length > 1 && latestImportedCanAlbums?.weekDate === latestMainBB200Date)
           ? [...profile.canadianAlbumsHistory.slice(0, -1), ...safeChartList(() => generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, true))]
-          : safeChartList(() => generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, true));
+          : [...(profile.canadianAlbumsHistory || []), ...safeChartList(() => generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, true))].slice(-120);
 
       const cleanedProfile: ArtistProfile = {
         ...profile,
@@ -3960,7 +3913,9 @@ const App: React.FC = () => {
     const isFriday = dayOfWeekOfNextDay === 5;
 
     // ALIGN WITH BILLBOARD FRIDAY: Charts update strictly on Fridays (matching real-life Friday tracking/chart updates)
-    const shouldUpdateBillboard = isFriday && (totalDaysElapsed > artist.lastBillboardUpdateDay);
+    const nextChartWeekDate = `${MONTHS[nextMonth] || 'Jan'} ${nextDay}, ${nextYear}`;
+    const latestMainWeekDate = artist.billboardHistory?.[artist.billboardHistory.length - 1]?.weekDate;
+    const shouldUpdateBillboard = isFriday && (totalDaysElapsed > artist.lastBillboardUpdateDay || latestMainWeekDate !== nextChartWeekDate);
 
     if (shouldUpdateBillboard) {
       addNotification('Charts Updated', 'The Billboard charts have been updated for the new week!', 'Chart');
@@ -3975,17 +3930,13 @@ const App: React.FC = () => {
       if (nextMonth === 2) addNotification('BBMA Submissions Open', 'The Billboard Music Awards submission window is now open! Submit works by March 31.', 'Award');
       if (nextMonth === 0) {
         addNotification('BRIT Awards Submissions Open', 'The BRIT Awards submission window is open for the new season! Submit by Jan 31.', 'Award');
-        addNotification('JUNO Awards Submissions Open', 'The Canadian JUNO Awards submission portal is open! Submit to CARAS by Jan 31.', 'Award');
       }
-      if (nextMonth === 1) addNotification('iHeartRadio Submissions Open', 'The iHeartRadio Music Awards submission window is open! Submit radio singles by Feb 28.', 'Award');
       if (nextMonth === 8) addNotification('AMAs Submissions Open', 'The American Music Awards submission window is now open! Submit works by Sept 30.', 'Award');
       
       // Nominations Reveal Announcements
       if (nextMonth === 10) addNotification('Grammy Nominations Announced', 'The Recording Academy has officially announced the Grammy nominations!', 'Award');
       if (nextMonth === 7) addNotification('VMA Nominations Announced', 'The MTV Video Music Awards nominations have been revealed!', 'Award');
       if (nextMonth === 3) addNotification('BBMA Finalists Announced', 'Billboard has announced the official finalists for the Billboard Music Awards!', 'Award');
-      if (nextMonth === 1) addNotification('JUNO Nominations Announced', 'CARAS has officially revealed the JUNO Awards nominations!', 'Award');
-      if (nextMonth === 2) addNotification('iHeartRadio Nominations Announced', 'The iHeartRadio Music Awards nominees are live and fan voting is open!', 'Award');
       if (nextMonth === 9) addNotification('AMAs Nominations Announced', 'The American Music Awards nominations have been revealed! Fan voting is live.', 'Award');
     }
 
@@ -4000,12 +3951,6 @@ const App: React.FC = () => {
     }
     if (nextMonth === 1 && nextDay === 18) {
       addNotification('BRIT Awards Tonight!', 'The BRIT Awards ceremony is live tonight from The O2 Arena in London!', 'Award');
-    }
-    if (nextMonth === 2 && nextDay === 24) {
-      addNotification('JUNO Awards Tonight!', 'The Canadian JUNO Awards live broadcast is happening tonight!', 'Award');
-    }
-    if (nextMonth === 3 && nextDay === 1) {
-      addNotification('iHeartRadio Awards Tonight!', 'The iHeartRadio Music Awards telecast is live tonight from Los Angeles!', 'Award');
     }
     if (nextMonth === 4 && nextDay === 15) {
       addNotification('Billboard Music Awards Tonight!', 'The Billboard Music Awards live ceremony is tonight celebrating the year in chart dominance!', 'Award');
@@ -13073,11 +13018,24 @@ const App: React.FC = () => {
       <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 pointer-events-none w-[calc(100%-24px)] max-w-[400px]">
         {notifications.map(n => (
           <div key={n.id} className="bg-zinc-900/95 border border-zinc-800 text-white p-3.5 rounded-2xl shadow-2xl w-full animate-in slide-in-from-top-4 duration-300 pointer-events-auto">
-            <div className="flex items-center gap-2.5 mb-1">
-              <div className={`w-2 h-2 rounded-full shrink-0 ${n.type === 'Chart' ? 'bg-blue-500' : n.type === 'Award' ? 'bg-pink-500' : 'bg-green-500'}`} />
-              <h4 className="text-[11px] font-black uppercase tracking-widest truncate">{n.title}</h4>
+            <div className="flex items-start justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2.5 min-w-0 pt-0.5">
+                <div className={`w-2 h-2 rounded-full shrink-0 ${n.type === 'Chart' ? 'bg-blue-500' : n.type === 'Award' ? 'bg-pink-500' : 'bg-green-500'}`} />
+                <h4 className="text-[11px] font-black uppercase tracking-widest truncate">{n.title}</h4>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss alert"
+                onClick={() => setNotifications(prev => prev.filter(item => item.id !== n.id))}
+                className="p-1 -m-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded-full transition-colors shrink-0 cursor-pointer"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
             </div>
-            <p className="text-xs text-zinc-400 font-medium leading-snug">{n.message}</p>
+            <p className="text-xs text-zinc-400 font-medium leading-snug pr-4">{n.message}</p>
           </div>
         ))}
       </div>

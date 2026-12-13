@@ -52,15 +52,15 @@ const CHART_OPTIONS: { key: ChartViewKey; label: string; isAlbum?: boolean }[] =
 ];
 
 const MONTH_NAME_MAP: Record<string, string> = {
-  january: '01', jan: '01',
-  february: '02', feb: '02',
-  march: '03', mar: '03',
-  april: '04', apr: '04',
-  may: '05',
-  june: '06', jun: '06',
-  july: '07', jul: '07',
-  august: '08', aug: '08',
-  september: '09', sep: '09', sept: '09',
+  january: '1', jan: '1',
+  february: '2', feb: '2',
+  march: '3', mar: '3',
+  april: '4', apr: '4',
+  may: '5',
+  june: '6', jun: '6',
+  july: '7', jul: '7',
+  august: '8', aug: '8',
+  september: '9', sep: '9', sept: '9',
   october: '10', oct: '10',
   november: '11', nov: '11',
   december: '12', dec: '12',
@@ -72,49 +72,128 @@ const formatHistoryDate = (dateStr?: string): string => {
 
   const textMatch = trimmed.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/);
   if (textMatch) {
-    const mm = MONTH_NAME_MAP[textMatch[1].toLowerCase()];
-    if (mm) {
+    const m = MONTH_NAME_MAP[textMatch[1].toLowerCase()];
+    if (m) {
       const dd = textMatch[2].padStart(2, '0');
       const yy = textMatch[3].slice(-2);
-      return `${mm}.${dd}.${yy}`;
+      return `${m}/${dd}/${yy}`;
     }
   }
 
   const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (isoMatch) {
     const yy = isoMatch[1].slice(-2);
-    const mm = isoMatch[2].padStart(2, '0');
+    const m = String(parseInt(isoMatch[2], 10));
     const dd = isoMatch[3].padStart(2, '0');
-    return `${mm}.${dd}.${yy}`;
+    return `${m}/${dd}/${yy}`;
   }
 
   const slashMatch = trimmed.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
   if (slashMatch) {
-    const mm = slashMatch[1].padStart(2, '0');
+    const m = String(parseInt(slashMatch[1], 10));
     const dd = slashMatch[2].padStart(2, '0');
     const yy = slashMatch[3].slice(-2);
-    return `${mm}.${dd}.${yy}`;
+    return `${m}/${dd}/${yy}`;
   }
 
   const parsed = new Date(trimmed);
   if (!isNaN(parsed.getTime())) {
-    const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+    const m = String(parsed.getMonth() + 1);
     const dd = String(parsed.getDate()).padStart(2, '0');
     const yy = String(parsed.getFullYear()).slice(-2);
-    return `${mm}.${dd}.${yy}`;
+    return `${m}/${dd}/${yy}`;
   }
 
   return trimmed;
 };
 
+type SortKey = 'peak' | 'weeks' | 'debut' | 'title';
+type TierFilter = 'all' | 'no1' | 'top10';
+
+const BillboardTrajectorySparkline: React.FC<{ trajectory: number[]; maxRank: number }> = ({
+  trajectory,
+  maxRank,
+}) => {
+  if (!trajectory || trajectory.length === 0) return null;
+
+  const width = 340;
+  const height = 74;
+  const padX = 12;
+  const padY = 10;
+  const innerW = width - padX * 2;
+  const innerH = height - padY * 2;
+  const denom = Math.max(1, maxRank - 1);
+
+  const points = trajectory.map((rank, idx) => {
+    const x =
+      trajectory.length === 1
+        ? width / 2
+        : padX + (idx / Math.max(1, trajectory.length - 1)) * innerW;
+    const clamped = Math.max(1, Math.min(maxRank, rank));
+    const y = padY + ((clamped - 1) / denom) * innerH;
+    return { x, y, rank };
+  });
+
+  const polylinePoints = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const yTop10 = padY + (Math.min(9, denom) / denom) * innerH;
+
+  return (
+    <div className="bg-black/45 border border-white/10 p-2.5">
+      <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+        <span>Chart Position Trajectory (#1 – #{maxRank})</span>
+        <span className="text-[#fff200] tabular-nums">{trajectory.length} wks</span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-[74px] overflow-visible">
+        <line
+          x1={padX}
+          y1={yTop10}
+          x2={width - padX}
+          y2={yTop10}
+          stroke="#fff200"
+          strokeOpacity="0.22"
+          strokeDasharray="3 3"
+        />
+        <text x={width - padX} y={yTop10 - 2} textAnchor="end" fontSize="7.5" fill="#fff200" fontWeight="700">
+          TOP 10
+        </text>
+        {points.length > 1 && (
+          <polyline
+            fill="none"
+            stroke="#3b82f6"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            points={polylinePoints}
+          />
+        )}
+        {points.map((p, idx) => (
+          <circle
+            key={idx}
+            cx={p.x}
+            cy={p.y}
+            r={p.rank === 1 ? 4 : 2.8}
+            fill={p.rank === 1 ? '#fff200' : p.rank <= 10 ? '#60a5fa' : '#94a3b8'}
+            stroke="#16171e"
+            strokeWidth="1"
+          />
+        ))}
+      </svg>
+    </div>
+  );
+};
+
 const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpdateArtist }) => {
   const [view, setView] = useState<ChartViewKey>('hot100');
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
+  const [highlightMode, setHighlightMode] = useState<'debut' | 'peak' | null>(null);
   const [showVideoModal, setShowVideoModal] = useState<boolean>(false);
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sortBy, setSortBy] = useState<SortKey>('peak');
+  const [tierFilter, setTierFilter] = useState<TierFilter>('all');
+  const chartSectionRef = React.useRef<HTMLDivElement>(null);
 
   // Strictly identify player's RELEASED songs & albums
   const releasedSongs = useMemo(() => getPlayerReleasedSongs(artist), [artist.songs]);
@@ -122,7 +201,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
   const releasedAlbums = useMemo(() => getPlayerReleasedAlbums(artist), [artist.songs, artist.albums]);
 
   const aggregateSongChart = (history: any[] | undefined, chartName?: string, hot100Fallback?: any[]) => {
-    const map = new Map<string, { id: string; title: string; artistName: string; cover: string | null; debutDate: string; peak: number; peakDate: string; weeks: number; trajectory: number[] }>();
+    const map = new Map<string, { id: string; title: string; artistName: string; cover: string | null; debutDate: string; debutPos: number; peak: number; peakDate: string; weeks: number; number1Weeks: number; trajectory: number[] }>();
 
     (history || []).forEach(chart => {
       if (!chart || !Array.isArray(chart.entries) || !chart.weekDate) return;
@@ -149,13 +228,16 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
             artistName: creditName,
             cover: matchedSong.originalCoverArt || matchedSong.coverArt || e.coverArt || null,
             debutDate: weekDate,
+            debutPos: rank,
             peak: rank,
             peakDate: weekDate,
             weeks: 1,
+            number1Weeks: rank === 1 ? 1 : 0,
             trajectory: [rank]
           });
         } else {
           existing.weeks += 1;
+          if (rank === 1) existing.number1Weeks += 1;
           existing.trajectory.push(rank);
           if (rank < existing.peak) {
             existing.peak = rank;
@@ -219,9 +301,11 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
                   artistName: creditName,
                   cover: matchedSong.originalCoverArt || matchedSong.coverArt || null,
                   debutDate: t.timestamp || 'Career Highlight',
+                  debutPos: peakRank,
                   peak: peakRank,
                   peakDate: t.timestamp || 'Career Peak',
                   weeks: weeksCount,
+                  number1Weeks: peakRank === 1 ? 1 : 0,
                   trajectory: [peakRank]
                 });
               }
@@ -238,16 +322,19 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
           const hot100Match = (hot100Fallback || []).find(h => h.id === song.id);
           if (hot100Match) {
             const genrePeak = Math.max(1, Math.min(hot100Match.peak, Math.ceil(hot100Match.peak * 0.45)));
+            const genreTrajectory = hot100Match.trajectory.map((r: number) => Math.max(1, Math.min(r, Math.ceil(r * 0.45))));
             map.set(song.id, {
               id: song.id,
               title: song.title,
               artistName: hot100Match.artistName || artist.name,
               cover: song.originalCoverArt || song.coverArt || null,
               debutDate: hot100Match.debutDate,
+              debutPos: Math.max(1, Math.min(hot100Match.debutPos || hot100Match.peak, Math.ceil((hot100Match.debutPos || hot100Match.peak) * 0.45))),
               peak: genrePeak,
               peakDate: hot100Match.peakDate,
               weeks: hot100Match.weeks,
-              trajectory: hot100Match.trajectory.map((r: number) => Math.max(1, Math.min(r, Math.ceil(r * 0.45))))
+              number1Weeks: genreTrajectory.filter((r: number) => r === 1).length,
+              trajectory: genreTrajectory
             });
           }
         }
@@ -258,7 +345,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
   };
 
   const aggregateAlbumChart = (history: any[] | undefined, chartName?: string, bb200Fallback?: any[]) => {
-    const map = new Map<string, { id: string; title: string; artistName: string; cover: string | null; debutDate: string; peak: number; peakDate: string; weeks: number; trajectory: number[] }>();
+    const map = new Map<string, { id: string; title: string; artistName: string; cover: string | null; debutDate: string; debutPos: number; peak: number; peakDate: string; weeks: number; number1Weeks: number; trajectory: number[] }>();
 
     (history || []).forEach(chart => {
       if (!chart || !Array.isArray(chart.entries) || !chart.weekDate) return;
@@ -280,13 +367,16 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
             artistName: e.artistName || artist.name,
             cover: matchedAlbum.coverArt || (e.coverArt || null),
             debutDate: weekDate,
+            debutPos: rank,
             peak: rank,
             peakDate: weekDate,
             weeks: 1,
+            number1Weeks: rank === 1 ? 1 : 0,
             trajectory: [rank]
           });
         } else {
           existing.weeks += 1;
+          if (rank === 1) existing.number1Weeks += 1;
           existing.trajectory.push(rank);
           if (rank < existing.peak) {
             existing.peak = rank;
@@ -343,9 +433,11 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
                   artistName: artist.name,
                   cover: matchedAlbum.coverArt,
                   debutDate: t.timestamp || 'Debut',
+                  debutPos: peakRank,
                   peak: peakRank,
                   peakDate: t.timestamp || 'Peak',
                   weeks: weeksCount,
+                  number1Weeks: peakRank === 1 ? 1 : 0,
                   trajectory: [peakRank]
                 });
               }
@@ -365,16 +457,19 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
             const bb200Match = (bb200Fallback || []).find(b => b.id === album.cleanTitle);
             if (bb200Match) {
               const genrePeak = Math.max(1, Math.min(bb200Match.peak, Math.ceil(bb200Match.peak * 0.35)));
+              const genreTrajectory = bb200Match.trajectory.map((r: number) => Math.max(1, Math.min(r, Math.ceil(r * 0.35))));
               map.set(album.cleanTitle, {
                 id: album.cleanTitle,
                 title: album.title,
                 artistName: bb200Match.artistName || artist.name,
                 cover: album.coverArt,
                 debutDate: bb200Match.debutDate,
+                debutPos: Math.max(1, Math.min(bb200Match.debutPos || bb200Match.peak, Math.ceil((bb200Match.debutPos || bb200Match.peak) * 0.35))),
                 peak: genrePeak,
                 peakDate: bb200Match.peakDate,
                 weeks: bb200Match.weeks,
-                trajectory: bb200Match.trajectory.map((r: number) => Math.max(1, Math.min(r, Math.ceil(r * 0.35))))
+                number1Weeks: genreTrajectory.filter((r: number) => r === 1).length,
+                trajectory: genreTrajectory
               });
             }
           }
@@ -414,13 +509,26 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
 
   const filteredData = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return activeData;
-    return activeData.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.artistName.toLowerCase().includes(q)
-    );
-  }, [activeData, searchQuery]);
+    const list = activeData.filter((item) => {
+      if (tierFilter === 'no1' && item.peak !== 1) return false;
+      if (tierFilter === 'top10' && item.peak > 10) return false;
+      if (q && !item.title.toLowerCase().includes(q) && !item.artistName.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'weeks') return b.weeks - a.weeks || a.peak - b.peak;
+      if (sortBy === 'title') return a.title.localeCompare(b.title);
+      if (sortBy === 'debut') {
+        const tA = new Date(a.debutDate).getTime() || 0;
+        const tB = new Date(b.debutDate).getTime() || 0;
+        return tB - tA || a.peak - b.peak;
+      }
+      return a.peak - b.peak || b.weeks - a.weeks;
+    });
+  }, [activeData, searchQuery, tierFilter, sortBy]);
 
   const stats = useMemo((): SummaryStats => {
     return {
@@ -433,14 +541,22 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
   const activeOption = CHART_OPTIONS.find((opt) => opt.key === view) || CHART_OPTIONS[0];
   const isAlbumView = Boolean(activeOption.isAlbum);
 
+  const switchChart = (key: ChartViewKey) => {
+    setView(key);
+    setExpandedItemId(null);
+    setHighlightMode(null);
+    setTierFilter('all');
+  };
+
   return (
     <div className="h-full w-full bg-[#e4e4e7] text-black flex flex-col overflow-hidden font-sans select-none animate-in fade-in duration-300">
       {/* Mobile Viewport Frame */}
       <div className="flex-1 w-full max-w-[430px] mx-auto bg-white flex flex-col relative overflow-hidden shadow-2xl border-x border-zinc-200">
-        {/* Top White Navbar */}
+        {/* Top White Billboard Navbar */}
         <header className="h-[52px] bg-white px-2.5 flex items-center justify-between shrink-0 relative z-30 border-b border-zinc-200 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
           <div className="flex items-center">
             <button
+              type="button"
               onClick={onBack}
               title="Back to Hub"
               aria-label="Back to Hub"
@@ -449,6 +565,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
               <ChevronLeft className="w-5 h-5 stroke-[2.4]" />
             </button>
             <button
+              type="button"
               onClick={() => {
                 setMenuOpen((prev) => !prev);
                 setDropdownOpen(false);
@@ -462,6 +579,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
           </div>
 
           <button
+            type="button"
             onClick={() => {
               setDropdownOpen((prev) => !prev);
               setMenuOpen(false);
@@ -474,6 +592,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setSearchOpen((prev) => {
                 if (prev) setSearchQuery('');
@@ -504,6 +623,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
                 className="text-[11px] font-bold text-zinc-400 hover:text-black px-1.5 cursor-pointer"
               >
@@ -522,6 +642,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
             >
               <div className="p-3 border-b border-zinc-100 flex items-center justify-between gap-2">
                 <button
+                  type="button"
                   onClick={() => {
                     setMenuOpen(false);
                     onBack();
@@ -532,6 +653,7 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
                   Dashboard
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     setMenuOpen(false);
                     setShowVideoModal(true);
@@ -552,9 +674,9 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
                   return (
                     <button
                       key={opt.key}
+                      type="button"
                       onClick={() => {
-                        setView(opt.key);
-                        setExpandedItemId(null);
+                        switchChart(opt.key);
                         setMenuOpen(false);
                       }}
                       className={`w-full px-4 py-3 text-left flex items-center justify-between text-sm font-bold border-t border-zinc-100 transition-colors cursor-pointer ${
@@ -571,266 +693,437 @@ const ChartHistoryApp: React.FC<ChartHistoryAppProps> = ({ artist, onBack, onUpd
           </div>
         )}
 
-        {/* Artist Profile Pic Header (Above No. 1s, Top 10s, and Chart Entries) */}
-        <div className="bg-black text-white px-3.5 py-2.5 flex items-center justify-between gap-3 shrink-0 border-b border-zinc-800">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-full overflow-hidden bg-zinc-800 border-2 border-[#fff000] shrink-0 flex items-center justify-center">
-              {artist.profilePic ? (
-                <img
-                  src={artist.profilePic}
-                  alt={artist.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <Icons.User className="w-6 h-6 text-zinc-400" />
-              )}
+        {/* Main Scrollable Area */}
+        <div className="flex-1 overflow-y-auto bg-[#e5e7eb] custom-scroll">
+          {/* Sage-Green EXPLORE Artist Section on Top (matching reference screenshot) */}
+          <section>
+            <div className="bg-black px-4 py-2 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  chartSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  setDropdownOpen(true);
+                  setMenuOpen(false);
+                }}
+                className="px-2.5 py-1 border border-[#2bff97]/60 text-[#2bff97] hover:bg-[#2bff97]/10 rounded-[3px] text-[9.5px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+              >
+                ALL CHARTS
+              </button>
             </div>
-            <div className="min-w-0">
-              <h1 className={`${
-                artist.name.length > 24 ? 'text-[12px]' : artist.name.length > 16 ? 'text-[14px]' : 'text-[16px]'
-              } font-black uppercase tracking-tight text-white leading-tight break-words line-clamp-2`}>
+            <div className="bg-[#6c9687] px-4 pt-5 pb-6 text-white space-y-4">
+              <div className="flex items-center gap-2 border-b border-[#2bff97]/60 pb-2">
+                <span className="w-2.5 h-5 bg-[#2bff97] shrink-0" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.26em] text-[#2bff97]">
+                  EXPLORE
+                </span>
+              </div>
+
+              <h2
+                className="text-[36px] font-black uppercase tracking-[-0.01em] text-[#2bff97] leading-[0.95] break-words"
+                style={{ fontFamily: "'Anton', 'Archivo', 'Plus Jakarta Sans', sans-serif" }}
+              >
                 {artist.name}
-              </h1>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#fff000] leading-tight mt-0.5">
-                Chart History
-              </p>
-            </div>
-          </div>
+              </h2>
 
-          <button
-            type="button"
-            onClick={() => setShowVideoModal(true)}
-            title="Chart Run Video"
-            className="px-2.5 py-1.5 bg-[#fff000] hover:brightness-95 text-black text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 transition-all cursor-pointer"
-          >
-            <Film className="w-3.5 h-3.5" />
-            <span>Video</span>
-          </button>
-        </div>
-
-        {/* 3 Yellow Stat Boxes */}
-        <div className="bg-[#f2f2f2] px-3 py-3 shrink-0">
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-[#fff000] py-3.5 px-1.5 flex flex-col items-center justify-center text-center">
-              <span className="text-[32px] font-black text-black leading-none tracking-tight tabular-nums">
-                {stats.no1Hits}
-              </span>
-              <span className="text-[12px] font-extrabold text-black mt-1 leading-tight">
-                {isAlbumView ? 'No. 1s' : 'No. 1 Hits'}
-              </span>
-            </div>
-            <div className="bg-[#fff000] py-3.5 px-1.5 flex flex-col items-center justify-center text-center">
-              <span className="text-[32px] font-black text-black leading-none tracking-tight tabular-nums">
-                {stats.top10Hits}
-              </span>
-              <span className="text-[12px] font-extrabold text-black mt-1 leading-tight">
-                {isAlbumView ? 'Top 10s' : 'Top 10 Hits'}
-              </span>
-            </div>
-            <div className="bg-[#fff000] py-3.5 px-1.5 flex flex-col items-center justify-center text-center">
-              <span className="text-[32px] font-black text-black leading-none tracking-tight tabular-nums">
-                {stats.totalEntries}
-              </span>
-              <span className="text-[12px] font-extrabold text-black mt-1 leading-tight">
-                {isAlbumView ? 'Albums' : 'Songs'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Black Chart Title Banner */}
-        <div className="bg-black text-white px-4 py-2.5 flex items-center justify-center shrink-0 relative z-20">
-          <button
-            type="button"
-            onClick={() => {
-              setDropdownOpen((prev) => !prev);
-              setMenuOpen(false);
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 ${
-              activeOption.label.length > 24 ? 'text-[13.5px]' : 'text-[16px]'
-            } font-black tracking-[0.02em] uppercase text-white leading-tight hover:opacity-85 transition-opacity cursor-pointer max-w-full`}
-          >
-            <span className="break-words">{activeOption.label}</span>
-            <ChevronDown className={`w-4 h-4 shrink-0 text-zinc-300 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
-          </button>
-
-          {dropdownOpen && (
-            <div className="absolute left-1/2 -translate-x-1/2 top-full w-72 bg-white border border-zinc-300 shadow-2xl z-50 text-left divide-y divide-zinc-100 max-h-80 overflow-y-auto custom-scroll">
-              {CHART_OPTIONS.map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setView(opt.key);
-                    setExpandedItemId(null);
-                    setDropdownOpen(false);
-                  }}
-                  className={`w-full px-4 py-3 text-xs font-extrabold uppercase tracking-wider flex items-center justify-between transition-colors cursor-pointer ${
-                    opt.key === view ? 'bg-[#1550df] text-white' : 'text-black hover:bg-zinc-100'
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  {opt.key === view && <Check className="w-3.5 h-3.5" />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Royal Blue Column Header Bar */}
-        <div className="bg-[#0d47c8] text-white flex items-stretch shrink-0 select-none">
-          <div className="w-[92px] shrink-0" />
-          <div className="flex-1 grid grid-cols-4 items-center text-center py-2 text-[9.5px] font-extrabold leading-[1.15] tracking-[0.03em] uppercase">
-            <span>
-              DEBUT
-              <br />
-              DATE
-            </span>
-            <span>
-              PEAK
-              <br />
-              POS.
-            </span>
-            <span>
-              PEAK
-              <br />
-              DATE
-            </span>
-            <span>
-              WKS ON
-              <br />
-              CHART
-            </span>
-          </div>
-        </div>
-
-        {/* Scrollable Entries List */}
-        <div className="flex-1 overflow-y-auto bg-white custom-scroll">
-          {filteredData.map((item) => {
-            const isExpanded = expandedItemId === item.id;
-
-            return (
-              <div key={item.id} className="flex flex-col border-b border-zinc-200 bg-white">
-                {/* Song / Album Title Row with Cover Art on the Left */}
-                <div
-                  onClick={() => setExpandedItemId(isExpanded ? null : item.id)}
-                  className="flex items-center gap-3 px-3 py-2.5 bg-white cursor-pointer hover:bg-zinc-50/80 transition-colors"
-                >
-                  <div className="w-[52px] h-[52px] shrink-0 bg-zinc-200 overflow-hidden border border-zinc-200">
-                    {item.cover ? (
-                      <img
-                        src={item.cover}
-                        alt={item.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover block"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-zinc-400 bg-zinc-200">
-                        <Icons.Music className="w-5 h-5" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <h3 className={`${
-                      item.title.length > 34
-                        ? 'text-[10.5px]'
-                        : item.title.length > 24
-                        ? 'text-[12px]'
-                        : item.title.length > 16
-                        ? 'text-[13.5px]'
-                        : 'text-[15px]'
-                    } font-extrabold text-black leading-[1.18] break-words line-clamp-2`}>
-                      {item.title}
-                    </h3>
-                    <p className={`${
-                      item.artistName.length > 34
-                        ? 'text-[9.5px]'
-                        : item.artistName.length > 24
-                        ? 'text-[10.5px]'
-                        : item.artistName.length > 16
-                        ? 'text-[11.5px]'
-                        : 'text-[13px]'
-                    } font-normal text-[#262626] leading-[1.18] break-words line-clamp-2 mt-0.5`}>
-                      {item.artistName}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Grey 4-Column Stats Bar */}
-                <div
-                  onClick={() => setExpandedItemId(isExpanded ? null : item.id)}
-                  className="h-[36px] bg-[#f2f2f4] border-t border-zinc-100 flex items-stretch cursor-pointer"
-                >
-                  <div className="w-[92px] shrink-0" />
-                  <div className="flex-1 grid grid-cols-4 items-center text-center">
-                    <span className="text-[12px] font-medium text-[#1550df] underline underline-offset-2 tabular-nums">
-                      {formatHistoryDate(item.debutDate)}
-                    </span>
-                    <span className="text-[15px] font-black text-black tabular-nums">
-                      {item.peak}
-                    </span>
-                    <span className="text-[12px] font-medium text-[#1550df] underline underline-offset-2 tabular-nums">
-                      {formatHistoryDate(item.peakDate)}
-                    </span>
-                    <span className="text-[14px] font-medium text-zinc-900 tabular-nums">
-                      {item.weeks}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Expandable Weekly Trajectory Drawer */}
-                {isExpanded && (
-                  <div className="bg-[#16171e] text-white px-4 py-3.5 border-t border-zinc-800 space-y-3 animate-in slide-in-from-top-1 duration-150">
-                    <div className="grid grid-cols-2 gap-2 text-center">
-                      <div className="bg-white/5 p-2 rounded">
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Debut Date</p>
-                        <p className="text-xs font-bold text-white mt-0.5">{item.debutDate}</p>
-                      </div>
-                      <div className="bg-white/5 p-2 rounded">
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Peak Date</p>
-                        <p className="text-xs font-bold text-[#fff000] mt-0.5">{item.peakDate}</p>
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
-                        Weekly Chart Run
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {item.trajectory.map((pos, i) => (
-                          <div
-                            key={i}
-                            className={`w-8 h-8 rounded flex items-center justify-center text-[11px] font-black border tabular-nums ${
-                              pos === 1
-                                ? 'bg-[#fff000] text-black border-[#fff000]'
-                                : pos <= 10
-                                ? 'bg-white/15 text-white border-white/25'
-                                : 'bg-transparent text-zinc-400 border-white/10'
-                            }`}
-                          >
-                            {pos}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+              <div className="w-60 h-60 mx-auto bg-black/20 overflow-hidden shadow-md">
+                {artist.profilePic ? (
+                  <img
+                    src={artist.profilePic}
+                    alt={artist.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover block"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-white/50">
+                    <Icons.User className="w-16 h-16" />
                   </div>
                 )}
               </div>
-            );
-          })}
 
-          {filteredData.length === 0 && (
-            <div className="py-24 px-6 text-center space-y-3">
-              <div className="w-12 h-12 bg-zinc-100 rounded-full flex items-center justify-center mx-auto text-zinc-400">
-                <Icons.Music className="w-5 h-5" />
+              <div className="border-t border-white/25 pt-3">
+                <p className="text-[12.5px] text-white/95 leading-relaxed">
+                  {artist.name} is a {artist.mainGenre} recording artist based in {artist.country} with {stats.totalEntries} {isAlbumView ? 'charting titles' : 'charting songs'} and {stats.no1Hits} No. 1 {stats.no1Hits === 1 ? 'hit' : 'hits'} on the {activeOption.label}.
+                </p>
               </div>
-              <p className="text-zinc-500 text-xs font-medium italic">
-                {searchQuery.trim()
-                  ? `No entries matching "${searchQuery}"`
-                  : `No ${isAlbumView ? 'album' : 'song'} entries recorded on ${activeOption.label} yet.`}
-              </p>
             </div>
-          )}
+          </section>
+
+          {/* Black Billboard Chart History Hero Section */}
+          <div ref={chartSectionRef} className="bg-black text-white px-4 pt-3 pb-0">
+            {/* Top Bar: Video CTA + ALL CHARTS pill */}
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <button
+                type="button"
+                onClick={() => setShowVideoModal(true)}
+                title="Chart Run Video"
+                className="px-2.5 py-1 border border-white/25 hover:border-[#2bff97] text-white hover:text-[#2bff97] rounded-[3px] text-[9.5px] font-bold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Film className="w-3 h-3" />
+                <span>Chart Video</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDropdownOpen((prev) => !prev);
+                  setMenuOpen(false);
+                }}
+                className="px-2.5 py-1 border border-[#2bff97]/60 text-[#2bff97] hover:bg-[#2bff97]/10 rounded-[3px] text-[9.5px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+              >
+                ALL CHARTS
+              </button>
+            </div>
+
+            {/* Bright Mint Green Chart Title Banner */}
+            <div className="bg-[#2bff97] rounded-[6px] px-3 py-3 text-center">
+              <h1
+                className={`${
+                  activeOption.label.length > 24 ? 'text-[18px]' : 'text-[22px]'
+                } font-black uppercase tracking-[-0.01em] text-black leading-none`}
+                style={{ fontFamily: "'Anton', 'Archivo', 'Plus Jakarta Sans', sans-serif" }}
+              >
+                {activeOption.label}
+              </h1>
+            </div>
+
+            {/* 3 Dark Outlined Stat Boxes */}
+            <div className="grid grid-cols-3 gap-2.5 mt-3.5">
+              <button
+                type="button"
+                onClick={() => setTierFilter((prev) => (prev === 'no1' ? 'all' : 'no1'))}
+                className={`bg-black border rounded-[5px] py-3.5 px-1.5 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
+                  tierFilter === 'no1' ? 'border-[#2bff97]' : 'border-white/25 hover:border-white/50'
+                }`}
+              >
+                <span className="text-[32px] font-black text-white leading-none tabular-nums">
+                  {stats.no1Hits}
+                </span>
+                <div className="w-4/5 border-t border-white/25 my-2.5" />
+                <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-white leading-none">
+                  NO. 1 HITS
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTierFilter('all')}
+                className={`bg-black border rounded-[5px] py-3.5 px-1.5 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
+                  tierFilter === 'all' ? 'border-[#2bff97]' : 'border-white/25 hover:border-white/50'
+                }`}
+              >
+                <span className="text-[32px] font-black text-white leading-none tabular-nums">
+                  {stats.totalEntries}
+                </span>
+                <div className="w-4/5 border-t border-white/25 my-2.5" />
+                <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-white leading-none">
+                  {isAlbumView ? 'TITLES' : 'SONGS'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTierFilter((prev) => (prev === 'top10' ? 'all' : 'top10'))}
+                className={`bg-black border rounded-[5px] py-3.5 px-1.5 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
+                  tierFilter === 'top10' ? 'border-[#2bff97]' : 'border-white/25 hover:border-white/50'
+                }`}
+              >
+                <span className="text-[32px] font-black text-white leading-none tabular-nums">
+                  {stats.top10Hits}
+                </span>
+                <div className="w-4/5 border-t border-white/25 my-2.5" />
+                <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-white leading-none">
+                  TOP 10 HITS
+                </span>
+              </button>
+            </div>
+
+            {/* Split Mint-Outlined Chart Selector Dropdown */}
+            <div className="mt-4 relative z-20">
+              <div className="flex items-stretch h-[44px] border border-[#2bff97]/65 rounded-[4px] bg-black">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDropdownOpen((prev) => !prev);
+                    setMenuOpen(false);
+                  }}
+                  className="flex-1 min-w-0 px-3.5 text-left text-[13.5px] font-medium text-[#2bff97] truncate cursor-pointer hover:bg-[#2bff97]/5 transition-colors"
+                >
+                  {activeOption.label}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDropdownOpen((prev) => !prev);
+                    setMenuOpen(false);
+                  }}
+                  aria-label="Toggle chart selector"
+                  className="w-[44px] shrink-0 border-l border-[#2bff97]/65 flex items-center justify-center text-[#2bff97] hover:bg-[#2bff97]/10 transition-colors cursor-pointer"
+                >
+                  <ChevronDown className={`w-4 h-4 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+
+              {dropdownOpen && (
+                <div className="absolute left-0 right-[44px] top-full mt-0 bg-[#2bff97] shadow-2xl z-50 text-left divide-y divide-white/80 max-h-72 overflow-y-auto custom-scroll border border-black/15">
+                  {CHART_OPTIONS.map((opt) => {
+                    const active = opt.key === view;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => {
+                          switchChart(opt.key);
+                          setDropdownOpen(false);
+                        }}
+                        className={`w-full px-3.5 py-3 text-[13px] text-left flex items-center justify-between transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-black text-white font-semibold'
+                            : 'bg-[#2bff97] text-black font-medium hover:bg-[#22e887]'
+                        }`}
+                      >
+                        <span className="truncate">{opt.label}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-[#2bff97] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Mint Green Column Headers Bar */}
+            <div className="mt-3 pb-2 grid grid-cols-4 items-center text-center text-[9.5px] font-extrabold leading-[1.2] tracking-[0.04em] uppercase text-[#2bff97] select-none">
+              <span>
+                DEBUT
+                <br />
+                DATE
+              </span>
+              <span>
+                PEAK
+                <br />
+                POS.
+              </span>
+              <span>
+                PEAK
+                <br />
+                DATE
+              </span>
+              <span>
+                WKS. ON
+                <br />
+                CHART
+              </span>
+            </div>
+          </div>
+
+          {/* Subtle Sort & Filter Controls Strip */}
+          <div className="bg-[#e5e7eb] px-3 pt-2.5 pb-1 flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-bold text-zinc-600 uppercase tracking-wider text-[10px]">
+                {tierFilter === 'no1'
+                  ? 'No. 1 Hits Only'
+                  : tierFilter === 'top10'
+                  ? 'Top 10 Hits'
+                  : `${filteredData.length} ${isAlbumView ? 'Titles' : 'Songs'}`}
+              </span>
+              {tierFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setTierFilter('all')}
+                  className="text-[10px] font-extrabold text-black underline cursor-pointer"
+                >
+                  Show All
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[10px] font-bold uppercase text-zinc-500">Sort:</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                aria-label="Sort Billboard chart history"
+                className="text-[11px] font-bold text-black bg-white border border-zinc-300 rounded-[3px] px-2 py-0.5 focus:outline-none cursor-pointer"
+              >
+                <option value="peak">Peak Pos.</option>
+                <option value="weeks">Wks on Chart</option>
+                <option value="debut">Debut Date</option>
+                <option value="title">Title A–Z</option>
+              </select>
+            </div>
+          </div>
+
+          {/* White Chart Entry Cards List (with Cover Art on the side) */}
+          <div className="p-2.5 space-y-2.5 bg-[#e5e7eb]">
+            {filteredData.map((item) => {
+              const isExpanded = expandedItemId === item.id;
+              const isNo1 = item.peak === 1;
+
+              return (
+                <div key={item.id} className="bg-white rounded-[4px] border border-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden">
+                  {/* Top Title + Side Cover Art Row */}
+                  <div
+                    onClick={() => {
+                      setExpandedItemId(isExpanded ? null : item.id);
+                      setHighlightMode(null);
+                    }}
+                    className="flex items-center gap-3 px-3.5 pt-3 pb-2.5 cursor-pointer hover:bg-zinc-50/70 transition-colors"
+                  >
+                    <div className="w-[52px] h-[52px] shrink-0 bg-zinc-200 overflow-hidden border border-zinc-200 rounded-[2px]">
+                      {item.cover ? (
+                        <img
+                          src={item.cover}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover block"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-zinc-400 bg-zinc-200">
+                          <Icons.Music className="w-5 h-5" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <h3 className={`${
+                        item.title.length > 34
+                          ? 'text-[12px]'
+                          : item.title.length > 24
+                          ? 'text-[14px]'
+                          : 'text-[16px]'
+                      } font-black text-black leading-[1.18] break-words line-clamp-2`}>
+                        {item.title}
+                      </h3>
+                      <p className="text-[13px] font-normal text-zinc-500 leading-[1.2] truncate mt-0.5">
+                        {item.artistName}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Bottom 4-Column Stats Strip */}
+                  <div className="grid grid-cols-4 border-t border-zinc-100 divide-x divide-zinc-200 py-2.5 items-center text-center bg-white">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandedItemId(item.id);
+                        setHighlightMode('debut');
+                      }}
+                      className="text-[12.5px] font-medium text-black underline underline-offset-4 tabular-nums hover:opacity-70 cursor-pointer px-1"
+                    >
+                      {formatHistoryDate(item.debutDate)}
+                    </button>
+
+                    <div
+                      onClick={() => {
+                        setExpandedItemId(isExpanded ? null : item.id);
+                        setHighlightMode(null);
+                      }}
+                      className="flex flex-col items-center justify-center cursor-pointer px-1"
+                    >
+                      <span className="text-[17px] font-black text-black leading-none tabular-nums">
+                        {item.peak}
+                      </span>
+                      {isNo1 && (
+                        <span className="mt-1 px-1.5 py-[2px] bg-[#2bff97] text-black text-[9px] font-black uppercase tracking-wider leading-none tabular-nums">
+                          {Math.max(1, item.number1Weeks)} WKS
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandedItemId(item.id);
+                        setHighlightMode('peak');
+                      }}
+                      className="text-[12.5px] font-medium text-black underline underline-offset-4 tabular-nums hover:opacity-70 cursor-pointer px-1"
+                    >
+                      {formatHistoryDate(item.peakDate)}
+                    </button>
+
+                    <div
+                      onClick={() => {
+                        setExpandedItemId(isExpanded ? null : item.id);
+                        setHighlightMode(null);
+                      }}
+                      className="text-[16px] font-black text-black tabular-nums cursor-pointer px-1"
+                    >
+                      {item.weeks}
+                    </div>
+                  </div>
+
+                  {/* Expandable Weekly Trajectory Drawer */}
+                  {isExpanded && (
+                    <div className="bg-[#111217] text-white px-3.5 py-3.5 border-t border-zinc-800 space-y-3 animate-in slide-in-from-top-1 duration-150">
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className={`p-2 border ${highlightMode === 'debut' ? 'bg-[#2bff97]/10 border-[#2bff97]' : 'bg-white/5 border-white/10'}`}>
+                          <p className="text-[8.5px] font-bold uppercase tracking-wider text-zinc-400">Debut Pos</p>
+                          <p className="text-sm font-black text-white tabular-nums mt-0.5">#{item.debutPos}</p>
+                          <p className="text-[9px] text-zinc-400 truncate mt-0.5">{item.debutDate}</p>
+                        </div>
+                        <div className={`p-2 border ${highlightMode === 'peak' ? 'bg-[#2bff97]/15 border-[#2bff97]' : 'bg-white/5 border-white/10'}`}>
+                          <p className="text-[8.5px] font-bold uppercase tracking-wider text-zinc-400">Peak Pos</p>
+                          <p className="text-sm font-black text-[#2bff97] tabular-nums mt-0.5">#{item.peak}</p>
+                          <p className="text-[9px] text-zinc-400 truncate mt-0.5">{item.peakDate}</p>
+                        </div>
+                        <div className="bg-white/5 border border-white/10 p-2">
+                          <p className="text-[8.5px] font-bold uppercase tracking-wider text-zinc-400">Total Run</p>
+                          <p className="text-sm font-black text-white tabular-nums mt-0.5">{item.weeks} wks</p>
+                          <p className="text-[9px] text-zinc-400 mt-0.5">{isAlbumView ? 'BB200' : 'Chart'}</p>
+                        </div>
+                      </div>
+
+                      <BillboardTrajectorySparkline
+                        trajectory={item.trajectory}
+                        maxRank={isAlbumView ? 200 : 100}
+                      />
+
+                      <div>
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
+                          Weekly Chart Run
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.trajectory.map((pos, i) => {
+                            const isDebutChip = highlightMode === 'debut' && i === 0;
+                            const isPeakChip = highlightMode === 'peak' && pos === item.peak;
+                            return (
+                              <div
+                                key={i}
+                                title={`Week ${i + 1}: #${pos}`}
+                                className={`w-8 h-8 flex items-center justify-center text-[11px] font-black border tabular-nums ${
+                                  pos === 1
+                                    ? 'bg-[#2bff97] text-black border-[#2bff97]'
+                                    : pos <= 10
+                                    ? 'bg-white/15 text-white border-white/30'
+                                    : 'bg-transparent text-zinc-300 border-white/15'
+                                } ${isDebutChip || isPeakChip ? 'ring-2 ring-[#2bff97]' : ''}`}
+                              >
+                                {pos}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {filteredData.length === 0 && (
+              <div className="bg-white rounded-[4px] border border-zinc-200 py-16 px-6 text-center space-y-3">
+                <div className="w-12 h-12 bg-zinc-100 flex items-center justify-center mx-auto text-zinc-400">
+                  <Icons.Music className="w-5 h-5" />
+                </div>
+                <p className="text-zinc-500 text-xs font-medium italic">
+                  {searchQuery.trim()
+                    ? `No entries matching "${searchQuery}"`
+                    : tierFilter !== 'all'
+                    ? `No ${tierFilter === 'no1' ? '#1 hits' : 'Top 10 hits'} recorded on ${activeOption.label} yet.`
+                    : `No ${isAlbumView ? 'album' : 'song'} entries recorded on ${activeOption.label} yet.`}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

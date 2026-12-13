@@ -1348,18 +1348,10 @@ export interface ArtistProfile {
   britSubmissions?: BritSubmission[];
   britCeremonyCompletedYear?: number;
   britNominationsRevealedYear?: number;
-  iheartHistory?: IHeartNomination[];
-  iheartSubmissions?: IHeartSubmission[];
-  iheartCeremonyCompletedYear?: number;
-  iheartNominationsRevealedYear?: number;
   amaHistory?: AmaNomination[];
   amaSubmissions?: AmaSubmission[];
   amaCeremonyCompletedYear?: number;
   amaNominationsRevealedYear?: number;
-  junoHistory?: JunoNomination[];
-  junoSubmissions?: JunoSubmission[];
-  junoCeremonyCompletedYear?: number;
-  junoNominationsRevealedYear?: number;
   mamaHistory?: KoreanAwardNomination[];
   mamaSubmissions?: KoreanAwardSubmission[];
   mamaCeremonyCompletedYear?: number;
@@ -1417,6 +1409,8 @@ export interface ArtistProfile {
   appleMusicFavorite?: boolean;
   itunesPurchasedIds?: string[];
   salesGraphColors?: Record<string, string>;
+  stationheadData?: StationheadData;
+  mediaAppearances?: MediaAppearanceRecord[];
 }
 
 export interface PatreonTier {
@@ -1728,23 +1722,6 @@ export interface BritSubmission {
   year: number;
 }
 
-export interface IHeartNomination {
-  id: string;
-  year: number;
-  category: string;
-  workTitle: string;
-  isWinner: boolean;
-  coverArt: string | null;
-  artistName?: string;
-  memberId?: string;
-}
-
-export interface IHeartSubmission {
-  workId: string;
-  categoryId: string;
-  year: number;
-}
-
 export interface AmaNomination {
   id: string;
   year: number;
@@ -1757,23 +1734,6 @@ export interface AmaNomination {
 }
 
 export interface AmaSubmission {
-  workId: string;
-  categoryId: string;
-  year: number;
-}
-
-export interface JunoNomination {
-  id: string;
-  year: number;
-  category: string;
-  workTitle: string;
-  isWinner: boolean;
-  coverArt: string | null;
-  artistName?: string;
-  memberId?: string;
-}
-
-export interface JunoSubmission {
   workId: string;
   categoryId: string;
   year: number;
@@ -1823,7 +1783,7 @@ export interface Email {
 
 export interface AwardPerformanceOffer {
   id: string;
-  awardShow: 'Grammys' | 'VMAs' | 'BBMAs' | 'MAMA' | 'Golden Disc' | 'BRITs' | 'AMAs' | 'iHeartRadio' | 'JUNO';
+  awardShow: 'Grammys' | 'VMAs' | 'BBMAs' | 'MAMA' | 'Golden Disc' | 'BRITs' | 'AMAs';
   awardShowName: string;
   awardLogo: string;
   slot: 'Opening Act' | 'Medley Spotlight' | 'Headline Finale';
@@ -1985,6 +1945,63 @@ export interface SyncOffer {
   status: 'pending' | 'accepted' | 'declined';
   viralPotential?: 'Colossal' | 'Astronomical' | 'Historic';
   sleeperHitExpectedPeak?: number; // projected global chart re-entry peak e.g. 12
+}
+
+export interface StationheadBroadcastRecord {
+  id: string;
+  title: string;
+  mode: 'listening' | 'buying' | 'album';
+  focusSongId: string;
+  focusTitle: string;
+  coverArt?: string | null;
+  peakListeners: number;
+  durationSec: number;
+  sessionStreams: number;
+  buyingPartySales: number;
+  multiplierApplied: number;
+  followersGained: number;
+  dateStr: string;
+  dayStamp: number;
+}
+
+export interface StationheadScheduledParty {
+  id: string;
+  title: string;
+  hostHandle: string;
+  hostName: string;
+  mode: 'listening' | 'buying' | 'album';
+  focusSongId: string;
+  focusTitle: string;
+  coverArt?: string | null;
+  scheduledLabel: string;
+  rsvpCount: number;
+  isRsvped?: boolean;
+  isOfficial?: boolean;
+}
+
+export interface StationheadData {
+  handle?: string;
+  bio?: string;
+  connectedDsp?: 'Spotify' | 'Apple Music';
+  stationFollowers?: number;
+  totalBroadcasts?: number;
+  allTimeListeners?: number;
+  totalBuyingPartySales?: number;
+  pastBroadcasts?: StationheadBroadcastRecord[];
+  scheduledParties?: StationheadScheduledParty[];
+  lastBuyingPartyDayBySong?: Record<string, number>;
+  lastListeningBoostDayBySong?: Record<string, number>;
+}
+
+export interface MediaAppearanceRecord {
+  id: string;
+  showId: string;
+  showName: string;
+  segmentType: 'Sit Down' | 'Performance';
+  songIds: string[];
+  albumTitle?: string;
+  videoId?: string;
+  date?: { day: number; month: number; year: number };
 }
 
 

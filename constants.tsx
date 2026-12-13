@@ -396,9 +396,7 @@ export const GRAMMY_LOGO = "https://pbs.twimg.com/media/HAGbMMSaUAASA9k?format=j
 export const VMA_LOGO = "https://150893825.v2.pressablecdn.com/wp-content/uploads/2025/04/vmas-2025-cbs-tgj.jpg";
 export const BBMA_LOGO = "https://cnetlive.com/wp-content/uploads/2024/12/billboard-music-awards-2024.jpg";
 export const BRIT_LOGO = "https://tse3.mm.bing.net/th/id/OIP.y30lnVfYiWplL0BRZPOABAHaHa?r=0&rs=1&pid=ImgDetMain&o=7&rm=3";
-export const IHEART_LOGO = "https://cdn.iheartmedia.com/img/event-logos/musicawards-logo.png";
 export const AMA_LOGO = "https://tse3.mm.bing.net/th/id/OIP._hpgWa76VejThCDRxhMfuQAAAA?r=0&rs=1&pid=ImgDetMain&o=7&rm=3";
-export const JUNO_LOGO = "https://th.bing.com/th/id/R.8888bab48e09dcb893b9addc4bb13bfb?rik=dHbUDryjogathg&pid=ImgRaw&r=0";
 export const MAMA_LOGO = "https://cdn01.justjared.com/wp-content/uploads/headlines/2022/11/mama-awards-performances-social.jpg";
 export const GOLDEN_DISC_LOGO = "https://statik.tempo.co/data/2024/12/03/id_1358813/1358813_720.jpg";
 
@@ -486,20 +484,6 @@ export const BRIT_CATEGORIES: GrammyCategoryDef[] = [
   { id: 'brit_dance', name: 'Dance Act', type: 'Song', genre: Genre.ELECTRONIC, minStreams: 50000000 },
 ];
 
-export const IHEART_CATEGORIES: GrammyCategoryDef[] = [
-  { id: 'iheart_soty', name: 'Song of the Year', type: 'Song', genre: 'General', minStreams: 150000000 },
-  { id: 'iheart_pop_soty', name: 'Pop Song of the Year', type: 'Song', genre: Genre.POP, minStreams: 80000000 },
-  { id: 'iheart_duo_group', name: 'Best Duo / Group of the Year', type: 'Album', genre: 'General', minStreams: 200000000 },
-  { id: 'iheart_bna_pop', name: 'Best New Pop Artist', type: 'Album', genre: Genre.POP, minStreams: 75000000 },
-  { id: 'iheart_hiphop_soty', name: 'Hip-Hop Song of the Year', type: 'Song', genre: Genre.RAP, minStreams: 70000000 },
-  { id: 'iheart_rb_soty', name: 'R&B Song of the Year', type: 'Song', genre: Genre.RB, minStreams: 60000000 },
-  { id: 'iheart_country_soty', name: 'Country Song of the Year', type: 'Song', genre: Genre.COUNTRY, minStreams: 70000000 },
-  { id: 'iheart_alt_rock', name: 'Alternative Rock Song of the Year', type: 'Song', genre: Genre.ROCK, minStreams: 50000000 },
-  { id: 'iheart_dance_soty', name: 'Dance Song of the Year', type: 'Song', genre: Genre.ELECTRONIC, minStreams: 50000000 },
-  { id: 'iheart_tiktok_bop', name: 'TikTok Bop of the Year (Fan Voted)', type: 'Song', genre: 'General', minStreams: 40000000 },
-  { id: 'iheart_fan_army', name: 'Best Fan Army (Fan Voted)', type: 'Album', genre: 'General', minStreams: 100000000 },
-];
-
 export const AMA_CATEGORIES: GrammyCategoryDef[] = [
   { id: 'ama_artist_of_year', name: 'Artist of the Year', type: 'Album', genre: 'General', minStreams: 600000000 },
   { id: 'ama_new_artist', name: 'New Artist of the Year', type: 'Album', genre: 'General', minStreams: 100000000 },
@@ -516,19 +500,6 @@ export const AMA_CATEGORIES: GrammyCategoryDef[] = [
   { id: 'ama_country_song', name: 'Favorite Country Song', type: 'Song', genre: Genre.COUNTRY, minStreams: 80000000 },
   { id: 'ama_rock_artist', name: 'Favorite Rock Artist', type: 'Album', genre: Genre.ROCK, minStreams: 150000000 },
   { id: 'ama_dance_artist', name: 'Favorite Electronic / Dance Artist', type: 'Album', genre: Genre.ELECTRONIC, minStreams: 120000000 },
-];
-
-export const JUNO_CATEGORIES: GrammyCategoryDef[] = [
-  { id: 'juno_fan_choice', name: 'JUNO Fan Choice (TikTok)', type: 'Album', genre: 'General', minStreams: 100000000 },
-  { id: 'juno_single_of_year', name: 'Single of the Year', type: 'Song', genre: 'General', minStreams: 60000000 },
-  { id: 'juno_album_of_year', name: 'Album of the Year', type: 'Album', genre: 'General', minStreams: 150000000 },
-  { id: 'juno_artist_of_year', name: 'Artist of the Year', type: 'Album', genre: 'General', minStreams: 200000000 },
-  { id: 'juno_intl_album', name: 'International Album of the Year', type: 'Album', genre: 'General', minStreams: 120000000 },
-  { id: 'juno_pop_album', name: 'Pop Album of the Year', type: 'Album', genre: Genre.POP, minStreams: 70000000 },
-  { id: 'juno_rap_album', name: 'Rap Album of the Year', type: 'Album', genre: Genre.RAP, minStreams: 60000000 },
-  { id: 'juno_rb_soul', name: 'R&B / Soul Recording of the Year', type: 'Song', genre: Genre.RB, minStreams: 40000000 },
-  { id: 'juno_rock_album', name: 'Rock Album of the Year', type: 'Album', genre: Genre.ROCK, minStreams: 50000000 },
-  { id: 'juno_dance_rec', name: 'Dance Recording of the Year', type: 'Song', genre: Genre.ELECTRONIC, minStreams: 40000000 },
 ];
 
 export const Icons = {
@@ -1005,13 +976,13 @@ export const COLLAB_ARTISTS = [...COLLAB_REAL_ARTISTS, ...COUNTRY_LEGENDS];
 export const REAL_ARTISTS: RealArtist[] = [
   {
     name: "Chris Brown",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Chris_Brown_2012.jpg/800px-Chris_Brown_2012.jpg",
+    photo: "https://i.pinimg.com/1200x/54/8a/8a/548a8a739f3a79d0716c485dd447725b.jpg",
     songs: ["Under the Influence", "No Guidance", "Loyal", "Go Crazy", "With You", "Look At Me Now", "Forever", "Yeah 3x", "Ayo", "Sensational"],
     albums: ["11:11", "Breezy", "Indigo", "Heartbreak on a Full Moon", "F.A.M.E.", "Exclusive", "Chris Brown"]
   },
   {
     name: "pinkpantheress",
-    photo: "https://i.pinimg.com/736x/56/06/c4/5606c4a3f9718e724a6d9cbd3bc82b48.jpg",
+    photo: "https://i.pinimg.com/736x/ba/b5/e2/bab5e29cbd671ff75b58134e225c7c3b.jpg",
     songs: ["Boy's a liar Pt. 2", "Pain", "Just for me", "Mosquito", "Nice to meet you", "Break it off", "Passion", "Angel", "Capable of love", "Turn it up"],
     albums: ["Heaven knows", "to hell with it"]
   },
@@ -1089,13 +1060,13 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Zara Larsson",
-    photo: "https://i.pinimg.com/736x/4d/91/92/4d91924559b15d2a6a61bf68cb1efca4.jpg",
+    photo: "https://i.pinimg.com/736x/f8/5a/4d/f85a4df041b80977fa7be0707f1e602e.jpg",
     songs: ["Lush Life", "Never Forget You", "Symphony", "Ruin My Life", "Uncover", "Ain't My Fault", "Can't Tame Her"],
     albums: ["Venus", "Poster Girl", "So Good", "1"]
   },
   {
     name: "Charli XCX",
-    photo: "https://upload.wikimedia.org/wikipedia/en/0/00/Charli_XCX_-_Charli.png",
+    photo: "https://i.pinimg.com/736x/ca/89/9b/ca899b1f2788d7e8319cd7de8635e049.jpg",
     songs: [
       "Rock Music",
       "SS26",
@@ -3525,6 +3496,10 @@ export const AI_CHART_ARTIST_AVATARS: Record<string, string> = {
   "chxrry": "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
   "chxrry22": "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
   "hozier": "https://i.pinimg.com/1200x/bf/ea/e7/bfeae7030e98cb6fed34c0127cd5d02a.jpg",
+  "chris brown": "https://i.pinimg.com/1200x/54/8a/8a/548a8a739f3a79d0716c485dd447725b.jpg",
+  "pinkpantheress": "https://i.pinimg.com/736x/ba/b5/e2/bab5e29cbd671ff75b58134e225c7c3b.jpg",
+  "charli xcx": "https://i.pinimg.com/736x/ca/89/9b/ca899b1f2788d7e8319cd7de8635e049.jpg",
+  "zara larsson": "https://i.pinimg.com/736x/f8/5a/4d/f85a4df041b80977fa7be0707f1e602e.jpg",
 };
 
 export const getAIChartCoverArt = (
@@ -3584,6 +3559,23 @@ export const getAIChartCoverArt = (
   if (matchedKey) {
     return AI_CHART_ARTIST_AVATARS[matchedKey];
   }
+
+  const realArtistMatch = REAL_ARTISTS.find(ra => {
+    const rn = ra.name.trim().toLowerCase();
+    return rn === normalized || rn === stripped || (primary && rn === primary) || (primaryStripped && rn === primaryStripped);
+  });
+  if (realArtistMatch?.photo) {
+    return realArtistMatch.photo;
+  }
+
+  const koreanArtistMatch = REAL_KOREAN_ARTISTS.find(ka => {
+    const kn = ka.name.trim().toLowerCase();
+    return kn === normalized || kn === stripped || (primary && kn === primary) || (primaryStripped && kn === primaryStripped);
+  });
+  if (koreanArtistMatch?.photo) {
+    return koreanArtistMatch.photo;
+  }
+
   return defaultLogo;
 };
 

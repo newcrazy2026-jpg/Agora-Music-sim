@@ -1439,7 +1439,7 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
                     </p>
                     {activeTab === 'awards' && (
                       <p className="text-[11px] text-zinc-500 mt-2 leading-relaxed max-w-[280px]">
-                        Earn at least <strong className="text-zinc-300">1 nomination</strong> at any award show (GRAMMYs, VMAs, BBMAs, AMAs, BRITs, iHeart, JUNOs, MAMA, or Golden Disc) to unlock live performance invitations.
+                        Earn at least <strong className="text-zinc-300">1 nomination</strong> at any award show (GRAMMYs, VMAs, BBMAs, AMAs, BRITs, MAMA, or Golden Disc) to unlock live performance invitations.
                       </p>
                     )}
                   </div>

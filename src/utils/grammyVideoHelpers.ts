@@ -1,6 +1,5 @@
 import { ArtistProfile, GrammyNomination, Song, Tweet } from '../../types';
 import {
-  AI_SONGS,
   getAlbumCoverArt,
   getSongCoverArt,
   GRAMMY_CATEGORIES,
@@ -948,7 +947,7 @@ function buildAiNomineesRoster(params: {
         ? fallbackArtist.name
         : isAlbumCat && fallbackArtist.albums?.length
         ? fallbackArtist.albums[(seedBase + slotIdx) % fallbackArtist.albums.length]
-        : fallbackArtist.songs?.[(seedBase + slotIdx) % (fallbackArtist.songs.length || 1)] || AI_SONGS[0];
+        : fallbackArtist.songs?.[(seedBase + slotIdx) % (fallbackArtist.songs.length || 1)] || REAL_ARTISTS[0].songs[0];
       const cover = isArtistCat
         ? fallbackArtist.photo
         : isAlbumCat
@@ -971,7 +970,7 @@ function buildAiNomineesRoster(params: {
 
     usedArtistNames.add(normalizeGrammyMatchText(aiArtist.name));
 
-    let title = isArtistCat ? aiArtist.name : AI_SONGS[(seedBase + slotIdx * 3) % AI_SONGS.length];
+    let title = isArtistCat ? aiArtist.name : (aiArtist.songs?.[0] || REAL_ARTISTS[slotIdx % REAL_ARTISTS.length].songs[0]);
     let cover: string | null = aiArtist.photo;
     let audioSongTitle = aiArtist.songs?.[0] || title;
 

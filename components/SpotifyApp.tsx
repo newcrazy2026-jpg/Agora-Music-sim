@@ -401,28 +401,10 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     return cards.slice(0, 6);
   }, [artist.playlistPlacements, artist.name, artist.profilePic, releasedSongs, popularSongs]);
 
-  // Active Pinned Artist Pick
+  // Active Pinned Artist Pick (strictly optional — only shown when the player sets one)
   const activeArtistPick = useMemo(() => {
-    if (artist.spotifyArtistPick) return artist.spotifyArtistPick;
-    if (latestRelease) {
-      return {
-        targetType: (latestRelease.songs.length > 1 ? 'album' : 'song') as 'album' | 'song',
-        targetId: latestRelease.id,
-        title: latestRelease.title,
-        subtitle: `${latestRelease.type} · Listen now`,
-        comment: `Out now! Stream ${latestRelease.title}`,
-        coverArt: latestRelease.coverArt || artist.profilePic || null,
-      };
-    }
-    return {
-      targetType: 'playlist' as const,
-      targetId: 'this-is-artist',
-      title: `This Is ${artist.name}`,
-      subtitle: 'Spotify Playlist',
-      comment: `All my essential tracks in one place`,
-      coverArt: artist.profilePic || artist.headerPic || null,
-    };
-  }, [artist.spotifyArtistPick, latestRelease, artist.name, artist.profilePic, artist.headerPic]);
+    return artist.spotifyArtistPick || null;
+  }, [artist.spotifyArtistPick]);
 
   // Features list
   const featuredSongs = useMemo(() => {
@@ -715,6 +697,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   };
 
   const handleOpenArtistPick = () => {
+    if (!activeArtistPick) return;
     if (activeArtistPick.targetType === 'tour') {
       setActiveTab('Events');
       return;
@@ -1400,70 +1383,72 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             {/* ======================================================== */}
             {activeTab === 'Music' && (
               <div className="px-4 py-4 space-y-7">
-                {/* 0A. ARTIST PICK (Pinned Card with Speech Bubble & Customize) */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-black text-white tracking-tight">Artist Pick</h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPickCommentDraft(activeArtistPick.comment);
-                        setShowEditPickModal(true);
-                      }}
-                      className="text-xs font-bold text-[#b3b3b3] hover:text-white flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/5 transition-colors"
+                {/* 0A. ARTIST PICK (Optional Pinned Card — set/edited via the 3-dot menu next to Follow) */}
+                {activeArtistPick && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xl font-black text-white tracking-tight">Artist Pick</h2>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickCommentDraft(activeArtistPick.comment || 'Stream the latest drop now!');
+                          setShowEditPickModal(true);
+                        }}
+                        className="text-xs font-bold text-[#b3b3b3] hover:text-white flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/5 transition-colors"
+                      >
+                        <Edit3 size={12} />
+                        <span>Edit pick</span>
+                      </button>
+                    </div>
+
+                    <div
+                      onClick={handleOpenArtistPick}
+                      className="rounded-2xl bg-[#242424] hover:bg-[#2a2a2a] border border-white/5 p-3.5 space-y-3 cursor-pointer active:scale-[0.99] transition-all shadow-lg"
                     >
-                      <Edit3 size={12} />
-                      <span>Edit pick</span>
-                    </button>
-                  </div>
-
-                  <div
-                    onClick={handleOpenArtistPick}
-                    className="rounded-2xl bg-[#242424] hover:bg-[#2a2a2a] border border-white/5 p-3.5 space-y-3 cursor-pointer active:scale-[0.99] transition-all shadow-lg"
-                  >
-                    {/* Tiny Artist Avatar + White Speech Bubble */}
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-700 shrink-0">
-                        {artist.profilePic || heroImage ? (
-                          <img src={artist.profilePic || heroImage} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                        ) : null}
+                      {/* Tiny Artist Avatar + White Speech Bubble */}
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-700 shrink-0">
+                          {artist.profilePic || heroImage ? (
+                            <img src={artist.profilePic || heroImage} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                          ) : null}
+                        </div>
+                        <div className="bg-white text-[#121212] text-[11px] font-bold px-3 py-1 rounded-full max-w-[85%] truncate shadow-sm">
+                          {activeArtistPick.comment}
+                        </div>
                       </div>
-                      <div className="bg-white text-[#121212] text-[11px] font-bold px-3 py-1 rounded-full max-w-[85%] truncate shadow-sm">
-                        {activeArtistPick.comment}
+
+                      {/* Pinned Content Row */}
+                      <div className="flex items-center gap-3">
+                        <div className="w-16 h-16 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                          {activeArtistPick.coverArt || artist.profilePic ? (
+                            <img
+                              src={activeArtistPick.coverArt || artist.profilePic || ''}
+                              alt={activeArtistPick.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-500">
+                              <Music size={22} />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-semibold text-[#b3b3b3]">
+                            Posted by {artist.name}
+                          </p>
+                          <h3 className="text-sm font-black text-white truncate mt-0.5">
+                            {activeArtistPick.title}
+                          </h3>
+                          <p className="text-xs text-[#b3b3b3] truncate mt-0.5">
+                            {activeArtistPick.subtitle}
+                          </p>
+                        </div>
+                        <ChevronRight size={18} className="text-[#b3b3b3] shrink-0" />
                       </div>
                     </div>
-
-                    {/* Pinned Content Row */}
-                    <div className="flex items-center gap-3">
-                      <div className="w-16 h-16 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
-                        {activeArtistPick.coverArt || artist.profilePic ? (
-                          <img
-                            src={activeArtistPick.coverArt || artist.profilePic || ''}
-                            alt={activeArtistPick.title}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-500">
-                            <Music size={22} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold text-[#b3b3b3]">
-                          Posted by {artist.name}
-                        </p>
-                        <h3 className="text-sm font-black text-white truncate mt-0.5">
-                          {activeArtistPick.title}
-                        </h3>
-                        <p className="text-xs text-[#b3b3b3] truncate mt-0.5">
-                          {activeArtistPick.subtitle}
-                        </p>
-                      </div>
-                      <ChevronRight size={18} className="text-[#b3b3b3] shrink-0" />
-                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* 0B. COUNTDOWN / PRE-SAVE MODULE (Shown for scheduled upcoming releases) */}
                 {scheduledProjects.length > 0 && (
@@ -2447,6 +2432,18 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
               <button 
                 onClick={() => {
+                  setPickCommentDraft(activeArtistPick?.comment || 'Stream the latest drop now!');
+                  setShowActionSheet(false);
+                  setShowEditPickModal(true);
+                }}
+                className="w-full py-3 flex items-center gap-3 hover:bg-white/5 px-3 rounded-xl transition-colors"
+              >
+                <Edit3 size={18} />
+                <span>{activeArtistPick ? 'Edit Artist Pick' : 'Set Artist Pick (Optional)'}</span>
+              </button>
+
+              <button 
+                onClick={() => {
                   triggerToast("Spotify link copied to clipboard!");
                   setShowActionSheet(false);
                 }}
@@ -2571,6 +2568,23 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                 </button>
               ))}
             </div>
+
+            {activeArtistPick && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onUpdateArtist) {
+                    const { spotifyArtistPick: _removed, ...restArtist } = artist;
+                    onUpdateArtist(restArtist);
+                  }
+                  setShowEditPickModal(false);
+                  triggerToast('Removed Artist Pick');
+                }}
+                className="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-xs font-bold text-red-400 transition-colors"
+              >
+                Remove Artist Pick
+              </button>
+            )}
           </div>
         </div>
       )}

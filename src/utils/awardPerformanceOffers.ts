@@ -12,8 +12,6 @@ import {
   CHART_DATA_AVATAR,
   GOLDEN_DISC_LOGO,
   GRAMMY_LOGO,
-  IHEART_LOGO,
-  JUNO_LOGO,
   MAMA_LOGO,
   MONTHS,
   POP_BASE_AVATAR,
@@ -96,30 +94,6 @@ export const AWARD_SHOW_METADATA: Record<AwardShowKey, AwardShowMeta> = {
     accentTo: 'to-indigo-900/20',
     hashtag: 'BRITs',
   },
-  iHeartRadio: {
-    key: 'iHeartRadio',
-    awardShowName: 'iHeartRadio Music Awards',
-    shortName: 'iHeartAwards',
-    sender: 'iHeartMedia Live Events',
-    venue: 'Dolby Theatre · Los Angeles',
-    viewers: '25M+ Global Viewers',
-    logo: IHEART_LOGO,
-    accentFrom: 'from-rose-500/20',
-    accentTo: 'to-red-900/20',
-    hashtag: 'iHeartAwards',
-  },
-  JUNO: {
-    key: 'JUNO',
-    awardShowName: 'JUNO Awards',
-    shortName: 'JUNOs',
-    sender: 'CARAS Broadcast Committee',
-    venue: 'Rogers Arena · Vancouver',
-    viewers: '14M+ Viewers',
-    logo: JUNO_LOGO,
-    accentFrom: 'from-cyan-500/20',
-    accentTo: 'to-slate-900/20',
-    hashtag: 'JUNOS',
-  },
   MAMA: {
     key: 'MAMA',
     awardShowName: 'Mnet Asian Music Awards (MAMA)',
@@ -188,14 +162,6 @@ export function getNominationsForAwardShow(
       history = artist.britHistory || [];
       completedYear = artist.britCeremonyCompletedYear;
       break;
-    case 'iHeartRadio':
-      history = artist.iheartHistory || [];
-      completedYear = artist.iheartCeremonyCompletedYear;
-      break;
-    case 'JUNO':
-      history = artist.junoHistory || [];
-      completedYear = artist.junoCeremonyCompletedYear;
-      break;
     case 'MAMA':
       history = artist.mamaHistory || [];
       completedYear = artist.mamaCeremonyCompletedYear;
@@ -203,6 +169,10 @@ export function getNominationsForAwardShow(
     case 'Golden Disc':
       history = artist.goldenDiscHistory || [];
       completedYear = artist.goldenDiscCeremonyCompletedYear;
+      break;
+    default:
+      history = [];
+      completedYear = undefined;
       break;
   }
 

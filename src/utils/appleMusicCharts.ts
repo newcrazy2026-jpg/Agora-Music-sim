@@ -1,5 +1,6 @@
-import { ArtistProfile, Song, Genre, ReleaseType } from '../../types';
-import { REAL_ARTISTS, APPLE_MUSIC_TWEET_LOGO, getAIChartCoverArt } from '../../constants';
+import { ArtistProfile, Song, Genre } from '../../types';
+import { APPLE_MUSIC_TWEET_LOGO, getAIChartCoverArt } from '../../constants';
+import { getDeduplicatedRealSongs, getDeduplicatedRealAlbums, rankCatalogForWeek, normalizeSlug } from './aiChartEngine';
 
 export interface AppleMusicCity {
   id: string;
@@ -292,6 +293,7 @@ export function generateAppleMusicChartData(params: AppleMusicChartParams): Appl
       let amStreams = albumData.streams;
       if (region === 'USA') amStreams = Math.floor(amStreams * 0.65);
       else if (region === 'UK') amStreams = Math.floor(amStreams * 0.15);
+      else if (region === 'Canada') amStreams = Math.floor(amStreams * 0.12);
 
       entries.push({
         rank: 0,
@@ -364,78 +366,60 @@ export function generateAppleMusicChartData(params: AppleMusicChartParams): Appl
       });
   }
 
-  // 2. Generate AI Competitor Entries using authentic songs and albums
+  // 2. Generate AI Competitor Entries using deduplicated authentic songs and albums
   const aiPoolSize = 130;
-  const albumsCapableArtists = REAL_ARTISTS.filter(a => Array.isArray(a.albums) && a.albums.length > 0);
-  const songsCapableArtists = REAL_ARTISTS.filter(a => Array.isArray(a.songs) && a.songs.length > 0);
-  const usedItemsPerArtist = new Map<string, Set<string>>();
+  const weekNumber = Math.floor(currentTotalDays / 7);
+  const prevWeekNumber = Math.floor(Math.max(0, currentTotalDays - 1) / 7);
+  const amChartKey = `am-${chartType}-${region.toLowerCase()}-${cityId || ''}-${genre || ''}`;
+  const amGenreFilter =
+    chartType === 'genre' && genre
+      ? (genre === 'Rap' ? Genre.RAP : genre === 'Country' ? Genre.COUNTRY : undefined)
+      : undefined;
 
-  for (let i = 0; i < aiPoolSize; i++) {
+  const amPool = chartType === 'albums' ? getDeduplicatedRealAlbums() : getDeduplicatedRealSongs();
+  const prevRankedAm = rankCatalogForWeek(amPool, {
+    chartKey: amChartKey,
+    weekNumber: prevWeekNumber,
+    limit: aiPoolSize,
+    genreFilter: amGenreFilter,
+    isUk: region === 'UK',
+    isCanada: region === 'Canada',
+    isGlobal: region === 'Global',
+  });
+  const prevAmRankMap = new Map<string, number>();
+  prevRankedAm.forEach((c, idx) => {
+    prevAmRankMap.set(`${c.item.artistName.toLowerCase()}::${c.item.title.toLowerCase()}`, idx + 1);
+  });
+
+  const rankedAm = rankCatalogForWeek(amPool, {
+    chartKey: amChartKey,
+    weekNumber,
+    limit: aiPoolSize,
+    genreFilter: amGenreFilter,
+    isUk: region === 'UK',
+    isCanada: region === 'Canada',
+    isGlobal: region === 'Global',
+  });
+
+  rankedAm.forEach((candidate, i) => {
+    const { item, isNewReleaseThisWeek } = candidate;
     const seed = (currentTotalDays * 13 + i * 17) % 1000;
-    const sourceList = chartType === 'albums' ? albumsCapableArtists : songsCapableArtists;
-    const artistIndex = (i * 7 + Math.floor(currentTotalDays / 2)) % sourceList.length;
-    let aiArtist = sourceList[artistIndex];
+    const tagLower = item.genreTag.toLowerCase();
 
-    if (!usedItemsPerArtist.has(aiArtist.name)) {
-      usedItemsPerArtist.set(aiArtist.name, new Set());
-    }
-    let used = usedItemsPerArtist.get(aiArtist.name)!;
-
-    let title = '';
-    if (chartType === 'albums') {
-      let unusedAlbums = (aiArtist.albums || []).filter(a => !used.has(a));
-      if (unusedAlbums.length === 0) {
-        const backup = albumsCapableArtists.find(ra => {
-          const raUsed = usedItemsPerArtist.get(ra.name);
-          return (ra.albums || []).some(a => !raUsed?.has(a));
-        });
-        if (backup) {
-          aiArtist = backup;
-          if (!usedItemsPerArtist.has(aiArtist.name)) usedItemsPerArtist.set(aiArtist.name, new Set());
-          used = usedItemsPerArtist.get(aiArtist.name)!;
-          unusedAlbums = (aiArtist.albums || []).filter(a => !used.has(a));
-        }
-      }
-      const pool = unusedAlbums.length > 0 ? unusedAlbums : (aiArtist.albums || []);
-      title = pool[(i + Math.floor(currentTotalDays / 3)) % pool.length];
-      used.add(title);
-    } else {
-      let unusedSongs = (aiArtist.songs || []).filter(s => !used.has(s));
-      if (unusedSongs.length === 0) {
-        const backup = songsCapableArtists.find(ra => {
-          const raUsed = usedItemsPerArtist.get(ra.name);
-          return (ra.songs || []).some(s => !raUsed?.has(s));
-        });
-        if (backup) {
-          aiArtist = backup;
-          if (!usedItemsPerArtist.has(aiArtist.name)) usedItemsPerArtist.set(aiArtist.name, new Set());
-          used = usedItemsPerArtist.get(aiArtist.name)!;
-          unusedSongs = (aiArtist.songs || []).filter(s => !used.has(s));
-        }
-      }
-      const pool = unusedSongs.length > 0 ? unusedSongs : (aiArtist.songs || []);
-      title = pool[(i + Math.floor(currentTotalDays / 3)) % pool.length];
-      used.add(title);
-    }
-
-    // Determine genre for AI entry
     let aiGenre: Genre = Genre.POP;
-    if (i % 5 === 0) aiGenre = Genre.RAP;
-    else if (i % 5 === 1) aiGenre = Genre.COUNTRY;
-    else if (i % 5 === 2) aiGenre = Genre.RB;
-    else if (i % 5 === 3) aiGenre = Genre.POP;
-    else aiGenre = Genre.AFROBEATS;
+    if (tagLower.includes('rap') || tagLower.includes('hip')) aiGenre = Genre.RAP;
+    else if (tagLower.includes('country') || tagLower.includes('folk')) aiGenre = Genre.COUNTRY;
+    else if (tagLower.includes('r&b')) aiGenre = Genre.RB;
+    else if (tagLower.includes('afrobeats')) aiGenre = Genre.AFROBEATS;
+    else if (tagLower.includes('k-pop')) aiGenre = Genre.KPOP;
 
-    // Filter AI if genre chart
     if (chartType === 'genre' && genre) {
       aiGenre = genre === 'Rap' ? Genre.RAP : genre === 'Country' ? Genre.COUNTRY : genre === 'R&B' ? Genre.RB : Genre.POP;
     }
 
-    // Curve calculation
-    const rankFraction = 1 - (i / aiPoolSize);
+    const rankFraction = 1 - (i / Math.max(1, rankedAm.length));
     let base = minStreams + Math.pow(rankFraction, 4.2) * (maxStreams - minStreams);
 
-    // Apply city / genre weight to AI
     if (chartType === 'city') {
       base *= getAppleMusicCityMultiplier(selectedCity.id, aiGenre);
     } else {
@@ -443,24 +427,26 @@ export function generateAppleMusicChartData(params: AppleMusicChartParams): Appl
     }
 
     const jitter = 0.94 + ((seed % 12) / 100);
-    const aiStreams = Math.floor(base * jitter);
-    const estimatedLastRank = Math.max(1, Math.min(100, (i + 1) + ((seed % 7) - 3)));
+    const aiStreams = Math.floor(base * jitter * (isNewReleaseThisWeek ? 1.06 : 1));
+    const itemKey = `${item.artistName.toLowerCase()}::${item.title.toLowerCase()}`;
+    const prevR = prevAmRankMap.get(itemKey);
+    const estimatedLastRank = (prevR && prevR <= 100 && !isNewReleaseThisWeek) ? prevR : null;
 
     entries.push({
       rank: 0,
       lastRank: estimatedLastRank,
-      title,
-      artistName: aiArtist.name,
+      title: item.title,
+      artistName: item.artistName,
       streams: aiStreams,
-      coverArt: getAIChartCoverArt(aiArtist.name, APPLE_MUSIC_TWEET_LOGO, title, chartType === 'albums'),
+      coverArt: getAIChartCoverArt(item.artistName, APPLE_MUSIC_TWEET_LOGO, item.title, chartType === 'albums'),
       isPlayer: false,
-      peak: Math.min(estimatedLastRank, i + 1),
-      id: `ai-am-${chartType}-${i}`,
+      peak: estimatedLastRank ? Math.min(estimatedLastRank, i + 1) : (i + 1),
+      id: `ai-am-${chartType}-${normalizeSlug(item.artistName)}-${normalizeSlug(item.title)}`,
       type: chartType === 'albums' ? 'album' : 'song',
       genre: String(aiGenre),
       billboardSePoints: Math.round(aiStreams / 1250)
     });
-  }
+  });
 
   // 3. Sort by Streams descending
   entries.sort((a, b) => b.streams - a.streams);

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ArtistProfile, BbmaNomination, Tweet } from '../types';
-import { Icons, AI_SONGS, POP_BASE_AVATAR, BBMA_LOGO } from '../constants';
+import { Icons, POP_BASE_AVATAR, BBMA_LOGO } from '../constants';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface BillboardCeremonyProps {

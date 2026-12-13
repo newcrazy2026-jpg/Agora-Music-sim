@@ -11,7 +11,7 @@ import {
   Tweet,
   YouTubeVideo,
 } from '../../types';
-import { AI_ARTISTS, CHART_DATA_AVATAR, COLLAB_REAL_ARTISTS, MONTHS, POP_BASE_AVATAR } from '../../constants';
+import { CHART_DATA_AVATAR, COLLAB_REAL_ARTISTS, MONTHS, POP_BASE_AVATAR, REAL_ARTISTS } from '../../constants';
 
 export interface RealFestivalDefinition {
   id: string;
@@ -879,12 +879,14 @@ const pickFestivalPoolArtists = (festival: RealFestivalDefinition, excludeName: 
   const rotatedTop = [...topPool.slice(seedShift), ...topPool.slice(0, seedShift)];
 
   const midPool = scoredCollab.slice(20, 50).map(x => x.name);
-  const aiPool = AI_ARTISTS.filter(n => n.trim().toLowerCase() !== lowerExclude);
+  const realPool = REAL_ARTISTS
+    .map(ra => ra.name)
+    .filter(n => n.trim().toLowerCase() !== lowerExclude);
 
   return {
     aList: rotatedTop,
-    bList: [...midPool, ...aiPool.slice(0, 12)],
-    cList: aiPool.slice(seedShift, seedShift + 18),
+    bList: [...midPool, ...realPool.slice(0, 12)],
+    cList: realPool.slice(seedShift, seedShift + 18),
   };
 };
 

@@ -5,9 +5,7 @@ import {
   VMA_LOGO, 
   BBMA_LOGO, 
   BRIT_LOGO, 
-  IHEART_LOGO, 
   AMA_LOGO, 
-  JUNO_LOGO, 
   MAMA_LOGO, 
   GOLDEN_DISC_LOGO,
   POP_BASE_AVATAR,
@@ -26,9 +24,9 @@ export interface AwardNomOrWin {
 }
 
 export interface AwardShowConfig {
-  awardShow: string; // 'GRAMMYs' | 'VMAs' | 'BBMAs' | 'AMAs' | 'BRITs' | 'iHeartAwards' | 'JUNOs' | 'MAMA' | 'GoldenDiscAwards'
+  awardShow: string; // 'GRAMMYs' | 'VMAs' | 'BBMAs' | 'AMAs' | 'BRITs' | 'MAMA' | 'GoldenDiscAwards'
   awardShowName: string; // e.g. 'Annual GRAMMY Awards', 'American Music Awards', etc.
-  hashtag: string; // e.g. 'GRAMMYs', 'VMAs', 'BBMAs', 'AMAs', 'BRITs', 'iHeartAwards', 'JUNOS', 'MAMA', 'GoldenDiscAwards'
+  hashtag: string; // e.g. 'GRAMMYs', 'VMAs', 'BBMAs', 'AMAs', 'BRITs', 'MAMA', 'GoldenDiscAwards'
   awardLogo: string;
 }
 
@@ -62,18 +60,6 @@ export const AWARD_SHOW_CONFIGS: Record<string, AwardShowConfig> = {
     awardShowName: 'BRIT Awards',
     hashtag: 'BRITs',
     awardLogo: BRIT_LOGO,
-  },
-  iHeartAwards: {
-    awardShow: 'iHeartAwards',
-    awardShowName: 'iHeartRadio Music Awards',
-    hashtag: 'iHeartAwards',
-    awardLogo: IHEART_LOGO,
-  },
-  JUNOs: {
-    awardShow: 'JUNOs',
-    awardShowName: 'JUNO Awards',
-    hashtag: 'JUNOS',
-    awardLogo: JUNO_LOGO,
   },
   MAMA: {
     awardShow: 'MAMA',
