@@ -1136,132 +1136,78 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                 className={`w-full h-full object-cover object-center transition-transform duration-75 ${hasMotionHero ? 'animate-pulse-slow' : ''}`}
               />
 
-              {/* Gradient Vignettes */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#000000] via-black/30 to-black/35 pointer-events-none" />
+              {/* Subtle Top & Bottom Scrims */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/20 pointer-events-none" />
 
-              {/* Top Floating Action Bar */}
+              {/* Top Floating Back & More Buttons */}
               <div className="absolute top-3 left-4 right-4 z-20 flex items-center justify-between">
                 <button 
                   onClick={onBack}
-                  className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-90 transition-transform"
+                  aria-label="Back"
+                  className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
                 >
-                  <ChevronLeft size={22} className="-ml-0.5" />
+                  <ChevronLeft size={20} className="-ml-0.5 stroke-[2.25]" />
                 </button>
 
-                <div className="flex items-center gap-2">
-                  {hasMotionHero && (
-                    <span className="px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-[10px] font-bold text-white flex items-center gap-1">
-                      <Sparkles size={11} className="text-[#fa2d48]" /> Motion Artwork
-                    </span>
-                  )}
-                  <button
-                    onClick={handleToggleFavorite}
-                    aria-label={isFavorite ? 'Remove Favorite' : 'Favorite Artist'}
-                    className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center active:scale-90 transition-all ${
-                      isFavorite
-                        ? 'bg-[#fa2d48]/90 border-[#fa2d48] text-white shadow-[0_0_16px_rgba(250,45,72,0.5)]'
-                        : 'bg-black/45 border-white/15 text-white'
-                    }`}
-                  >
-                    <Star size={17} fill={isFavorite ? 'currentColor' : 'none'} />
-                  </button>
-                  <button 
-                    onClick={() => setShowActionSheet(true)}
-                    className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-90 transition-transform"
-                  >
-                    <MoreHorizontal size={18} />
-                  </button>
-                </div>
+                <button 
+                  onClick={() => setShowActionSheet(true)}
+                  aria-label="More Options"
+                  className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
+                >
+                  <MoreHorizontal size={18} />
+                </button>
               </div>
 
-              {/* Centered Bottom Artist Name + Play / Star / More Controls */}
-              <div className="absolute bottom-5 left-5 right-5 flex flex-col items-center text-center z-20 space-y-3">
-                <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow-2xl max-w-full truncate">
+              {/* Bottom Left Artist Name + Bottom Right Circular Play Button */}
+              <div className="absolute bottom-3.5 left-4 right-4 z-20 flex items-end justify-between gap-3">
+                <h1 className="text-[32px] font-bold text-white tracking-tight leading-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] truncate">
                   {artist.name}
                 </h1>
 
-                <div className="flex items-center justify-center gap-3">
-                  <button 
-                    onClick={() => {
-                      if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
-                      else triggerToast('No released tracks yet');
-                    }}
-                    className="h-10 px-6 rounded-full bg-[#fa2d48] hover:bg-[#ff3b52] flex items-center justify-center gap-2 text-white text-sm font-black shadow-[0_8px_25px_rgba(250,45,72,0.5)] active:scale-95 transition-transform"
-                  >
-                    {isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-                    <span>{isPlaying ? 'Pause' : 'Play'}</span>
-                  </button>
-
-                  <button
-                    onClick={handleToggleFavorite}
-                    className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center active:scale-90 transition-all ${
-                      isFavorite
-                        ? 'bg-white text-[#fa2d48] border-white'
-                        : 'bg-white/15 text-white border-white/15 hover:bg-white/25'
-                    }`}
-                    title={isFavorite ? 'Favorited' : 'Favorite'}
-                  >
-                    <Star size={17} fill={isFavorite ? 'currentColor' : 'none'} />
-                  </button>
-
-                  <button
-                    onClick={() => setShowActionSheet(true)}
-                    className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-90 transition-transform"
-                    title="More Options"
-                  >
-                    <MoreHorizontal size={18} />
-                  </button>
-                </div>
+                <button 
+                  onClick={() => {
+                    if (topSongs.length > 0) handleTogglePlaySong(topSongs[0]);
+                    else triggerToast('No released tracks yet');
+                  }}
+                  aria-label={isPlaying ? 'Pause' : 'Play'}
+                  className="w-10 h-10 rounded-full bg-[#fa243c] hover:bg-[#ff334b] flex items-center justify-center text-white shadow-lg shrink-0 active:scale-95 transition-transform"
+                >
+                  {isPlaying ? (
+                    <Pause size={17} fill="currentColor" />
+                  ) : (
+                    <Play size={17} fill="currentColor" className="ml-0.5" />
+                  )}
+                </button>
               </div>
             </div>
 
             {/* Content Body Below Hero Banner */}
-            <div className="px-5 pt-4 space-y-7">
+            <div className="px-5 pt-5 space-y-7">
               
-              {/* Latest Release / Pre-Release Feature Card */}
+              {/* Latest Release Row */}
               {latestRelease && (() => {
-                const badges = getProjectAudioBadges(latestRelease);
                 const latestExplicit = latestRelease.songs.some(s => s.isExplicit);
                 return (
-                  <div className="space-y-2.5">
-                    <h2 className="text-lg font-black text-white tracking-tight">Latest Release</h2>
-                    <div 
-                      onClick={() => setViewingProject(latestRelease)}
-                      className="rounded-2xl bg-zinc-950/90 border border-white/10 p-3.5 flex items-center gap-4 cursor-pointer hover:bg-zinc-900 transition-colors shadow-lg active:scale-[0.99]"
-                    >
-                      <img 
-                        src={latestRelease.coverArt || POP_BASE_AVATAR} 
-                        alt={latestRelease.title}
-                        referrerPolicy="no-referrer"
-                        className="w-24 h-24 rounded-xl object-cover shadow-md shrink-0 border border-white/10" 
-                      />
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-                          {formatReleaseDateShort(latestRelease.releaseDate)}
-                        </p>
-                        <h3 className="text-base sm:text-lg font-black text-white truncate flex items-center gap-1.5">
-                          <span className="truncate">{latestRelease.title}</span>
-                          {latestExplicit && <Icons.Explicit size={12} className="text-zinc-400 shrink-0" />}
-                        </h3>
-                        <p className="text-xs text-zinc-400 font-medium">
-                          {latestRelease.songs.length} {latestRelease.songs.length === 1 ? 'song' : 'songs'}
-                        </p>
-                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                          {badges.dolbyAtmos && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
-                              Dolby Atmos
-                            </span>
-                          )}
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
-                             {badges.lossless}
-                          </span>
-                          {badges.appleDigitalMaster && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
-                              Digital Master
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                  <div 
+                    onClick={() => setViewingProject(latestRelease)}
+                    className="flex items-center gap-4 cursor-pointer active:opacity-80 transition-opacity"
+                  >
+                    <img 
+                      src={latestRelease.coverArt || POP_BASE_AVATAR} 
+                      alt={latestRelease.title}
+                      referrerPolicy="no-referrer"
+                      className="w-[116px] h-[116px] rounded-[10px] object-cover shrink-0" 
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold text-[#8e8e93] uppercase tracking-[0.04em]">
+                        {formatReleaseDateShort(latestRelease.releaseDate)}
+                      </p>
+                      <h3 className="text-[16px] font-bold text-white leading-[1.22] mt-1 line-clamp-2">
+                        {latestRelease.title}
+                        {latestExplicit && (
+                          <Icons.Explicit size={13} className="inline-block ml-1.5 -mt-0.5 text-[#8e8e93] align-middle" />
+                        )}
+                      </h3>
                     </div>
                   </div>
                 );
@@ -1913,6 +1859,16 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center p-3 animate-in fade-in duration-200">
           <div className="w-full max-w-[410px] space-y-2 animate-in slide-in-from-bottom-5 duration-300">
             <div className="bg-[#1c1c1e] rounded-2xl overflow-hidden divide-y divide-white/10 text-center font-semibold text-sm">
+              <button 
+                onClick={() => {
+                  handleToggleFavorite();
+                  setShowActionSheet(false);
+                }}
+                className="w-full py-3.5 hover:bg-white/5 text-white flex items-center justify-center gap-2"
+              >
+                <Star size={16} fill={isFavorite ? 'currentColor' : 'none'} className="text-[#fa2d48]" /> {isFavorite ? 'Remove Favorite' : 'Favorite Artist'}
+              </button>
+
               <button 
                 onClick={() => {
                   setShowActionSheet(false);

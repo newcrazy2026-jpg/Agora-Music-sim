@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Play, Pause, Volume2, VolumeX } from 'lucide-react';
-import { ArtistProfile, Tweet, Song, ReleaseType, deduplicateTweets } from '../types';
+import { ArtistProfile, Tweet, Song, ReleaseType, ChartCollageData, ChartCollageItem, deduplicateTweets } from '../types';
 import { Icons, MONTHS, POP_BASE_AVATAR, CHART_DATA_AVATAR, POP_CRAVE_AVATAR, TOURING_DATA_AVATAR, US_RADIO_UPDATER_AVATAR, MEDIABASE_POP_AVATAR } from '../constants';
 import { XPremiumHub } from './XPremiumHub';
 import { TwitterSpaces } from './TwitterSpaces';
@@ -615,7 +615,243 @@ const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet
   );
 };
 
-const QuotedTweetBox: React.FC<{ tweet: Tweet; artistSongs?: Song[] }> = ({ tweet, artistSongs }) => {
+const formatCollageStreamNum = (num: number): string => {
+  if (num >= 1000000000) return `${(num / 1000000000).toFixed(1).replace(/\.0$/, '')}B`;
+  if (num >= 100000000) return `${Math.round(num / 1000000)}M`;
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (num >= 1000) return `${Math.round(num / 1000)}K`;
+  return num.toLocaleString();
+};
+
+const normalizeCompactStreamToken = (token: string): string => {
+  const cleaned = token.trim().replace(/,/g, '');
+  const m = cleaned.match(/^(\d+(?:\.\d+)?)([kmb]?)$/i);
+  if (!m) return cleaned.toUpperCase();
+  const num = parseFloat(m[1]);
+  const suffix = m[2].toUpperCase();
+  if (!suffix) return formatCollageStreamNum(num);
+  if (suffix === 'M' && num >= 100) return `${Math.round(num)}M`;
+  if (suffix === 'K') return `${Math.round(num)}K`;
+  const trimmedNum = Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, '');
+  return `${trimmedNum}${suffix}`;
+};
+
+const findCoverForTitle = (title: string, artistSongs?: Song[], fallback?: string | null): string | null => {
+  if (artistSongs && artistSongs.length > 0) {
+    const cleanTarget = title.replace(/\s*\(deluxe\)/gi, '').trim().toLowerCase();
+    const matchedSong = artistSongs.find((s) => s.title.trim().toLowerCase() === cleanTarget);
+    if (matchedSong) {
+      return matchedSong.originalCoverArt || matchedSong.coverArt || fallback || null;
+    }
+    const albumTracks = artistSongs.filter(
+      (s) => s.projectTitle && s.projectTitle.replace(/\s*\(deluxe\)/gi, '').trim().toLowerCase() === cleanTarget
+    );
+    if (albumTracks.length > 0) {
+      const preferredAlbumCover =
+        albumTracks.find((s) => s.releaseType !== ReleaseType.SINGLE && s.releaseType !== ReleaseType.ALBUM_SINGLE && s.coverArt)?.coverArt ||
+        albumTracks.find((s) => s.coverArt)?.coverArt ||
+        albumTracks[0]?.originalCoverArt;
+      if (preferredAlbumCover) return preferredAlbumCover;
+    }
+  }
+  return fallback || null;
+};
+
+const resolveChartCollage = (
+  tweet: Tweet,
+  artistSongs?: Song[],
+  artistProfilePic?: string
+): ChartCollageData | null => {
+  const fallbackCover =
+    (typeof tweet.media === 'string' ? tweet.media : Array.isArray(tweet.media) ? tweet.media[0] : null) ||
+    artistProfilePic ||
+    null;
+
+  if (tweet.chartCollage && Array.isArray(tweet.chartCollage.items) && tweet.chartCollage.items.length > 0) {
+    return {
+      headerText: tweet.chartCollage.headerText,
+      items: tweet.chartCollage.items.slice(0, 9).map((it) => ({
+        ...it,
+        coverArt: it.coverArt || findCoverForTitle(it.title, artistSongs, fallbackCover),
+      })),
+    };
+  }
+
+  const idStr = String(tweet.id || '');
+  const content = String(tweet.content || '');
+  const contentLower = content.toLowerCase();
+
+  const isBiggestDebutList =
+    idStr.startsWith('cd-spotify-song-debut') ||
+    idStr.startsWith('cd-spotify-album-debut') ||
+    contentLower.includes('biggest debuts on spotify') ||
+    contentLower.includes('biggest album debuts on spotify');
+
+  const isMonthlyMostStreamed =
+    idStr.startsWith('chartdata-top-songs') ||
+    idStr.startsWith('chartdata-top-projects') ||
+    contentLower.includes('most streamed songs') ||
+    contentLower.includes('most streamed projects') ||
+    contentLower.includes('most streamed albums');
+
+  const isDailyTop5 =
+    idStr.startsWith('cd-daily-chart-') ||
+    content.startsWith('DAILY CHART:');
+
+  if (!isBiggestDebutList && !isMonthlyMostStreamed && !isDailyTop5) return null;
+
+  const lines = content
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return null;
+
+  const rawHeader = lines[0].replace(/📊/g, '').trim();
+  const items: ChartCollageItem[] = [];
+
+  for (const line of lines.slice(1)) {
+    if (isDailyTop5) {
+      const mDaily = line.match(/^\d+\.\s*(.+?)\s*[—-]\s*([\d,]+)\s*\(\+?([\d,]+)\)/i);
+      if (mDaily) {
+        const title = mDaily[1].trim();
+        const totalNum = parseInt(mDaily[2].replace(/,/g, ''), 10) || 0;
+        const gainNum = parseInt(mDaily[3].replace(/,/g, ''), 10) || 0;
+        items.push({
+          title,
+          streamsLabel: gainNum > 0 ? `+${formatCollageStreamNum(gainNum)}` : formatCollageStreamNum(totalNum),
+          coverArt: findCoverForTitle(title, artistSongs, fallbackCover),
+        });
+        continue;
+      }
+    }
+
+    const mList = line.match(/^#?\d+\.\s*['"“]?(.+?)['"”]?\s*[—-]\s*([\d.,]+[KMB]?)\s*$/i);
+    if (mList) {
+      const title = mList[1].replace(/^['"“]|['"”]$/g, '').trim();
+      const streamsLabel = normalizeCompactStreamToken(mList[2]);
+      items.push({
+        title,
+        streamsLabel,
+        coverArt: findCoverForTitle(title, artistSongs, fallbackCover),
+      });
+    }
+  }
+
+  if (items.length === 0) return null;
+
+  return {
+    headerText: rawHeader,
+    items: items.slice(0, 9),
+  };
+};
+
+const ChartCollageCard: React.FC<{
+  collage: ChartCollageData;
+  artistProfilePic?: string;
+}> = ({ collage, artistProfilePic }) => {
+  const items = collage.items.slice(0, 9);
+  const count = items.length;
+
+  const gridClass =
+    count === 1
+      ? 'grid-cols-1'
+      : count === 2 || count === 4
+      ? 'grid-cols-2'
+      : count === 5 || count === 7 || count === 8
+      ? 'grid-cols-6'
+      : 'grid-cols-3';
+
+  const getTileClass = (idx: number): string => {
+    if (count === 1) return 'aspect-[16/10]';
+    if (count === 2) return 'aspect-square';
+    if (count === 3) return 'aspect-[4/5]';
+    if (count === 4) return 'aspect-[4/3]';
+    if (count === 5) return idx < 3 ? 'col-span-2 h-[128px]' : 'col-span-3 h-[132px]';
+    if (count === 7) return idx < 3 ? 'col-span-2 h-[116px]' : 'col-span-3 h-[118px]';
+    if (count === 8) return idx < 6 ? 'col-span-2 h-[116px]' : 'col-span-3 h-[120px]';
+    return 'aspect-square';
+  };
+
+  return (
+    <div
+      className="mt-2.5 overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-lg w-full"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className={`grid ${gridClass} gap-[1px] bg-zinc-900`}>
+        {items.map((item, idx) => {
+          const imgSrc = item.coverArt || artistProfilePic || '';
+          const isSmallTile = count >= 5;
+          const amountSizeClass =
+            count <= 2
+              ? 'text-[28px]'
+              : item.streamsLabel.length >= 6
+              ? 'text-[17px]'
+              : isSmallTile
+              ? 'text-[21px]'
+              : 'text-[23px]';
+
+          return (
+            <div
+              key={`${item.title}-${idx}`}
+              className={`relative w-full overflow-hidden bg-zinc-950 ${getTileClass(idx)}`}
+            >
+              {imgSrc ? (
+                <img
+                  src={imgSrc}
+                  alt={item.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover block"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-950 text-zinc-600">
+                  <Icons.Music className="w-6 h-6" />
+                </div>
+              )}
+
+              {/* Smooth bottom dark contrast scrim */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/10 pointer-events-none" />
+
+              {/* Chart Data circular mark in top-left corner of first tile */}
+              {idx === 0 && (
+                <div className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-white text-black flex flex-col items-center justify-center shadow-md border border-black/15 pointer-events-none">
+                  <span className="text-[5.5px] font-black leading-[0.9] tracking-tight lowercase">
+                    chart
+                  </span>
+                  <span className="text-[5.5px] font-black leading-[0.9] tracking-tight lowercase">
+                    data
+                  </span>
+                </div>
+              )}
+
+              {/* Bottom centered title + bold golden stream figure */}
+              <div className="absolute inset-x-0 bottom-0 px-1.5 pb-2 pt-5 flex flex-col items-center justify-end text-center pointer-events-none">
+                <p
+                  className={`${
+                    count <= 2 ? 'text-[12px]' : 'text-[9.5px]'
+                  } font-semibold uppercase tracking-[0.03em] text-white leading-[1.1] line-clamp-2 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] break-words`}
+                >
+                  {item.title}
+                </p>
+                <p
+                  className={`${amountSizeClass} font-black uppercase tracking-[-0.02em] leading-[0.95] text-[#facc15] mt-0.5 tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]`}
+                  style={{ fontFamily: "'Anton', 'Archivo', 'Plus Jakarta Sans', sans-serif" }}
+                >
+                  {item.streamsLabel}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const QuotedTweetBox: React.FC<{ tweet: Tweet; artistSongs?: Song[] }> = ({ tweet, artistSongs: propArtistSongs }) => {
+  const { artistSongs: ctxSongs, artistProfilePic } = React.useContext(TweetContext);
+  const resolvedSongs = propArtistSongs || ctxSongs;
+  const collage = resolveChartCollage(tweet, resolvedSongs, artistProfilePic);
+
   return (
   <div className="mt-2 border border-zinc-800 rounded-2xl p-3 hover:bg-white/[0.03] transition-colors overflow-hidden">
     <div className="flex items-center gap-1 text-[13px] mb-1">
@@ -626,13 +862,17 @@ const QuotedTweetBox: React.FC<{ tweet: Tweet; artistSongs?: Song[] }> = ({ twee
       {tweet.isVerified && <Icons.Verified />}
       <span className="text-zinc-500 truncate">@{tweet.authorHandle}</span>
     </div>
-    <p className="text-white text-[14px] leading-snug whitespace-pre-wrap">{renderTweetContent(tweet.content)}</p>
+    <p className="text-white text-[14px] leading-snug whitespace-pre-wrap">
+      {renderTweetContent(collage ? collage.headerText : tweet.content)}
+    </p>
     
     {/* If quoted tweet has media/snapshots, display them beautifully */}
     {tweet.snapshotData ? (
       <div className="mt-2 text-xs opacity-90 scale-[0.9] origin-top-left">
-        <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} artistSongs={artistSongs} />
+        <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} artistSongs={resolvedSongs} />
       </div>
+    ) : collage ? (
+      <ChartCollageCard collage={collage} artistProfilePic={artistProfilePic} />
     ) : (
       <TweetMediaFrame tweet={tweet} />
     )}
@@ -874,8 +1114,9 @@ const TweetItem: React.FC<{
 }> = ({ tweet, onQuote, onSelect, onSelectAuthor, isPremiumSubscribed = true, badgeColor = 'blue' }) => {
   const [showMenu, setShowMenu] = useState(false);
   const isPlayer = !!tweet.isPlayerTweet;
-  const { resolveSecondPic } = React.useContext(TweetContext);
+  const { resolveSecondPic, artistSongs, artistProfilePic } = React.useContext(TweetContext);
   const secondPic = resolveSecondPic ? resolveSecondPic(tweet) : tweet.headerMedia;
+  const chartCollage = resolveChartCollage(tweet, artistSongs, artistProfilePic);
 
   return (
     <div 
@@ -955,13 +1196,15 @@ const TweetItem: React.FC<{
           </div>
         </div>
         <p className="text-white text-[14px] mt-0.5 leading-snug whitespace-pre-wrap break-words">
-           {renderTweetContent(tweet.content)}
+           {renderTweetContent(chartCollage ? chartCollage.headerText : tweet.content)}
         </p>
         
         {tweet.quotedTweet && <QuotedTweetBox tweet={tweet.quotedTweet} />}
 
         {tweet.snapshotData ? (
           <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} />
+        ) : chartCollage ? (
+          <ChartCollageCard collage={chartCollage} artistProfilePic={artistProfilePic} />
         ) : (
           <TweetMediaFrame tweet={tweet} />
         )}
@@ -1589,8 +1832,9 @@ const TweetDetailView: React.FC<{
   };
 
   const isPlayer = !!tweet.isPlayerTweet;
-  const { resolveSecondPic } = React.useContext(TweetContext);
+  const { resolveSecondPic, artistSongs, artistProfilePic } = React.useContext(TweetContext);
   const secondPic = resolveSecondPic ? resolveSecondPic(tweet) : tweet.headerMedia;
+  const detailCollage = resolveChartCollage(tweet, artistSongs, artistProfilePic);
 
   return (
     <div className="flex-1 overflow-y-auto custom-scroll flex flex-col bg-black">
@@ -1620,7 +1864,7 @@ const TweetDetailView: React.FC<{
         </div>
 
         <div className="mt-3 text-white text-[17px] leading-snug font-normal whitespace-pre-wrap break-words">
-          {renderTweetContent(tweet.content)}
+          {renderTweetContent(detailCollage ? detailCollage.headerText : tweet.content)}
         </div>
 
         {tweet.quotedTweet && (
@@ -1633,6 +1877,8 @@ const TweetDetailView: React.FC<{
           <div className="mt-3">
             <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} />
           </div>
+        ) : detailCollage ? (
+          <ChartCollageCard collage={detailCollage} artistProfilePic={artistProfilePic} />
         ) : (
           <TweetMediaFrame tweet={tweet} isDetail={true} />
         )}

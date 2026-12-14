@@ -5271,6 +5271,13 @@ const App: React.FC = () => {
     });
 
     const formatStreams = (num: number) => num >= 1000000 ? `${(num/1000000).toFixed(2)}M` : `${Math.floor(num/1000)}k`;
+    const formatCollageStreams = (num: number) => {
+      if (num >= 1000000000) return `${(num / 1000000000).toFixed(1).replace(/\.0$/, '')}B`;
+      if (num >= 100000000) return `${Math.round(num / 1000000)}M`;
+      if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+      if (num >= 1000) return `${Math.round(num / 1000)}K`;
+      return num.toLocaleString();
+    };
 
     const isGroup = Boolean(artist.groupMembers && artist.groupMembers.length > 0);
 
@@ -5293,11 +5300,13 @@ const App: React.FC = () => {
         return true;
       });
 
+      const songProfilePic = songMember?.avatar || artist.profilePic;
       const memberSongDebuts = eligibleSongs
         .map(s => ({
           id: s.id,
           title: s.title,
-          streams: s.firstDayStreams || 0
+          streams: s.firstDayStreams || 0,
+          cover: s.originalCoverArt || s.coverArt || songProfilePic || null
         }))
         .sort((a, b) => b.streams - a.streams);
 
@@ -5309,9 +5318,9 @@ const App: React.FC = () => {
           .join('\n');
         
         const displayArtistName = songMember ? songMember.name : artist.name;
-        const tweetContent = `${displayArtistName}’s biggest debuts on Spotify:\n\n${songDebutListContent}`;
+        const headerLine = `${displayArtistName}’s biggest debuts on Spotify:`;
+        const tweetContent = `${headerLine}\n\n${songDebutListContent}`;
         const cdLikes = Math.floor((songToDeb.firstDayStreams || 0) / 3000 + 500);
-        const songProfilePic = songMember?.avatar || artist.profilePic;
         const songCover = songToDeb.originalCoverArt || songToDeb.coverArt || songProfilePic;
         debutTweets.push({
           id: `cd-spotify-song-debut-${songToDeb.id}-${totalDaysElapsed}`,
@@ -5328,7 +5337,15 @@ const App: React.FC = () => {
           media: songCover,
           headerMedia: songProfilePic,
           postedDay: totalDaysElapsed,
-          memberId: songMember?.id
+          memberId: songMember?.id,
+          chartCollage: {
+            headerText: headerLine,
+            items: top9Songs.map(item => ({
+              title: item.title,
+              streamsLabel: formatCollageStreams(item.streams),
+              coverArt: item.cover
+            }))
+          }
         });
       }
     });
@@ -5351,7 +5368,8 @@ const App: React.FC = () => {
       const currentFirstDayStreams = albumSongsForTitle.find(s => s.albumFirstDayStreams !== undefined && s.albumFirstDayStreams > 0)?.albumFirstDayStreams || albumSongsForTitle.reduce((sum, s) => sum + (s.firstDayStreams || 0), 0);
 
       // Group all album first day debuts across the career case-insensitively, strictly separated by solo vs group
-      const albumDebutsMap = new Map<string, { displayTitle: string; streams: number }>();
+      const albumProfilePic = albumMember?.avatar || artist.profilePic;
+      const albumDebutsMap = new Map<string, { displayTitle: string; streams: number; cover: string | null }>();
       processedSongs.forEach(s => {
         if (s.projectTitle) {
           const canonicalTitle = s.projectTitle.replace(' (Deluxe)', '').trim();
@@ -5391,11 +5409,18 @@ const App: React.FC = () => {
             if (isAlbumProject) {
               const albumFirstDay = albumSongs.find(item => item.albumFirstDayStreams !== undefined && item.albumFirstDayStreams > 0)?.albumFirstDayStreams;
               const totalFirstDay = albumFirstDay || albumSongs.reduce((sum, item) => sum + (item.firstDayStreams || 0), 0);
+              const projectCover =
+                albumSongs.find(item => item.releaseType !== ReleaseType.SINGLE && item.releaseType !== ReleaseType.ALBUM_SINGLE && item.coverArt)?.coverArt ||
+                albumSongs.find(item => item.coverArt)?.coverArt ||
+                albumSongs[0]?.originalCoverArt ||
+                albumProfilePic ||
+                null;
               
               if (totalFirstDay > 0) {
                 albumDebutsMap.set(canonicalTitleKey, { 
                   displayTitle: canonicalTitle, 
-                  streams: totalFirstDay 
+                  streams: totalFirstDay,
+                  cover: projectCover
                 });
               }
             }
@@ -5404,7 +5429,7 @@ const App: React.FC = () => {
       });
 
       const allAlbumDebuts = Array.from(albumDebutsMap.values())
-        .map(({ displayTitle, streams }) => ({ title: displayTitle, streams }))
+        .map(({ displayTitle, streams, cover }) => ({ title: displayTitle, streams, cover }))
         .sort((a, b) => b.streams - a.streams);
 
       const albumRank = allAlbumDebuts.findIndex(item => item.title.replace(' (Deluxe)', '').trim().toLowerCase() === canonicalAlbumTitle) + 1;
@@ -5415,11 +5440,11 @@ const App: React.FC = () => {
           .join('\n');
         
         const displayArtistName = albumMember ? albumMember.name : artist.name;
-        const tweetContent = `${displayArtistName}’s biggest album debuts on Spotify (First Day):\n\n${albumDebutListContent}`;
+        const headerLine = `${displayArtistName}’s biggest album debuts on Spotify (First Day):`;
+        const tweetContent = `${headerLine}\n\n${albumDebutListContent}`;
         const cdLikes = Math.floor(currentFirstDayStreams / 6000 + 800);
 
-        const albumProfilePic = albumMember?.avatar || artist.profilePic;
-        const albumCover = firstSong?.originalCoverArt || firstSong?.coverArt || albumProfilePic;
+        const albumCover = firstSong?.coverArt || firstSong?.originalCoverArt || albumProfilePic;
         debutTweets.push({
           id: `cd-spotify-album-debut-${albumTitle.replace(/\s+/g, '').toLowerCase()}-${totalDaysElapsed}`,
           authorHandle: 'chartdata',
@@ -5435,7 +5460,15 @@ const App: React.FC = () => {
           media: albumCover,
           headerMedia: albumProfilePic,
           postedDay: totalDaysElapsed,
-          memberId: albumMember?.id
+          memberId: albumMember?.id,
+          chartCollage: {
+            headerText: headerLine,
+            items: top9Albums.map(item => ({
+              title: item.title,
+              streamsLabel: formatCollageStreams(item.streams),
+              coverArt: item.cover
+            }))
+          }
         });
       }
     });
@@ -5556,35 +5589,37 @@ const App: React.FC = () => {
     if (nextDay === 1) {
       const formatRecapStreams = (num: number) => {
         if (num >= 1000000000) {
-          return `${(num / 1000000000).toFixed(2).replace(/\.?0+$/, '')}B`;
+          return `${(num / 1000000000).toFixed(1).replace(/\.0$/, '')}B`;
+        }
+        if (num >= 100000000) {
+          return `${Math.round(num / 1000000)}M`;
         }
         if (num >= 1000000) {
           return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
         }
         if (num >= 1000) {
-          return `${Math.floor(num / 1000)}K`;
+          return `${Math.round(num / 1000)}K`;
         }
         return num.toLocaleString();
       };
 
-      const artistHandle = ((artist as any).twitterHandle ? (artist as any).twitterHandle.replace(/^@/, '') : artist.name.replace(/[^a-zA-Z0-9_]/g, '')) || 'artist';
       const cdBaseLikes = Math.floor(4500 + Math.random() * 4500 + (artist.stats.followers * 0.15));
       const profilePicMedia = artist.profilePic || POP_BASE_AVATAR;
       const headerPicMedia = artist.headerPic || artist.profilePic || DEFAULT_ARTIST_BANNER;
 
-      // 1. Top 5 Most Streamed Songs
+      // 1. Most Streamed Songs (Monthly Recap)
       const releasedSongs = currentSongs
         .filter(s => s.status === 'Released' && (s.streams || 0) > 0)
         .sort((a, b) => (b.streams || 0) - (a.streams || 0));
 
       if (releasedSongs.length > 0) {
-        const top5Songs = releasedSongs.slice(0, 5);
-        const songLines = top5Songs
+        const topSongs = releasedSongs.slice(0, 9);
+        const songLines = topSongs
           .map((s, idx) => `#${idx + 1}. '${s.title}' — ${formatRecapStreams(s.streams || 0)}`)
           .join('\n');
 
-        const songLabel = top5Songs.length >= 5 ? 'top 5 most streamed songs' : 'most streamed songs';
-        const songTweetContent = `.${artistHandle}'s ${songLabel} on Spotify/DSPs:\n\n${songLines}`;
+        const songHeaderText = `Most streamed ${artist.name} songs on Spotify:`;
+        const songTweetContent = `${songHeaderText}\n\n${songLines}`;
 
         updatedTweets.unshift({
           id: `chartdata-top-songs-${nextYear}-${nextMonth}-${totalDaysElapsed}`,
@@ -5600,15 +5635,24 @@ const App: React.FC = () => {
           isVerified: true,
           media: profilePicMedia,
           headerMedia: headerPicMedia,
-          postedDay: totalDaysElapsed
+          postedDay: totalDaysElapsed,
+          chartCollage: {
+            headerText: songHeaderText,
+            items: topSongs.map(s => ({
+              title: s.title,
+              streamsLabel: formatRecapStreams(s.streams || 0),
+              coverArt: s.originalCoverArt || s.coverArt || profilePicMedia
+            }))
+          }
         });
       }
 
-      // 2. Top 5 Most Streamed Projects (EPs, Albums, Mixtapes)
+      // 2. Most Streamed Projects / Albums (Monthly Recap)
       const projectMap = new Map<string, {
         title: string;
         totalStreams: number;
         type: string;
+        coverArt: string | null;
       }>();
 
       currentSongs.forEach(song => {
@@ -5619,31 +5663,39 @@ const App: React.FC = () => {
           const projectKey = song.projectTitle.trim().toLowerCase();
           const existing = projectMap.get(projectKey);
           const streams = song.streams || 0;
+          const isAlbumTrack = song.releaseType !== ReleaseType.SINGLE && song.releaseType !== ReleaseType.ALBUM_SINGLE;
+          const candidateCover = song.coverArt || song.originalCoverArt || null;
 
           if (!existing) {
             projectMap.set(projectKey, {
               title: song.projectTitle.trim(),
               totalStreams: streams,
-              type: song.releaseType || 'Project'
+              type: song.releaseType || 'Project',
+              coverArt: candidateCover
             });
           } else {
             existing.totalStreams += streams;
+            if (isAlbumTrack && song.coverArt) {
+              existing.coverArt = song.coverArt;
+            } else if (!existing.coverArt && candidateCover) {
+              existing.coverArt = candidateCover;
+            }
           }
         }
       });
 
-      const top5Projects = Array.from(projectMap.values())
+      const topProjects = Array.from(projectMap.values())
         .filter(p => p.totalStreams > 0)
         .sort((a, b) => b.totalStreams - a.totalStreams)
-        .slice(0, 5);
+        .slice(0, 9);
 
-      if (top5Projects.length > 0) {
-        const projectLines = top5Projects
+      if (topProjects.length > 0) {
+        const projectLines = topProjects
           .map((p, idx) => `#${idx + 1}. '${p.title}' — ${formatRecapStreams(p.totalStreams)}`)
           .join('\n');
 
-        const projectLabel = top5Projects.length >= 5 ? 'top 5 most streamed projects' : 'most streamed projects';
-        const projectTweetContent = `.${artistHandle}'s ${projectLabel} on Spotify/DSPs:\n\n${projectLines}`;
+        const projectHeaderText = `Most streamed ${artist.name} albums on Spotify:`;
+        const projectTweetContent = `${projectHeaderText}\n\n${projectLines}`;
 
         updatedTweets.unshift({
           id: `chartdata-top-projects-${nextYear}-${nextMonth}-${totalDaysElapsed}`,
@@ -5659,7 +5711,15 @@ const App: React.FC = () => {
           isVerified: true,
           media: profilePicMedia,
           headerMedia: headerPicMedia,
-          postedDay: totalDaysElapsed
+          postedDay: totalDaysElapsed,
+          chartCollage: {
+            headerText: projectHeaderText,
+            items: topProjects.map(p => ({
+              title: p.title,
+              streamsLabel: formatRecapStreams(p.totalStreams),
+              coverArt: p.coverArt || profilePicMedia
+            }))
+          }
         });
       }
     }
@@ -8574,6 +8634,14 @@ const App: React.FC = () => {
       return null;
     };
 
+    const formatDailyCollageNum = (num: number) => {
+      if (num >= 1000000000) return `${(num / 1000000000).toFixed(1).replace(/\.0$/, '')}B`;
+      if (num >= 100000000) return `${Math.round(num / 1000000)}M`;
+      if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+      if (num >= 1000) return `${Math.round(num / 1000)}K`;
+      return num.toLocaleString();
+    };
+
     // 1. Group daily chart (only group songs, strictly excluding solo releases)
     const groupReleased = isGroupSave 
       ? released.filter(s => !s.memberId && (!s.artistName || s.artistName.toLowerCase() === artist.name.toLowerCase()) && !getMemberForSongDaily(s))
@@ -8581,7 +8649,8 @@ const App: React.FC = () => {
 
     if (groupReleased.length > 0) {
       const top5Group = [...groupReleased].sort((a, b) => (b.dailyStreamGains?.[b.dailyStreamGains.length - 1] || 0) - (a.dailyStreamGains?.[a.dailyStreamGains.length - 1] || 0)).slice(0, 5);
-      let summaryContent = `DAILY CHART: ${artist.name}'s Top 5 Songs 📊\n\n`;
+      const groupHeaderText = `DAILY CHART: ${artist.name}'s Top 5 Songs:`;
+      let summaryContent = `${groupHeaderText}\n\n`;
       top5Group.forEach((song, i) => {
         const gain = song.dailyStreamGains?.[song.dailyStreamGains.length - 1] || 0;
         summaryContent += `${i + 1}. ${song.title} — ${(song.streams || 0).toLocaleString()} (+${(gain || 0).toLocaleString()})\n`;
@@ -8602,7 +8671,19 @@ const App: React.FC = () => {
         isVerified: true,
         media: artist.profilePic,
         headerMedia: artist.headerPic || artist.profilePic,
-        postedDay: totalDaysElapsed
+        postedDay: totalDaysElapsed,
+        chartCollage: {
+          headerText: groupHeaderText,
+          items: top5Group.map(song => {
+            const gain = song.dailyStreamGains?.[song.dailyStreamGains.length - 1] || 0;
+            const amount = gain > 0 ? `+${formatDailyCollageNum(gain)}` : formatDailyCollageNum(song.streams || 0);
+            return {
+              title: song.title,
+              streamsLabel: amount,
+              coverArt: song.originalCoverArt || song.coverArt || artist.profilePic
+            };
+          })
+        }
       });
     }
 
@@ -8621,7 +8702,8 @@ const App: React.FC = () => {
 
         if (memberSoloSongs.length > 0) {
           const top5Solo = [...memberSoloSongs].sort((a, b) => (b.dailyStreamGains?.[b.dailyStreamGains.length - 1] || 0) - (a.dailyStreamGains?.[a.dailyStreamGains.length - 1] || 0)).slice(0, 5);
-          let memberSummary = `DAILY CHART: ${member.name}'s Top 5 Songs 📊\n\n`;
+          const soloHeaderText = `DAILY CHART: ${member.name}'s Top 5 Songs:`;
+          let memberSummary = `${soloHeaderText}\n\n`;
           top5Solo.forEach((song, i) => {
             const gain = song.dailyStreamGains?.[song.dailyStreamGains.length - 1] || 0;
             memberSummary += `${i + 1}. ${song.title} — ${(song.streams || 0).toLocaleString()} (+${(gain || 0).toLocaleString()})\n`;
@@ -8645,7 +8727,19 @@ const App: React.FC = () => {
             media: memberAvatar,
             headerMedia: artist.headerPic || artist.profilePic,
             memberId: member.id,
-            postedDay: totalDaysElapsed
+            postedDay: totalDaysElapsed,
+            chartCollage: {
+              headerText: soloHeaderText,
+              items: top5Solo.map(song => {
+                const gain = song.dailyStreamGains?.[song.dailyStreamGains.length - 1] || 0;
+                const amount = gain > 0 ? `+${formatDailyCollageNum(gain)}` : formatDailyCollageNum(song.streams || 0);
+                return {
+                  title: song.title,
+                  streamsLabel: amount,
+                  coverArt: song.originalCoverArt || song.coverArt || memberAvatar
+                };
+              })
+            }
           });
         }
       });

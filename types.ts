@@ -401,6 +401,17 @@ export interface SnapshotData {
   preSaveRank?: string;
 }
 
+export interface ChartCollageItem {
+  title: string;
+  streamsLabel: string;
+  coverArt?: string | null;
+}
+
+export interface ChartCollageData {
+  headerText: string;
+  items: ChartCollageItem[];
+}
+
 export interface Tweet {
   id: string;
   authorHandle: string;
@@ -425,6 +436,7 @@ export interface Tweet {
   festivalPoster?: FestivalPosterData;
   festivalArtistPic?: string | null;
   singleImageOnly?: boolean;
+  chartCollage?: ChartCollageData;
 }
 
 export function deduplicateTweets(tweets: Tweet[] | undefined | null): Tweet[] {
@@ -550,13 +562,33 @@ export interface YouTubeShort {
   memberId?: string;
 }
 
+export interface TikTokComment {
+  id: string;
+  author: string;
+  handle: string;
+  avatar?: string;
+  text: string;
+  likes: number;
+  timeAgo: string;
+  isLiked?: boolean;
+  isCreatorLiked?: boolean;
+}
+
 export interface TikTokVideo {
   id: string;
   songId: string;
   caption: string;
   thumbnail: string | null;
+  videoUrl?: string | null;
   views: number;
   likes: number;
+  commentsCount?: number;
+  comments?: TikTokComment[];
+  isLiked?: boolean;
+  isPinned?: boolean;
+  location?: string;
+  soundTitle?: string;
+  soundArtist?: string;
   uploadDate: { day: number; month: number; year: number };
   memberId?: string;
 }
@@ -1251,6 +1283,10 @@ export interface ArtistProfile {
   youtubeBio?: string;
   tiktokVideos: TikTokVideo[];
   tiktokSounds: TikTokSound[];
+  tiktokBio?: string;
+  tiktokPinnedSongId?: string;
+  tiktokLikedVideoIds?: string[];
+  tiktokSavedSoundIds?: string[];
   activeAirplay: ActiveAirplay[];
   radioStationRelationships?: Record<string, number>;
   lastRadioTourDay?: number;
