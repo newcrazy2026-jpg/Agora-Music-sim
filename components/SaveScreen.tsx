@@ -6,10 +6,11 @@ import { downloadSaveFile, parseSaveFile } from '../src/utils/saveUtils';
 
 interface SaveScreenProps {
   slots: SaveSlotData[];
-  onSelectSlot: (slotId: number) => void;
+  onSelectSlot: (slotId: number) => Promise<void> | void;
   onImportSlot: (slotId: number, profile: ArtistProfile) => Promise<{ success: boolean; error?: string; artistName?: string }> | { success: boolean; error?: string; artistName?: string } | void;
   onDeleteSlot: (slotId: number) => void;
   isLoadingSlots?: boolean;
+  isHydratingStorage?: boolean;
   onContinueOffline?: () => void;
 }
 
@@ -19,12 +20,14 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
   onImportSlot,
   onDeleteSlot,
   isLoadingSlots = false,
+  isHydratingStorage = false,
   onContinueOffline,
 }) => {
   const [slotToDelete, setSlotToDelete] = useState<SaveSlotData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'info' | 'error'>('info');
   const [isImporting, setIsImporting] = useState<boolean>(false);
+  const [openingSlotId, setOpeningSlotId] = useState<number | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = (msg: string, type: 'info' | 'error' = 'info', durationMs?: number) => {
@@ -37,6 +40,16 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
     toastTimerRef.current = setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, delay);
+  };
+
+  const handleOpenSlot = async (slotId: number) => {
+    if (openingSlotId !== null || isImporting) return;
+    setOpeningSlotId(slotId);
+    try {
+      await onSelectSlot(slotId);
+    } finally {
+      setOpeningSlotId(null);
+    }
   };
 
   const handleExport = async (e: React.MouseEvent, profile: ArtistProfile, compress?: boolean) => {
@@ -72,7 +85,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
 
     setIsImporting(true);
     try {
-      showToast('Reading and restoring save file...', 'info', 15000);
+      showToast('Reading and restoring save file...', 'info', 120000);
       const profile = await parseSaveFile(file);
       const rawProfile = profile as any;
       const hasCareerData = Boolean(
@@ -102,6 +115,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
           typeof rawProfile.recordLabel === 'string')
       );
       if (hasCareerData) {
+        showToast(`Loading "${rawProfile.name || rawProfile.artistName || 'Artist'}" into Slot 0${slotNum + 1}...`, 'info', 120000);
         const importResult = await onImportSlot(slotNum, profile);
         if (importResult && typeof importResult === 'object' && importResult.success === false) {
           showToast(`Could not import save file: ${importResult.error || 'Invalid career data.'}`, 'error');
@@ -161,7 +175,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
         <div className="flex items-center justify-between px-1">
           <h2 className="text-xs font-semibold text-zinc-400">Career Save Slots</h2>
           <span className="text-xs text-zinc-500 tabular-nums">
-            {activeCount} / {slots.length} Active
+            {isHydratingStorage ? 'Syncing saved data...' : `${activeCount} / ${slots.length} Active`}
           </span>
         </div>
 
@@ -171,7 +185,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
             <p className="text-xs font-semibold text-zinc-400">Loading saved careers...</p>
             <button
               type="button"
-              onClick={() => (onContinueOffline ? onContinueOffline() : onSelectSlot(0))}
+              onClick={() => (onContinueOffline ? onContinueOffline() : handleOpenSlot(0))}
               className="min-h-[44px] px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white transition-colors cursor-pointer"
             >
               Continue Offline
@@ -188,8 +202,9 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                   <div className="flex items-center">
                     <button
                       type="button"
-                      onClick={() => onSelectSlot(slot.id)}
-                      className="flex-1 min-w-0 min-h-[88px] p-4 flex items-center gap-3.5 text-left active:bg-white/[0.04] transition-colors cursor-pointer"
+                      disabled={openingSlotId !== null || isImporting}
+                      onClick={() => handleOpenSlot(slot.id)}
+                      className="flex-1 min-w-0 min-h-[88px] p-4 flex items-center gap-3.5 text-left active:bg-white/[0.04] transition-colors cursor-pointer disabled:opacity-60"
                     >
                       <div className="w-14 h-14 rounded-2xl border border-dashed border-zinc-700 bg-white/[0.02] flex items-center justify-center shrink-0 text-zinc-400">
                         <Icons.Plus size={20} />
@@ -230,8 +245,9 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                   <div>
                     <button
                       type="button"
-                      onClick={() => onSelectSlot(slot.id)}
-                      className="w-full min-h-[92px] p-4 flex items-center gap-3.5 text-left active:bg-white/[0.04] transition-colors cursor-pointer"
+                      disabled={openingSlotId !== null || isImporting}
+                      onClick={() => handleOpenSlot(slot.id)}
+                      className="w-full min-h-[92px] p-4 flex items-center gap-3.5 text-left active:bg-white/[0.04] transition-colors cursor-pointer disabled:opacity-75"
                     >
                       <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
                         {slot.artist.profilePic ? (
@@ -255,11 +271,18 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                           {slot.artist.name}
                         </h3>
                         <p className="text-xs text-zinc-400 truncate mt-0.5">
-                          {slot.artist.mainGenre} {slot.artist.groupType && slot.artist.groupType !== 'Solo' ? slot.artist.groupType : 'Artist'}
-                          {slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}
+                          {openingSlotId === slot.id
+                            ? 'Loading save...'
+                            : isHydratingStorage && (slot.artist as any)._isMinimalFallback
+                              ? 'Restoring full career data...'
+                              : `${slot.artist.mainGenre} ${slot.artist.groupType && slot.artist.groupType !== 'Solo' ? slot.artist.groupType : 'Artist'}${slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}`}
                         </p>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-zinc-500 shrink-0" />
+                      {openingSlotId === slot.id ? (
+                        <div className="w-5 h-5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-5 h-5 text-zinc-500 shrink-0" />
+                      )}
                     </button>
 
                     <div className="border-t border-white/5 px-3 py-2 bg-black/25 flex items-center gap-2">

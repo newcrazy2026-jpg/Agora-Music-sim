@@ -1,18 +1,38 @@
-import { SaveSlotData, AppState } from '../../types';
+import { SaveSlotData } from '../../types';
+import { deduplicateProfileImages, restoreDeduplicatedImages } from './mediaDeduplication';
+import { createChunkedJsonChunks } from './chunkedBlobWriter';
+import { compressChunksToBuffers, gunzipBytesWithNativeFallback } from './compressionUtils';
 
 const DB_NAME = 'AgoraMusicDatabase';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_SLOTS = 'slots';
 const STORE_META = 'metadata';
+const STORE_SLOT_CHUNKS = 'slot_chunks';
+
+const DIRECT_PUT_MAX_BYTES = 6 * 1024 * 1024;
+const IDB_CHUNK_SIZE = 1536 * 1024; // 1.5MB per chunk to stay well below WebKit/Chromium IPC limits
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+let persistenceRequested = false;
 
 function resetDB() {
   dbPromise = null;
 }
 
+function requestPersistentStorageOnce() {
+  if (persistenceRequested || typeof navigator === 'undefined') return;
+  persistenceRequested = true;
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persist().catch(() => {});
+    }
+  } catch {}
+}
+
 function getDB(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
+
+  requestPersistentStorageOnce();
 
   dbPromise = new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !window.indexedDB) {
@@ -29,6 +49,9 @@ function getDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_META)) {
         db.createObjectStore(STORE_META, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(STORE_SLOT_CHUNKS)) {
+        db.createObjectStore(STORE_SLOT_CHUNKS, { keyPath: 'chunkKey' });
       }
     };
 
@@ -81,95 +104,364 @@ function toCloneableSlot(slot: SaveSlotData): SaveSlotData {
   }
 }
 
-/**
- * Saves all 3 save slots to IndexedDB with 100% fidelity.
- * Retries once if mobile Safari closed the background IDB connection.
- */
-export async function saveSlotsToIDB(slots: SaveSlotData[]): Promise<boolean> {
-  for (let attempt = 0; attempt < 2; attempt++) {
+function estimateQuickSize(val: any, maxProbe = DIRECT_PUT_MAX_BYTES + 100000, seen = new WeakSet<object>(), depth = 0): number {
+  if (val === null || val === undefined) return 4;
+  const t = typeof val;
+  if (t === 'string') return val.length + 2;
+  if (t === 'number' || t === 'boolean') return 10;
+  if (t !== 'object' || depth > 24) return 4;
+  if (seen.has(val)) return 4;
+  seen.add(val);
+  let total = 2;
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) {
+      total += estimateQuickSize(val[i], maxProbe, seen, depth + 1) + 1;
+      if (total > maxProbe) return total;
+    }
+    return total;
+  }
+  const keys = Object.keys(val);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    total += k.length + 4 + estimateQuickSize(val[k], maxProbe, seen, depth + 1);
+    if (total > maxProbe) return total;
+  }
+  return total;
+}
+
+function splitBytesIntoChunks(bytes: Uint8Array, chunkSize: number): Uint8Array[] {
+  const result: Uint8Array[] = [];
+  for (let offset = 0; offset < bytes.byteLength; offset += chunkSize) {
+    result.push(bytes.slice(offset, Math.min(bytes.byteLength, offset + chunkSize)));
+  }
+  return result.length > 0 ? result : [new Uint8Array(0)];
+}
+
+function concatBuffersToUint8Array(buffers: ArrayBuffer[]): Uint8Array {
+  let total = 0;
+  for (let i = 0; i < buffers.length; i++) total += buffers[i].byteLength;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (let i = 0; i < buffers.length; i++) {
+    out.set(new Uint8Array(buffers[i]), offset);
+    offset += buffers[i].byteLength;
+  }
+  return out;
+}
+
+function concatUint8ArraysLocal(chunks: Uint8Array[]): Uint8Array {
+  if (chunks.length === 1) return chunks[0];
+  let total = 0;
+  for (let i = 0; i < chunks.length; i++) total += chunks[i].byteLength;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    out.set(chunks[i], offset);
+    offset += chunks[i].byteLength;
+  }
+  return out;
+}
+
+async function deleteChunksForSlot(db: IDBDatabase, slotId: number): Promise<void> {
+  if (!db.objectStoreNames.contains(STORE_SLOT_CHUNKS)) return;
+  try {
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction([STORE_SLOT_CHUNKS], 'readwrite');
+      const store = tx.objectStore(STORE_SLOT_CHUNKS);
+      const prefix = `slot_${slotId}_`;
+      const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+      const req = store.delete(range);
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {}
+}
+
+async function putDirectSlot(db: IDBDatabase, record: any): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let tx: IDBTransaction;
     try {
-      const db = await getDB();
-      const ok = await new Promise<boolean>((resolve) => {
-        let transaction: IDBTransaction;
-        try {
-          transaction = db.transaction([STORE_SLOTS], 'readwrite');
-        } catch (txErr) {
-          resetDB();
-          throw txErr;
-        }
-        const store = transaction.objectStore(STORE_SLOTS);
-
-        slots.forEach((slot) => {
-          try {
-            store.put(slot);
-          } catch {
-            try {
-              store.put(toCloneableSlot(slot));
-            } catch {}
-          }
-        });
-
-        transaction.oncomplete = () => resolve(true);
-        transaction.onerror = () => {
-          console.warn('saveSlotsToIDB transaction error:', transaction.error);
-          resolve(false);
-        };
-        transaction.onabort = () => {
-          console.warn('saveSlotsToIDB transaction aborted:', transaction.error);
-          resolve(false);
-        };
-      });
-      if (ok) return true;
-    } catch (err) {
+      tx = db.transaction([STORE_SLOTS], 'readwrite');
+    } catch {
       resetDB();
-      if (attempt === 1) {
-        console.warn('saveSlotsToIDB failed:', err);
-        return false;
+      resolve(false);
+      return;
+    }
+    const store = tx.objectStore(STORE_SLOTS);
+    try {
+      store.put(record);
+    } catch {
+      try {
+        store.put(toCloneableSlot(record));
+      } catch {
+        resolve(false);
+        return;
       }
     }
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => resolve(false);
+    tx.onabort = () => resolve(false);
+  });
+}
+
+async function putChunkedSlot(db: IDBDatabase, compactSlot: SaveSlotData): Promise<boolean> {
+  if (!db.objectStoreNames.contains(STORE_SLOT_CHUNKS)) {
+    return putDirectSlot(db, compactSlot);
   }
-  return false;
+
+  const jsonChunks = createChunkedJsonChunks(compactSlot);
+  let payloadBytes: Uint8Array;
+  let compressed = false;
+
+  const compressedBuffers = await compressChunksToBuffers(jsonChunks);
+  if (compressedBuffers && compressedBuffers.length > 0) {
+    payloadBytes = concatBuffersToUint8Array(compressedBuffers);
+    compressed = true;
+  } else {
+    payloadBytes = concatUint8ArraysLocal(jsonChunks);
+  }
+
+  const pieces = splitBytesIntoChunks(payloadBytes, IDB_CHUNK_SIZE);
+
+  // Clear stale chunks first, then write chunks sequentially/batched so single IDB transactions stay small
+  await deleteChunksForSlot(db, compactSlot.id);
+
+  for (let i = 0; i < pieces.length; i++) {
+    const ok = await new Promise<boolean>((resolve) => {
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction([STORE_SLOT_CHUNKS], 'readwrite');
+      } catch {
+        resolve(false);
+        return;
+      }
+      const store = tx.objectStore(STORE_SLOT_CHUNKS);
+      store.put({
+        chunkKey: `slot_${compactSlot.id}_${String(i).padStart(5, '0')}`,
+        slotId: compactSlot.id,
+        index: i,
+        data: pieces[i],
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    });
+    if (!ok) return false;
+  }
+
+  // Write lightweight manifest record into STORE_SLOTS
+  const manifest = {
+    id: compactSlot.id,
+    isEmpty: false,
+    lastPlayed: compactSlot.lastPlayed || null,
+    _chunked: true,
+    compressed,
+    chunkCount: pieces.length,
+  };
+  return putDirectSlot(db, manifest);
+}
+
+async function saveSingleSlotToIDB(db: IDBDatabase, slot: SaveSlotData): Promise<boolean> {
+  if (slot.isEmpty || !slot.artist) {
+    await deleteChunksForSlot(db, slot.id);
+    return putDirectSlot(db, { id: slot.id, isEmpty: true });
+  }
+
+  // Deduplicate repetitive base64 image strings before saving to IDB so massive careers shrink 5x-20x
+  let compactArtist = slot.artist;
+  try {
+    compactArtist = deduplicateProfileImages(slot.artist).profile;
+  } catch {
+    compactArtist = slot.artist;
+  }
+
+  const compactSlot: SaveSlotData = {
+    id: slot.id,
+    isEmpty: false,
+    artist: compactArtist,
+    lastPlayed: slot.lastPlayed || undefined,
+  };
+
+  const approxBytes = estimateQuickSize(compactSlot);
+  if (approxBytes <= DIRECT_PUT_MAX_BYTES) {
+    const directOk = await putDirectSlot(db, compactSlot);
+    if (directOk) {
+      await deleteChunksForSlot(db, slot.id);
+      return true;
+    }
+  }
+
+  // For massive saves (>6MB even after media deduplication) or if direct put fails, store compressed chunks
+  return putChunkedSlot(db, compactSlot);
+}
+
+const lastSavedArtistRef = new Map<number, { isEmpty: boolean; artist: any; lastPlayed?: string | null }>();
+let idbWriteQueue: Promise<boolean> = Promise.resolve(true);
+
+/**
+ * Saves save slots to IndexedDB per-slot in isolated transactions.
+ * Serializes concurrent writes to prevent chunk-write races and skips inactive slots whose artist reference is unchanged.
+ */
+export function saveSlotsToIDB(slots: SaveSlotData[], force = false): Promise<boolean> {
+  const run = async (): Promise<boolean> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const db = await getDB();
+        let allOk = true;
+        for (const slot of slots) {
+          if (!slot || typeof slot.id !== 'number') continue;
+          const prev = lastSavedArtistRef.get(slot.id);
+          const isEmpty = Boolean(slot.isEmpty || !slot.artist);
+          if (
+            !force &&
+            prev &&
+            prev.isEmpty === isEmpty &&
+            prev.artist === (slot.artist ?? null) &&
+            prev.lastPlayed === (slot.lastPlayed ?? null)
+          ) {
+            continue;
+          }
+          const ok = await saveSingleSlotToIDB(db, slot);
+          if (ok) {
+            lastSavedArtistRef.set(slot.id, {
+              isEmpty,
+              artist: slot.artist ?? null,
+              lastPlayed: slot.lastPlayed ?? null,
+            });
+          } else {
+            allOk = false;
+          }
+        }
+        if (allOk) return true;
+        if (attempt === 0) resetDB();
+      } catch (err) {
+        resetDB();
+        if (attempt === 1) {
+          console.warn('saveSlotsToIDB failed:', err);
+          return false;
+        }
+      }
+    }
+    return false;
+  };
+
+  const next = idbWriteQueue.then(run, run);
+  idbWriteQueue = next.catch(() => false);
+  return next;
+}
+
+async function getSingleSlotRecord(db: IDBDatabase, slotId: number): Promise<any | undefined> {
+  return new Promise<any>((resolve, reject) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction([STORE_SLOTS], 'readonly');
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const store = tx.objectStore(STORE_SLOTS);
+    const req = store.get(slotId);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error(`Failed to read slot ${slotId}`));
+  });
+}
+
+async function loadChunkedSlotRecord(db: IDBDatabase, manifest: any): Promise<SaveSlotData | null> {
+  const slotId = manifest.id;
+  const chunkCount = Number(manifest.chunkCount) || 0;
+  if (chunkCount <= 0 || !db.objectStoreNames.contains(STORE_SLOT_CHUNKS)) {
+    return null;
+  }
+
+  const chunkBuffers: Uint8Array[] = [];
+  for (let i = 0; i < chunkCount; i++) {
+    const chunkKey = `slot_${slotId}_${String(i).padStart(5, '0')}`;
+    const chunkRec = await new Promise<any>((resolve, reject) => {
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction([STORE_SLOT_CHUNKS], 'readonly');
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const store = tx.objectStore(STORE_SLOT_CHUNKS);
+      const req = store.get(chunkKey);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error(`Failed reading chunk ${chunkKey}`));
+    });
+
+    if (!chunkRec || !chunkRec.data) {
+      return null;
+    }
+    const bytes = chunkRec.data instanceof Uint8Array ? chunkRec.data : new Uint8Array(chunkRec.data);
+    chunkBuffers.push(bytes);
+  }
+
+  let fullBytes = concatUint8ArraysLocal(chunkBuffers);
+  if (manifest.compressed) {
+    fullBytes = await gunzipBytesWithNativeFallback(fullBytes);
+  }
+
+  const jsonText = new TextDecoder('utf-8', { fatal: false }).decode(fullBytes);
+  const parsed = JSON.parse(jsonText) as SaveSlotData;
+  if (parsed && parsed.artist && ((parsed.artist as any)._mediaMap || (parsed.artist as any).__mediaMap)) {
+    parsed.artist = restoreDeduplicatedImages(parsed.artist);
+  }
+  return parsed;
 }
 
 /**
- * Loads all slots from IndexedDB, retrying once if the connection was closed in background.
+ * Loads slots 0..2 from IndexedDB individually (preventing one huge slot from failing a single getAll() IPC),
+ * transparently reassembling chunked/compressed saves and restoring deduplicated images.
  */
 export async function loadSlotsFromIDB(): Promise<SaveSlotData[] | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const db = await getDB();
-      return await new Promise<SaveSlotData[] | null>((resolve) => {
-        let transaction: IDBTransaction;
+      let foundAnyRecord = false;
+      const slots: SaveSlotData[] = [];
+
+      for (const id of [0, 1, 2]) {
         try {
-          transaction = db.transaction([STORE_SLOTS], 'readonly');
-        } catch (txErr) {
-          resetDB();
-          throw txErr;
-        }
-        const store = transaction.objectStore(STORE_SLOTS);
-        const request = store.getAll();
-
-        request.onsuccess = () => {
-          const result = request.result;
-          if (Array.isArray(result) && result.length > 0) {
-            const slots: SaveSlotData[] = [0, 1, 2].map((id) => {
-              const found = result.find((s: any) => s && s.id === id);
-              if (found) {
-                return found;
-              }
-              return { id, isEmpty: true };
-            });
-            resolve(slots);
-          } else {
-            resolve(null);
+          const rec = await getSingleSlotRecord(db, id);
+          if (!rec) {
+            slots.push({ id, isEmpty: true });
+            continue;
           }
-        };
+          foundAnyRecord = true;
 
-        request.onerror = () => {
-          console.warn('loadSlotsFromIDB request error:', request.error);
-          resolve(null);
-        };
-      });
+          if (rec._chunked) {
+            try {
+              const reassembled = await loadChunkedSlotRecord(db, rec);
+              if (reassembled && reassembled.artist) {
+                slots.push(reassembled);
+                continue;
+              }
+            } catch (chunkErr) {
+              console.warn(`Failed to reassemble chunked slot ${id}:`, chunkErr);
+            }
+            slots.push({ id, isEmpty: true });
+            continue;
+          }
+
+          if (!rec.isEmpty && rec.artist && (rec.artist._mediaMap || rec.artist.__mediaMap)) {
+            try {
+              rec.artist = restoreDeduplicatedImages(rec.artist);
+            } catch (restoreErr) {
+              console.warn(`Failed to restore media map for slot ${id}:`, restoreErr);
+            }
+          }
+          slots.push(rec as SaveSlotData);
+        } catch (slotErr) {
+          console.warn(`loadSlotsFromIDB slot ${id} error:`, slotErr);
+          slots.push({ id, isEmpty: true });
+        }
+      }
+
+      return foundAnyRecord ? slots : null;
     } catch (err) {
       resetDB();
       if (attempt === 1) {

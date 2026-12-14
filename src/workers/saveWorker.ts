@@ -1,7 +1,7 @@
-import { sanitizeProfileForExport } from '../utils/saveUtils';
+import { sanitizeProfileForExport, parseSaveTextToCandidate } from '../utils/saveUtils';
 import { deduplicateProfileImages } from '../utils/mediaDeduplication';
 import { createChunkedJsonChunks } from '../utils/chunkedBlobWriter';
-import { compressChunksToBuffers } from '../utils/compressionUtils';
+import { compressChunksToBuffers, decompressBlob } from '../utils/compressionUtils';
 
 function toTransferableBuffers(chunks: Uint8Array[]): ArrayBuffer[] {
   const seen = new Set<ArrayBuffer>();
@@ -25,7 +25,31 @@ function toTransferableBuffers(chunks: Uint8Array[]): ArrayBuffer[] {
 }
 
 self.onmessage = async (event: MessageEvent) => {
-  const { id, type, profile, compress } = event.data;
+  const { id, type, profile, compress, blob } = event.data;
+
+  if (type === 'IMPORT_SAVE') {
+    try {
+      if (!blob) {
+        throw new Error('Missing save file blob');
+      }
+      const jsonText = await decompressBlob(blob);
+      const rawCandidate = parseSaveTextToCandidate(jsonText);
+      // Deduplicate images in-place inside worker before structuredClone transfer back to UI thread
+      const { profile: compactCandidate } = deduplicateProfileImages(rawCandidate, { mutateInPlace: true });
+      (self as any).postMessage({
+        id,
+        success: true,
+        candidate: compactCandidate,
+      });
+    } catch (err: any) {
+      (self as any).postMessage({
+        id,
+        success: false,
+        error: err?.message || String(err),
+      });
+    }
+    return;
+  }
 
   if (type === 'EXPORT_SAVE') {
     try {

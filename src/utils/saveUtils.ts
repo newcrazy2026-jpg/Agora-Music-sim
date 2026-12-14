@@ -113,9 +113,25 @@ export function createProfileBlob(profile: ArtistProfile): Blob {
   return createChunkedJsonBlob(profile);
 }
 
-// Singleton Web Worker instance for offloading background serialization
+// Singleton Web Worker instance for offloading background serialization & parsing
 let saveWorker: Worker | null = null;
 let saveWorkerFailed = false;
+const pendingWorkerRequests = new Map<
+  string,
+  {
+    resolve: (val: any) => void;
+    reject: (err: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+
+function rejectAllPendingWorkerRequests(reason: string) {
+  for (const [id, entry] of pendingWorkerRequests.entries()) {
+    clearTimeout(entry.timer);
+    entry.reject(new Error(reason));
+    pendingWorkerRequests.delete(id);
+  }
+}
 
 function getSaveWorker(): Worker | null {
   if (saveWorkerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
@@ -124,11 +140,29 @@ function getSaveWorker(): Worker | null {
   if (!saveWorker) {
     try {
       saveWorker = new Worker(new URL('../workers/saveWorker.ts', import.meta.url), { type: 'module' });
+      saveWorker.onmessage = (e: MessageEvent) => {
+        const data = e.data;
+        if (!data || !data.id) return;
+        const pending = pendingWorkerRequests.get(data.id);
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        pendingWorkerRequests.delete(data.id);
+        if (data.success) {
+          pending.resolve(data);
+        } else {
+          pending.reject(new Error(data.error || 'Worker error'));
+        }
+      };
       saveWorker.onerror = (e) => {
         console.warn("Save Web Worker error, falling back to main thread:", e);
         saveWorkerFailed = true;
         saveWorker?.terminate();
         saveWorker = null;
+        rejectAllPendingWorkerRequests('Save Web Worker encountered an error');
+      };
+      saveWorker.onmessageerror = () => {
+        console.warn("Save Web Worker message error, falling back to main thread");
+        rejectAllPendingWorkerRequests('Save Web Worker failed to deserialize message');
       };
     } catch (err) {
       console.warn("Could not instantiate Save Web Worker, using main thread fallback:", err);
@@ -137,6 +171,31 @@ function getSaveWorker(): Worker | null {
     }
   }
   return saveWorker;
+}
+
+function runWorkerRequest<T = any>(
+  payload: Record<string, any>,
+  timeoutMs = 120000
+): Promise<T> {
+  const worker = getSaveWorker();
+  if (!worker) {
+    return Promise.reject(new Error('Save Web Worker unavailable'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const id = `${Date.now().toString(36)}_${Math.random().toString(36).substring(2)}`;
+    const timer = setTimeout(() => {
+      pendingWorkerRequests.delete(id);
+      reject(new Error('Worker request timed out'));
+    }, timeoutMs);
+    pendingWorkerRequests.set(id, { resolve, reject, timer });
+    try {
+      worker.postMessage({ id, ...payload });
+    } catch (postErr: any) {
+      clearTimeout(timer);
+      pendingWorkerRequests.delete(id);
+      reject(postErr instanceof Error ? postErr : new Error(String(postErr)));
+    }
+  });
 }
 
 export interface SaveFileOptions {
@@ -162,49 +221,26 @@ export async function packageSaveData(
   profile: ArtistProfile,
   compress: boolean
 ): Promise<{ blob: Blob; isCompressed: boolean }> {
-  const worker = getSaveWorker();
+  try {
+    const res = await runWorkerRequest<{
+      buffers?: ArrayBuffer[];
+      buffer?: ArrayBuffer;
+      type: string;
+      isCompressed: boolean;
+    }>({ type: 'EXPORT_SAVE', profile, compress }, 120000);
 
-  if (worker) {
-    try {
-      const res = await new Promise<{ buffers: ArrayBuffer[]; type: string; isCompressed: boolean }>((resolve, reject) => {
-        const id = Math.random().toString(36).substring(2);
-        const timer = setTimeout(() => {
-          worker.removeEventListener('message', handler);
-          reject(new Error("Worker save timed out"));
-        }, 120000);
+    const buffers = Array.isArray(res.buffers)
+      ? res.buffers
+      : res.buffer
+      ? [res.buffer]
+      : [];
 
-        const handler = (e: MessageEvent) => {
-          if (e.data && e.data.id === id) {
-            clearTimeout(timer);
-            worker.removeEventListener('message', handler);
-            if (e.data.success) {
-              const buffers = Array.isArray(e.data.buffers)
-                ? e.data.buffers
-                : e.data.buffer
-                ? [e.data.buffer]
-                : [];
-              resolve({
-                buffers,
-                type: e.data.type,
-                isCompressed: e.data.isCompressed,
-              });
-            } else {
-              reject(new Error(e.data.error || 'Worker error'));
-            }
-          }
-        };
-
-        worker.addEventListener('message', handler);
-        worker.postMessage({ id, type: 'EXPORT_SAVE', profile, compress });
-      });
-
-      return {
-        blob: new Blob(res.buffers, { type: res.type }),
-        isCompressed: res.isCompressed,
-      };
-    } catch (workerErr) {
-      console.warn("Web Worker packaging failed, running on main thread fallback:", workerErr);
-    }
+    return {
+      blob: new Blob(buffers, { type: res.type }),
+      isCompressed: res.isCompressed,
+    };
+  } catch (workerErr) {
+    console.warn("Web Worker packaging failed, running on main thread fallback:", workerErr);
   }
 
   // Main thread fallback
@@ -741,13 +777,11 @@ function pickBestSlotCandidate(items: any[]): any | null {
 }
 
 /**
- * Parses and restores an imported save file (either standard .json or gzip-compressed .json.gz).
- * Restores 100% of deduplicated image assets across all songs, charts, and media.
- * Automatically repairs corrupted save files containing literal undefined/NaN/Infinity values,
- * unescaped control characters, invalid escapes, trailing commas, smart quotes, truncated tails, or wrapped envelopes.
+ * Parses decompressed JSON text into a candidate artist object (keeping _mediaMap intact
+ * when present so callers/workers can transfer compactly before restoring images).
  */
-export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
-  let jsonText = await decompressBlob(fileOrBlob);
+export function parseSaveTextToCandidate(rawJsonText: string): any {
+  let jsonText = rawJsonText;
   if (!jsonText || typeof jsonText !== 'string') {
     throw new Error('Save file is empty or unreadable.');
   }
@@ -789,15 +823,7 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   // Preserve outer-level media map if an envelope wrapper stored it at root
   const outerMediaMap = parsed._mediaMap || parsed.__mediaMap || null;
 
-  // Restore any root-level deduplicated image pointers first
   let candidate: any = parsed;
-  try {
-    if (parsed._mediaMap || parsed.__mediaMap) {
-      candidate = restoreDeduplicatedImages(parsed);
-    }
-  } catch (err) {
-    console.warn('Root restoreDeduplicatedImages failed, continuing with raw save:', err);
-  }
 
   // Support importing wrapped slot objects, slot arrays/maps, or envelopes
   for (let depth = 0; depth < 6 && candidate && typeof candidate === 'object'; depth++) {
@@ -893,10 +919,40 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
     candidate._mediaMap = outerMediaMap;
   }
 
-  // Restore any deduplicated image pointers on the unwrapped profile
+  return candidate;
+}
+
+/**
+ * Parses and restores an imported save file (either standard .json or gzip-compressed .json.gz).
+ * Offloads decompression, JSON parsing/repair, and pointer deduplication to a Web Worker when available
+ * so large saves never freeze or crash the UI thread, then restores image pointers cleanly.
+ */
+export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
+  let candidate: any = null;
+
   try {
-    const restored = restoreDeduplicatedImages(candidate);
-    return restored as ArtistProfile;
+    const workerRes = await runWorkerRequest<{ candidate: any }>(
+      { type: 'IMPORT_SAVE', blob: fileOrBlob },
+      120000
+    );
+    if (workerRes && workerRes.candidate && typeof workerRes.candidate === 'object') {
+      candidate = workerRes.candidate;
+    }
+  } catch (workerErr) {
+    console.warn('Web Worker save import fallback to main thread:', workerErr);
+  }
+
+  if (!candidate) {
+    const jsonText = await decompressBlob(fileOrBlob);
+    candidate = parseSaveTextToCandidate(jsonText);
+  }
+
+  // Restore any deduplicated image pointers on the unwrapped profile once
+  try {
+    if (candidate._mediaMap || candidate.__mediaMap) {
+      return restoreDeduplicatedImages(candidate) as ArtistProfile;
+    }
+    return candidate as ArtistProfile;
   } catch (err) {
     console.warn('Profile restoreDeduplicatedImages failed, returning candidate:', err);
     return candidate as ArtistProfile;
@@ -989,6 +1045,8 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
       mergedSongsMap.set(key, {
         ...existing,
         ...s,
+        coverArt: s.coverArt || existing.coverArt || null,
+        originalCoverArt: s.originalCoverArt || existing.originalCoverArt,
         streams: Math.max(Number(s.streams) || 0, Number(existing.streams) || 0),
         sales: Math.max(Number(s.sales) || 0, Number(existing.sales) || 0),
         dailyStreamGains: longerStreamGains,
@@ -997,9 +1055,28 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
     }
   });
 
+  const pickLongerArray = <T>(aArr?: T[], bArr?: T[]): T[] => {
+    const first = Array.isArray(aArr) ? aArr : [];
+    const second = Array.isArray(bArr) ? bArr : [];
+    return first.length >= second.length ? first : second;
+  };
+
   return {
     ...primary,
+    profilePic: primary.profilePic || secondary.profilePic || null,
+    headerPic: primary.headerPic || secondary.headerPic || null,
+    youtubeProfilePic: primary.youtubeProfilePic || secondary.youtubeProfilePic || null,
+    youtubeHeaderPic: primary.youtubeHeaderPic || secondary.youtubeHeaderPic || null,
+    storeBanner: primary.storeBanner || secondary.storeBanner || null,
     songs: Array.from(mergedSongsMap.values()),
+    tweets: pickLongerArray(primary.tweets, secondary.tweets),
+    emails: pickLongerArray(primary.emails, secondary.emails),
+    youtubeVideos: pickLongerArray(primary.youtubeVideos, secondary.youtubeVideos),
+    instagramPosts: pickLongerArray(primary.instagramPosts, secondary.instagramPosts),
+    instagramStories: pickLongerArray(primary.instagramStories, secondary.instagramStories),
+    tiktokVideos: pickLongerArray(primary.tiktokVideos, secondary.tiktokVideos),
+    tiktokSounds: pickLongerArray(primary.tiktokSounds, secondary.tiktokSounds),
+    aotyUserReviews: pickLongerArray(primary.aotyUserReviews, secondary.aotyUserReviews),
     billboardHistory: mergeHistory(primary.billboardHistory, secondary.billboardHistory),
     billboard200History: mergeHistory(primary.billboard200History, secondary.billboard200History),
     billboardAlternativeHistory: mergeHistory(primary.billboardAlternativeHistory, secondary.billboardAlternativeHistory),

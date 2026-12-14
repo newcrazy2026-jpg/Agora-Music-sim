@@ -47,6 +47,7 @@ const SpotifyAlbumImporter = React.lazy(() => import('./SpotifyAlbumImporter').t
 const GeniusAlbumImporter = React.lazy(() => import('./GeniusAlbumImporter').then(m => ({ default: m.GeniusAlbumImporter })));
 const LabelHub = React.lazy(() => import('./LabelHub').then(m => ({ default: m.LabelHub })));
 const WikipediaApp = React.lazy(() => import('./WikipediaApp'));
+const AOTYApp = React.lazy(() => import('./AOTYApp'));
 import { getCreativeSuggestions } from '../src/services/geminiService';
 import EvergreenHiatusModal from './EvergreenHiatusModal';
 
@@ -177,7 +178,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'label_hub' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'brand_deals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
-  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'label_hub' | 'spotify_charts' | 'apple_music_charts' | null>(null);
+  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'label_hub' | 'spotify_charts' | 'apple_music_charts' | null>(null);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
   const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'other'>('hub');
   const [awardReturnTab, setAwardReturnTab] = useState<'dashboard' | 'distribution'>('dashboard');
@@ -798,6 +799,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       youtubeHeaderPic: updatedEffective.youtubeHeaderPic ?? artist.youtubeHeaderPic,
       tiktokVideos: [...memberTiktokVideos, ...otherTiktokVideos],
       tiktokSounds: updatedEffective.tiktokSounds || artist.tiktokSounds,
+      aotyUserReviews: updatedEffective.aotyUserReviews || artist.aotyUserReviews,
+      aotyReviewVotes: updatedEffective.aotyReviewVotes || artist.aotyReviewVotes,
       fashionHistory: updatedEffective.fashionHistory || artist.fashionHistory,
       festivalHistory: updatedEffective.festivalHistory || artist.festivalHistory,
       bookedFestivals: updatedEffective.bookedFestivals || artist.bookedFestivals,
@@ -2073,6 +2076,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   if (openApp === 'twitter') return <React.Suspense fallback={<SubAppLoader />}><TwitterApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'instagram') return <React.Suspense fallback={<SubAppLoader />}><InstagramApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'pitchfork') return <React.Suspense fallback={<SubAppLoader />}><PitchforkApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></React.Suspense>;
+  if (openApp === 'aoty') return <React.Suspense fallback={<SubAppLoader />}><AOTYApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'discography') return <React.Suspense fallback={<SubAppLoader />}><DiscographyApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'itunes') return <React.Suspense fallback={<SubAppLoader />}><ITunesApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
   if (openApp === 'email') return <React.Suspense fallback={<SubAppLoader />}><EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
@@ -5458,6 +5462,21 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                         <div className="min-w-0 flex-1">
                           <h3 className="text-sm font-black text-white/90 group-hover:text-white truncate">Pitchfork</h3>
                           <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Album Reviews & Scores</p>
+                        </div>
+                      </button>
+
+                      <button onClick={() => setOpenApp('aoty')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-emerald-500/40 cursor-pointer">
+                        <div className="w-12 h-12 rounded-xl bg-[#181B1F] flex items-center justify-center shadow-lg border border-white/15 shrink-0">
+                          <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                            <rect x="2" y="2" width="11" height="11" rx="2" fill="#2D9F4B" />
+                            <rect x="15" y="2" width="11" height="11" rx="2" fill="#CC1C24" />
+                            <rect x="2" y="15" width="11" height="11" rx="2" fill="#EAB308" />
+                            <rect x="15" y="15" width="11" height="11" rx="2" fill="#FFFFFF" />
+                          </svg>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-black text-white/90 group-hover:text-emerald-400 truncate">AOTY / Metacritic</h3>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Critic & User Scores, Stan Wars & Top 50</p>
                         </div>
                       </button>
 

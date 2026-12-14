@@ -368,18 +368,23 @@ function inflateRawBytesWithOffset(
   expectedOutLen?: number
 ): { bytes: Uint8Array; endPos: number; truncated?: boolean } {
   let pos = startPos;
-  let out = new Uint8Array(
-    expectedOutLen && expectedOutLen > 0
+  const maxSafePrealloc = 128 * 1024 * 1024;
+  const initialSize =
+    expectedOutLen && expectedOutLen > 0 && expectedOutLen <= maxSafePrealloc
       ? expectedOutLen
-      : Math.max(4096, (input.length - startPos) * 3)
-  );
+      : Math.max(4096, Math.min(32 * 1024 * 1024, (input.length - startPos) * 4));
+  let out = new Uint8Array(initialSize);
   let outLen = 0;
 
   const ensureCapacity = (extra: number) => {
     const needed = outLen + extra;
     if (needed <= out.length) return;
     let newSize = out.length;
-    while (newSize < needed) newSize *= 2;
+    while (newSize < needed) {
+      // Grow by doubling up to 16MB steps to avoid massive contiguous OOM spikes on big saves
+      const step = newSize < 16 * 1024 * 1024 ? newSize : 16 * 1024 * 1024;
+      newSize += step;
+    }
     const next = new Uint8Array(newSize);
     next.set(out.subarray(0, outLen));
     out = next;
@@ -572,7 +577,21 @@ export function gunzipBytes(input: Uint8Array): Uint8Array {
       }
       if (pos > input.length) throw new Error('Truncated gzip header');
 
-      const { bytes, endPos, truncated } = inflateRawBytesWithOffset(input, pos);
+      // Use gzip ISIZE trailer (last 4 bytes) as pre-allocation hint for single-member saves
+      let expectedSize: number | undefined;
+      if (input.length >= pos + 8) {
+        const isize =
+          (input[input.length - 4] |
+            (input[input.length - 3] << 8) |
+            (input[input.length - 2] << 16) |
+            (input[input.length - 1] << 24)) >>>
+          0;
+        if (isize >= input.length - pos && isize <= 128 * 1024 * 1024) {
+          expectedSize = isize;
+        }
+      }
+
+      const { bytes, endPos, truncated } = inflateRawBytesWithOffset(input, pos, expectedSize);
       chunks.push(bytes);
       totalOut += bytes.length;
       pos = endPos;
@@ -835,13 +854,92 @@ function tryDecodeBase64ToBytes(rawStr: string): Uint8Array | null {
   }
 }
 
-async function gunzipBytesWithNativeFallback(bytes: Uint8Array): Promise<Uint8Array> {
+async function readDecompressionStreamWithActivityTimeout(
+  stream: ReadableStream<Uint8Array>,
+  inactivityTimeoutMs = 45000
+): Promise<Uint8Array[]> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const readNext = (): Promise<ReadableStreamReadResult<Uint8Array>> =>
+    new Promise((resolve, reject) => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          reader.cancel().catch(() => {});
+        } catch {}
+        reject(new Error('DecompressionStream timeout'));
+      }, inactivityTimeoutMs);
+      reader.read().then(
+        (res) => {
+          if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          resolve(res);
+        },
+        (err) => {
+          if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          reject(err);
+        }
+      );
+    });
+
+  try {
+    while (true) {
+      const { done, value } = await readNext();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+      }
+    }
+    return chunks;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    try {
+      reader.releaseLock();
+    } catch {}
+  }
+}
+
+function concatUint8Arrays(chunks: Uint8Array[]): Uint8Array {
+  if (chunks.length === 0) return new Uint8Array(0);
+  if (chunks.length === 1) return chunks[0];
+  let total = 0;
+  for (let i = 0; i < chunks.length; i++) total += chunks[i].byteLength;
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    combined.set(chunks[i], offset);
+    offset += chunks[i].byteLength;
+  }
+  return combined;
+}
+
+function isPlainUtf8Candidate(firstChunk: Uint8Array): boolean {
+  if (firstChunk.length < 4) return false;
+  if (isZipBytes(firstChunk) || isGzipBytes(firstChunk) || isZlibBytes(firstChunk) || isTarBytes(firstChunk)) {
+    return false;
+  }
+  if (
+    (firstChunk[0] === 0xff && firstChunk[1] === 0xfe) ||
+    (firstChunk[0] === 0xfe && firstChunk[1] === 0xff)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export async function gunzipBytesWithNativeFallback(bytes: Uint8Array): Promise<Uint8Array> {
   const offset = findGzipOffset(bytes);
   const sliced = offset > 0 ? bytes.subarray(offset) : bytes;
 
   const DS = (globalThis as any).DecompressionStream;
   if (DS && typeof DS === 'function') {
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     try {
       const exactBuffer =
         sliced.buffer instanceof ArrayBuffer &&
@@ -849,25 +947,13 @@ async function gunzipBytesWithNativeFallback(bytes: Uint8Array): Promise<Uint8Ar
         sliced.byteLength === sliced.buffer.byteLength
           ? sliced.buffer
           : sliced.slice().buffer;
-      const stream = new Blob([exactBuffer]).stream().pipeThrough(new DS('gzip'));
-      const response = new Response(stream);
-      const timeoutMs = Math.max(5000, Math.min(20000, Math.ceil(sliced.length / 1000)));
-      const outBuf = await Promise.race([
-        response.arrayBuffer(),
-        new Promise<never>((_, reject) => {
-          timeoutId = setTimeout(() => reject(new Error('DecompressionStream timeout')), timeoutMs);
-        }),
-      ]);
-      const outBytes = new Uint8Array(outBuf);
-      if (outBytes.length > 0) {
-        return outBytes;
+      const stream = new Blob([exactBuffer]).stream().pipeThrough(new DS('gzip')) as ReadableStream<Uint8Array>;
+      const chunks = await readDecompressionStreamWithActivityTimeout(stream, 45000);
+      if (chunks.length > 0) {
+        return concatUint8Arrays(chunks);
       }
     } catch (nativeErr) {
       console.warn('DecompressionStream failed, falling back to pure-JS gunzip:', nativeErr);
-    } finally {
-      if (timeoutId !== null) {
-        clearTimeout(timeoutId);
-      }
     }
   }
   return gunzipBytes(sliced);
@@ -910,6 +996,100 @@ async function unwrapCompressedBytes(initialBytes: Uint8Array): Promise<Uint8Arr
  */
 export async function decompressBlob(blob: Blob): Promise<string> {
   try {
+    if (!blob || blob.size === 0) {
+      throw new Error('Save file is empty (0 bytes).');
+    }
+
+    // Fast streaming path for plain UTF-8 .json.gz saves: avoids holding duplicate full ArrayBuffers in RAM
+    const DS = (globalThis as any).DecompressionStream;
+    if (DS && typeof DS === 'function' && typeof blob.stream === 'function') {
+      try {
+        const headBuf = await readBlobAsArrayBuffer(blob.slice(0, 16));
+        const headBytes = new Uint8Array(headBuf);
+        if (headBytes.length >= 3 && headBytes[0] === 0x1f && headBytes[1] === 0x8b && headBytes[2] === 0x08) {
+          const stream = blob.stream().pipeThrough(new DS('gzip')) as ReadableStream<Uint8Array>;
+          const chunks = await readDecompressionStreamWithActivityTimeout(stream, 45000);
+          if (chunks.length > 0 && isPlainUtf8Candidate(chunks[0]) && typeof TextDecoder !== 'undefined') {
+            const decoder = new TextDecoder('utf-8', { fatal: false });
+            const parts: string[] = [];
+            for (let i = 0; i < chunks.length; i++) {
+              parts.push(decoder.decode(chunks[i], { stream: true }));
+              // Release typed-array references as we decode so GC can reclaim compressed output chunks
+              (chunks as any)[i] = null;
+            }
+            const tail = decoder.decode();
+            if (tail) parts.push(tail);
+            let text = parts.join('');
+            const trimmed = text.trim();
+            if (
+              trimmed.startsWith('data:') ||
+              trimmed.startsWith('H4sI') ||
+              trimmed.startsWith('eyJ') ||
+              trimmed.startsWith('W3s')
+            ) {
+              const decodedBytes = tryDecodeBase64ToBytes(trimmed);
+              if (decodedBytes && decodedBytes.length > 0) {
+                const unwrapped = await unwrapCompressedBytes(decodedBytes);
+                text = decodeTextBytes(unwrapped);
+              }
+            }
+            return text;
+          }
+          if (chunks.length > 0) {
+            let bytes = concatUint8Arrays(chunks);
+            bytes = await unwrapCompressedBytes(bytes);
+            let text = decodeTextBytes(bytes);
+            const trimmed = text.trim();
+            if (
+              trimmed.startsWith('data:') ||
+              trimmed.startsWith('H4sI') ||
+              trimmed.startsWith('eyJ') ||
+              trimmed.startsWith('W3s')
+            ) {
+              const decodedBytes = tryDecodeBase64ToBytes(trimmed);
+              if (decodedBytes && decodedBytes.length > 0) {
+                const unwrapped = await unwrapCompressedBytes(decodedBytes);
+                text = decodeTextBytes(unwrapped);
+              }
+            }
+            return text;
+          }
+        }
+      } catch (streamFastErr) {
+        console.warn('Streaming gzip path fell back to buffered decompression:', streamFastErr);
+      }
+    }
+
+    // Fast path for huge uncompressed plain JSON files: read directly as text when header looks like JSON/whitespace
+    try {
+      const headBuf = await readBlobAsArrayBuffer(blob.slice(0, 64));
+      const headBytes = new Uint8Array(headBuf);
+      if (
+        !isGzipBytes(headBytes) &&
+        !isZipBytes(headBytes) &&
+        !isZlibBytes(headBytes) &&
+        !isTarBytes(headBytes) &&
+        isPlainUtf8Candidate(headBytes)
+      ) {
+        // Check if first non-whitespace byte is '{' or '['
+        let firstChar = 0;
+        for (let i = 0; i < headBytes.length; i++) {
+          const b = headBytes[i];
+          if (b === 0xef && i + 2 < headBytes.length && headBytes[i + 1] === 0xbb && headBytes[i + 2] === 0xbf) {
+            i += 2;
+            continue;
+          }
+          if (b !== 32 && b !== 9 && b !== 10 && b !== 13) {
+            firstChar = b;
+            break;
+          }
+        }
+        if (firstChar === 0x7b || firstChar === 0x5b) {
+          return await readBlobAsText(blob);
+        }
+      }
+    } catch {}
+
     const rawBuffer = await readBlobAsArrayBuffer(blob);
     let bytes = new Uint8Array(rawBuffer);
 

@@ -814,6 +814,69 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   const birthMonth = !isNaN(rawBirthMonth) ? Math.min(11, Math.max(0, Math.floor(rawBirthMonth))) : 0;
   const birthDay = Math.min(31, Math.max(1, Math.floor(Number(raw.birthDay) || 1)));
 
+  const songsByIdMap = new Map<string, Song>();
+  const songsByTitleLowerMap = new Map<string, Song>();
+  const songsByProjectLowerMap = new Map<string, Song[]>();
+  const songsByMemberIdMap = new Map<string, Song[]>();
+  const songsByArtistLowerMap = new Map<string, Song[]>();
+
+  for (const s of normalizedSongsForProfile) {
+    if (!s) continue;
+    if (s.id) songsByIdMap.set(String(s.id), s);
+    const titleLower = String(s.title || '').toLowerCase().trim();
+    if (titleLower && !songsByTitleLowerMap.has(titleLower)) {
+      songsByTitleLowerMap.set(titleLower, s);
+    }
+    if (s.projectTitle) {
+      const projKey = String(s.projectTitle).toLowerCase().trim();
+      if (projKey) {
+        let list = songsByProjectLowerMap.get(projKey);
+        if (!list) {
+          list = [];
+          songsByProjectLowerMap.set(projKey, list);
+        }
+        list.push(s);
+      }
+    }
+    if (s.memberId) {
+      const mId = String(s.memberId);
+      let list = songsByMemberIdMap.get(mId);
+      if (!list) {
+        list = [];
+        songsByMemberIdMap.set(mId, list);
+      }
+      list.push(s);
+    }
+    if (s.artistName) {
+      const aKey = String(s.artistName).toLowerCase().trim();
+      if (aKey) {
+        let list = songsByArtistLowerMap.get(aKey);
+        if (!list) {
+          list = [];
+          songsByArtistLowerMap.set(aKey, list);
+        }
+        list.push(s);
+      }
+    }
+  }
+
+  const normalizedProjectEntries = Array.from(songsByProjectLowerMap.entries());
+  const normalizedSongTitleEntries = Array.from(songsByTitleLowerMap.entries());
+  const officialMvsForMigration = normalizedYouTubeVideos.filter(v => v.type === 'Official Music Video');
+  const officialMvByTitleLower = new Map<string, YouTubeVideo>();
+  for (const mv of officialMvsForMigration) {
+    const s = mv.songId ? songsByIdMap.get(String(mv.songId)) : undefined;
+    const cleanTitle = String(s?.title || String(mv.title || '').replace(/\s*\(Official Music Video\).*/i, '').replace(/\s*\(Official Video\).*/i, '')).trim().toLowerCase();
+    if (cleanTitle && !officialMvByTitleLower.has(cleanTitle)) {
+      officialMvByTitleLower.set(cleanTitle, mv);
+    }
+  }
+
+  const soloMemberSongs = normalizedSongsForProfile.filter((s: any) => s.memberId || (s.artistName && s.artistName !== resolvedArtistName));
+  const soloMemberSongTitlesLower = soloMemberSongs
+    .map((ss: any) => String(ss.title || '').toLowerCase())
+    .filter(Boolean);
+
   const validProfile: ArtistProfile = {
     name: resolvedArtistName,
     age: baseAge,
@@ -845,6 +908,8 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     youtubeBio: typeof raw.youtubeBio === 'string' ? raw.youtubeBio : '',
     tiktokVideos: Array.isArray(raw.tiktokVideos) ? raw.tiktokVideos.filter((x: any) => x && typeof x === 'object') : [],
     tiktokSounds: Array.isArray(raw.tiktokSounds) ? raw.tiktokSounds.filter((x: any) => x && typeof x === 'object') : [],
+    aotyUserReviews: Array.isArray(raw.aotyUserReviews) ? raw.aotyUserReviews.filter((x: any) => x && typeof x === 'object') : [],
+    aotyReviewVotes: (raw.aotyReviewVotes && typeof raw.aotyReviewVotes === 'object') ? raw.aotyReviewVotes : {},
     activeAirplay: Array.isArray(raw.activeAirplay) ? raw.activeAirplay.filter((x: any) => x && typeof x === 'object') : [],
     radioStationRelationships: (raw.radioStationRelationships && typeof raw.radioStationRelationships === 'object') ? raw.radioStationRelationships : {},
     dailyStreamGains: toSafeNumArray(raw.dailyStreamGains),
@@ -854,12 +919,19 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     dailySoundCloudStreamGains: toSafeNumArray(raw.dailySoundCloudStreamGains),
     tweets: deduplicateTweets(rawTweetsForMigration.filter((t: any) => {
       try {
+        const contentLower = t.content ? String(t.content).toLowerCase() : '';
         // Clean up premature Billboard 200 debut/status tweets for albums that have not released yet
         if (t.id && (t.id.startsWith('cd-bb200-debut-') || t.id.startsWith('cd-bb200-status-'))) {
-          const albumMatch = normalizedSongsForProfile.find((s: any) => s.projectTitle && t.content && t.content.toLowerCase().includes(String(s.projectTitle).toLowerCase()));
-          if (albumMatch && albumMatch.projectTitle) {
-            if (!isAlbumReleased(normalizedSongsForProfile, albumMatch.projectTitle, currentYear, currentMonth, currentDay, true)) {
-              return false;
+          if (contentLower) {
+            for (let p = 0; p < normalizedProjectEntries.length; p++) {
+              const [projLower, projSongs] = normalizedProjectEntries[p];
+              if (contentLower.includes(projLower)) {
+                const origTitle = projSongs[0]?.projectTitle;
+                if (origTitle && !isAlbumReleased(normalizedSongsForProfile, origTitle, currentYear, currentMonth, currentDay, true)) {
+                  return false;
+                }
+                break;
+              }
             }
           }
         }
@@ -871,14 +943,28 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
           t.id.startsWith('cd-weekly-albums-no1-') ||
           t.id.startsWith('cd-uk-top3-occupy-')
         )) {
-          const matchSong = normalizedSongsForProfile.find((s: any) => t.content && (
-            (s.projectTitle && t.content.toLowerCase().includes(String(s.projectTitle).toLowerCase())) ||
-            (s.title && t.content.toLowerCase().includes(String(s.title).toLowerCase()))
-          ));
-          if (matchSong) {
-            const projectSongs = normalizedSongsForProfile.filter((s: any) => s.projectTitle && s.projectTitle === matchSong.projectTitle);
-            if (projectSongs.length <= 1 || matchSong.wasSingle || matchSong.releaseType === ReleaseType.SINGLE) {
-              return false;
+          if (contentLower) {
+            let matchSong: Song | undefined;
+            for (let p = 0; p < normalizedProjectEntries.length; p++) {
+              if (contentLower.includes(normalizedProjectEntries[p][0])) {
+                matchSong = normalizedProjectEntries[p][1][0];
+                break;
+              }
+            }
+            if (!matchSong) {
+              for (let sIdx = 0; sIdx < normalizedSongTitleEntries.length; sIdx++) {
+                if (contentLower.includes(normalizedSongTitleEntries[sIdx][0])) {
+                  matchSong = normalizedSongTitleEntries[sIdx][1];
+                  break;
+                }
+              }
+            }
+            if (matchSong) {
+              const projKey = String(matchSong.projectTitle || '').toLowerCase().trim();
+              const projectSongs = projKey ? (songsByProjectLowerMap.get(projKey) || []) : [];
+              if (projectSongs.length <= 1 || matchSong.wasSingle || matchSong.releaseType === ReleaseType.SINGLE) {
+                return false;
+              }
             }
           }
         }
@@ -896,10 +982,9 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
 
       if (updatedT.snapshotData && isSingleTweet) {
         // Enforce that single song tweets ALWAYS stay 1 song with the original song template
-        const matchSong = normalizedSongsForProfile.find((s: any) => 
-          (updatedT.id && s.id && updatedT.id.includes(s.id)) ||
-          (s.title && updatedT.snapshotData.title && cleanT(s.title) === cleanT(updatedT.snapshotData.title))
-        );
+        const snapTitleClean = cleanT(updatedT.snapshotData.title);
+        const matchSong = (snapTitleClean ? songsByTitleLowerMap.get(snapTitleClean) : undefined) ||
+          (updatedT.id ? normalizedSongsForProfile.find((s: any) => s.id && updatedT.id.includes(s.id)) : undefined);
         const songTitle = matchSong?.title || updatedT.snapshotData.title || updatedT.snapshotData.albumSongs?.[0]?.title || 'Single';
         const songCover = matchSong?.originalCoverArt || matchSong?.coverArt || updatedT.snapshotData.coverArt || '';
         const sToday = matchSong?.dailyStreamGains?.[matchSong.dailyStreamGains.length - 1] ?? updatedT.snapshotData.dailyStreams ?? 0;
@@ -927,19 +1012,22 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         const albumTitle = updatedT.snapshotData.title;
         const canonicalAlbum = cleanT(albumTitle);
 
-        const projectSongs = normalizedSongsForProfile.filter((s: any) => {
+        const projectSongs = (songsByProjectLowerMap.get(canonicalAlbum) || normalizedSongsForProfile.filter((s: any) => {
           if (s.status !== 'Released') return false;
           const sProj = cleanT(s.projectTitle);
           return sProj && sProj === canonicalAlbum;
-        }).sort((a: any, b: any) => {
+        })).filter((s: any) => s.status === 'Released').slice().sort((a: any, b: any) => {
           if (a.trackNumber && b.trackNumber) return a.trackNumber - b.trackNumber;
           return 0;
         });
 
         if (projectSongs.length > 1) {
-          // Rebuild or merge albumSongs in projectSongs order, ensuring pre-singles and all tracks are present!
+          const existingMap = new Map<string, any>();
+          for (const item of (updatedT.snapshotData.albumSongs || [])) {
+            if (item?.title) existingMap.set(cleanT(item.title), item);
+          }
           const merged = projectSongs.map((ps: any) => {
-            const existingItem = (updatedT.snapshotData.albumSongs || []).find((s: any) => cleanT(s.title) === cleanT(ps.title));
+            const existingItem = existingMap.get(cleanT(ps.title));
             const sToday = ps.dailyStreamGains?.[ps.dailyStreamGains.length - 1] || 0;
             const sYesterday = ps.dailyStreamGains && ps.dailyStreamGains.length > 1 ? ps.dailyStreamGains[ps.dailyStreamGains.length - 2] : 0;
             const sPct = sYesterday > 0 ? ((sToday - sYesterday) / sYesterday * 100) : 100;
@@ -1044,7 +1132,9 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
           const isMemberAuthor = String(updatedT.authorName || '').toLowerCase() === memberNameLower ||
             String(updatedT.authorHandle || '').toLowerCase() === memberNameLower.replace(/\s+/g, '');
           
-          const memberSongs = normalizedSongsForProfile.filter((s: any) => s.memberId === member.id || String(s.artistName || '').toLowerCase() === memberNameLower);
+          const mById = member.id ? (songsByMemberIdMap.get(String(member.id)) || []) : [];
+          const mByArtist = songsByArtistLowerMap.get(memberNameLower) || [];
+          const memberSongs = mById.length > 0 && mByArtist.length > 0 ? [...mById, ...mByArtist] : (mById.length > 0 ? mById : mByArtist);
           const isMemberSong = memberSongs.some((s: any) => {
             const st = String(s.title || '').toLowerCase();
             if (!st) return Boolean(s.id && updatedT.id?.includes(String(s.id)));
@@ -1077,26 +1167,20 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         }
 
         // If it's a legacy group daily chart tweet (cd-daily-chart-), strip out any solo songs
-        if (updatedT.id?.startsWith('cd-daily-chart-') && !updatedT.memberId) {
-          const soloSongs = normalizedSongsForProfile.filter((s: any) => s.memberId || (s.artistName && s.artistName !== resolvedArtistName));
-          if (soloSongs.length > 0) {
-            const lines = String(updatedT.content || '').split('\n');
-            const filteredLines = lines.filter((line: string) => {
-              const lineLower = line.toLowerCase();
-              return !soloSongs.some((ss: any) => {
-                const titleLower = String(ss.title || '').toLowerCase();
-                return Boolean(titleLower) && lineLower.includes(titleLower);
-              });
-            });
-            let songCounter = 1;
-            const reindexedLines = filteredLines.map((line: string) => {
-              if (/^\d+\.\s/.test(line)) {
-                return line.replace(/^\d+\.\s/, `${songCounter++}. `);
-              }
-              return line;
-            });
-            updatedT.content = reindexedLines.join('\n');
-          }
+        if (updatedT.id?.startsWith('cd-daily-chart-') && !updatedT.memberId && soloMemberSongTitlesLower.length > 0) {
+          const lines = String(updatedT.content || '').split('\n');
+          const filteredLines = lines.filter((line: string) => {
+            const lineLower = line.toLowerCase();
+            return !soloMemberSongTitlesLower.some((titleLower: string) => lineLower.includes(titleLower));
+          });
+          let songCounter = 1;
+          const reindexedLines = filteredLines.map((line: string) => {
+            if (/^\d+\.\s/.test(line)) {
+              return line.replace(/^\d+\.\s/, `${songCounter++}. `);
+            }
+            return line;
+          });
+          updatedT.content = reindexedLines.join('\n');
         }
       }
       // Repair Top 10 Biggest 24-Hour YouTube Music Video Debuts tweets so all entries reflect real Day-1 debut numbers
@@ -1106,32 +1190,28 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
       ) {
         const lines = String(updatedT.content || '').split('\n');
         const headerLine = lines[0] || '';
-        const officialMvs = normalizedYouTubeVideos.filter(v => v.type === 'Official Music Video');
         const candidateMvs = updatedT.memberId
-          ? officialMvs.filter(v => {
-              const s = normalizedSongsForProfile.find(sg => sg.id === v.songId);
+          ? officialMvsForMigration.filter(v => {
+              const s = v.songId ? songsByIdMap.get(String(v.songId)) : undefined;
               return v.memberId === updatedT.memberId || s?.memberId === updatedT.memberId;
             })
-          : officialMvs;
+          : officialMvsForMigration;
 
         const parsedRows: Array<{ title: string; debutViews: number }> = [];
         for (const line of lines.slice(1)) {
           const match = line.match(/^\s*\d+\.\s*"(.+?)"\s*[—-]\s*([\d.,]+[KMB]?)\s*$/i);
           if (!match) continue;
           const rowTitle = match[1].trim();
+          const rowTitleLower = rowTitle.toLowerCase();
           const rowParsed = parseMvFormattedViews(match[2]) ?? 0;
 
           const matchedMv =
             candidateMvs.find(v => {
-              const s = normalizedSongsForProfile.find(sg => sg.id === v.songId);
+              const s = v.songId ? songsByIdMap.get(String(v.songId)) : undefined;
               const cleanTitle = String(s?.title || String(v.title || '').replace(/\s*\(Official Music Video\).*/i, '').replace(/\s*\(Official Video\).*/i, '')).trim();
-              return cleanTitle.toLowerCase() === rowTitle.toLowerCase();
+              return cleanTitle.toLowerCase() === rowTitleLower;
             }) ||
-            officialMvs.find(v => {
-              const s = normalizedSongsForProfile.find(sg => sg.id === v.songId);
-              const cleanTitle = String(s?.title || String(v.title || '').replace(/\s*\(Official Music Video\).*/i, '').replace(/\s*\(Official Video\).*/i, '')).trim();
-              return cleanTitle.toLowerCase() === rowTitle.toLowerCase();
-            });
+            officialMvByTitleLower.get(rowTitleLower);
 
           const realDebut =
             matchedMv && typeof matchedMv.debutViews === 'number' && matchedMv.debutViews > 0
@@ -1292,7 +1372,12 @@ const loadInitialSlots = (): SaveSlotData[] => {
 };
 
 const App: React.FC = () => {
-  const [slots, setSlots] = useState<SaveSlotData[]>(loadInitialSlots);
+  const initialSlotsRef = useRef<SaveSlotData[] | null>(null);
+  if (initialSlotsRef.current === null) {
+    initialSlotsRef.current = loadInitialSlots();
+  }
+
+  const [slots, setSlots] = useState<SaveSlotData[]>(() => initialSlotsRef.current!);
   const [activeSlotId, setActiveSlotId] = useState<number | null>(() => {
     try {
       const saved = localStorage.getItem('agora_active_slot_id');
@@ -1307,7 +1392,7 @@ const App: React.FC = () => {
   const [view, setView] = useState<AppState>(() => {
     try {
       const saved = localStorage.getItem('agora_view') as AppState;
-      const initialSlots = loadInitialSlots();
+      const initialSlots = initialSlotsRef.current || INITIAL_SLOTS;
       const savedSlotId = localStorage.getItem('agora_active_slot_id');
       const parsedSlotId = savedSlotId !== null ? parseInt(savedSlotId, 10) : null;
       const matched = parsedSlotId !== null ? initialSlots.find(s => s.id === parsedSlotId && !s.isEmpty && s.artist) : undefined;
@@ -1485,11 +1570,11 @@ const App: React.FC = () => {
     return total;
   };
 
-  const saveLocalSlotsImmediate = async (slotsToSave: SaveSlotData[]): Promise<boolean> => {
+  const saveLocalSlotsImmediate = async (slotsToSave: SaveSlotData[], forceIDB = false): Promise<boolean> => {
     // 1. Save full non-fallback slots to IndexedDB (never clobber full IDB data with minimal localStorage stubs)
     const idbSafeSlots = slotsToSave.filter(s => s.isEmpty || !s.artist || !(s.artist as any)._isMinimalFallback);
     const idbWritePromise = idbSafeSlots.length > 0
-      ? saveSlotsToIDB(idbSafeSlots).catch(() => false)
+      ? saveSlotsToIDB(idbSafeSlots, forceIDB).catch(() => false)
       : Promise.resolve(false);
 
     // 2. Also save activeSlotId and current view to IndexedDB metadata
@@ -1498,10 +1583,10 @@ const App: React.FC = () => {
     }
     saveMetaToIDB('agora_view', viewRef.current).catch(() => {});
 
-    // 3. Save to localStorage without building a massive 30MB+ string on mobile when quota (5MB) would reject it
+    // 3. Save to localStorage without cloning 30MB+ profiles when quota (4MB) would reject it
     try {
-      const sanitized = sanitizeSlotsForStorage(slotsToSave);
-      if (estimateApproxJsonSize(sanitized) <= 4000000) {
+      if (estimateApproxJsonSize(slotsToSave) <= 4000000) {
+        const sanitized = sanitizeSlotsForStorage(slotsToSave);
         localStorage.setItem('agora_slots', safeJsonStringify(sanitized));
         return idbWritePromise;
       }
@@ -3206,7 +3291,7 @@ const App: React.FC = () => {
     return { weekDate, entries: finalEntries.slice(0, 100) };
   };
 
-  const handleSelectSlot = (id: number) => {
+  const handleSelectSlot = async (id: number) => {
     const safeChartList = <T,>(generator: () => T): T[] => {
       try {
         return [generator()];
@@ -3216,10 +3301,42 @@ const App: React.FC = () => {
       }
     };
 
+    // Never open a stripped _isMinimalFallback stub before IndexedDB hydration completes
+    if (storageInitPromiseRef.current && !isStorageReadyRef.current) {
+      await Promise.race([
+        storageInitPromiseRef.current.catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 15000)),
+      ]);
+    }
+
+    let baseSlots = slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots;
+    let slot = baseSlots.find(s => s.id === id);
+
+    // If slot is still marked minimal fallback (e.g. slow IDB cold open), perform a direct IDB read before proceeding
+    if (slot?.artist && (slot.artist as any)._isMinimalFallback) {
+      try {
+        const freshIdb = await loadSlotsFromIDB();
+        const idbSlot = freshIdb?.find(s => s.id === id);
+        if (idbSlot && !idbSlot.isEmpty && idbSlot.artist && !(idbSlot.artist as any)._isMinimalFallback) {
+          const valid = ensureValidArtist(idbSlot.artist);
+          if (valid) {
+            const hydratedSlot: SaveSlotData = {
+              id,
+              isEmpty: false,
+              artist: valid,
+              lastPlayed: idbSlot.lastPlayed || slot.lastPlayed || undefined,
+            };
+            baseSlots = baseSlots.map(s => (s.id === id ? hydratedSlot : s));
+            slotsRef.current = baseSlots;
+            setSlots(baseSlots);
+            slot = hydratedSlot;
+          }
+        }
+      } catch {}
+    }
+
     setActiveSlotId(id);
     activeSlotIdRef.current = id;
-    const baseSlots = slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots;
-    const slot = baseSlots.find(s => s.id === id);
     if (slot?.isEmpty) {
       setView('CREATION');
     } else {
@@ -3361,13 +3478,14 @@ const App: React.FC = () => {
       if (storageInitPromiseRef.current) {
         await Promise.race([
           storageInitPromiseRef.current.catch(() => {}),
-          new Promise<void>(resolve => setTimeout(resolve, 2000))
+          new Promise<void>(resolve => setTimeout(resolve, 4000))
         ]);
       }
-      const restored = (rawProfile._mediaMap || (rawProfile as any).__mediaMap)
-        ? restoreDeduplicatedImages(rawProfile)
-        : rawProfile;
-      const profile = ensureValidArtist(restored);
+
+      // Yield briefly to keep UI smooth before normalizing large imported careers
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+
+      const profile = ensureValidArtist(rawProfile);
       if (!profile) {
         return { success: false, error: 'Save file is missing artist career data.' };
       }
@@ -3496,7 +3614,7 @@ const App: React.FC = () => {
       slotsRef.current = updatedSlots;
       setSlots(updatedSlots);
       try {
-        await saveLocalSlotsImmediate(updatedSlots);
+        await saveLocalSlotsImmediate(updatedSlots, true);
       } catch (storageErr) {
         console.warn('Local storage persistence skipped during import:', storageErr);
       }
@@ -13058,6 +13176,7 @@ const App: React.FC = () => {
               onImportSlot={handleImportSlot} 
               onDeleteSlot={handleDeleteSlot}
               isLoadingSlots={isLoadingSlots}
+              isHydratingStorage={!isStorageReady}
               onContinueOffline={() => setIsLoadingSlots(false)}
             />
           </div>
@@ -13102,6 +13221,7 @@ const App: React.FC = () => {
               onImportSlot={handleImportSlot} 
               onDeleteSlot={handleDeleteSlot}
               isLoadingSlots={isLoadingSlots}
+              isHydratingStorage={!isStorageReady}
               onContinueOffline={() => setIsLoadingSlots(false)}
             />
           </div>

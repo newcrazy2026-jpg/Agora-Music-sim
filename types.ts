@@ -1247,6 +1247,19 @@ export interface GroupMemberProfile {
 
 export type GroupType = 'Solo' | 'Girl Group' | 'Boy Group' | 'Group';
 
+export interface AOTYUserReview {
+  id: string;
+  albumKey: string;
+  authorHandle: string;
+  faction: 'Stan' | 'Rival' | 'Critic Fan' | 'Player';
+  score: number; // 0-100
+  text: string;
+  upvotes: number;
+  downvotes: number;
+  timestamp: string;
+  replies?: { id: string; author: string; text: string; timestamp: string }[];
+}
+
 export interface ArtistProfile {
   _mediaMap?: Record<string, string>;
   __mediaMap?: Record<string, string>;
@@ -1287,6 +1300,8 @@ export interface ArtistProfile {
   tiktokPinnedSongId?: string;
   tiktokLikedVideoIds?: string[];
   tiktokSavedSoundIds?: string[];
+  aotyUserReviews?: AOTYUserReview[];
+  aotyReviewVotes?: Record<string, 'up' | 'down'>;
   activeAirplay: ActiveAirplay[];
   radioStationRelationships?: Record<string, number>;
   lastRadioTourDay?: number;

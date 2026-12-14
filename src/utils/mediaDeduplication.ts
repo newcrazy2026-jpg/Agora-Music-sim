@@ -43,11 +43,16 @@ function isMediaString(val: unknown, key?: string): boolean {
     'media',
     'headerMedia',
     'authorAvatar',
+    'avatar',
     'image',
     'photoUrl',
     'bannerUrl',
     'audioUrl',
-    'previewUrl'
+    'previewUrl',
+    'thumbnail',
+    'thumbnailUrl',
+    'videoUrl',
+    'poster'
   ].includes(key);
 
   if (isImageKey && val.length > 80 && (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('data:'))) {
@@ -99,17 +104,35 @@ export function deduplicateProfileImages(
     }
   }
 
+  const existingMap =
+    (workingCopy._mediaMap && typeof workingCopy._mediaMap === 'object' ? workingCopy._mediaMap : null) ||
+    (workingCopy.__mediaMap && typeof workingCopy.__mediaMap === 'object' ? workingCopy.__mediaMap : null);
+
   const imageToId = new Map<string, string>();
-  const mediaMap: Record<string, string> = {};
+  const mediaMap: Record<string, string> = existingMap ? { ...existingMap } : {};
   let counter = 0;
+  if (existingMap) {
+    for (const [k, v] of Object.entries(existingMap)) {
+      if (typeof v === 'string' && v) {
+        imageToId.set(v, k);
+      }
+      const match = /^#img_(\d+)$/.exec(k);
+      if (match) {
+        const idx = parseInt(match[1], 10);
+        if (idx > counter) counter = idx;
+      }
+    }
+  }
   let replacedCount = 0;
   let savedBytes = 0;
 
   const getOrAssignPointer = (val: string): string => {
     let pointer = imageToId.get(val);
     if (!pointer) {
-      counter++;
-      pointer = `#img_${counter}`;
+      do {
+        counter++;
+        pointer = `#img_${counter}`;
+      } while (Object.prototype.hasOwnProperty.call(mediaMap, pointer));
       imageToId.set(val, pointer);
       mediaMap[pointer] = val;
     } else {
@@ -152,8 +175,11 @@ export function deduplicateProfileImages(
     }
   }
 
-  if (counter > 0) {
+  if (counter > 0 || Object.keys(mediaMap).length > 0) {
     workingCopy._mediaMap = mediaMap;
+    if (workingCopy.__mediaMap) {
+      delete workingCopy.__mediaMap;
+    }
   }
 
   return {
