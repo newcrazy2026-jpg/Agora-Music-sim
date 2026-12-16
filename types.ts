@@ -412,6 +412,20 @@ export interface ChartCollageData {
   items: ChartCollageItem[];
 }
 
+export interface FemaleRapLeadDebutItem {
+  artistName: string;
+  songTitle: string;
+  streams: number;
+  streamsLabel: string;
+  isPlayer: boolean;
+  sourceTileIndex?: number;
+  coverArt?: string | null;
+}
+
+export interface FemaleRapLeadDebutCardData {
+  items: FemaleRapLeadDebutItem[];
+}
+
 export interface Tweet {
   id: string;
   authorHandle: string;
@@ -437,6 +451,7 @@ export interface Tweet {
   festivalArtistPic?: string | null;
   singleImageOnly?: boolean;
   chartCollage?: ChartCollageData;
+  femaleRapDebutData?: FemaleRapLeadDebutCardData;
 }
 
 export function deduplicateTweets(tweets: Tweet[] | undefined | null): Tweet[] {
@@ -738,6 +753,7 @@ export interface Song {
   firstWeekUsaSales?: number;
   firstWeekUkSales?: number;
   wasSingle?: boolean;
+  isLeadSingle?: boolean;
   postReleaseSingleDate?: { day: number; month: number; year: number } | null;
   isExplicit?: boolean;
   previewUrl?: string | null;

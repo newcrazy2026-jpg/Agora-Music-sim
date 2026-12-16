@@ -368,6 +368,7 @@ function inflateRawBytesWithOffset(
   expectedOutLen?: number
 ): { bytes: Uint8Array; endPos: number; truncated?: boolean } {
   let pos = startPos;
+  const MAX_INFLATE_BYTES = 256 * 1024 * 1024;
   const maxSafePrealloc = 128 * 1024 * 1024;
   const initialSize =
     expectedOutLen && expectedOutLen > 0 && expectedOutLen <= maxSafePrealloc
@@ -378,12 +379,19 @@ function inflateRawBytesWithOffset(
 
   const ensureCapacity = (extra: number) => {
     const needed = outLen + extra;
+    if (needed > MAX_INFLATE_BYTES) {
+      throw new Error('Decompressed save exceeds maximum safe size limit');
+    }
     if (needed <= out.length) return;
     let newSize = out.length;
     while (newSize < needed) {
       // Grow by doubling up to 16MB steps to avoid massive contiguous OOM spikes on big saves
       const step = newSize < 16 * 1024 * 1024 ? newSize : 16 * 1024 * 1024;
-      newSize += step;
+      newSize = Math.min(MAX_INFLATE_BYTES, newSize + step);
+      if (newSize <= out.length) break;
+    }
+    if (newSize < needed) {
+      throw new Error('Decompressed save exceeds maximum safe size limit');
     }
     const next = new Uint8Array(newSize);
     next.set(out.subarray(0, outLen));

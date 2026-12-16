@@ -25,7 +25,12 @@ function toTransferableBuffers(chunks: Uint8Array[]): ArrayBuffer[] {
 }
 
 self.onmessage = async (event: MessageEvent) => {
-  const { id, type, profile, compress, blob } = event.data;
+  const { id, type, profile, compress, blob } = event.data || {};
+
+  if (type === 'PING') {
+    (self as any).postMessage({ id, success: true, pong: true });
+    return;
+  }
 
   if (type === 'IMPORT_SAVE') {
     try {
@@ -36,17 +41,27 @@ self.onmessage = async (event: MessageEvent) => {
       const rawCandidate = parseSaveTextToCandidate(jsonText);
       // Deduplicate images in-place inside worker before structuredClone transfer back to UI thread
       const { profile: compactCandidate } = deduplicateProfileImages(rawCandidate, { mutateInPlace: true });
-      (self as any).postMessage({
-        id,
-        success: true,
-        candidate: compactCandidate,
-      });
+      try {
+        (self as any).postMessage({
+          id,
+          success: true,
+          candidate: compactCandidate,
+        });
+      } catch (postErr: any) {
+        (self as any).postMessage({
+          id,
+          success: false,
+          error: postErr?.message || 'Failed to transfer parsed save from worker',
+        });
+      }
     } catch (err: any) {
-      (self as any).postMessage({
-        id,
-        success: false,
-        error: err?.message || String(err),
-      });
+      try {
+        (self as any).postMessage({
+          id,
+          success: false,
+          error: err?.message || String(err),
+        });
+      } catch {}
     }
     return;
   }
@@ -99,11 +114,13 @@ self.onmessage = async (event: MessageEvent) => {
         outBuffers
       );
     } catch (err: any) {
-      (self as any).postMessage({
-        id,
-        success: false,
-        error: err?.message || String(err),
-      });
+      try {
+        (self as any).postMessage({
+          id,
+          success: false,
+          error: err?.message || String(err),
+        });
+      } catch {}
     }
   }
 };

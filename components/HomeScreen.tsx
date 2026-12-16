@@ -60,6 +60,70 @@ const SubAppLoader: React.FC = () => (
   </div>
 );
 
+class SubAppErrorBoundary extends React.Component<
+  { children: React.ReactNode; onBack?: () => void; label?: string; silent?: boolean },
+  { hasError: boolean; message: string; retryKey: number }
+> {
+  constructor(props: { children: React.ReactNode; onBack?: () => void; label?: string; silent?: boolean }) {
+    super(props);
+    this.state = { hasError: false, message: '', retryKey: 0 };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, message: error?.message || 'Unable to load this screen.' };
+  }
+  componentDidCatch(error: any) {
+    console.error(`Sub-app (${this.props.label || 'module'}) render error:`, error);
+  }
+  render() {
+    if (this.state.hasError) {
+      if (this.props.silent) return null;
+      return (
+        <div
+          style={{ backgroundColor: '#050505', color: '#ffffff' }}
+          className="h-full w-full min-h-[360px] flex flex-col items-center justify-center p-6 text-center bg-[#050505]"
+        >
+          <div className="max-w-sm w-full p-6 rounded-3xl bg-zinc-900/95 border border-white/10 shadow-2xl space-y-4">
+            <h3 className="text-base font-black uppercase tracking-tight text-white">
+              {this.props.label ? `${this.props.label} Unavailable` : 'Screen Unavailable'}
+            </h3>
+            <p className="text-xs text-zinc-400 leading-relaxed break-words">
+              {this.state.message || 'This section failed to load or encountered unexpected save data.'}
+            </p>
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => this.setState((prev) => ({ hasError: false, message: '', retryKey: prev.retryKey + 1 }))}
+                className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Reload Section
+              </button>
+              {this.props.onBack && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    this.setState({ hasError: false, message: '' });
+                    this.props.onBack?.();
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                  Back to Dashboard
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return <React.Fragment key={this.state.retryKey}>{this.props.children}</React.Fragment>;
+  }
+}
+
+const LazySubApp: React.FC<{ children: React.ReactNode; onBack?: () => void; label?: string }> = ({ children, onBack, label }) => (
+  <SubAppErrorBoundary onBack={onBack} label={label}>
+    <React.Suspense fallback={<SubAppLoader />}>{children}</React.Suspense>
+  </SubAppErrorBoundary>
+);
+
 const CHART_DATA_AVATAR = "https://pbs.twimg.com/profile_images/1946594761130786816/_7KMjnaA_400x400.jpg";
 
 interface HomeScreenProps {
@@ -257,6 +321,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     exclusivePlatform?: 'All' | 'Spotify' | 'Apple Music' | 'iTunes' | 'YouTube Music' | 'Amazon Music';
     bonusTrackIds?: string[];
     bonusTrackPlatform?: 'iTunes' | 'Apple Music' | 'Spotify' | 'Target' | 'Japanese Edition' | 'Deluxe';
+    isLeadSingle?: boolean;
   }>({
     type: ReleaseType.SINGLE,
     selectedSongIds: [],
@@ -268,7 +333,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     baseProjectId: null,
     exclusivePlatform: 'All',
     bonusTrackIds: [],
-    bonusTrackPlatform: 'iTunes'
+    bonusTrackPlatform: 'iTunes',
+    isLeadSingle: false
   });
 
   const [selectedAlbumTitle, setSelectedAlbumTitle] = useState<string | null>(null);
@@ -1586,6 +1652,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           releaseDate: newReleaseDate,
           // Permanent identifier for dual-identity logic
           wasSingle: song.wasSingle || isActuallySingle,
+          isLeadSingle: isActuallySingle ? Boolean(releaseConfig.isLeadSingle) : song.isLeadSingle,
           postReleaseSingleDate: (isActuallySingle && isAlreadyReleasedAlbumTrack) ? {
             day: releaseConfig.releaseDay,
             month: releaseConfig.releaseMonth,
@@ -2008,7 +2075,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       baseProjectId: null,
       exclusivePlatform: 'All',
       bonusTrackIds: [],
-      bonusTrackPlatform: 'iTunes'
+      bonusTrackPlatform: 'iTunes',
+      isLeadSingle: false
     }));
     setIsCollabAlbum(false);
     setCollabAlbumArtists([]);
@@ -2045,46 +2113,46 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
 
   if (isCeremonyDay && currentYearNoms.length > 0 && !ceremonyFinished) {
     return (
-      <React.Suspense fallback={<SubAppLoader />}>
+      <LazySubApp label="Grammy Ceremony" onBack={() => handleCeremonyFinish([])}>
         <GrammyCeremony artist={effectiveArtist} onFinish={handleCeremonyFinish} onUpdateArtist={handleUpdateArtistEffective} />
-      </React.Suspense>
+      </LazySubApp>
     );
   }
 
   if (isVmaCeremonyDay && currentYearVmaNoms.length > 0 && !vmaCeremonyFinished) {
     return (
-      <React.Suspense fallback={<SubAppLoader />}>
+      <LazySubApp label="VMA Ceremony" onBack={() => handleVmaCeremonyFinish([])}>
         <VMACeremony artist={effectiveArtist} onFinish={handleVmaCeremonyFinish} onUpdateArtist={handleUpdateArtistEffective} />
-      </React.Suspense>
+      </LazySubApp>
     );
   }
 
   if (isBbmaCeremonyDay && currentYearBbmaNoms.length > 0 && !bbmaCeremonyFinished) {
     return (
-      <React.Suspense fallback={<SubAppLoader />}>
+      <LazySubApp label="BBMA Ceremony" onBack={() => handleBbmaCeremonyFinish([])}>
         <BillboardMusicAwardsCeremony artist={effectiveArtist} onFinish={handleBbmaCeremonyFinish} onUpdateArtist={handleUpdateArtistEffective} />
-      </React.Suspense>
+      </LazySubApp>
     );
   }
 
-  if (openApp === 'spotify') return <React.Suspense fallback={<SubAppLoader />}><SpotifyApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'applemusic') return <React.Suspense fallback={<SubAppLoader />}><AppleMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'youtubemusic') return <React.Suspense fallback={<SubAppLoader />}><YouTubeMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'youtube') return <React.Suspense fallback={<SubAppLoader />}><YouTubeApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'tiktok') return <React.Suspense fallback={<SubAppLoader />}><TikTokApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'radio') return <React.Suspense fallback={<SubAppLoader />}><RadioApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'twitter') return <React.Suspense fallback={<SubAppLoader />}><TwitterApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'instagram') return <React.Suspense fallback={<SubAppLoader />}><InstagramApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'pitchfork') return <React.Suspense fallback={<SubAppLoader />}><PitchforkApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'aoty') return <React.Suspense fallback={<SubAppLoader />}><AOTYApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'discography') return <React.Suspense fallback={<SubAppLoader />}><DiscographyApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'itunes') return <React.Suspense fallback={<SubAppLoader />}><ITunesApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'email') return <React.Suspense fallback={<SubAppLoader />}><EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'country_popularity') return <React.Suspense fallback={<SubAppLoader />}><CountryPopularityApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'label_hub') return <React.Suspense fallback={<SubAppLoader />}><LabelHub artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'spotify_charts') return <React.Suspense fallback={<SubAppLoader />}><ChartsApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'apple_music_charts') return <React.Suspense fallback={<SubAppLoader />}><AppleMusicChartsApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></React.Suspense>;
-  if (openApp === 'wikipedia') return <React.Suspense fallback={<SubAppLoader />}><WikipediaApp artist={artist} initialSubjectId={artist.activeMemberPerspectiveId || 'main'} onBack={() => setOpenApp(null)} /></React.Suspense>;
+  if (openApp === 'spotify') return <LazySubApp label="Spotify" onBack={() => setOpenApp(null)}><SpotifyApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'applemusic') return <LazySubApp label="Apple Music" onBack={() => setOpenApp(null)}><AppleMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'youtubemusic') return <LazySubApp label="YouTube Music" onBack={() => setOpenApp(null)}><YouTubeMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'youtube') return <LazySubApp label="YouTube" onBack={() => setOpenApp(null)}><YouTubeApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'tiktok') return <LazySubApp label="TikTok" onBack={() => setOpenApp(null)}><TikTokApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'radio') return <LazySubApp label="Radio" onBack={() => setOpenApp(null)}><RadioApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'twitter') return <LazySubApp label="Twitter" onBack={() => setOpenApp(null)}><TwitterApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'instagram') return <LazySubApp label="Instagram" onBack={() => setOpenApp(null)}><InstagramApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'pitchfork') return <LazySubApp label="Pitchfork" onBack={() => setOpenApp(null)}><PitchforkApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'aoty') return <LazySubApp label="AOTY" onBack={() => setOpenApp(null)}><AOTYApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'discography') return <LazySubApp label="Discography" onBack={() => setOpenApp(null)}><DiscographyApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'itunes') return <LazySubApp label="iTunes" onBack={() => setOpenApp(null)}><ITunesApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'email') return <LazySubApp label="Email" onBack={() => setOpenApp(null)}><EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'country_popularity') return <LazySubApp label="Country Popularity" onBack={() => setOpenApp(null)}><CountryPopularityApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'label_hub') return <LazySubApp label="Label Hub" onBack={() => setOpenApp(null)}><LabelHub artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'spotify_charts') return <LazySubApp label="Spotify Charts" onBack={() => setOpenApp(null)}><ChartsApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'apple_music_charts') return <LazySubApp label="Apple Music Charts" onBack={() => setOpenApp(null)}><AppleMusicChartsApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'wikipedia') return <LazySubApp label="Wikipedia" onBack={() => setOpenApp(null)}><WikipediaApp artist={artist} initialSubjectId={artist.activeMemberPerspectiveId || 'main'} onBack={() => setOpenApp(null)} /></LazySubApp>;
 
 
   const isCoreHomeTab =
@@ -2116,7 +2184,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   )}
                 </div>
                 <p className="text-xs font-black text-white truncate">
-                  {MONTHS[artist.currentMonth]} {artist.currentDay}, {artist.currentYear}
+                  {MONTHS[artist.currentMonth] ?? 'Jan'} {artist.currentDay ?? 1}, {artist.currentYear ?? 2024}
                 </p>
               </div>
             </div>
@@ -2156,9 +2224,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           <div className="w-full max-w-[430px] mx-auto px-3 py-4 space-y-4">
             {/* Group Member Switcher & Perspective Bar (Dashboard Only) */}
             {isGroupSave && (
-              <React.Suspense fallback={null}>
-                <GroupMemberManager artist={artist} onUpdateArtist={onUpdateArtist} />
-              </React.Suspense>
+              <SubAppErrorBoundary silent>
+                <React.Suspense fallback={null}>
+                  <GroupMemberManager artist={artist} onUpdateArtist={onUpdateArtist} />
+                </React.Suspense>
+              </SubAppErrorBoundary>
             )}
 
             {/* Solo Perspective Active Notice Banner (Dashboard Only) */}
@@ -2480,7 +2550,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
             </div>
 
             {studioSection === 'spotify_import' ? (
-              <React.Suspense fallback={<SubAppLoader />}>
+              <LazySubApp label="Spotify Importer" onBack={() => setStudioSection('booth')}>
                 <SpotifyAlbumImporter
                   artist={effectiveArtist}
                   activeMember={activeMember}
@@ -2501,9 +2571,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   }}
                   onGoToDashboard={() => setActiveTab('dashboard')}
                 />
-              </React.Suspense>
+              </LazySubApp>
             ) : studioSection === 'genius_import' ? (
-              <React.Suspense fallback={<SubAppLoader />}>
+              <LazySubApp label="Genius Importer" onBack={() => setStudioSection('booth')}>
                 <GeniusAlbumImporter
                   artist={effectiveArtist}
                   activeMember={activeMember}
@@ -2524,7 +2594,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   }}
                   onGoToDashboard={() => setActiveTab('dashboard')}
                 />
-              </React.Suspense>
+              </LazySubApp>
             ) : studioSection === 'guest_feature' ? (
               <div className="space-y-5">
                 <div className="text-center space-y-1.5 mb-4 flex flex-col items-center">
@@ -3175,7 +3245,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                <>
                  <div className="flex p-1 bg-white/5 rounded-2xl border border-white/5 w-full shadow-2xl overflow-x-auto no-scrollbar mb-5">
                     {[ReleaseType.SINGLE, ReleaseType.ALBUM_SINGLE, ReleaseType.EP, ReleaseType.ALBUM, ReleaseType.COLLAB_ALBUM, ReleaseType.DELUXE, ReleaseType.RE_UP, ReleaseType.MIXTAPE, ReleaseType.LIVE_ALBUM, ReleaseType.COMPILATION].map(t => (
-                      <button key={t} onClick={() => { setReleaseConfig(prev => ({ ...prev, type: t, selectedSongIds: [], baseProjectId: null, projectTitle: '' })); setSelectedAlbumTitle(null); setSelectedTourId(null); }} className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 ${releaseConfig.type === t ? 'bg-indigo-600 text-white shadow-xl' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}>
+                      <button key={t} onClick={() => { setReleaseConfig(prev => ({ ...prev, type: t, selectedSongIds: [], baseProjectId: null, projectTitle: '', isLeadSingle: false })); setSelectedAlbumTitle(null); setSelectedTourId(null); }} className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 ${releaseConfig.type === t ? 'bg-indigo-600 text-white shadow-xl' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}>
                         {t === ReleaseType.ALBUM_SINGLE ? 'Album / EP Single' : t === ReleaseType.COMPILATION ? 'Compilation' : t === ReleaseType.COLLAB_ALBUM ? 'Collab Album' : t}
                       </button>
                     ))}
@@ -3717,6 +3787,24 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                </div>
                              )}
                            </div>
+
+                          {/* Lead Single Checkbox (for Single & Album Single releases) */}
+                          {(releaseConfig.type === ReleaseType.SINGLE || releaseConfig.type === ReleaseType.ALBUM_SINGLE) && (
+                            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.04] cursor-pointer transition-all select-none">
+                              <div className="min-w-0">
+                                <p className="text-xs font-black text-white uppercase tracking-wide">Lead Single</p>
+                                <p className="text-[10px] text-zinc-400 mt-0.5">
+                                  Check this box if this track is the lead single for your latest/upcoming album.
+                                </p>
+                              </div>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(releaseConfig.isLeadSingle)}
+                                onChange={(e) => setReleaseConfig(prev => ({ ...prev, isLeadSingle: e.target.checked }))}
+                                className="w-5 h-5 rounded accent-indigo-500 cursor-pointer shrink-0"
+                              />
+                            </label>
+                          )}
 
                           {/* Platform Exclusivity Selector */}
                           <div className="space-y-4 border-t border-white/5 pt-6 animate-in slide-in-from-top-4">
@@ -4746,7 +4834,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
              )}
           </div>
         )}
-        <React.Suspense fallback={<SubAppLoader />}>
+        <LazySubApp key={activeTab} label="App View" onBack={() => setActiveTab('dashboard')}>
           {activeTab === 'label_hub' && <div className="h-full w-full"><LabelHub artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'touring' && <div className="h-full w-full"><TouringApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'concert_films' && <div className="h-full w-full"><ConcertFilmsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
@@ -4780,7 +4868,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           {activeTab === 'golden_disc' && <div className="h-full w-full"><GoldenDiscAwardsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
 
           {activeTab === 'email' && <div className="h-full w-full"><EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab('dashboard')} /></div>}
-        </React.Suspense>
+        </LazySubApp>
         {activeTab === 'distribution' && (
           <div className="w-full max-w-[430px] mx-auto px-3 py-4 animate-in fade-in duration-500 flex-1 flex flex-col">
             {/* Header within Apps & Social */}
@@ -5522,9 +5610,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               </div>
             ) : (
               <div className="w-full max-w-[430px] mx-auto h-[680px] overflow-hidden rounded-3xl border border-white/10 bg-black/50 flex flex-col">
-                <React.Suspense fallback={<SubAppLoader />}>
+                <LazySubApp label="Email" onBack={() => setAppsSubTab('all')}>
                   <EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setAppsSubTab('all')} />
-                </React.Suspense>
+                </LazySubApp>
               </div>
             )}
           </div>

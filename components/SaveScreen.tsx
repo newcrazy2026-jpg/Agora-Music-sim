@@ -7,7 +7,7 @@ import { downloadSaveFile, parseSaveFile } from '../src/utils/saveUtils';
 interface SaveScreenProps {
   slots: SaveSlotData[];
   onSelectSlot: (slotId: number) => Promise<void> | void;
-  onImportSlot: (slotId: number, profile: ArtistProfile) => Promise<{ success: boolean; error?: string; artistName?: string }> | { success: boolean; error?: string; artistName?: string } | void;
+  onImportSlot: (slotId: number, profile: ArtistProfile) => Promise<{ success: boolean; error?: string; artistName?: string; storageWarning?: string }> | { success: boolean; error?: string; artistName?: string; storageWarning?: string } | void;
   onDeleteSlot: (slotId: number) => void;
   isLoadingSlots?: boolean;
   isHydratingStorage?: boolean;
@@ -26,6 +26,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
   const [slotToDelete, setSlotToDelete] = useState<SaveSlotData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'info' | 'error'>('info');
+  const [bannerError, setBannerError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [openingSlotId, setOpeningSlotId] = useState<number | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,6 +37,9 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
     }
     setToastType(type);
     setToastMessage(msg);
+    if (type === 'error') {
+      setBannerError(msg);
+    }
     const delay = durationMs ?? (type === 'error' ? 7500 : 4500);
     toastTimerRef.current = setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
@@ -44,9 +48,13 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
 
   const handleOpenSlot = async (slotId: number) => {
     if (openingSlotId !== null || isImporting) return;
+    setBannerError(null);
     setOpeningSlotId(slotId);
     try {
       await onSelectSlot(slotId);
+    } catch (err: any) {
+      console.error('Open slot error:', err);
+      showToast(err?.message || 'Unable to open this save slot. Please re-import the save file.', 'error');
     } finally {
       setOpeningSlotId(null);
     }
@@ -83,6 +91,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
       return;
     }
 
+    setBannerError(null);
     setIsImporting(true);
     try {
       showToast('Reading and restoring save file...', 'info', 120000);
@@ -127,7 +136,11 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
             (profile as any).groupName ||
             (profile as any).stageName ||
             'Artist';
-          showToast(`Imported save file for "${displayName}" into Slot 0${slotNum + 1}!`);
+          if (importResult && typeof importResult === 'object' && importResult.storageWarning) {
+            showToast(`Imported "${displayName}", ${importResult.storageWarning}`, 'error', 9000);
+          } else {
+            showToast(`Imported save file for "${displayName}" into Slot 0${slotNum + 1}!`);
+          }
         }
       } else {
         showToast('Invalid save file format: missing artist career data.', 'error');
@@ -172,6 +185,18 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
 
       {/* Save Slots Stack */}
       <div className="flex-1 flex flex-col justify-center space-y-3 my-2">
+        {bannerError && (
+          <div className="px-4 py-3 rounded-2xl bg-red-950/75 border border-red-500/40 text-red-100 text-xs flex items-start justify-between gap-3">
+            <span className="leading-snug">{bannerError}</span>
+            <button
+              type="button"
+              onClick={() => setBannerError(null)}
+              className="text-red-300 hover:text-white font-bold text-[11px] shrink-0 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <div className="flex items-center justify-between px-1">
           <h2 className="text-xs font-semibold text-zinc-400">Career Save Slots</h2>
           <span className="text-xs text-zinc-500 tabular-nums">
@@ -270,11 +295,13 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                         <h3 className="text-lg font-bold text-white truncate mt-0.5">
                           {slot.artist.name}
                         </h3>
-                        <p className="text-xs text-zinc-400 truncate mt-0.5">
+                        <p className={`text-xs truncate mt-0.5 ${!isHydratingStorage && (slot.artist as any)._isMinimalFallback ? 'text-amber-400 font-medium' : 'text-zinc-400'}`}>
                           {openingSlotId === slot.id
                             ? 'Loading save...'
-                            : isHydratingStorage && (slot.artist as any)._isMinimalFallback
-                              ? 'Restoring full career data...'
+                            : (slot.artist as any)._isMinimalFallback
+                              ? isHydratingStorage
+                                ? 'Restoring full career data...'
+                                : 'Preview Only — Re-import Save File to Restore Full Data'
                               : `${slot.artist.mainGenre} ${slot.artist.groupType && slot.artist.groupType !== 'Solo' ? slot.artist.groupType : 'Artist'}${slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}`}
                         </p>
                       </div>

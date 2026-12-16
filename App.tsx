@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AppState, SaveSlotData, ArtistProfile, Song, ActiveAirplay, RadioRotation, BillboardHistory, BillboardEntry, Billboard200History, Billboard200Entry, ReleaseType, Tweet, PlaylistPlacement, MerchItem, ActiveBoost, Genre, BrandDeal, Email, LicensedSong, CompletedFilm, ConcertFilm, deduplicateTweets, MostAddedReportItem, WeeklyMostAddedReport, CorporateRadioDeal, DaypartBreakdown, BillboardChartBreakdown, Billboard200ChartBreakdown, SyncPlacement, SyncOffer, SyncMediaType, YouTubeVideo } from './types';
+import { AppState, SaveSlotData, ArtistProfile, Song, ActiveAirplay, RadioRotation, BillboardHistory, BillboardEntry, Billboard200History, Billboard200Entry, ReleaseType, Tweet, PlaylistPlacement, MerchItem, ActiveBoost, Genre, Gender, BrandDeal, Email, LicensedSong, CompletedFilm, ConcertFilm, deduplicateTweets, MostAddedReportItem, WeeklyMostAddedReport, CorporateRadioDeal, DaypartBreakdown, BillboardChartBreakdown, Billboard200ChartBreakdown, SyncPlacement, SyncOffer, SyncMediaType, YouTubeVideo } from './types';
 import { computeDailyFilmBoxOffice, buildConcertFilmOpeningTweet, buildConcertFilmMilestoneTweet, buildConcertFilmTheatricalWrapTweet, generateFilmReviewsAndScore, computeDailyPvodRevenue, buildStreamingRankWeek, evaluateFilmAwardOutcome, buildFilmAwardTweet } from './components/touring/concertFilmUtils';
 import SaveScreen from './components/SaveScreen';
 import HomeScreen from './components/HomeScreen';
@@ -21,7 +21,7 @@ import {
   saveUserSlot,
   auth
 } from './src/services/firebaseService';
-import { sanitizeProfileForExport, safeJsonStringify, mergeArtistProfiles, restoreDeduplicatedImages } from './src/utils/saveUtils';
+import { sanitizeProfileForExport, safeJsonStringify, mergeArtistProfiles, restoreDeduplicatedImages, downloadSaveFile } from './src/utils/saveUtils';
 import { isAlbumReleased } from './src/utils/albumUtils';
 import { matchesGenreFilter } from './src/utils/chartFilterUtils';
 import { saveSlotsToIDB, loadSlotsFromIDB, saveMetaToIDB, loadMetaFromIDB } from './src/utils/indexedDBStorage';
@@ -94,10 +94,10 @@ const getCompetitorArtistNamesSet = (): Set<string> => {
 };
 
 class ScreenErrorBoundary extends React.Component<
-  { children: React.ReactNode; onReset: () => void },
+  { children: React.ReactNode; onReset: () => void; backupProfile?: ArtistProfile | null },
   { hasError: boolean; message: string }
 > {
-  constructor(props: { children: React.ReactNode; onReset: () => void }) {
+  constructor(props: { children: React.ReactNode; onReset: () => void; backupProfile?: ArtistProfile | null }) {
     super(props);
     this.state = { hasError: false, message: '' };
   }
@@ -110,21 +110,39 @@ class ScreenErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-full text-center p-6 space-y-4 bg-black/80">
-          <h2 className="text-lg font-bold text-white">Unable to Load Career View</h2>
-          <p className="text-xs text-zinc-400 max-w-sm leading-relaxed">
-            {this.state.message || 'An unexpected issue occurred while loading this save.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              this.setState({ hasError: false, message: '' });
-              this.props.onReset();
-            }}
-            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
-          >
-            Return to Save Slots
-          </button>
+        <div
+          style={{ backgroundColor: '#050505', color: '#ffffff' }}
+          className="flex flex-col items-center justify-center min-h-full text-center p-6 space-y-4 bg-[#050505]"
+        >
+          <div className="max-w-sm w-full p-6 rounded-3xl bg-zinc-900/95 border border-white/10 shadow-2xl space-y-4">
+            <h2 className="text-lg font-bold text-white">Unable to Load Career View</h2>
+            <p className="text-xs text-zinc-400 leading-relaxed break-words">
+              {this.state.message || 'An unexpected issue occurred while loading this save.'}
+            </p>
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ hasError: false, message: '' });
+                  this.props.onReset();
+                }}
+                className="w-full px-5 py-3 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+              >
+                Return to Save Slots
+              </button>
+              {this.props.backupProfile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadSaveFile(this.props.backupProfile!).catch(() => {});
+                  }}
+                  className="w-full px-5 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-zinc-200 font-semibold text-xs uppercase tracking-wider transition-all cursor-pointer"
+                >
+                  Download Recovery Backup
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       );
     }
@@ -250,6 +268,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   const totalDays = (currentYear * 365) + (currentMonth * 30) + currentDay;
 
   const mergedStats = {
+    ...rawStats,
     streams: toSafeNum(rawStats.streams ?? raw.streams, 0),
     appleMusicStreams: toSafeNum(rawStats.appleMusicStreams, 0),
     amazonMusicStreams: toSafeNum(rawStats.amazonMusicStreams, 0),
@@ -877,7 +896,26 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     .map((ss: any) => String(ss.title || '').toLowerCase())
     .filter(Boolean);
 
+  const safeNormalizeChartHistory = (hist: any, isAlbum: boolean, fallbackCover: string) => {
+    try {
+      return normalizeChartHistory(hist, isAlbum, fallbackCover);
+    } catch {
+      return Array.isArray(hist) ? hist : [];
+    }
+  };
+
+  const safeDeduplicateTweets = (tweetsInput: any[]) => {
+    try {
+      return deduplicateTweets(tweetsInput);
+    } catch {
+      return Array.isArray(tweetsInput) ? tweetsInput : [];
+    }
+  };
+
+  const { _mediaMap, __mediaMap, _prunedForCloud, ...restRaw } = raw as any;
+
   const validProfile: ArtistProfile = {
+    ...restRaw,
     name: resolvedArtistName,
     age: baseAge,
     gender: raw.gender || 'Female' as any,
@@ -917,7 +955,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     dailyAmazonMusicStreamGains: toSafeNumArray(raw.dailyAmazonMusicStreamGains),
     dailyYoutubeMusicStreamGains: toSafeNumArray(raw.dailyYoutubeMusicStreamGains),
     dailySoundCloudStreamGains: toSafeNumArray(raw.dailySoundCloudStreamGains),
-    tweets: deduplicateTweets(rawTweetsForMigration.filter((t: any) => {
+    tweets: safeDeduplicateTweets(rawTweetsForMigration.filter((t: any) => {
       try {
         const contentLower = t.content ? String(t.content).toLowerCase() : '';
         // Clean up premature Billboard 200 debut/status tweets for albums that have not released yet
@@ -1233,23 +1271,23 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         return t;
       }
     })),
-    billboardHistory: normalizeChartHistory(raw.billboardHistory, false, BILLBOARD_CHART_AI_COVER),
-    billboard200History: normalizeChartHistory(raw.billboard200History, true, BILLBOARD_CHART_AI_COVER),
-    billboardAlternativeHistory: normalizeChartHistory(raw.billboardAlternativeHistory, false, BILLBOARD_CHART_AI_COVER),
-    billboardAlternative200History: normalizeChartHistory(raw.billboardAlternative200History, true, BILLBOARD_CHART_AI_COVER),
-    billboardRapHistory: normalizeChartHistory(raw.billboardRapHistory, false, BILLBOARD_CHART_AI_COVER),
-    billboardRap200History: normalizeChartHistory(raw.billboardRap200History, true, BILLBOARD_CHART_AI_COVER),
-    billboardCountryHistory: normalizeChartHistory(raw.billboardCountryHistory, false, BILLBOARD_CHART_AI_COVER),
-    billboardCountry200History: normalizeChartHistory(raw.billboardCountry200History, true, BILLBOARD_CHART_AI_COVER),
-    billboardGlobalHistory: normalizeChartHistory(raw.billboardGlobalHistory, false, BILLBOARD_CHART_AI_COVER),
-    billboardGlobalExclUsHistory: normalizeChartHistory(raw.billboardGlobalExclUsHistory, false, BILLBOARD_CHART_AI_COVER),
-    ukSinglesHistory: normalizeChartHistory(raw.ukSinglesHistory, false, UK_CHART_AI_COVER),
-    ukAlbumsHistory: normalizeChartHistory(raw.ukAlbumsHistory, true, UK_CHART_AI_COVER),
-    billboardKoreaHistory: normalizeChartHistory(raw.billboardKoreaHistory, false, BILLBOARD_CHART_AI_COVER),
-    canadianHot100History: normalizeChartHistory(raw.canadianHot100History, false, BILLBOARD_CHART_AI_COVER),
-    canadianAlbumsHistory: normalizeChartHistory(raw.canadianAlbumsHistory, true, BILLBOARD_CHART_AI_COVER),
-    circleDigitalHistory: normalizeChartHistory(raw.circleDigitalHistory, false, CIRCLE_CHART_LOGO),
-    circleAlbumHistory: normalizeChartHistory(raw.circleAlbumHistory, true, CIRCLE_CHART_LOGO),
+    billboardHistory: safeNormalizeChartHistory(raw.billboardHistory, false, BILLBOARD_CHART_AI_COVER),
+    billboard200History: safeNormalizeChartHistory(raw.billboard200History, true, BILLBOARD_CHART_AI_COVER),
+    billboardAlternativeHistory: safeNormalizeChartHistory(raw.billboardAlternativeHistory, false, BILLBOARD_CHART_AI_COVER),
+    billboardAlternative200History: safeNormalizeChartHistory(raw.billboardAlternative200History, true, BILLBOARD_CHART_AI_COVER),
+    billboardRapHistory: safeNormalizeChartHistory(raw.billboardRapHistory, false, BILLBOARD_CHART_AI_COVER),
+    billboardRap200History: safeNormalizeChartHistory(raw.billboardRap200History, true, BILLBOARD_CHART_AI_COVER),
+    billboardCountryHistory: safeNormalizeChartHistory(raw.billboardCountryHistory, false, BILLBOARD_CHART_AI_COVER),
+    billboardCountry200History: safeNormalizeChartHistory(raw.billboardCountry200History, true, BILLBOARD_CHART_AI_COVER),
+    billboardGlobalHistory: safeNormalizeChartHistory(raw.billboardGlobalHistory, false, BILLBOARD_CHART_AI_COVER),
+    billboardGlobalExclUsHistory: safeNormalizeChartHistory(raw.billboardGlobalExclUsHistory, false, BILLBOARD_CHART_AI_COVER),
+    ukSinglesHistory: safeNormalizeChartHistory(raw.ukSinglesHistory, false, UK_CHART_AI_COVER),
+    ukAlbumsHistory: safeNormalizeChartHistory(raw.ukAlbumsHistory, true, UK_CHART_AI_COVER),
+    billboardKoreaHistory: safeNormalizeChartHistory(raw.billboardKoreaHistory, false, BILLBOARD_CHART_AI_COVER),
+    canadianHot100History: safeNormalizeChartHistory(raw.canadianHot100History, false, BILLBOARD_CHART_AI_COVER),
+    canadianAlbumsHistory: safeNormalizeChartHistory(raw.canadianAlbumsHistory, true, BILLBOARD_CHART_AI_COVER),
+    circleDigitalHistory: safeNormalizeChartHistory(raw.circleDigitalHistory, false, CIRCLE_CHART_LOGO),
+    circleAlbumHistory: safeNormalizeChartHistory(raw.circleAlbumHistory, true, CIRCLE_CHART_LOGO),
     lastBillboardUpdateDay: Math.min(totalDays, Number(raw.lastBillboardUpdateDay) || totalDays),
     playlistPlacements: Array.isArray(raw.playlistPlacements) ? raw.playlistPlacements.filter((x: any) => x && typeof x === 'object') : [],
     merch: Array.isArray(raw.merch) ? raw.merch.filter((x: any) => x && typeof x === 'object') : [],
@@ -1443,9 +1481,22 @@ const App: React.FC = () => {
     let isMounted = true;
     const initializeStorage = async () => {
       try {
+        let forceSavesMenu = false;
+        try {
+          if (sessionStorage.getItem('agora_force_saves_menu') === '1') {
+            forceSavesMenu = true;
+            sessionStorage.removeItem('agora_force_saves_menu');
+          }
+        } catch {}
+
         const idbSlots = await loadSlotsFromIDB();
         const idbActiveSlot = await loadMetaFromIDB<number>('agora_active_slot_id');
         const idbView = await loadMetaFromIDB<AppState>('agora_view');
+
+        if (forceSavesMenu) {
+          saveMetaToIDB('agora_view', 'SAVES').catch(() => {});
+          saveMetaToIDB('agora_active_slot_id', null).catch(() => {});
+        }
 
         const localSlots = loadInitialSlots();
         let localActiveSlotStr: string | null = null;
@@ -1496,8 +1547,13 @@ const App: React.FC = () => {
               lastPlayed: s.lastPlayed || null
             };
           } catch (slotErr) {
-            console.warn(`Startup validation failed for slot ${id}:`, slotErr);
-            return { id, isEmpty: true };
+            console.warn(`Startup validation failed for slot ${id}, keeping raw save:`, slotErr);
+            return {
+              id,
+              isEmpty: false,
+              artist: s.artist,
+              lastPlayed: s.lastPlayed || null
+            };
           }
         });
 
@@ -1506,24 +1562,36 @@ const App: React.FC = () => {
         slotsRef.current = validSlots;
         setSlots(validSlots);
 
-        // Determine activeSlotId
-        let targetSlotId = activeSlotIdRef.current;
-        if (targetSlotId === null) {
-          if (typeof idbActiveSlot === 'number' && idbActiveSlot >= 0 && idbActiveSlot <= 2) {
-            targetSlotId = idbActiveSlot;
-          } else if (localActiveSlot !== null && !isNaN(localActiveSlot) && localActiveSlot >= 0 && localActiveSlot <= 2) {
-            targetSlotId = localActiveSlot;
+        if (forceSavesMenu) {
+          setActiveSlotId(null);
+          activeSlotIdRef.current = null;
+          setView('SAVES');
+          viewRef.current = 'SAVES';
+        } else {
+          // Determine activeSlotId
+          let targetSlotId = activeSlotIdRef.current;
+          if (targetSlotId === null) {
+            if (typeof idbActiveSlot === 'number' && idbActiveSlot >= 0 && idbActiveSlot <= 2) {
+              targetSlotId = idbActiveSlot;
+            } else if (localActiveSlot !== null && !isNaN(localActiveSlot) && localActiveSlot >= 0 && localActiveSlot <= 2) {
+              targetSlotId = localActiveSlot;
+            }
           }
-        }
 
-        if (targetSlotId !== null) {
-          const matchedSlot = validSlots.find(s => s.id === targetSlotId);
-          if (matchedSlot && !matchedSlot.isEmpty && matchedSlot.artist) {
-            setActiveSlotId(targetSlotId);
-            activeSlotIdRef.current = targetSlotId;
-            const targetView = idbView || localView || 'HOME';
-            if (targetView === 'HOME' || targetView === 'CONTRACT') {
-              setView('HOME');
+          if (targetSlotId !== null) {
+            const matchedSlot = validSlots.find(s => s.id === targetSlotId);
+            const isMinimalStub = Boolean(matchedSlot?.artist && (matchedSlot.artist as any)._isMinimalFallback);
+            if (matchedSlot && !matchedSlot.isEmpty && matchedSlot.artist && !isMinimalStub) {
+              setActiveSlotId(targetSlotId);
+              activeSlotIdRef.current = targetSlotId;
+              const targetView = idbView || localView || 'HOME';
+              if (targetView === 'HOME' || targetView === 'CONTRACT') {
+                setView('HOME');
+              }
+            } else if (isMinimalStub) {
+              setActiveSlotId(null);
+              activeSlotIdRef.current = null;
+              setView('SAVES');
             }
           }
         }
@@ -1570,12 +1638,40 @@ const App: React.FC = () => {
     return total;
   };
 
+  const toMinimalSlotFallback = (s: SaveSlotData): SaveSlotData => {
+    if (s.isEmpty || !s.artist) return { id: s.id, isEmpty: true };
+    return {
+      id: s.id,
+      isEmpty: false,
+      lastPlayed: s.lastPlayed,
+      artist: {
+        _isMinimalFallback: true,
+        name: s.artist.name,
+        mainGenre: s.artist.mainGenre,
+        groupType: s.artist.groupType,
+        members: s.artist.members,
+        activeMemberPerspectiveId: s.artist.activeMemberPerspectiveId,
+        groupMembers: (s.artist.groupMembers || []).map(m => ({
+          ...m,
+          avatar: (m.avatar && !m.avatar.startsWith('data:')) ? m.avatar : null,
+          headerPic: (m.headerPic && !m.headerPic.startsWith('data:')) ? m.headerPic : null
+        })),
+        currentYear: s.artist.currentYear,
+        currentMonth: s.artist.currentMonth,
+        currentDay: s.artist.currentDay,
+        stats: s.artist.stats,
+        profilePic: (s.artist.profilePic && !s.artist.profilePic.startsWith('data:')) ? s.artist.profilePic : null
+      } as any
+    };
+  };
+
   const saveLocalSlotsImmediate = async (slotsToSave: SaveSlotData[], forceIDB = false): Promise<boolean> => {
     // 1. Save full non-fallback slots to IndexedDB (never clobber full IDB data with minimal localStorage stubs)
     const idbSafeSlots = slotsToSave.filter(s => s.isEmpty || !s.artist || !(s.artist as any)._isMinimalFallback);
-    const idbWritePromise = idbSafeSlots.length > 0
-      ? saveSlotsToIDB(idbSafeSlots, forceIDB).catch(() => false)
-      : Promise.resolve(false);
+    const hasOnlyFallbacks = idbSafeSlots.length === 0 && slotsToSave.some(s => !s.isEmpty && s.artist);
+    const idbWritePromise = hasOnlyFallbacks
+      ? Promise.resolve(false)
+      : saveSlotsToIDB(idbSafeSlots, forceIDB).catch(() => false);
 
     // 2. Also save activeSlotId and current view to IndexedDB metadata
     if (activeSlotIdRef.current !== null) {
@@ -1592,33 +1688,24 @@ const App: React.FC = () => {
       }
     } catch {}
 
+    // Keep smaller slots intact in localStorage and only minimize oversized slots (>1.2MB)
     try {
-      const minimal = slotsToSave.map(s => {
+      let runningBudget = 3400000;
+      const selective = slotsToSave.map(s => {
         if (s.isEmpty || !s.artist) return { id: s.id, isEmpty: true };
-        return {
-          id: s.id,
-          isEmpty: false,
-          lastPlayed: s.lastPlayed,
-          artist: {
-            _isMinimalFallback: true,
-            name: s.artist.name,
-            mainGenre: s.artist.mainGenre,
-            groupType: s.artist.groupType,
-            members: s.artist.members,
-            activeMemberPerspectiveId: s.artist.activeMemberPerspectiveId,
-            groupMembers: (s.artist.groupMembers || []).map(m => ({
-              ...m,
-              avatar: (m.avatar && !m.avatar.startsWith('data:')) ? m.avatar : null,
-              headerPic: (m.headerPic && !m.headerPic.startsWith('data:')) ? m.headerPic : null
-            })),
-            currentYear: s.artist.currentYear,
-            currentMonth: s.artist.currentMonth,
-            currentDay: s.artist.currentDay,
-            stats: s.artist.stats,
-            profilePic: (s.artist.profilePic && !s.artist.profilePic.startsWith('data:')) ? s.artist.profilePic : null
-          } as any
-        };
+        const approx = estimateApproxJsonSize(s);
+        if (approx <= 1200000 && runningBudget - approx > 0) {
+          runningBudget -= approx;
+          return { ...s, artist: sanitizeProfileForExport(s.artist) };
+        }
+        return toMinimalSlotFallback(s);
       });
+      localStorage.setItem('agora_slots', safeJsonStringify(selective));
+      return idbWritePromise;
+    } catch {}
+
+    try {
+      const minimal = slotsToSave.map(toMinimalSlotFallback);
       localStorage.setItem('agora_slots', safeJsonStringify(minimal));
     } catch {
       // Storage quota full in localStorage, but IndexedDB already safely saved everything!
@@ -3305,7 +3392,7 @@ const App: React.FC = () => {
     if (storageInitPromiseRef.current && !isStorageReadyRef.current) {
       await Promise.race([
         storageInitPromiseRef.current.catch(() => {}),
-        new Promise<void>((resolve) => setTimeout(resolve, 15000)),
+        new Promise<void>((resolve) => setTimeout(resolve, 30000)),
       ]);
     }
 
@@ -3335,12 +3422,19 @@ const App: React.FC = () => {
       } catch {}
     }
 
+    if (slot?.artist && (slot.artist as any)._isMinimalFallback) {
+      throw new Error(
+        'Full career data for this slot is not available in browser storage (only a preview stub remains). Please re-import your save file (.json / .json.gz) to restore all songs, charts, and media.'
+      );
+    }
+
     setActiveSlotId(id);
     activeSlotIdRef.current = id;
     if (slot?.isEmpty) {
       setView('CREATION');
     } else {
-      if (slot?.artist) {
+      try {
+        if (slot?.artist) {
         const artist = slot.artist;
         let needsUpdate = false;
         let updatedArtist = { ...artist };
@@ -3466,13 +3560,19 @@ const App: React.FC = () => {
         }
       }
       setView('HOME');
+      } catch (openErr) {
+        setActiveSlotId(null);
+        activeSlotIdRef.current = null;
+        setView('SAVES');
+        throw openErr;
+      }
     }
   };
 
   const handleImportSlot = async (
     id: number,
     rawProfile: ArtistProfile
-  ): Promise<{ success: boolean; error?: string; artistName?: string }> => {
+  ): Promise<{ success: boolean; error?: string; artistName?: string; storageWarning?: string }> => {
     try {
       userModifiedSlotsRef.current.add(id);
       if (storageInitPromiseRef.current) {
@@ -3613,15 +3713,20 @@ const App: React.FC = () => {
       const updatedSlots = baseSlots.map(slot => slot.id === id ? { ...slot, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
       slotsRef.current = updatedSlots;
       setSlots(updatedSlots);
+      let storageWarning: string | undefined;
       try {
-        await saveLocalSlotsImmediate(updatedSlots, true);
+        const savedToIdb = await saveLocalSlotsImmediate(updatedSlots, true);
+        if (!savedToIdb) {
+          storageWarning = 'but browser storage failed to persist this large save. Export a backup copy before closing.';
+        }
       } catch (storageErr) {
         console.warn('Local storage persistence skipped during import:', storageErr);
+        storageWarning = 'but browser storage quota blocked permanent saving. Export a backup copy before closing.';
       }
       if (userRef.current) {
         saveUserSlot(userRef.current.uid, id, updatedSlots.find(s => s.id === id)!).catch(() => {});
       }
-      return { success: true, artistName: cleanedProfile.name };
+      return { success: true, artistName: cleanedProfile.name, storageWarning };
     } catch (err: any) {
       console.error('handleImportSlot error:', err);
       return { success: false, error: err?.message || 'Failed to validate imported save.' };
@@ -5467,6 +5572,93 @@ const App: React.FC = () => {
         });
       }
     });
+
+    // Female rappers and the Spotify debut streams of the lead singles from their latest albums
+    const isFemaleArtist =
+      artist.gender === Gender.FEMALE ||
+      String(artist.gender || '').toLowerCase() === 'female' ||
+      artist.groupType === 'Girl Group';
+
+    if (isFemaleArtist) {
+      const BASELINE_FEMALE_RAP_LEAD_DEBUTS = [
+        { artistName: 'Nicki Minaj', songTitle: 'Super Freaky Girl', streams: 3021000, streamsLabel: '3.021M', sourceTileIndex: 0 },
+        { artistName: 'Doja Cat', songTitle: 'Attention', streams: 2860000, streamsLabel: '2.86M', sourceTileIndex: 1 },
+        { artistName: 'Ice Spice', songTitle: 'Think U The Shit (Fart)', streams: 1574000, streamsLabel: '1.574M', sourceTileIndex: 2 },
+        { artistName: 'Megan Thee Stallion', songTitle: 'Cobra', streams: 1041000, streamsLabel: '1.041M', sourceTileIndex: 3 },
+        { artistName: 'Cardi B', songTitle: 'Imaginary Playerz', streams: 724000, streamsLabel: '724K', sourceTileIndex: 4 },
+        { artistName: 'JT', songTitle: 'Okay', streams: 517000, streamsLabel: '517K', sourceTileIndex: 5 }
+      ];
+
+      const formatFemaleRapDebutLabel = (num: number): string => {
+        if (num >= 1000000) return `${(num / 1000000).toFixed(3).replace(/\.?0+$/, '')}M`;
+        if (num >= 1000) return `${Math.round(num / 1000)}K`;
+        return num.toLocaleString();
+      };
+
+      newlyDebutedSongs.forEach(songToDeb => {
+        const isRapSong = songToDeb.genre === Genre.RAP || String(songToDeb.genre || '').toLowerCase() === 'rap';
+        const spotifyDay1Streams = songToDeb.firstDayStreams || 0;
+        const femaleRapTweetId = `cd-female-rap-lead-debut-${songToDeb.id}`;
+
+        if (
+          !isRapSong ||
+          !songToDeb.isLeadSingle ||
+          songToDeb.isPlayerFeature ||
+          spotifyDay1Streams <= 517000 ||
+          newAchievedMilestones.includes(femaleRapTweetId) ||
+          debutTweets.some(t => t.id === femaleRapTweetId) ||
+          (artist.tweets || []).some(t => t.id === femaleRapTweetId)
+        ) {
+          return;
+        }
+
+        const songMemberId = getMemberIdForSong(songToDeb.title) || songToDeb.memberId;
+        const songMember = (artist.groupMembers || []).find(m => m.id === songMemberId || m.name === songToDeb.artistName);
+        const displayArtistName = songMember ? songMember.name : (songToDeb.artistName || artist.name);
+        const songCover = songToDeb.originalCoverArt || songToDeb.coverArt || songMember?.avatar || artist.profilePic || null;
+
+        const combinedTop6 = [
+          {
+            artistName: displayArtistName,
+            songTitle: songToDeb.title,
+            streams: spotifyDay1Streams,
+            streamsLabel: formatFemaleRapDebutLabel(spotifyDay1Streams),
+            isPlayer: true,
+            coverArt: songCover
+          },
+          ...BASELINE_FEMALE_RAP_LEAD_DEBUTS.map(entry => ({
+            ...entry,
+            isPlayer: false,
+            coverArt: null as string | null
+          }))
+        ]
+          .sort((a, b) => b.streams - a.streams)
+          .slice(0, 6);
+
+        const cdLikes = Math.floor(spotifyDay1Streams / 1200 + 8500);
+        newAchievedMilestones.push(femaleRapTweetId);
+        debutTweets.push({
+          id: femaleRapTweetId,
+          authorHandle: 'chartdata',
+          authorName: 'chart data',
+          authorAvatar: CHART_DATA_AVATAR,
+          content: 'Female rappers and the Spotify debut streams of the lead singles from their latest albums:',
+          timestamp: 'Just now',
+          likes: cdLikes,
+          retweets: Math.floor(cdLikes / 7),
+          replies: Math.floor(cdLikes / 22),
+          views: cdLikes * 24,
+          isVerified: true,
+          media: songCover,
+          headerMedia: songMember?.avatar || artist.profilePic,
+          postedDay: totalDaysElapsed,
+          memberId: songMember?.id,
+          femaleRapDebutData: {
+            items: combinedTop6
+          }
+        });
+      });
+    }
 
     // Find all album projects that debuted today
     const newlyDebutedAlbums = albumTitlesReleasedToday.filter(title => {
@@ -13170,15 +13362,17 @@ const App: React.FC = () => {
       <main className="flex-1 relative z-10 overflow-hidden">
         {view === 'SAVES' && (
           <div className="h-full overflow-y-auto custom-scroll">
-            <SaveScreen 
-              slots={slots} 
-              onSelectSlot={handleSelectSlot} 
-              onImportSlot={handleImportSlot} 
-              onDeleteSlot={handleDeleteSlot}
-              isLoadingSlots={isLoadingSlots}
-              isHydratingStorage={!isStorageReady}
-              onContinueOffline={() => setIsLoadingSlots(false)}
-            />
+            <ScreenErrorBoundary onReset={() => window.location.reload()}>
+              <SaveScreen 
+                slots={slots} 
+                onSelectSlot={handleSelectSlot} 
+                onImportSlot={handleImportSlot} 
+                onDeleteSlot={handleDeleteSlot}
+                isLoadingSlots={isLoadingSlots}
+                isHydratingStorage={!isStorageReady}
+                onContinueOffline={() => setIsLoadingSlots(false)}
+              />
+            </ScreenErrorBoundary>
           </div>
         )}
         {view === 'CREATION' && (
@@ -13192,7 +13386,7 @@ const App: React.FC = () => {
         )}
         {view === 'CONTRACT' && currentArtist && (
           <div className="h-full overflow-y-auto custom-scroll">
-            <ScreenErrorBoundary onReset={handleBack}>
+            <ScreenErrorBoundary onReset={handleBack} backupProfile={currentArtist}>
               <React.Suspense fallback={<ScreenLoader />}>
                 <ContractScreen artist={currentArtist} onSign={handleSignContract} />
               </React.Suspense>
@@ -13201,7 +13395,7 @@ const App: React.FC = () => {
         )}
         {view === 'HOME' && currentArtist && (
           <div className="h-full overflow-hidden">
-            <ScreenErrorBoundary onReset={handleBack}>
+            <ScreenErrorBoundary onReset={handleBack} backupProfile={currentArtist}>
               <HomeScreen 
                 artist={currentArtist} 
                 onUpdateArtist={handleUpdateArtist}
@@ -13215,15 +13409,17 @@ const App: React.FC = () => {
         
         {view !== 'SAVES' && view !== 'CREATION' && !(view === 'CONTRACT' && currentArtist) && !(view === 'HOME' && currentArtist) && (
           <div className="h-full overflow-y-auto custom-scroll">
-            <SaveScreen 
-              slots={slots} 
-              onSelectSlot={handleSelectSlot} 
-              onImportSlot={handleImportSlot} 
-              onDeleteSlot={handleDeleteSlot}
-              isLoadingSlots={isLoadingSlots}
-              isHydratingStorage={!isStorageReady}
-              onContinueOffline={() => setIsLoadingSlots(false)}
-            />
+            <ScreenErrorBoundary onReset={() => window.location.reload()}>
+              <SaveScreen 
+                slots={slots} 
+                onSelectSlot={handleSelectSlot} 
+                onImportSlot={handleImportSlot} 
+                onDeleteSlot={handleDeleteSlot}
+                isLoadingSlots={isLoadingSlots}
+                isHydratingStorage={!isStorageReady}
+                onContinueOffline={() => setIsLoadingSlots(false)}
+              />
+            </ScreenErrorBoundary>
           </div>
         )}
       </main>

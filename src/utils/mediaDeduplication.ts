@@ -71,6 +71,38 @@ export interface DeduplicateOptions {
   mutateInPlace?: boolean;
 }
 
+function safeDeepClone<T>(input: T): T {
+  const seen = new WeakMap<object, any>();
+  const cloneNode = (val: any): any => {
+    if (val === null || typeof val !== 'object') return val;
+    if (typeof window !== 'undefined' && (val instanceof HTMLElement || val === window || val === document)) {
+      return undefined;
+    }
+    if (seen.has(val)) return seen.get(val);
+    if (val instanceof Date) return new Date(val.getTime());
+    if (Array.isArray(val)) {
+      const arrCopy: any[] = new Array(val.length);
+      seen.set(val, arrCopy);
+      for (let i = 0; i < val.length; i++) {
+        arrCopy[i] = cloneNode(val[i]);
+      }
+      return arrCopy;
+    }
+    const objCopy: Record<string, any> = {};
+    seen.set(val, objCopy);
+    const keys = Object.keys(val);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const v = val[k];
+      if (v !== undefined && typeof v !== 'function' && typeof v !== 'symbol') {
+        objCopy[k] = cloneNode(v);
+      }
+    }
+    return objCopy;
+  };
+  return cloneNode(input);
+}
+
 /**
  * Deduplicates all image assets across an ArtistProfile.
  * Returns a profile with pointers and the attached _mediaMap dictionary.
@@ -97,9 +129,9 @@ export function deduplicateProfileImages(
       workingCopy = structuredClone(profile);
     } catch {
       try {
-        workingCopy = JSON.parse(JSON.stringify(profile));
+        workingCopy = safeDeepClone(profile);
       } catch {
-        workingCopy = { ...profile };
+        workingCopy = JSON.parse(JSON.stringify(profile));
       }
     }
   }

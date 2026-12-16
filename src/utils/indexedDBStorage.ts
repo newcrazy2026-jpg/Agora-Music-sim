@@ -162,7 +162,7 @@ function concatUint8ArraysLocal(chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
-async function deleteChunksForSlot(db: IDBDatabase, slotId: number): Promise<void> {
+async function deleteChunksForSlot(db: IDBDatabase, slotId: number, keepGen?: string): Promise<void> {
   if (!db.objectStoreNames.contains(STORE_SLOT_CHUNKS)) return;
   try {
     await new Promise<void>((resolve) => {
@@ -170,9 +170,23 @@ async function deleteChunksForSlot(db: IDBDatabase, slotId: number): Promise<voi
       const store = tx.objectStore(STORE_SLOT_CHUNKS);
       const prefix = `slot_${slotId}_`;
       const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
-      const req = store.delete(range);
-      req.onsuccess = () => resolve();
-      req.onerror = () => resolve();
+      if (!keepGen) {
+        const req = store.delete(range);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+      } else {
+        const keepPrefix = `slot_${slotId}_${keepGen}_`;
+        const cursorReq = store.openCursor(range);
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) return;
+          const keyStr = String(cursor.key || '');
+          if (!keyStr.startsWith(keepPrefix)) {
+            cursor.delete();
+          }
+          cursor.continue();
+        };
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
       tx.onabort = () => resolve();
@@ -225,12 +239,10 @@ async function putChunkedSlot(db: IDBDatabase, compactSlot: SaveSlotData): Promi
   }
 
   const pieces = splitBytesIntoChunks(payloadBytes, IDB_CHUNK_SIZE);
+  const gen = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
-  // Clear stale chunks first, then write chunks sequentially/batched so single IDB transactions stay small
-  await deleteChunksForSlot(db, compactSlot.id);
-
-  for (let i = 0; i < pieces.length; i++) {
-    const ok = await new Promise<boolean>((resolve) => {
+  const writeBatch = (start: number, end: number): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
       let tx: IDBTransaction;
       try {
         tx = db.transaction([STORE_SLOT_CHUNKS], 'readwrite');
@@ -239,20 +251,46 @@ async function putChunkedSlot(db: IDBDatabase, compactSlot: SaveSlotData): Promi
         return;
       }
       const store = tx.objectStore(STORE_SLOT_CHUNKS);
-      store.put({
-        chunkKey: `slot_${compactSlot.id}_${String(i).padStart(5, '0')}`,
-        slotId: compactSlot.id,
-        index: i,
-        data: pieces[i],
-      });
+      try {
+        for (let i = start; i < end; i++) {
+          store.put({
+            chunkKey: `slot_${compactSlot.id}_${gen}_${String(i).padStart(5, '0')}`,
+            slotId: compactSlot.id,
+            gen,
+            index: i,
+            data: pieces[i],
+          });
+        }
+      } catch {
+        resolve(false);
+        return;
+      }
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
     });
-    if (!ok) return false;
+
+  // Write new generation chunks in small batches WITHOUT deleting the previous working save first
+  for (let i = 0; i < pieces.length; i += 4) {
+    const end = Math.min(pieces.length, i + 4);
+    let ok = await writeBatch(i, end);
+    if (!ok && end - i > 1) {
+      ok = true;
+      for (let j = i; j < end; j++) {
+        if (!(await writeBatch(j, j + 1))) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if (!ok) {
+      // Clean up only the failed incomplete generation; previous committed save remains intact
+      await deleteChunksForSlot(db, compactSlot.id).catch(() => {});
+      return false;
+    }
   }
 
-  // Write lightweight manifest record into STORE_SLOTS
+  // Atomically flip the manifest in STORE_SLOTS to point to the new generation
   const manifest = {
     id: compactSlot.id,
     isEmpty: false,
@@ -260,8 +298,14 @@ async function putChunkedSlot(db: IDBDatabase, compactSlot: SaveSlotData): Promi
     _chunked: true,
     compressed,
     chunkCount: pieces.length,
+    gen,
   };
-  return putDirectSlot(db, manifest);
+  const manifestOk = await putDirectSlot(db, manifest);
+  if (!manifestOk) return false;
+
+  // Now that the new manifest is committed, purge older generation chunks cleanly
+  await deleteChunksForSlot(db, compactSlot.id, gen);
+  return true;
 }
 
 async function saveSingleSlotToIDB(db: IDBDatabase, slot: SaveSlotData): Promise<boolean> {
@@ -376,10 +420,8 @@ async function loadChunkedSlotRecord(db: IDBDatabase, manifest: any): Promise<Sa
     return null;
   }
 
-  const chunkBuffers: Uint8Array[] = [];
-  for (let i = 0; i < chunkCount; i++) {
-    const chunkKey = `slot_${slotId}_${String(i).padStart(5, '0')}`;
-    const chunkRec = await new Promise<any>((resolve, reject) => {
+  const readChunkKey = (chunkKey: string) =>
+    new Promise<any>((resolve, reject) => {
       let tx: IDBTransaction;
       try {
         tx = db.transaction([STORE_SLOT_CHUNKS], 'readonly');
@@ -392,6 +434,15 @@ async function loadChunkedSlotRecord(db: IDBDatabase, manifest: any): Promise<Sa
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error || new Error(`Failed reading chunk ${chunkKey}`));
     });
+
+  const genPrefix = manifest.gen ? `${manifest.gen}_` : '';
+  const chunkBuffers: Uint8Array[] = [];
+  for (let i = 0; i < chunkCount; i++) {
+    const idxStr = String(i).padStart(5, '0');
+    let chunkRec = await readChunkKey(`slot_${slotId}_${genPrefix}${idxStr}`);
+    if ((!chunkRec || !chunkRec.data) && genPrefix) {
+      chunkRec = await readChunkKey(`slot_${slotId}_${idxStr}`);
+    }
 
     if (!chunkRec || !chunkRec.data) {
       return null;
@@ -443,7 +494,7 @@ export async function loadSlotsFromIDB(): Promise<SaveSlotData[] | null> {
             } catch (chunkErr) {
               console.warn(`Failed to reassemble chunked slot ${id}:`, chunkErr);
             }
-            slots.push({ id, isEmpty: true });
+            slots.push({ id, isEmpty: true, _idbLoadFailed: true } as any);
             continue;
           }
 

@@ -116,6 +116,8 @@ export function createProfileBlob(profile: ArtistProfile): Blob {
 // Singleton Web Worker instance for offloading background serialization & parsing
 let saveWorker: Worker | null = null;
 let saveWorkerFailed = false;
+let saveWorkerReady = false;
+let saveWorkerPingPromise: Promise<boolean> | null = null;
 const pendingWorkerRequests = new Map<
   string,
   {
@@ -156,6 +158,8 @@ function getSaveWorker(): Worker | null {
       saveWorker.onerror = (e) => {
         console.warn("Save Web Worker error, falling back to main thread:", e);
         saveWorkerFailed = true;
+        saveWorkerReady = false;
+        saveWorkerPingPromise = null;
         saveWorker?.terminate();
         saveWorker = null;
         rejectAllPendingWorkerRequests('Save Web Worker encountered an error');
@@ -167,20 +171,18 @@ function getSaveWorker(): Worker | null {
     } catch (err) {
       console.warn("Could not instantiate Save Web Worker, using main thread fallback:", err);
       saveWorkerFailed = true;
+      saveWorkerReady = false;
       return null;
     }
   }
   return saveWorker;
 }
 
-function runWorkerRequest<T = any>(
+function runWorkerRequestRaw<T = any>(
+  worker: Worker,
   payload: Record<string, any>,
-  timeoutMs = 120000
+  timeoutMs: number
 ): Promise<T> {
-  const worker = getSaveWorker();
-  if (!worker) {
-    return Promise.reject(new Error('Save Web Worker unavailable'));
-  }
   return new Promise<T>((resolve, reject) => {
     const id = `${Date.now().toString(36)}_${Math.random().toString(36).substring(2)}`;
     const timer = setTimeout(() => {
@@ -196,6 +198,45 @@ function runWorkerRequest<T = any>(
       reject(postErr instanceof Error ? postErr : new Error(String(postErr)));
     }
   });
+}
+
+async function ensureWorkerReady(): Promise<Worker | null> {
+  const worker = getSaveWorker();
+  if (!worker) return null;
+  if (saveWorkerReady) return worker;
+  if (!saveWorkerPingPromise) {
+    saveWorkerPingPromise = runWorkerRequestRaw(worker, { type: 'PING' }, 2500)
+      .then(() => {
+        saveWorkerReady = true;
+        return true;
+      })
+      .catch(() => {
+        saveWorkerFailed = true;
+        saveWorkerReady = false;
+        try {
+          saveWorker?.terminate();
+        } catch {}
+        saveWorker = null;
+        rejectAllPendingWorkerRequests('Save Web Worker failed readiness handshake');
+        return false;
+      })
+      .finally(() => {
+        saveWorkerPingPromise = null;
+      });
+  }
+  const ok = await saveWorkerPingPromise;
+  return ok ? saveWorker : null;
+}
+
+async function runWorkerRequest<T = any>(
+  payload: Record<string, any>,
+  timeoutMs = 120000
+): Promise<T> {
+  const worker = await ensureWorkerReady();
+  if (!worker) {
+    throw new Error('Save Web Worker unavailable');
+  }
+  return runWorkerRequestRaw<T>(worker, payload, timeoutMs);
 }
 
 export interface SaveFileOptions {
@@ -618,11 +659,15 @@ function salvageTruncatedJson(text: string): string | null {
     truncated += '"';
   }
 
-  // Trim incomplete trailing syntax (dangling colon, key without value, or partial token)
-  truncated = truncated
+  // Trim incomplete trailing syntax on only the tail window so 50MB+ saves never hang
+  const tailStart = Math.max(0, truncated.length - 4096);
+  const head = truncated.slice(0, tailStart);
+  let tail = truncated.slice(tailStart);
+  tail = tail
     .replace(/,\s*("[^"\\]*(?:\\.[^"\\]*)*"\s*:?\s*)?$/, '')
     .replace(/:\s*$/, ':null')
     .replace(/,\s*$/, '');
+  truncated = head + tail;
 
   // Recalculate stack after cleanup
   const cleanStack: string[] = [];
@@ -659,7 +704,19 @@ function tryParseSingleVariant(candidateText: string): any {
     const balanced = extractBalancedJson(repaired, startIdx);
     if (balanced) {
       try {
-        return JSON.parse(balanced);
+        const parsedBalanced = JSON.parse(balanced);
+        const isSubstantial = balanced.length >= repaired.length * 0.5;
+        const looksLikeRootSave =
+          isArtistLikeObject(parsedBalanced) ||
+          (parsedBalanced &&
+            typeof parsedBalanced === 'object' &&
+            ('artist' in parsedBalanced ||
+              'slots' in parsedBalanced ||
+              'data' in parsedBalanced ||
+              'profile' in parsedBalanced));
+        if (isSubstantial || looksLikeRootSave) {
+          return parsedBalanced;
+        }
       } catch {}
     }
 
@@ -675,7 +732,10 @@ function tryParseSingleVariant(candidateText: string): any {
     const salvaged = salvageTruncatedJson(repaired);
     if (salvaged) {
       try {
-        return JSON.parse(repairSaveJsonText(salvaged));
+        const parsedSalvaged = JSON.parse(repairSaveJsonText(salvaged));
+        if (parsedSalvaged && typeof parsedSalvaged === 'object') {
+          return parsedSalvaged;
+        }
       } catch {}
     }
   }
@@ -1022,7 +1082,13 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
     return Array.from(map.values());
   };
 
-  // Merge songs: keep all songs from both
+  // Merge songs: keep all songs from both without letting cloud-pruned arrays wipe longer local daily gains
+  const pickLongerArray = <T>(aArr?: T[], bArr?: T[]): T[] => {
+    const first = Array.isArray(aArr) ? aArr : [];
+    const second = Array.isArray(bArr) ? bArr : [];
+    return first.length >= second.length ? first : second;
+  };
+
   const mergedSongsMap = new Map<string, any>();
   (Array.isArray(secondary.songs) ? secondary.songs : []).forEach(s => {
     if (s && s.id) mergedSongsMap.set(s.id, s);
@@ -1036,12 +1102,6 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
     if (!existing) {
       mergedSongsMap.set(key, s);
     } else {
-      const sStreams = Array.isArray(s.dailyStreamGains) ? s.dailyStreamGains : [];
-      const eStreams = Array.isArray(existing.dailyStreamGains) ? existing.dailyStreamGains : [];
-      const sSales = Array.isArray(s.dailySalesGains) ? s.dailySalesGains : [];
-      const eSales = Array.isArray(existing.dailySalesGains) ? existing.dailySalesGains : [];
-      const longerStreamGains = sStreams.length >= eStreams.length ? sStreams : eStreams;
-      const longerSalesGains = sSales.length >= eSales.length ? sSales : eSales;
       mergedSongsMap.set(key, {
         ...existing,
         ...s,
@@ -1049,31 +1109,70 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
         originalCoverArt: s.originalCoverArt || existing.originalCoverArt,
         streams: Math.max(Number(s.streams) || 0, Number(existing.streams) || 0),
         sales: Math.max(Number(s.sales) || 0, Number(existing.sales) || 0),
-        dailyStreamGains: longerStreamGains,
-        dailySalesGains: longerSalesGains,
+        dailyStreamGains: pickLongerArray(s.dailyStreamGains, existing.dailyStreamGains),
+        dailyFilteredStreamGains: pickLongerArray(s.dailyFilteredStreamGains, existing.dailyFilteredStreamGains),
+        dailyAppleMusicStreamGains: pickLongerArray(s.dailyAppleMusicStreamGains, existing.dailyAppleMusicStreamGains),
+        dailyAmazonMusicStreamGains: pickLongerArray(s.dailyAmazonMusicStreamGains, existing.dailyAmazonMusicStreamGains),
+        dailyYoutubeMusicStreamGains: pickLongerArray(s.dailyYoutubeMusicStreamGains, existing.dailyYoutubeMusicStreamGains),
+        dailySoundCloudStreamGains: pickLongerArray(s.dailySoundCloudStreamGains, existing.dailySoundCloudStreamGains),
+        dailyItunesSalesGains: pickLongerArray(s.dailyItunesSalesGains, existing.dailyItunesSalesGains),
+        dailySalesGains: pickLongerArray(s.dailySalesGains, existing.dailySalesGains),
+        dailyUsaSalesGains: pickLongerArray(s.dailyUsaSalesGains, existing.dailyUsaSalesGains),
+        dailyUkSalesGains: pickLongerArray(s.dailyUkSalesGains, existing.dailyUkSalesGains),
+        dailyRadioSpins: pickLongerArray(s.dailyRadioSpins, existing.dailyRadioSpins),
+        dailyPreSaveGains: pickLongerArray(s.dailyPreSaveGains, existing.dailyPreSaveGains),
       });
     }
   });
 
-  const pickLongerArray = <T>(aArr?: T[], bArr?: T[]): T[] => {
-    const first = Array.isArray(aArr) ? aArr : [];
-    const second = Array.isArray(bArr) ? bArr : [];
-    return first.length >= second.length ? first : second;
+  // Preserve non-null artwork/thumbnails and historical show breakdowns against cloud-pruned copies
+  const mergeMediaItems = (pArr?: any[], sArr?: any[], mediaFields: string[] = []): any[] => {
+    const pList = Array.isArray(pArr) ? pArr : [];
+    const sList = Array.isArray(sArr) ? sArr : [];
+    const base = pList.length >= sList.length ? pList : sList;
+    const alt = pList.length >= sList.length ? sList : pList;
+    const altById = new Map<string, any>();
+    alt.forEach((item) => {
+      if (item && typeof item === 'object' && item.id) {
+        altById.set(String(item.id), item);
+      }
+    });
+    return base.map((item, idx) => {
+      if (!item || typeof item !== 'object') return item;
+      const match = (item.id && altById.get(String(item.id))) || alt[idx];
+      if (!match || typeof match !== 'object') return item;
+      const merged = { ...match, ...item };
+      for (const field of mediaFields) {
+        merged[field] = item[field] || match[field] || null;
+      }
+      if (Array.isArray(item.shows) || Array.isArray(match.shows)) {
+        merged.shows = pickLongerArray(item.shows, match.shows);
+      }
+      return merged;
+    });
   };
 
-  return {
+  const mergedResult: any = {
+    ...secondary,
     ...primary,
     profilePic: primary.profilePic || secondary.profilePic || null,
     headerPic: primary.headerPic || secondary.headerPic || null,
     youtubeProfilePic: primary.youtubeProfilePic || secondary.youtubeProfilePic || null,
     youtubeHeaderPic: primary.youtubeHeaderPic || secondary.youtubeHeaderPic || null,
     storeBanner: primary.storeBanner || secondary.storeBanner || null,
+    groupMembers: mergeMediaItems(primary.groupMembers, secondary.groupMembers, ['avatar', 'headerPic']),
     songs: Array.from(mergedSongsMap.values()),
+    dailyStreamGains: pickLongerArray(primary.dailyStreamGains, secondary.dailyStreamGains),
+    dailyAppleMusicStreamGains: pickLongerArray(primary.dailyAppleMusicStreamGains, secondary.dailyAppleMusicStreamGains),
+    dailyAmazonMusicStreamGains: pickLongerArray(primary.dailyAmazonMusicStreamGains, secondary.dailyAmazonMusicStreamGains),
+    dailyYoutubeMusicStreamGains: pickLongerArray(primary.dailyYoutubeMusicStreamGains, secondary.dailyYoutubeMusicStreamGains),
+    dailySoundCloudStreamGains: pickLongerArray(primary.dailySoundCloudStreamGains, secondary.dailySoundCloudStreamGains),
     tweets: pickLongerArray(primary.tweets, secondary.tweets),
     emails: pickLongerArray(primary.emails, secondary.emails),
-    youtubeVideos: pickLongerArray(primary.youtubeVideos, secondary.youtubeVideos),
-    instagramPosts: pickLongerArray(primary.instagramPosts, secondary.instagramPosts),
-    instagramStories: pickLongerArray(primary.instagramStories, secondary.instagramStories),
+    notifications: pickLongerArray((primary as any).notifications, (secondary as any).notifications),
+    youtubeVideos: mergeMediaItems(primary.youtubeVideos, secondary.youtubeVideos, ['thumbnail']),
+    instagramPosts: mergeMediaItems(primary.instagramPosts, secondary.instagramPosts, ['media']),
+    instagramStories: mergeMediaItems(primary.instagramStories, secondary.instagramStories, ['media']),
     tiktokVideos: pickLongerArray(primary.tiktokVideos, secondary.tiktokVideos),
     tiktokSounds: pickLongerArray(primary.tiktokSounds, secondary.tiktokSounds),
     aotyUserReviews: pickLongerArray(primary.aotyUserReviews, secondary.aotyUserReviews),
@@ -1094,7 +1193,10 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
     canadianAlbumsHistory: mergeHistory(primary.canadianAlbumsHistory, secondary.canadianAlbumsHistory),
     circleDigitalHistory: mergeHistory(primary.circleDigitalHistory, secondary.circleDigitalHistory),
     circleAlbumHistory: mergeHistory(primary.circleAlbumHistory, secondary.circleAlbumHistory),
-    tours: (primary.tours?.length || 0) >= (secondary.tours?.length || 0) ? primary.tours : secondary.tours,
-    merch: (primary.merch?.length || 0) >= (secondary.merch?.length || 0) ? primary.merch : secondary.merch,
+    tours: mergeMediaItems(primary.tours, secondary.tours),
+    merch: mergeMediaItems(primary.merch, secondary.merch, ['image']),
   };
+
+  delete mergedResult._prunedForCloud;
+  return mergedResult as ArtistProfile;
 }

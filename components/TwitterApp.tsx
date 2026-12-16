@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Play, Pause, Volume2, VolumeX } from 'lucide-react';
-import { ArtistProfile, Tweet, Song, ReleaseType, ChartCollageData, ChartCollageItem, deduplicateTweets } from '../types';
+import { ArtistProfile, Tweet, Song, ReleaseType, ChartCollageData, ChartCollageItem, FemaleRapLeadDebutCardData, deduplicateTweets } from '../types';
 import { Icons, MONTHS, POP_BASE_AVATAR, CHART_DATA_AVATAR, POP_CRAVE_AVATAR, TOURING_DATA_AVATAR, US_RADIO_UPDATER_AVATAR, MEDIABASE_POP_AVATAR } from '../constants';
 import { XPremiumHub } from './XPremiumHub';
 import { TwitterSpaces } from './TwitterSpaces';
@@ -847,6 +847,92 @@ const ChartCollageCard: React.FC<{
   );
 };
 
+const FEMALE_RAP_DEBUT_COLLAGE_URL = './assets/aistudio/5061CF71-28F9-4B64-B0A4-803C0F268B23_357c72de.jpg';
+const FEMALE_RAP_TILE_POSITIONS = [
+  '0% 0%',
+  '50% 0%',
+  '100% 0%',
+  '0% 100%',
+  '50% 100%',
+  '100% 100%'
+];
+
+const FemaleRapLeadDebutCard: React.FC<{
+  data: FemaleRapLeadDebutCardData;
+  artistProfilePic?: string;
+}> = ({ data, artistProfilePic }) => {
+  const items = (data?.items || []).slice(0, 6);
+  if (items.length === 0) return null;
+
+  return (
+    <div
+      className="mt-2.5 overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-lg w-full"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="grid grid-cols-3 gap-0 w-full aspect-square">
+        {items.map((item, idx) => {
+          const isCropTile = !item.isPlayer && typeof item.sourceTileIndex === 'number' && item.sourceTileIndex >= 0 && item.sourceTileIndex <= 5;
+          const imgSrc = item.coverArt || artistProfilePic || '';
+          const showTopRightSpotify = idx === 2 && item.sourceTileIndex !== 2;
+
+          return (
+            <div
+              key={`${item.artistName}-${item.songTitle}-${idx}`}
+              className="relative w-full h-full aspect-[2/3] overflow-hidden bg-zinc-950"
+              title={`${item.artistName} — ${item.songTitle} (${item.streamsLabel})`}
+            >
+              {isCropTile ? (
+                <div
+                  className="w-full h-full bg-no-repeat"
+                  style={{
+                    backgroundImage: `url("${FEMALE_RAP_DEBUT_COLLAGE_URL}")`,
+                    backgroundSize: '300% 200%',
+                    backgroundPosition: FEMALE_RAP_TILE_POSITIONS[item.sourceTileIndex!]
+                  }}
+                />
+              ) : (
+                <>
+                  {imgSrc ? (
+                    <img
+                      src={imgSrc}
+                      alt={item.songTitle}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover block"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-950 text-zinc-600">
+                      <Icons.Music className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
+                  <div className="absolute inset-x-0 bottom-[5%] px-1 flex items-center justify-center text-center pointer-events-none">
+                    <span
+                      className={`${
+                        item.streamsLabel.length >= 6 ? 'text-[17px] sm:text-[20px]' : 'text-[20px] sm:text-[23px]'
+                      } font-black tracking-[-0.02em] leading-none text-white tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]`}
+                      style={{ fontFamily: "'Plus Jakarta Sans', 'Archivo', 'Montserrat', sans-serif" }}
+                    >
+                      {item.streamsLabel}
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {showTopRightSpotify && (
+                <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#1DB954] flex items-center justify-center shadow-md pointer-events-none">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4 fill-black" aria-hidden="true">
+                    <path d="M17.9 10.9C14.7 9 9.35 8.8 6.3 9.75c-.5.15-1-.15-1.15-.6-.15-.5.15-1 .6-1.15 3.55-1.05 9.4-.85 13.1 1.35.45.25.6.85.35 1.3-.25.35-.85.5-1.3.25zm-.1 2.8c-.25.35-.7.5-1.05.25-2.7-1.65-6.8-2.15-9.95-1.15-.4.1-.85-.1-.95-.5-.1-.4.1-.85.5-.95 3.65-1.1 8.15-.55 11.25 1.35.3.15.45.65.2 1zm-1.2 2.75c-.2.3-.55.4-.85.2-2.35-1.45-5.3-1.75-8.8-.95-.35.1-.65-.15-.75-.45-.1-.35.15-.65.45-.75 3.8-.85 7.1-.5 9.7 1.1.35.15.4.55.25.85z" />
+                  </svg>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 const QuotedTweetBox: React.FC<{ tweet: Tweet; artistSongs?: Song[] }> = ({ tweet, artistSongs: propArtistSongs }) => {
   const { artistSongs: ctxSongs, artistProfilePic } = React.useContext(TweetContext);
   const resolvedSongs = propArtistSongs || ctxSongs;
@@ -871,6 +957,8 @@ const QuotedTweetBox: React.FC<{ tweet: Tweet; artistSongs?: Song[] }> = ({ twee
       <div className="mt-2 text-xs opacity-90 scale-[0.9] origin-top-left">
         <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} artistSongs={resolvedSongs} />
       </div>
+    ) : tweet.femaleRapDebutData ? (
+      <FemaleRapLeadDebutCard data={tweet.femaleRapDebutData} artistProfilePic={artistProfilePic} />
     ) : collage ? (
       <ChartCollageCard collage={collage} artistProfilePic={artistProfilePic} />
     ) : (
@@ -1203,6 +1291,8 @@ const TweetItem: React.FC<{
 
         {tweet.snapshotData ? (
           <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} />
+        ) : tweet.femaleRapDebutData ? (
+          <FemaleRapLeadDebutCard data={tweet.femaleRapDebutData} artistProfilePic={artistProfilePic} />
         ) : chartCollage ? (
           <ChartCollageCard collage={chartCollage} artistProfilePic={artistProfilePic} />
         ) : (
@@ -1877,6 +1967,8 @@ const TweetDetailView: React.FC<{
           <div className="mt-3">
             <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} />
           </div>
+        ) : tweet.femaleRapDebutData ? (
+          <FemaleRapLeadDebutCard data={tweet.femaleRapDebutData} artistProfilePic={artistProfilePic} />
         ) : detailCollage ? (
           <ChartCollageCard collage={detailCollage} artistProfilePic={artistProfilePic} />
         ) : (

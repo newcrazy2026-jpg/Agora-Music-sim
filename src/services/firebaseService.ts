@@ -138,6 +138,7 @@ function pruneArtistProfile(artist: any) {
   
   // Clone the artist object to avoid mutation of live in-memory state
   const pruned = JSON.parse(JSON.stringify(artist));
+  pruned._prunedForCloud = true;
   
   const pruneChartHistory = (historyArray: any[] | undefined) => {
     if (!historyArray || historyArray.length === 0) return historyArray || [];
