@@ -2,9 +2,10 @@ import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { ArtistProfile, Song, ReleaseType } from '../types';
 import { Icons, MONTHS } from '../constants';
 import { ChangeCoverModal } from './ChangeCoverModal';
-import { Image, Play, Pause, Volume2, VolumeX, FileAudio, Upload, X, BarChart3 } from 'lucide-react';
+import { Image, Play, Pause, Volume2, VolumeX, FileAudio, Upload, X, BarChart3, Layers } from 'lucide-react';
 import { SongAudioModal } from './SongAudioModal';
 import { SpotifyStreamScreenshotCard } from './SpotifyStreamScreenshotCard';
+import { DiscographyEraOverview } from './DiscographyEraOverview';
 
 interface DiscographyAppProps {
   artist: ArtistProfile;
@@ -40,7 +41,7 @@ interface DiscographyItem {
 }
 
 const DiscographyApp: React.FC<DiscographyAppProps> = ({ artist, onBack, onUpdateArtist }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'timeline' | 'spotify'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'timeline' | 'spotify' | 'era'>('grid');
   const [sortBy, setSortBy] = useState<'units' | 'newest' | 'oldest' | 'streams' | 'peak'>('newest');
   const [filterType, setFilterType] = useState<'All' | 'Album' | 'EP' | 'Single' | 'Scheduled'>('All');
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
@@ -488,40 +489,46 @@ const DiscographyApp: React.FC<DiscographyAppProps> = ({ artist, onBack, onUpdat
             </div>
 
             <div className="flex flex-col gap-2.5">
-              <div className="grid grid-cols-3 bg-white/5 rounded-full p-1 border border-white/10">
-                <button onClick={() => setViewMode('grid')} className={`px-2 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all ${viewMode === 'grid' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Grid</button>
-                <button onClick={() => setViewMode('timeline')} className={`px-2 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all ${viewMode === 'timeline' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Timeline</button>
-                <button onClick={() => setViewMode('spotify')} className={`px-2 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 ${viewMode === 'spotify' ? 'bg-[#1ed760] text-black' : 'text-zinc-500 hover:text-[#1ed760]'}`}>
+              <div className="grid grid-cols-4 bg-white/5 rounded-full p-1 border border-white/10 gap-0.5">
+                <button onClick={() => setViewMode('grid')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${viewMode === 'grid' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Grid</button>
+                <button onClick={() => setViewMode('timeline')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${viewMode === 'timeline' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Timeline</button>
+                <button onClick={() => setViewMode('spotify')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 whitespace-nowrap ${viewMode === 'spotify' ? 'bg-[#1ed760] text-black' : 'text-zinc-500 hover:text-[#1ed760]'}`}>
                   <BarChart3 size={10} />
                   Spotify
                 </button>
+                <button onClick={() => setViewMode('era')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 whitespace-nowrap ${viewMode === 'era' ? 'bg-indigo-500 text-white' : 'text-zinc-500 hover:text-indigo-400'}`}>
+                  <Layers size={10} />
+                  Era View
+                </button>
               </div>
               
-              <div className="grid grid-cols-2 gap-2">
-                <select 
-                  value={filterType} 
-                  onChange={(e) => setFilterType(e.target.value as any)}
-                  className="bg-zinc-950 border border-white/10 rounded-full px-3.5 py-2 text-[10px] font-black uppercase tracking-wider text-zinc-300 outline-none focus:border-white/30 appearance-none cursor-pointer hover:bg-white/5 transition-all truncate"
-                >
-                  <option value="All">All Releases</option>
-                  <option value="Album">Albums</option>
-                  <option value="EP">EPs</option>
-                  <option value="Single">Singles</option>
-                  <option value="Scheduled">Scheduled</option>
-                </select>
+              {viewMode !== 'era' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <select 
+                    value={filterType} 
+                    onChange={(e) => setFilterType(e.target.value as any)}
+                    className="bg-zinc-950 border border-white/10 rounded-full px-3.5 py-2 text-[10px] font-black uppercase tracking-wider text-zinc-300 outline-none focus:border-white/30 appearance-none cursor-pointer hover:bg-white/5 transition-all truncate"
+                  >
+                    <option value="All">All Releases</option>
+                    <option value="Album">Albums</option>
+                    <option value="EP">EPs</option>
+                    <option value="Single">Singles</option>
+                    <option value="Scheduled">Scheduled</option>
+                  </select>
 
-                <select 
-                  value={sortBy} 
-                  onChange={(e) => setSortBy(e.target.value as any)}
-                  className="bg-zinc-950 border border-white/10 rounded-full px-3.5 py-2 text-[10px] font-black uppercase tracking-wider text-zinc-300 outline-none focus:border-white/30 appearance-none cursor-pointer hover:bg-white/5 transition-all truncate"
-                >
-                  <option value="newest">Newest First</option>
-                  <option value="oldest">Oldest First</option>
-                  <option value="units">Highest Units</option>
-                  <option value="streams">Most Streamed</option>
-                  <option value="peak">Highest Charting</option>
-                </select>
-              </div>
+                  <select 
+                    value={sortBy} 
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="bg-zinc-950 border border-white/10 rounded-full px-3.5 py-2 text-[10px] font-black uppercase tracking-wider text-zinc-300 outline-none focus:border-white/30 appearance-none cursor-pointer hover:bg-white/5 transition-all truncate"
+                  >
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                    <option value="units">Highest Units</option>
+                    <option value="streams">Most Streamed</option>
+                    <option value="peak">Highest Charting</option>
+                  </select>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1020,8 +1027,13 @@ const DiscographyApp: React.FC<DiscographyAppProps> = ({ artist, onBack, onUpdat
                 ))}
             </div>
           )}
+
+          {/* Live Era Overview Section (Albums, EPs & Singles + PNG Download) */}
+          {viewMode === 'era' && (
+            <DiscographyEraOverview artist={artist} />
+          )}
           
-          {items.length === 0 && (
+          {viewMode !== 'era' && items.length === 0 && (
             <div className="py-20 flex flex-col items-center justify-center text-zinc-600 space-y-4 border-2 border-dashed border-white/5 rounded-3xl">
               <Icons.Music />
               <p className="text-xs font-black uppercase tracking-widest">No releases found</p>
