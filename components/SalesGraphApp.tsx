@@ -409,9 +409,7 @@ const SalesGraphApp: React.FC<SalesGraphAppProps> = ({
           ? officialDebutUnits
           : Math.floor(proj.firstWeekUsaUnits);
 
-      const totalStreams = Math.floor(
-        proj.streams + proj.apple + proj.amazon + proj.youtube + proj.soundcloudRaw
-      );
+      const totalStreams = Math.floor(proj.streams || 0);
 
       const weightedGlobalStreams =
         proj.streams + proj.apple + proj.amazon + proj.youtube + proj.soundcloudWeighted;
@@ -527,7 +525,7 @@ const SalesGraphApp: React.FC<SalesGraphAppProps> = ({
   };
 
   const metricTabs: { id: MetricKey; label: string }[] = [
-    { id: 'TotalStreams', label: 'Streams' },
+    { id: 'TotalStreams', label: 'Spotify' },
     { id: 'Total', label: 'US Total' },
     { id: 'FirstWeek', label: 'US Debut' },
     { id: 'GlobalTotal', label: 'Global' },
@@ -553,7 +551,7 @@ const SalesGraphApp: React.FC<SalesGraphAppProps> = ({
                 </h1>
                 <p className="text-[11px] text-zinc-400 truncate">
                   {metric === 'TotalStreams'
-                    ? 'Total catalog streams'
+                    ? 'Spotify streams (Albums, EPs & Mixtapes)'
                     : metric === 'Total'
                     ? 'Cumulative US album units'
                     : metric === 'FirstWeek'

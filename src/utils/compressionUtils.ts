@@ -227,25 +227,37 @@ export async function isGzipBlob(blob: Blob): Promise<boolean> {
  * Streams Uint8Array chunks directly through CompressionStream('gzip') and returns
  * transferable ArrayBuffers without creating intermediate Blob/Response wrappers.
  */
-export async function compressChunksToBuffers(chunks: Uint8Array[]): Promise<ArrayBuffer[] | null> {
+export async function compressChunksToBuffers(
+  chunks: Uint8Array[],
+  options?: { releaseInput?: boolean }
+): Promise<ArrayBuffer[] | null> {
   const CS = (globalThis as any).CompressionStream;
   if (!CS || typeof CS !== 'function' || typeof ReadableStream === 'undefined') {
     return null;
   }
 
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   try {
     let idx = 0;
+    const releaseInput = Boolean(options?.releaseInput);
     const sourceStream = new ReadableStream<Uint8Array>({
       pull(controller) {
         if (idx < chunks.length) {
-          controller.enqueue(chunks[idx++]);
+          const chunk = chunks[idx];
+          if (releaseInput) {
+            (chunks as any)[idx] = null;
+          }
+          idx++;
+          if (chunk && chunk.byteLength > 0) {
+            controller.enqueue(chunk);
+          }
         } else {
           controller.close();
         }
       },
     });
     const compressedStream = sourceStream.pipeThrough(new CS('gzip')) as ReadableStream<Uint8Array>;
-    const reader = compressedStream.getReader();
+    reader = compressedStream.getReader();
     const outBuffers: ArrayBuffer[] = [];
 
     while (true) {
@@ -268,6 +280,12 @@ export async function compressChunksToBuffers(chunks: Uint8Array[]): Promise<Arr
   } catch (err) {
     console.warn("Streaming gzip compression failed:", err);
     return null;
+  } finally {
+    if (reader) {
+      try {
+        reader.releaseLock();
+      } catch {}
+    }
   }
 }
 

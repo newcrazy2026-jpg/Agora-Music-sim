@@ -521,6 +521,11 @@ export interface YouTubeVideo {
   budgetCost?: number;
   memberId?: string;
   debutViews?: number;
+  streamsAtUpload?: number;
+  dailyStreamsAtUpload?: number;
+  uploadSongDaysOld?: number;
+  wasSongAlreadyOut?: boolean;
+  mvViewsAtUpload?: number;
 }
 
 export interface YouTubeReactionCommission {
@@ -1396,6 +1401,11 @@ export interface ArtistProfile {
   totalHiatusDaysTaken?: number;
   lastHiatusReturnDay?: number;
   evergreenCatalogDailyRoyalties?: number;
+  taxLedgerYTD?: import('./src/utils/taxSystem').TaxIncomeLedger;
+  unfiledTaxLedger?: import('./src/utils/taxSystem').TaxIncomeLedger | null;
+  taxHistory?: import('./src/utils/taxSystem').TaxStatement[];
+  pendingTaxStatement?: import('./src/utils/taxSystem').TaxStatement | null;
+  lastTaxYearFiled?: number;
   grammyHistory?: GrammyNomination[];
   grammySubmissions?: GrammySubmission[];
   grammyAllNominationsByYear?: Record<number, GrammyNomination[]>;

@@ -133,24 +133,42 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   throw new Error(JSON.stringify(errInfo));
 }
 
+function safeMeasureJsonLength(obj: any): number {
+  try {
+    return JSON.stringify(obj).length;
+  } catch {
+    return Number.MAX_SAFE_INTEGER;
+  }
+}
+
 function pruneArtistProfile(artist: any) {
-  if (!artist) return null;
-  
-  // Clone the artist object to avoid mutation of live in-memory state
-  const pruned = JSON.parse(JSON.stringify(artist));
-  pruned._prunedForCloud = true;
-  
+  if (!artist || typeof artist !== 'object') return null;
+
+  // Shallow-clone first so we NEVER run JSON.parse(JSON.stringify) on a huge unpruned profile with repeated base64 images
+  const isLargeDataUri = (val: unknown, threshold = 45000): boolean =>
+    typeof val === 'string' && val.startsWith('data:') && val.length > threshold;
+
+  const pruned: any = { ...artist, _prunedForCloud: true };
+  // Never leak internal media maps or fallback flags into Firestore
+  delete pruned._mediaMap;
+  delete pruned.__mediaMap;
+  delete pruned._isMinimalFallback;
+  delete pruned._idbLoadFailed;
+
   const pruneChartHistory = (historyArray: any[] | undefined) => {
-    if (!historyArray || historyArray.length === 0) return historyArray || [];
+    if (!Array.isArray(historyArray) || historyArray.length === 0) return [];
     // NEVER slice or drop weeks: preserve 100% of career timeline and all weeks
     return historyArray.map((week, idx) => {
+      if (!week || typeof week !== 'object') return week;
       const isLatestWeek = idx === historyArray.length - 1;
-      const entries = Array.isArray(week?.entries) ? week.entries : [];
+      const entries = Array.isArray(week.entries) ? week.entries : [];
       if (isLatestWeek) {
         // Keep full chart for the latest active week
         return {
           ...week,
-          entries: entries.filter((e: any) => e && (e.isPlayer === true || (e.rank && e.rank <= 50)))
+          entries: entries
+            .filter((e: any) => e && (e.isPlayer === true || (e.rank && e.rank <= 50)))
+            .map((e: any) => (isLargeDataUri(e.coverArt, 30000) ? { ...e, coverArt: null } : e))
         };
       }
       // For past weeks, preserve all player entries and top 10 competitors for context
@@ -160,10 +178,10 @@ function pruneArtistProfile(artist: any) {
           .filter((e: any) => e && (e.isPlayer === true || (e.rank && e.rank <= 10)))
           .map((e: any) => {
             if (e.isPlayer) {
-              return e; // Keep full player data, peak, trajectory, breakdown
+              return isLargeDataUri(e.coverArt, 30000) ? { ...e, coverArt: null } : e;
             }
             const { breakdown, ...rest } = e;
-            return rest;
+            return isLargeDataUri(rest.coverArt, 15000) ? { ...rest, coverArt: null } : rest;
           })
       };
     });
@@ -242,6 +260,9 @@ function pruneArtistProfile(artist: any) {
       if (typeof cleanTw.media === 'string' && (cleanTw.media.startsWith('data:video') || cleanTw.media.length > 60000)) {
         cleanTw.media = undefined;
       }
+      if (typeof cleanTw.headerMedia === 'string' && (cleanTw.headerMedia.startsWith('data:video') || cleanTw.headerMedia.length > 60000)) {
+        cleanTw.headerMedia = undefined;
+      }
       if (cleanTw.quotedTweet && typeof cleanTw.quotedTweet.media === 'string' && (cleanTw.quotedTweet.media.startsWith('data:video') || cleanTw.quotedTweet.media.length > 60000)) {
         cleanTw.quotedTweet = { ...cleanTw.quotedTweet, media: undefined };
       }
@@ -254,7 +275,7 @@ function pruneArtistProfile(artist: any) {
 
   // Failsafe document size guard against Firestore 1,048,576 byte hard limit
   try {
-    let payloadSize = JSON.stringify(pruned).length;
+    let payloadSize = safeMeasureJsonLength(pruned);
     if (payloadSize > 750000 && pruned.songs) {
       // Deep prune emergency pass for mega-discographies
       pruned.songs = pruned.songs.map((song: any) => {
@@ -301,11 +322,8 @@ function pruneArtistProfile(artist: any) {
       pruned.canadianHot100History = stripCompetitors(pruned.canadianHot100History);
       pruned.canadianAlbumsHistory = stripCompetitors(pruned.canadianAlbumsHistory);
       pruned.tweets = (pruned.tweets || []).slice(0, 40);
-      payloadSize = JSON.stringify(pruned).length;
+      payloadSize = safeMeasureJsonLength(pruned);
     }
-
-    const isLargeDataUri = (val: unknown, threshold = 45000): boolean =>
-      typeof val === 'string' && val.startsWith('data:') && val.length > threshold;
 
     // Strip heavy inline base64 images from Firestore copy only (IndexedDB & exported save files retain 100% of images)
     if (payloadSize > 850000) {
@@ -353,7 +371,7 @@ function pruneArtistProfile(artist: any) {
           };
         });
       }
-      payloadSize = JSON.stringify(pruned).length;
+      payloadSize = safeMeasureJsonLength(pruned);
     }
 
     if (payloadSize > 850000) {
@@ -369,7 +387,7 @@ function pruneArtistProfile(artist: any) {
             : song
         );
       }
-      payloadSize = JSON.stringify(pruned).length;
+      payloadSize = safeMeasureJsonLength(pruned);
     }
 
     if (payloadSize > 880000) {
@@ -457,44 +475,72 @@ export async function getUserSlots(userId: string): Promise<SaveSlotData[]> {
   }
 }
 
-// In-flight save tracker to prevent concurrent overlapping writes to the same slot
+// In-flight save tracker & last-saved ref cache to prevent redundant full-profile pruning on large saves
 const inFlightSaves = new Map<string, Promise<void>>();
+const lastCloudSavedRef = new Map<string, { isEmpty: boolean; artist: any }>();
 
 /**
- * Save a single slot to Firestore cleanly and swiftly (< 500ms)
+ * Save a single slot to Firestore cleanly and swiftly without ever crashing on oversized saves
  */
 export async function saveUserSlot(userId: string, slotId: number, slotData: SaveSlotData) {
   if (!db || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return;
   }
 
+  // Never overwrite cloud saves with a stripped local preview stub or transiently failed IDB slot
+  if ((slotData as any)?._idbLoadFailed) {
+    return;
+  }
+  if (!slotData.isEmpty && slotData.artist && (slotData.artist as any)._isMinimalFallback) {
+    return;
+  }
+
   const saveKey = `${userId}_${slotId}`;
+  const isEmpty = Boolean(slotData.isEmpty || !slotData.artist);
+  const prev = lastCloudSavedRef.get(saveKey);
+  if (prev && prev.isEmpty === isEmpty && prev.artist === (slotData.artist ?? null)) {
+    return;
+  }
+
   if (inFlightSaves.has(saveKey)) {
     try {
       await inFlightSaves.get(saveKey);
     } catch {}
   }
 
+  let cleanData: any;
+  try {
+    const prunedArtist = isEmpty ? null : pruneArtistProfile(slotData.artist);
+    const serialized = JSON.stringify({
+      id: slotId,
+      isEmpty,
+      artist: prunedArtist,
+      lastPlayed: isEmpty ? null : (slotData.lastPlayed || null)
+    });
+    if (serialized.length > 980000) {
+      // Skip Firestore write if pruned payload still exceeds Firestore's 1MB document cap; full save remains safely in IndexedDB
+      console.warn(`Skipping cloud sync for slot ${slotId}: pruned save (${serialized.length} bytes) exceeds 1MB Firestore limit.`);
+      return;
+    }
+    cleanData = JSON.parse(serialized);
+  } catch (prepErr) {
+    console.warn(`Skipping cloud sync for slot ${slotId} due to serialization error:`, prepErr);
+    return;
+  }
+
   const slotRef = doc(db, 'users', userId, 'slots', slotId.toString());
-  const prunedArtist = slotData.isEmpty ? null : pruneArtistProfile(slotData.artist);
-  
-  const cleanData = JSON.parse(JSON.stringify({
-    id: slotId,
-    isEmpty: slotData.isEmpty,
-    artist: prunedArtist,
-    lastPlayed: slotData.isEmpty ? null : (slotData.lastPlayed || null)
-  }));
-  
+
   const savePromise = (async () => {
     try {
-      const dbPromise = slotData.isEmpty 
-        ? setDoc(slotRef, cleanData) 
+      const dbPromise = isEmpty
+        ? setDoc(slotRef, cleanData)
         : setDoc(slotRef, cleanData, { merge: true });
       dbPromise.catch(() => {});
-      const timeoutPromise = new Promise<never>((_, reject) => 
+      const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("Save timeout")), 8000)
       );
       await Promise.race([dbPromise, timeoutPromise]);
+      lastCloudSavedRef.set(saveKey, { isEmpty, artist: slotData.artist ?? null });
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {

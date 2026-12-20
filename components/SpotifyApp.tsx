@@ -1529,7 +1529,6 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   <div className="space-y-2">
                     {displayedPopular.map((song, idx) => {
                       const isThisPlaying = currentSong?.id === song.id && isPlaying;
-                      const hasCanvas = Boolean(song.coverArt || (artist.youtubeVideos || []).some(v => v.songId === song.id));
                       return (
                         <div 
                           key={song.id}
@@ -1541,7 +1540,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                               {idx + 1}
                             </span>
                             
-                            {/* Artwork thumbnail with subtle looping Canvas visual indicator */}
+                            {/* Artwork thumbnail */}
                             <div className="w-12 h-12 rounded overflow-hidden bg-zinc-800 shrink-0 shadow-sm relative">
                               {song.coverArt || song.originalCoverArt || artist.profilePic ? (
                                 <img 
@@ -1554,14 +1553,6 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                                 <div className="w-full h-full flex items-center justify-center text-zinc-500">
                                   <Music size={16} />
                                 </div>
-                              )}
-                              {hasCanvas && (
-                                <span
-                                  title="Spotify Canvas visual available"
-                                  className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-sm bg-black/75 flex items-center justify-center text-[#1ed760]"
-                                >
-                                  <Film size={9} />
-                                </span>
                               )}
                             </div>
 

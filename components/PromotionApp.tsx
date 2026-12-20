@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ArtistProfile, Song, Genre, PlaylistPlacement, YouTubeVideo, ReleaseType, Tweet, ActiveBoost, YouTubeReactionCommission, MediaAppearanceRecord } from '../types';
 import { Icons, MONTHS, POP_BASE_AVATAR, CHART_DATA_AVATAR } from '../constants';
+import { toRealCalendarDays } from '../src/utils/dateUtils';
 
 interface PromotionAppProps {
   artist: ArtistProfile;
@@ -420,68 +421,89 @@ const TALK_SHOWS: TalkShow[] = [
 ];
 
 const SPOTIFY_PLAYLISTS: SpotifyPlaylist[] = [
-  { id: 'tth', name: "Today's Top Hits", cover: 'https://i.pinimg.com/1200x/35/a8/30/35a8306d9a1c91fb3efbc0db934708c4.jpg', cost: 250000, followers: 35000000, description: 'The biggest playlist in the world. Getting on here guarantees superstar numbers.', requirementType: 'None', successChance: 0.04 },
-  { id: 'rc', name: 'RapCaviar', cover: 'https://image-cdn-fa.spotifycdn.com/image/ab67706c0000da84c7022122eb897a7f47e1738d', cost: 185000, followers: 15500000, description: "The definitive destination for hip-hop's biggest stars and most influential tracks.", requirementType: 'None', successChance: 0.05 },
-  { id: 'hhusa', name: 'Hot Hits USA', cover: 'https://i.scdn.co/image/ab67706f000000020dc95380f6115ae36609a414', cost: 110000, followers: 22500000, description: 'The definitive sound of the American charts. Massive mainstream reach.', requirementType: 'None', successChance: 0.06 },
-  { id: 'hhuk', name: 'Hot Hits UK', cover: 'https://i.scdn.co/image/ab67706f00000002912fc9f115f0a53d5120422b', cost: 95000, followers: 15000000, description: 'The definitive tracks in the United Kingdom. High-impact regional reach.', requirementType: 'None', successChance: 0.08 },
-  { id: 'justhits', name: "Just Hits", cover: 'https://tse4.mm.bing.net/th/id/OIP.NDB9FayBm7NeNikvMzs-5wHaHa?rs=1&pid=ImgDetMain&o=7&rm=3', cost: 85000, followers: 18000000, description: 'A powerhouse for certified bangers. Massive mainstream rotation.', requirementType: 'None', successChance: 0.08 },
-  { id: 'hhca', name: 'Hot Hits Canada', cover: 'https://i.scdn.co/image/ab67706f000000024d7063352c73b9cfa03dd88a', cost: 52000, followers: 9800000, description: 'The definitive Canadian chart-toppers. Essential for North American reach.', requirementType: 'None', successChance: 0.10 },
-  { id: 'hhau', name: 'Hot Hits Australia', cover: 'https://i.scdn.co/image/ab67706f00000002f617749547ccdf8a1323cde1', cost: 45000, followers: 8500000, description: 'The biggest hits in Australia and New Zealand. High regional impact.', requirementType: 'None', successChance: 0.12 },
-  { id: 'hhin', name: 'Hot Hits India', cover: 'https://i.scdn.co/image/ab67706f0000000222064a7074a96a2dec9aee54', cost: 38000, followers: 8200000, description: 'The hottest tracks in India. Essential for dominating the South Asian market.', requirementType: 'None', successChance: 0.14 },
-  { id: 'nmf', name: 'New Music Friday', cover: 'https://mixxed.com/blog/wp-content/uploads/2022/03/aeba782bd844898f5493ce13d87a1fe8.jpg', cost: 55000, followers: 16500000, description: 'The weekly global destination for the best new tracks. Essential for new releases.', requirementType: 'NewRelease', successChance: 0.09 },
-  { id: 'hgs', name: 'HOT GIRL SUMMER', cover: 'https://blog.prettylittlething.com/wp-content/uploads/2019/08/PLAYLIST.jpg', cost: 50000, followers: 16500000, description: 'The official soundtrack to summer. Unapologetic bangers, confidence anthems, and vibrant energy.', requirementType: 'None', successChance: 0.10 },
-  { id: 'pr', name: 'Pop Rising', cover: 'https://i.scdn.co/image/ab67706f000000025cfb28ba7f905e10cc542637', cost: 45000, followers: 16800000, description: 'The essential feed for pop stars on the ascent. High engagement.', requirementType: 'None', successChance: 0.10 },
-  { id: 'boti', name: 'Big on the internet', cover: 'https://i.scdn.co/image/ab67706f000000021c9bfca9b2fd2f546a30f751', cost: 25000, followers: 14400000, description: 'The tracks that are dominating social media and going viral globally.', requirementType: 'None', successChance: 0.14 },
-  { id: 'hotgirlshit', name: 'Hot girl shit', cover: 'https://i.scdn.co/image/ab67706f0000000281b1d325bb3d2f861a00f1f9', cost: 35000, followers: 13800000, description: 'Pure baddie attitude, high energy, and the hottest certified bops dominating the culture.', requirementType: 'None', successChance: 0.12 },
-  { id: '2am', name: '2 AM Hits', cover: 'https://i.scdn.co/image/ab67706f00000002b20e0d4c1ab7983672009fa1', cost: 22000, followers: 9500000, description: 'The soundtrack for the late-night hours. Perfect for atmospheric bops.', requirementType: 'None', successChance: 0.16 },
-  { id: 'tifr', name: 'THIS IS FEMININE RAGE', cover: 'https://i.pinimg.com/736x/10/36/53/10365369607b850f5b2f75a118a25660.jpg', cost: 2500, followers: 9500000, description: 'Powerful, emotive, and raw. A massive destination for high-impact anthems.', requirementType: 'None', successChance: 0.25 },
-  { id: 'chill', name: 'Chill Hits', cover: 'https://tse3.mm.bing.net/th/id/OIP.RK5HHQiwQuNmwGH4qbFJ6AAAAA?rs=1&pid=ImgDetMain&o=7&rm=3', cost: 18000, followers: 7400000, description: 'Relaxed bops and laid-back grooves for every mood.', requirementType: 'None', successChance: 0.20 },
-  { id: 'rnd', name: 'Rockstars Never die', cover: 'https://i.pinimg.com/736x/8a/b5/b8/8ab5b86c93c5a465b7f3e19e83c59d7d.jpg', cost: 12000, followers: 7300000, description: 'The loudest, most influential rock anthems of the modern era.', requirementType: 'None', successChance: 0.15 },
-  { id: 'sgc', name: 'sad girlz club', cover: 'https://i.pinimg.com/736x/46/e5/d0/46e5d060999547f1d0feb2b4e579cbba.jpg', cost: 10000, followers: 6800000, description: 'The ultimate destination for moody, melancholic bops with a huge devoted fan base.', requirementType: 'None', successChance: 0.20 },
-  { id: 'hheg', name: 'Hot Hits Egypt', cover: 'https://i.scdn.co/image/ab67706f00000003b0102a790a3e2cf7d84cf8f5', cost: 12000, followers: 4200000, description: 'The hottest tracks across Egypt and the MENA region.', requirementType: 'None', successChance: 0.20 },
-  { id: 'hhsg', name: 'Hot Hits Singapore', cover: 'https://i.scdn.co/image/ab67706f00000002f135551e46c683b3caf91f7c', cost: 8500, followers: 2800000, description: 'Dominating the charts in Singapore and Southeast Asia.', requirementType: 'None', successChance: 0.25 },
-  { id: 'juicy', name: "Juicy", cover: 'https://i.pinimg.com/736x/e9/77/53/e977538a3f0ace8f8bfe56aea4ccdbf5.jpg', cost: 2400, followers: 1800000, description: 'The sweetest, freshest pop hits to brighten your rotation.', requirementType: 'None', successChance: 0.30 },
-  { id: 'biteme', name: 'BITE ME', cover: 'https://i.pinimg.com/736x/66/b1/ce/66b1ced7efdaf8818eb9c329ad712f07.jpg', cost: 1800, followers: 1400000, description: 'Edgy, loud, and unapologetic. Alternative pop with teeth.', requirementType: 'None', successChance: 0.35 },
-  { id: 'ldg', name: 'living dead girl', cover: 'https://i.pinimg.com/736x/94/8b/3d/948b3d4617ac41859f4aa0bbaa83070d.jpg', cost: 1500, followers: 1200000, description: 'Moodier sounds for the ghouls and the girls. Dark, melodic, and haunting.', requirementType: 'None', successChance: 0.38 },
-  { id: 'babydoll', name: 'Babydoll', cover: 'https://i.pinimg.com/736x/b7/85/0d/b7850d5ae6db4b7e82713297f701e5d9.jpg', cost: 2600, followers: 2100000, description: 'A curated collection of dreamy, soft-pop bops for the coquette soul.', requirementType: 'None', successChance: 0.28 },
-  { id: 'ghostgirl', name: 'ghost girl', cover: 'https://i.pinimg.com/736x/d5/0b/c3/d50bc3d33d224a5e2945cf77abf56406.jpg', cost: 1100, followers: 900000, description: 'Ethereal vibrations and indie-pop gems. Fade into the music.', requirementType: 'None', successChance: 0.42 },
-  { id: 'mimod', name: 'Music is my only drug', cover: 'https://i.pinimg.com/736x/98/48/b1/9848b1b371a3b54a9debc9558bae0952.jpg', cost: 18000, followers: 5200000, description: 'When words fail, music speaks. For those who live and breathe rhythm.', requirementType: 'None', successChance: 0.15 },
-  { id: 'iamp', name: 'I AM MY PRIORITY', cover: 'https://i.pinimg.com/736x/62/79/91/627991b6b94c76337b88765c3c703eb6.jpg', cost: 16500, followers: 4800000, description: 'Empowerment, confidence, and self-love. The ultimate main character soundtrack.', requirementType: 'None', successChance: 0.16 },
-  { id: 'bgw', name: 'Baddies gone wild', cover: 'https://i.pinimg.com/736x/9d/9f/d7/9d9fd7f4c8a0d7d8fd40c88abf4437ba.jpg', cost: 15500, followers: 4100000, description: 'High energy, high attitude. For the tracks that rule the night.', requirementType: 'None', successChance: 0.17 },
-  { id: 'inntw', name: 'If not now then what?', cover: 'https://i.pinimg.com/736x/da/f4/49/daf44963c228b860b13d06f2c2c5dcca.jpg', cost: 13500, followers: 3600000, description: 'Deep thoughts and driving rhythms. For the artists taking the leap.', requirementType: 'None', successChance: 0.19 },
-  { id: 'imthatgirl', name: "I'm that girl", cover: 'https://i.pinimg.com/736x/3f/db/ec/3fdbec7fe0d1fba032ecdc7d34e8adda.jpg', cost: 12000, followers: 3500000, description: 'Bold, charismatic, and leading the wave. For the girls who set the trend.', requirementType: 'None', successChance: 0.18 },
-  { id: 'shesback', name: "She's Back", cover: 'https://i.pinimg.com/736x/c0/e9/09/c0e909548bd94ad39185ea11df31d810.jpg', cost: 7500, followers: 2100000, description: 'The highly anticipated return. For the tracks that reclaim the crown.', requirementType: 'None', successChance: 0.22 },
-  { id: 'fwtt', name: "fuck what they think", cover: 'https://i.pinimg.com/736x/c3/d0/b0/c3d0b0c738341fc46dd3a5a4f9ba0151.jpg', cost: 6000, followers: 1800000, description: 'Unapologetic, raw, and fiercely independent vibrations.', requirementType: 'None', successChance: 0.25 },
-  { id: 'ps', name: 'PORNSTAR', cover: 'https://i.pinimg.com/1200x/da/90/5f/da905fad1ef6f0f9bf1a2ef1aa507b9a.jpg', cost: 2200, followers: 1500000, description: 'Electric, bold, and high-impact tracks that command attention.', requirementType: 'None', successChance: 0.30 },
-  { id: 'byw', name: 'Boo You Whore', cover: 'https://i.pinimg.com/1200x/b3/5a/b9/b35ab9941fee894c53c8f47175ddbeaf.jpg', cost: 1600, followers: 1100000, description: 'Mean girl energy only. For the tracks that vibe without asking for permission.', requirementType: 'None', successChance: 0.35 },
-  { id: 'fba', name: 'fuck boy alter', cover: 'https://i.pinimg.com/1200x/c4/02/3a/c4023ab4ba922dafabd7afacb3040ca6.jpg', cost: 1300, followers: 950000, description: 'Moody, toxic, and dangerously catchy. For the late night rotation.', requirementType: 'None', successChance: 0.38 },
-  { id: 'ht', name: 'Hot Trash', cover: 'https://i.pinimg.com/736x/e6/f9/c1/e6f9c16d05cff712c3d856569b952a1d.jpg', cost: 1100, followers: 800000, description: 'Guilty pleasures and absolute bangers. No skips, just vibes.', requirementType: 'None', successChance: 0.40 },
-  { id: 'rhgs', name: 'real hot girl shit', cover: 'https://i.pinimg.com/736x/28/20/8e/28208e1f0a933b43830ae63258a28f21.jpg', cost: 1500, followers: 1200000, description: 'Baddie energy only. For the tracks that run the summer.', requirementType: 'None', successChance: 0.35 },
-  { id: 'hsd', name: 'hot shot divas', cover: 'https://i.pinimg.com/736x/70/1f/50/701f50f171b27a9457f862e8c93c2f0f.jpg', cost: 1800, followers: 1500000, description: 'High glam, high impact. Only for the most iconic sounds.', requirementType: 'None', successChance: 0.30 },
-  { id: 'ootw', name: 'out of this world', cover: 'https://i.pinimg.com/1200x/30/c1/6d/30c16dc7f5f49e29d0d51de7c630b7dd.jpg', cost: 2200, followers: 2100000, description: 'Ethereal, experimental, and futuristic vibrations.', requirementType: 'None', successChance: 0.25 },
-  { id: 'ssh', name: 'sad slut hours', cover: 'https://i.pinimg.com/736x/ec/21/2e/ec212eb8904b2ea620db7a40620f5bd8.jpg', cost: 1400, followers: 1100000, description: 'Late night vibes for the ones who feel everything at once.', requirementType: 'None', successChance: 0.38 },
-  { id: 'tie', name: 'This is Exercise', cover: 'https://i.pinimg.com/1200x/aa/10/9d/aa109d66e0e62800f63f4fc72279019e.jpg', cost: 1100, followers: 1100000, description: 'High energy tracks to power through the toughest workouts.', requirementType: 'None', successChance: 0.38 },
-  { id: 'wigta', name: 'this is When I get the aux', cover: 'https://i.pinimg.com/736x/71/32/0c/71320c192583d4f96c7c98f255c18500.jpg', cost: 1300, followers: 1400000, description: 'The essential collection of certified aux-cord bangers.', requirementType: 'None', successChance: 0.34 },
-  { id: 'tmf', name: 'this is mixed feeling', cover: 'https://i.pinimg.com/736x/a7/8c/ad/a78cad8bed6e8948a2a3bc839d42624d.jpg', cost: 950, followers: 850000, description: "For the moments when you're not quite sure how to feel. Vibey and versatile.", requirementType: 'None', successChance: 0.42 },
-  { id: 'tiw', name: 'this is work', cover: 'https://i.pinimg.com/736x/71/a0/d9/71a0d97622b6a3b843bc53c44e24e765.jpg', cost: 700, followers: 600000, description: 'Focused beats and productive flows for the daily grind.', requirementType: 'None', successChance: 0.50 },
-  { id: 'ltbtic', name: "lol this bitch thinks i care", cover: 'https://i.pinimg.com/736x/89/e9/62/89e962085b06b43efa6a9b3b126f7753.jpg', cost: 1600, followers: 1350000, description: 'Unbothered energy only. For the tracks that vibe without trying.', requirementType: 'None', successChance: 0.32 },
-  { id: 'detui', name: "Don't ever think ur important", cover: 'https://i.pinimg.com/736x/11/a7/50/11a7509f4987b63df9cdc7f87e1fff7f.jpg', cost: 2100, followers: 1950000, description: 'Cold, elite, and exclusive. Only the coldest bangers make the cut.', requirementType: 'None', successChance: 0.29 },
-  { id: 'cunt', name: 'CUNT', cover: 'https://i.pinimg.com/736x/bc/ad/af/bcadaf29979f3a60bfc102884904fa97.jpg', cost: 2200, followers: 1800000, description: 'Bold, unapologetic, and fiercely charismatic. For tracks that command the room.', requirementType: 'None', successChance: 0.28 },
-  { id: 'iddiad', name: "i don't do drugs i am drugs", cover: 'https://i.pinimg.com/736x/b0/77/4d/b0774de600f45eeecb8f8925015187eb.jpg', cost: 1800, followers: 1500000, description: 'Trippy, experimental, and addictive. For the tracks that break the mold.', requirementType: 'None', successChance: 0.30 },
-  { id: 'ino', name: "I'm not ok", cover: 'https://i.pinimg.com/736x/c1/9a/79/c19a791c3f5ddd299e8ca3e343c71ede.jpg', cost: 1500, followers: 1400000, description: 'Melancholic tracks for those dealing with deep emotions. High listener retention.', requirementType: 'None', successChance: 0.35 },
-  { id: 'ish', name: "I'm so high", cover: 'https://i.pinimg.com/736x/7c/bd/c3/7cbdc336e378a06abd1cd4ea2fac8851.jpg', cost: 1200, followers: 1250000, description: 'Ethereal, hazy, and atmospheric. Perfect for the chillest of moods.', requirementType: 'None', successChance: 0.40 },
-  { id: 'wush', name: 'woke up sexy as hell again', cover: 'https://i.pinimg.com/736x/60/63/5b/60635b0d2866a98b6cb82f2986ede93e.jpg', cost: 1100, followers: 950000, description: 'Confidence in a bottle. For the tracks that make you feel like the main character.', requirementType: 'None', successChance: 0.35 },
-  { id: 'ticl', name: 'This is crying out loud', cover: 'https://i.pinimg.com/1200x/1d/e0/79/1de079113b2f72337631a1b36077cc69.jpg', cost: 1800, followers: 1900000, description: 'For the songs that wear their heart on their sleeve. Great for R&B and Ballads.', requirementType: 'None', successChance: 0.30 },
-  { id: 'gno', name: 'Girls Night out', cover: 'https://i.pinimg.com/736x/6d/9a/fa/6d9afaab7f0f449d77ac9d1d3d20f22c.jpg', cost: 900, followers: 850000, description: 'The ultimate soundtrack for the weekend. High energy pop and dance floor fillers.', requirementType: 'None', successChance: 0.45 },
-  { id: 'tit', name: 'this is therapy', cover: 'https://i.pinimg.com/736x/56/20/24/5620241395d654b55f4e40925a30f8c9.jpg', cost: 1200, followers: 1100000, description: 'Chill, introspective, and healing vibes. Consistent long-term listener growth.', requirementType: 'None', successChance: 0.35 },
-  { id: 'nas', name: 'National anthem for sluts', cover: 'https://i.pinimg.com/1200x/c7/8a/5d/c78a5daa6cc897c72097f892087a86a.jpg', cost: 1200, followers: 1200000, description: 'Bold, high-energy tracks that demand attention. Perfect for party anthems and viral hits.', requirementType: 'None', successChance: 0.35 },
-  { id: 'esp', name: 'eat sleep party', cover: 'https://i.pinimg.com/1200x/35/ed/63/35ed632a870e7e28af1200cae0a12801.jpg', cost: 1000, followers: 900000, description: 'The ultimate party rotation. Non-stop energy for the late night crowd.', requirementType: 'None', successChance: 0.42 },
-  { id: 'fobab', name: 'focused on being a baddie rn', cover: 'https://i.pinimg.com/1200x/c2/55/e3/c255e3946f7723c9dbfc83799763ff8f.jpg', cost: 1300, followers: 1100000, description: 'Main character energy only. High confidence, high impact tracks.', requirementType: 'None', successChance: 0.38 },
-  { id: 'idgaf', name: "idgaf", cover: 'https://i.pinimg.com/736x/13/ef/eb/13efeb5c4c1d0db63172d6a1d16e8903.jpg', cost: 1400, followers: 1300000, description: 'Bold, unapologetic anthems for the carefree soul.', requirementType: 'None', successChance: 0.34 },
-  { id: 'hmwmyp', name: "hating me won't make you pretty", cover: 'https://i.pinimg.com/736x/08/3a/2e/083a2e606418aa2b13e2d83bd71b71fd.jpg', cost: 1600, followers: 1600000, description: 'Viral-ready hits with attitude. For the tracks that break the internet.', requirementType: 'None', successChance: 0.30 },
-  { id: 'lncr', name: 'Late Night Car Rides', cover: 'https://i.pinimg.com/736x/ab/77/1e/ab771e21ccb327a21f660636bf4c1efd.jpg', cost: 800, followers: 1500000, description: 'Moody, vibey tracks for the late night drive. Easier to get into, consistent stream support.', requirementType: 'None', successChance: 0.45 },
-  { id: 'snsk', name: 'songs i will never skip', cover: 'https://i.pinimg.com/736x/8e/31/13/8e3113ea1cf1ec64a7bd8fb48d0d56d0.jpg', cost: 500, followers: 650000, description: 'The essential repeat-worthy tracks that stay in rotation. Great for building long-term listener loyalty.', requirementType: 'None', successChance: 0.55 }
+  { id: 'tth', name: "Today's Top Hits", cover: 'https://i.pinimg.com/1200x/35/a8/30/35a8306d9a1c91fb3efbc0db934708c4.jpg', cost: 500000, followers: 35000000, description: 'The biggest playlist in the world. Getting on here guarantees superstar numbers.', requirementType: 'None', successChance: 0.04 },
+  { id: 'rc', name: 'RapCaviar', cover: 'https://image-cdn-fa.spotifycdn.com/image/ab67706c0000da84c7022122eb897a7f47e1738d', cost: 370000, followers: 15500000, description: "The definitive destination for hip-hop's biggest stars and most influential tracks.", requirementType: 'None', successChance: 0.05 },
+  { id: 'hhusa', name: 'Hot Hits USA', cover: 'https://i.scdn.co/image/ab67706f000000020dc95380f6115ae36609a414', cost: 220000, followers: 22500000, description: 'The definitive sound of the American charts. Massive mainstream reach.', requirementType: 'None', successChance: 0.06 },
+  { id: 'hhuk', name: 'Hot Hits UK', cover: 'https://i.scdn.co/image/ab67706f00000002912fc9f115f0a53d5120422b', cost: 190000, followers: 15000000, description: 'The definitive tracks in the United Kingdom. High-impact regional reach.', requirementType: 'None', successChance: 0.08 },
+  { id: 'justhits', name: "Just Hits", cover: 'https://tse4.mm.bing.net/th/id/OIP.NDB9FayBm7NeNikvMzs-5wHaHa?rs=1&pid=ImgDetMain&o=7&rm=3', cost: 170000, followers: 18000000, description: 'A powerhouse for certified bangers. Massive mainstream rotation.', requirementType: 'None', successChance: 0.08 },
+  { id: 'hhca', name: 'Hot Hits Canada', cover: 'https://i.scdn.co/image/ab67706f000000024d7063352c73b9cfa03dd88a', cost: 104000, followers: 9800000, description: 'The definitive Canadian chart-toppers. Essential for North American reach.', requirementType: 'None', successChance: 0.10 },
+  { id: 'hhau', name: 'Hot Hits Australia', cover: 'https://i.scdn.co/image/ab67706f00000002f617749547ccdf8a1323cde1', cost: 90000, followers: 8500000, description: 'The biggest hits in Australia and New Zealand. High regional impact.', requirementType: 'None', successChance: 0.12 },
+  { id: 'hhin', name: 'Hot Hits India', cover: 'https://i.scdn.co/image/ab67706f0000000222064a7074a96a2dec9aee54', cost: 76000, followers: 8200000, description: 'The hottest tracks in India. Essential for dominating the South Asian market.', requirementType: 'None', successChance: 0.14 },
+  { id: 'nmf', name: 'New Music Friday', cover: 'https://mixxed.com/blog/wp-content/uploads/2022/03/aeba782bd844898f5493ce13d87a1fe8.jpg', cost: 110000, followers: 16500000, description: 'The weekly global destination for the best new tracks. Essential for new releases.', requirementType: 'NewRelease', successChance: 0.09 },
+  { id: 'hgs', name: 'HOT GIRL SUMMER', cover: 'https://blog.prettylittlething.com/wp-content/uploads/2019/08/PLAYLIST.jpg', cost: 100000, followers: 16500000, description: 'The official soundtrack to summer. Unapologetic bangers, confidence anthems, and vibrant energy.', requirementType: 'None', successChance: 0.10 },
+  { id: 'pr', name: 'Pop Rising', cover: 'https://i.scdn.co/image/ab67706f000000025cfb28ba7f905e10cc542637', cost: 90000, followers: 16800000, description: 'The essential feed for pop stars on the ascent. High engagement.', requirementType: 'None', successChance: 0.10 },
+  { id: 'boti', name: 'Big on the internet', cover: 'https://i.scdn.co/image/ab67706f000000021c9bfca9b2fd2f546a30f751', cost: 50000, followers: 14400000, description: 'The tracks that are dominating social media and going viral globally.', requirementType: 'None', successChance: 0.14 },
+  { id: 'hotgirlshit', name: 'Hot girl shit', cover: 'https://i.scdn.co/image/ab67706f0000000281b1d325bb3d2f861a00f1f9', cost: 70000, followers: 13800000, description: 'Pure baddie attitude, high energy, and the hottest certified bops dominating the culture.', requirementType: 'None', successChance: 0.12 },
+  { id: '2am', name: '2 AM Hits', cover: 'https://i.scdn.co/image/ab67706f00000002b20e0d4c1ab7983672009fa1', cost: 44000, followers: 9500000, description: 'The soundtrack for the late-night hours. Perfect for atmospheric bops.', requirementType: 'None', successChance: 0.16 },
+  { id: 'tifr', name: 'THIS IS FEMININE RAGE', cover: 'https://i.pinimg.com/736x/10/36/53/10365369607b850f5b2f75a118a25660.jpg', cost: 5000, followers: 9500000, description: 'Powerful, emotive, and raw. A massive destination for high-impact anthems.', requirementType: 'None', successChance: 0.25 },
+  { id: 'chill', name: 'Chill Hits', cover: 'https://tse3.mm.bing.net/th/id/OIP.RK5HHQiwQuNmwGH4qbFJ6AAAAA?rs=1&pid=ImgDetMain&o=7&rm=3', cost: 36000, followers: 7400000, description: 'Relaxed bops and laid-back grooves for every mood.', requirementType: 'None', successChance: 0.20 },
+  { id: 'rnd', name: 'Rockstars Never die', cover: 'https://i.pinimg.com/736x/8a/b5/b8/8ab5b86c93c5a465b7f3e19e83c59d7d.jpg', cost: 24000, followers: 7300000, description: 'The loudest, most influential rock anthems of the modern era.', requirementType: 'None', successChance: 0.15 },
+  { id: 'sgc', name: 'sad girlz club', cover: 'https://i.pinimg.com/736x/46/e5/d0/46e5d060999547f1d0feb2b4e579cbba.jpg', cost: 20000, followers: 6800000, description: 'The ultimate destination for moody, melancholic bops with a huge devoted fan base.', requirementType: 'None', successChance: 0.20 },
+  { id: 'hheg', name: 'Hot Hits Egypt', cover: 'https://i.scdn.co/image/ab67706f00000003b0102a790a3e2cf7d84cf8f5', cost: 24000, followers: 4200000, description: 'The hottest tracks across Egypt and the MENA region.', requirementType: 'None', successChance: 0.20 },
+  { id: 'hhsg', name: 'Hot Hits Singapore', cover: 'https://i.scdn.co/image/ab67706f00000002f135551e46c683b3caf91f7c', cost: 17000, followers: 2800000, description: 'Dominating the charts in Singapore and Southeast Asia.', requirementType: 'None', successChance: 0.25 },
+  { id: 'juicy', name: "Juicy", cover: 'https://i.pinimg.com/736x/e9/77/53/e977538a3f0ace8f8bfe56aea4ccdbf5.jpg', cost: 4800, followers: 1800000, description: 'The sweetest, freshest pop hits to brighten your rotation.', requirementType: 'None', successChance: 0.30 },
+  { id: 'biteme', name: 'BITE ME', cover: 'https://i.pinimg.com/736x/66/b1/ce/66b1ced7efdaf8818eb9c329ad712f07.jpg', cost: 3600, followers: 1400000, description: 'Edgy, loud, and unapologetic. Alternative pop with teeth.', requirementType: 'None', successChance: 0.35 },
+  { id: 'ldg', name: 'living dead girl', cover: 'https://i.pinimg.com/736x/94/8b/3d/948b3d4617ac41859f4aa0bbaa83070d.jpg', cost: 3000, followers: 1200000, description: 'Moodier sounds for the ghouls and the girls. Dark, melodic, and haunting.', requirementType: 'None', successChance: 0.38 },
+  { id: 'babydoll', name: 'Babydoll', cover: 'https://i.pinimg.com/736x/b7/85/0d/b7850d5ae6db4b7e82713297f701e5d9.jpg', cost: 5200, followers: 2100000, description: 'A curated collection of dreamy, soft-pop bops for the coquette soul.', requirementType: 'None', successChance: 0.28 },
+  { id: 'ghostgirl', name: 'ghost girl', cover: 'https://i.pinimg.com/736x/d5/0b/c3/d50bc3d33d224a5e2945cf77abf56406.jpg', cost: 2200, followers: 900000, description: 'Ethereal vibrations and indie-pop gems. Fade into the music.', requirementType: 'None', successChance: 0.42 },
+  { id: 'mimod', name: 'Music is my only drug', cover: 'https://i.pinimg.com/736x/98/48/b1/9848b1b371a3b54a9debc9558bae0952.jpg', cost: 36000, followers: 5200000, description: 'When words fail, music speaks. For those who live and breathe rhythm.', requirementType: 'None', successChance: 0.15 },
+  { id: 'iamp', name: 'I AM MY PRIORITY', cover: 'https://i.pinimg.com/736x/62/79/91/627991b6b94c76337b88765c3c703eb6.jpg', cost: 33000, followers: 4800000, description: 'Empowerment, confidence, and self-love. The ultimate main character soundtrack.', requirementType: 'None', successChance: 0.16 },
+  { id: 'bgw', name: 'Baddies gone wild', cover: 'https://i.pinimg.com/736x/9d/9f/d7/9d9fd7f4c8a0d7d8fd40c88abf4437ba.jpg', cost: 31000, followers: 4100000, description: 'High energy, high attitude. For the tracks that rule the night.', requirementType: 'None', successChance: 0.17 },
+  { id: 'inntw', name: 'If not now then what?', cover: 'https://i.pinimg.com/736x/da/f4/49/daf44963c228b860b13d06f2c2c5dcca.jpg', cost: 27000, followers: 3600000, description: 'Deep thoughts and driving rhythms. For the artists taking the leap.', requirementType: 'None', successChance: 0.19 },
+  { id: 'imthatgirl', name: "I'm that girl", cover: 'https://i.pinimg.com/736x/3f/db/ec/3fdbec7fe0d1fba032ecdc7d34e8adda.jpg', cost: 24000, followers: 3500000, description: 'Bold, charismatic, and leading the wave. For the girls who set the trend.', requirementType: 'None', successChance: 0.18 },
+  { id: 'shesback', name: "She's Back", cover: 'https://i.pinimg.com/736x/c0/e9/09/c0e909548bd94ad39185ea11df31d810.jpg', cost: 15000, followers: 2100000, description: 'The highly anticipated return. For the tracks that reclaim the crown.', requirementType: 'None', successChance: 0.22 },
+  { id: 'fwtt', name: "fuck what they think", cover: 'https://i.pinimg.com/736x/c3/d0/b0/c3d0b0c738341fc46dd3a5a4f9ba0151.jpg', cost: 12000, followers: 1800000, description: 'Unapologetic, raw, and fiercely independent vibrations.', requirementType: 'None', successChance: 0.25 },
+  { id: 'ps', name: 'PORNSTAR', cover: 'https://i.pinimg.com/1200x/da/90/5f/da905fad1ef6f0f9bf1a2ef1aa507b9a.jpg', cost: 4400, followers: 1500000, description: 'Electric, bold, and high-impact tracks that command attention.', requirementType: 'None', successChance: 0.30 },
+  { id: 'byw', name: 'Boo You Whore', cover: 'https://i.pinimg.com/1200x/b3/5a/b9/b35ab9941fee894c53c8f47175ddbeaf.jpg', cost: 3200, followers: 1100000, description: 'Mean girl energy only. For the tracks that vibe without asking for permission.', requirementType: 'None', successChance: 0.35 },
+  { id: 'fba', name: 'fuck boy alter', cover: 'https://i.pinimg.com/1200x/c4/02/3a/c4023ab4ba922dafabd7afacb3040ca6.jpg', cost: 2600, followers: 950000, description: 'Moody, toxic, and dangerously catchy. For the late night rotation.', requirementType: 'None', successChance: 0.38 },
+  { id: 'ht', name: 'Hot Trash', cover: 'https://i.pinimg.com/736x/e6/f9/c1/e6f9c16d05cff712c3d856569b952a1d.jpg', cost: 2200, followers: 800000, description: 'Guilty pleasures and absolute bangers. No skips, just vibes.', requirementType: 'None', successChance: 0.40 },
+  { id: 'rhgs', name: 'real hot girl shit', cover: 'https://i.pinimg.com/736x/28/20/8e/28208e1f0a933b43830ae63258a28f21.jpg', cost: 3000, followers: 1200000, description: 'Baddie energy only. For the tracks that run the summer.', requirementType: 'None', successChance: 0.35 },
+  { id: 'hsd', name: 'hot shot divas', cover: 'https://i.pinimg.com/736x/70/1f/50/701f50f171b27a9457f862e8c93c2f0f.jpg', cost: 3600, followers: 1500000, description: 'High glam, high impact. Only for the most iconic sounds.', requirementType: 'None', successChance: 0.30 },
+  { id: 'ootw', name: 'out of this world', cover: 'https://i.pinimg.com/1200x/30/c1/6d/30c16dc7f5f49e29d0d51de7c630b7dd.jpg', cost: 4400, followers: 2100000, description: 'Ethereal, experimental, and futuristic vibrations.', requirementType: 'None', successChance: 0.25 },
+  { id: 'ssh', name: 'sad slut hours', cover: 'https://i.pinimg.com/736x/ec/21/2e/ec212eb8904b2ea620db7a40620f5bd8.jpg', cost: 2800, followers: 1100000, description: 'Late night vibes for the ones who feel everything at once.', requirementType: 'None', successChance: 0.38 },
+  { id: 'tie', name: 'This is Exercise', cover: 'https://i.pinimg.com/1200x/aa/10/9d/aa109d66e0e62800f63f4fc72279019e.jpg', cost: 2200, followers: 1100000, description: 'High energy tracks to power through the toughest workouts.', requirementType: 'None', successChance: 0.38 },
+  { id: 'wigta', name: 'this is When I get the aux', cover: 'https://i.pinimg.com/736x/71/32/0c/71320c192583d4f96c7c98f255c18500.jpg', cost: 2600, followers: 1400000, description: 'The essential collection of certified aux-cord bangers.', requirementType: 'None', successChance: 0.34 },
+  { id: 'tmf', name: 'this is mixed feeling', cover: 'https://i.pinimg.com/736x/a7/8c/ad/a78cad8bed6e8948a2a3bc839d42624d.jpg', cost: 1900, followers: 850000, description: "For the moments when you're not quite sure how to feel. Vibey and versatile.", requirementType: 'None', successChance: 0.42 },
+  { id: 'tiw', name: 'this is work', cover: 'https://i.pinimg.com/736x/71/a0/d9/71a0d97622b6a3b843bc53c44e24e765.jpg', cost: 1400, followers: 600000, description: 'Focused beats and productive flows for the daily grind.', requirementType: 'None', successChance: 0.50 },
+  { id: 'ltbtic', name: "lol this bitch thinks i care", cover: 'https://i.pinimg.com/736x/89/e9/62/89e962085b06b43efa6a9b3b126f7753.jpg', cost: 3200, followers: 1350000, description: 'Unbothered energy only. For the tracks that vibe without trying.', requirementType: 'None', successChance: 0.32 },
+  { id: 'detui', name: "Don't ever think ur important", cover: 'https://i.pinimg.com/736x/11/a7/50/11a7509f4987b63df9cdc7f87e1fff7f.jpg', cost: 4200, followers: 1950000, description: 'Cold, elite, and exclusive. Only the coldest bangers make the cut.', requirementType: 'None', successChance: 0.29 },
+  { id: 'cunt', name: 'CUNT', cover: 'https://i.pinimg.com/736x/bc/ad/af/bcadaf29979f3a60bfc102884904fa97.jpg', cost: 4400, followers: 1800000, description: 'Bold, unapologetic, and fiercely charismatic. For tracks that command the room.', requirementType: 'None', successChance: 0.28 },
+  { id: 'iddiad', name: "i don't do drugs i am drugs", cover: 'https://i.pinimg.com/736x/b0/77/4d/b0774de600f45eeecb8f8925015187eb.jpg', cost: 3600, followers: 1500000, description: 'Trippy, experimental, and addictive. For the tracks that break the mold.', requirementType: 'None', successChance: 0.30 },
+  { id: 'ino', name: "I'm not ok", cover: 'https://i.pinimg.com/736x/c1/9a/79/c19a791c3f5ddd299e8ca3e343c71ede.jpg', cost: 3000, followers: 1400000, description: 'Melancholic tracks for those dealing with deep emotions. High listener retention.', requirementType: 'None', successChance: 0.35 },
+  { id: 'ish', name: "I'm so high", cover: 'https://i.pinimg.com/736x/7c/bd/c3/7cbdc336e378a06abd1cd4ea2fac8851.jpg', cost: 2400, followers: 1250000, description: 'Ethereal, hazy, and atmospheric. Perfect for the chillest of moods.', requirementType: 'None', successChance: 0.40 },
+  { id: 'wush', name: 'woke up sexy as hell again', cover: 'https://i.pinimg.com/736x/60/63/5b/60635b0d2866a98b6cb82f2986ede93e.jpg', cost: 2200, followers: 950000, description: 'Confidence in a bottle. For the tracks that make you feel like the main character.', requirementType: 'None', successChance: 0.35 },
+  { id: 'ticl', name: 'This is crying out loud', cover: 'https://i.pinimg.com/1200x/1d/e0/79/1de079113b2f72337631a1b36077cc69.jpg', cost: 3600, followers: 1900000, description: 'For the songs that wear their heart on their sleeve. Great for R&B and Ballads.', requirementType: 'None', successChance: 0.30 },
+  { id: 'gno', name: 'Girls Night out', cover: 'https://i.pinimg.com/736x/6d/9a/fa/6d9afaab7f0f449d77ac9d1d3d20f22c.jpg', cost: 1800, followers: 850000, description: 'The ultimate soundtrack for the weekend. High energy pop and dance floor fillers.', requirementType: 'None', successChance: 0.45 },
+  { id: 'tit', name: 'this is therapy', cover: 'https://i.pinimg.com/736x/56/20/24/5620241395d654b55f4e40925a30f8c9.jpg', cost: 2400, followers: 1100000, description: 'Chill, introspective, and healing vibes. Consistent long-term listener growth.', requirementType: 'None', successChance: 0.35 },
+  { id: 'nas', name: 'National anthem for sluts', cover: 'https://i.pinimg.com/1200x/c7/8a/5d/c78a5daa6cc897c72097f892087a86a.jpg', cost: 2400, followers: 1200000, description: 'Bold, high-energy tracks that demand attention. Perfect for party anthems and viral hits.', requirementType: 'None', successChance: 0.35 },
+  { id: 'esp', name: 'eat sleep party', cover: 'https://i.pinimg.com/1200x/35/ed/63/35ed632a870e7e28af1200cae0a12801.jpg', cost: 2000, followers: 900000, description: 'The ultimate party rotation. Non-stop energy for the late night crowd.', requirementType: 'None', successChance: 0.42 },
+  { id: 'fobab', name: 'focused on being a baddie rn', cover: 'https://i.pinimg.com/1200x/c2/55/e3/c255e3946f7723c9dbfc83799763ff8f.jpg', cost: 2600, followers: 1100000, description: 'Main character energy only. High confidence, high impact tracks.', requirementType: 'None', successChance: 0.38 },
+  { id: 'idgaf', name: "idgaf", cover: 'https://i.pinimg.com/736x/13/ef/eb/13efeb5c4c1d0db6317d6a1d16e8903.jpg', cost: 2800, followers: 1300000, description: 'Bold, unapologetic anthems for the carefree soul.', requirementType: 'None', successChance: 0.34 },
+  { id: 'hmwmyp', name: "hating me won't make you pretty", cover: 'https://i.pinimg.com/736x/08/3a/2e/083a2e606418aa2b13e2d83bd71b71fd.jpg', cost: 3200, followers: 1600000, description: 'Viral-ready hits with attitude. For the tracks that break the internet.', requirementType: 'None', successChance: 0.30 },
+  { id: 'lncr', name: 'Late Night Car Rides', cover: 'https://i.pinimg.com/736x/ab/77/1e/ab771e21ccb327a21f660636bf4c1efd.jpg', cost: 1600, followers: 1500000, description: 'Moody, vibey tracks for the late night drive. Easier to get into, consistent stream support.', requirementType: 'None', successChance: 0.45 },
+  { id: 'snsk', name: 'songs i will never skip', cover: 'https://i.pinimg.com/736x/8e/31/13/8e3113ea1cf1ec64a7bd8fb48d0d56d0.jpg', cost: 1000, followers: 650000, description: 'The essential repeat-worthy tracks that stay in rotation. Great for building long-term listener loyalty.', requirementType: 'None', successChance: 0.55 }
 ];
+
+const getPlaylistEligibility = (pl: SpotifyPlaylist): { minFollowers: number; minDailyStreams: number } | null => {
+  if (pl.followers <= 10_000_000) return null;
+  if (pl.id === 'tth') {
+    return { minFollowers: 3_000_000, minDailyStreams: 1_000_000 };
+  }
+  const ratio = pl.followers / 35_000_000;
+  const minFollowers = Math.round((3_000_000 * ratio) / 50_000) * 50_000;
+  const minDailyStreams = Math.round((1_000_000 * ratio) / 25_000) * 25_000;
+  return { minFollowers, minDailyStreams };
+};
+
+const getEffectivePlaylistCost = (pl: SpotifyPlaylist, hasLabel: boolean): number =>
+  hasLabel ? Math.round(pl.cost * 0.8) : pl.cost;
+
+const getSongCurrentDailyStreams = (song?: Song): number => {
+  if (!song) return 0;
+  const gains = song.dailyStreamGains || [];
+  if (gains.length > 0) return Math.max(0, gains[gains.length - 1] || 0);
+  return Math.max(0, song.firstDayStreams || 0);
+};
 
 const GIG_ADJECTIVES = ['The Velvet', 'Electric', 'Silver', 'Neon', 'Golden', 'Midnight', 'Underground', 'Hidden', 'Oasis', 'Savage', 'Cosmic', 'Aura'];
 const GIG_NOUNS = ['Lounge', 'Basement', 'Garden', 'Arena', 'Sphere', 'Vault', 'Sanctuary', 'Loft', 'Palace', 'Station', 'Stage', 'Warehouse'];
@@ -772,7 +794,6 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
   const [pitchProjectId, setPitchProjectId] = useState<string>('');
   const [pitchResult, setPitchResult] = useState<{ success: boolean; position?: number } | null>(null);
   const [expandedSongId, setExpandedSongId] = useState<string | null>(null);
-  const [pitchInvestment, setPitchInvestment] = useState(0);
 
   // Talk Show states
   const [selectedShow, setSelectedShow] = useState<TalkShow | null>(null);
@@ -1314,23 +1335,41 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     if (pitchTargetType === 'Song' && !pitchSongId) return;
     if (pitchTargetType === 'Project' && !pitchProjectId) return;
 
-    const totalCost = artist.contract?.guaranteedPlaylisting ? 0 : selectedPlaylist.cost + pitchInvestment;
+    const hasLabel = Boolean(artist.contract);
+    const totalCost = getEffectivePlaylistCost(selectedPlaylist, hasLabel);
     if (artist.stats.money < totalCost) return;
+
+    const req = getPlaylistEligibility(selectedPlaylist);
+    const meetsFollowers = !req || (artist.stats.followers || 0) >= req.minFollowers;
+    let targetDailyStreams = 0;
+    if (pitchTargetType === 'Song') {
+      const targetSong = artist.songs.find(s => s.id === pitchSongId);
+      targetDailyStreams = getSongCurrentDailyStreams(targetSong);
+    } else {
+      const project = releasedProjects.find(p => p.title === pitchProjectId);
+      if (project) {
+        targetDailyStreams = Math.max(
+          0,
+          ...project.songs.map(sId => getSongCurrentDailyStreams(artist.songs.find(s => s.id === sId)))
+        );
+      }
+    }
+    const meetsDailyStreams = !req || targetDailyStreams >= req.minDailyStreams;
+    const isEligible = !req || hasLabel || meetsFollowers || meetsDailyStreams;
+    if (!isEligible) return;
     
     setIsProcessing(true);
     setTimeout(() => {
-      const investmentRatio = pitchInvestment / (selectedPlaylist.cost || 1);
-      const investmentBonus = investmentRatio * 0.25;
-      const finalChance = artist.contract?.guaranteedPlaylisting ? 1.0 : Math.min(1.0, selectedPlaylist.successChance + investmentBonus);
+      const finalChance = selectedPlaylist.successChance;
       const success = Math.random() < finalChance;
       
       if (success) {
-        const position = investmentRatio >= 4 
-          ? Math.floor(Math.random() * 5) + 1 
-          : investmentRatio >= 2
-          ? Math.floor(Math.random() * 15) + 1
-          : Math.floor(Math.random() * 49) + 1;
-        const totalDays = (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay;
+        const position = Math.floor(Math.random() * 49) + 1;
+        const totalDays = toRealCalendarDays({
+          year: artist.currentYear,
+          month: artist.currentMonth,
+          day: artist.currentDay,
+        });
         
         let newPlacements: PlaylistPlacement[] = [];
         if (pitchTargetType === 'Song') {
@@ -1793,7 +1832,6 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     setAppearanceSongIds([]);
     setAppearanceAlbumTitle('');
     setAppearanceThumbnail(null);
-    setPitchInvestment(0);
   };
 
   const releasedSongs = useMemo(() => {
@@ -1801,8 +1839,8 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
       .filter(s => s.status === 'Released' || s.status === 'Scheduled')
       .sort((a, b) => {
         if (!a.releaseDate || !b.releaseDate) return 0;
-        const dateA = (a.releaseDate.year * 365) + (a.releaseDate.month * 30) + a.releaseDate.day;
-        const dateB = (b.releaseDate.year * 365) + (b.releaseDate.month * 30) + b.releaseDate.day;
+        const dateA = toRealCalendarDays(a.releaseDate);
+        const dateB = toRealCalendarDays(b.releaseDate);
         return dateB - dateA;
       });
   }, [artist.songs]);
@@ -1814,7 +1852,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
 
     artist.songs.forEach(s => {
       if (s.status === 'Scheduled' && s.projectTitle && s.releaseType !== ReleaseType.SINGLE) {
-        const date = s.releaseDate ? (s.releaseDate.year * 365) + (s.releaseDate.month * 30) + s.releaseDate.day : 0;
+        const date = s.releaseDate ? toRealCalendarDays(s.releaseDate) : 0;
         const existingDate = albumMap.get(s.projectTitle) || 0;
         if (date > existingDate) {
           albumMap.set(s.projectTitle, date);
@@ -1835,7 +1873,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
 
     artist.songs.forEach(s => {
       if (s.status === 'Released' && s.projectTitle && s.releaseType !== ReleaseType.SINGLE) {
-        const date = s.releaseDate ? (s.releaseDate.year * 365) + (s.releaseDate.month * 30) + s.releaseDate.day : 0;
+        const date = s.releaseDate ? toRealCalendarDays(s.releaseDate) : 0;
         const existingDate = albumMap.get(s.projectTitle) || 0;
         if (date > existingDate) {
           albumMap.set(s.projectTitle, date);
@@ -1850,11 +1888,15 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     return albums.sort((a, b) => b.latestDate - a.latestDate).map(a => a.title);
   }, [artist.songs]);
 
-  const weekTotalDays = (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay;
+  const weekTotalDays = toRealCalendarDays({
+    year: artist.currentYear,
+    month: artist.currentMonth,
+    day: artist.currentDay,
+  });
   
   const eligibleSongsForNMF = releasedSongs.filter(s => {
     if (!s.releaseDate) return false;
-    const songTotalDays = (s.releaseDate.year * 365) + (s.releaseDate.month * 30) + s.releaseDate.day;
+    const songTotalDays = toRealCalendarDays(s.releaseDate);
     return Math.abs(weekTotalDays - songTotalDays) <= 7;
   });
 
@@ -1934,7 +1976,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
   const eligibleProjectsForNMF = useMemo(() => {
     return releasedProjects.filter(p => {
       if (!p.releaseDate) return false;
-      const projectTotalDays = (p.releaseDate.year * 365) + (p.releaseDate.month * 30) + p.releaseDate.day;
+      const projectTotalDays = toRealCalendarDays(p.releaseDate);
       return Math.abs(weekTotalDays - projectTotalDays) <= 7;
     });
   }, [releasedProjects, weekTotalDays]);
@@ -2349,10 +2391,14 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
 
                {playlistSubTab === 'Pitch' ? (
                  <div className="space-y-2.5 max-h-60 overflow-y-auto custom-scroll pr-1">
-                    {SPOTIFY_PLAYLISTS.map(pl => (
+                    {SPOTIFY_PLAYLISTS.map(pl => {
+                      const req = getPlaylistEligibility(pl);
+                      const hasLabel = Boolean(artist.contract);
+                      const plCost = getEffectivePlaylistCost(pl, hasLabel);
+                      return (
                       <button 
                         key={pl.id} 
-                        onClick={() => { setSelectedPlaylist(pl); setPitchInvestment(0); }} 
+                        onClick={() => setSelectedPlaylist(pl)} 
                         className={`w-full group relative rounded-2xl overflow-hidden border transition-all text-left flex flex-col p-3.5 ${
                           selectedPlaylist?.id === pl.id ? 'border-[#1DB954] bg-[#1DB954]/[0.06] shadow-lg ring-1 ring-[#1DB954]/50' : 
                           'border-white/5 bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/20'
@@ -2367,12 +2413,19 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                                  <span className="text-[8px] font-black text-[#1DB954] uppercase tracking-wider bg-[#1DB954]/10 px-1.5 py-0.5 rounded border border-[#1DB954]/20">EDITORIAL</span>
                                  <span className="text-[9px] font-bold text-zinc-500 uppercase">• {formatFollowers(pl.followers)}</span>
+                                 <span className="text-[9px] font-mono font-bold text-white/80">• ${plCost.toLocaleString()}</span>
                               </div>
+                              {req && (
+                                <p className="text-[9px] font-semibold text-amber-400/90 mt-1">
+                                  {formatFollowers(req.minFollowers)} followers or label • Indie under req: {formatFollowers(req.minDailyStreams)} daily streams
+                                </p>
+                              )}
                            </div>
                         </div>
                         <p className="text-[10px] text-zinc-500 mt-2 line-clamp-1 leading-relaxed italic border-t border-white/5 pt-2">"{pl.description}"</p>
                       </button>
-                    ))}
+                      );
+                    })}
                  </div>
                ) : (
                  <div className="space-y-3">
@@ -2490,132 +2543,97 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
 
                        <div>
                           {(() => {
-                            const pitchRatio = selectedPlaylist ? (pitchInvestment / (selectedPlaylist.cost || 1)) : 0;
-                            const pitchBonus = pitchRatio * 0.25;
-                            const totalPitchChance = !selectedPlaylist
-                              ? 0
-                              : artist.contract?.guaranteedPlaylisting
-                              ? 100
-                              : Math.min(100, Math.round((selectedPlaylist.successChance + pitchBonus) * 100));
+                            const hasLabel = Boolean(artist.contract);
+                            const effectiveCost = getEffectivePlaylistCost(selectedPlaylist, hasLabel);
+                            const req = getPlaylistEligibility(selectedPlaylist);
+                            const meetsFollowers = !req || (artist.stats.followers || 0) >= req.minFollowers;
+                            let targetDailyStreams = 0;
+                            if (pitchTargetType === 'Song' && pitchSongId) {
+                              targetDailyStreams = getSongCurrentDailyStreams(artist.songs.find(s => s.id === pitchSongId));
+                            } else if (pitchTargetType === 'Project' && pitchProjectId) {
+                              const project = releasedProjects.find(p => p.title === pitchProjectId);
+                              if (project) {
+                                targetDailyStreams = Math.max(
+                                  0,
+                                  ...project.songs.map(sId => getSongCurrentDailyStreams(artist.songs.find(s => s.id === sId)))
+                                );
+                              }
+                            }
+                            const meetsDailyStreams = !req || targetDailyStreams >= req.minDailyStreams;
+                            const hasSelectedTarget = pitchTargetType === 'Song' ? Boolean(pitchSongId) : Boolean(pitchProjectId);
+                            const isEligible = !req || hasLabel || meetsFollowers || meetsDailyStreams;
+                            const canAfford = (artist.stats.money || 0) >= effectiveCost;
 
                             return (
                               <div className="glass-card rounded-2xl p-4 space-y-4 border-white/5 shadow-2xl">
                                  <div className="flex justify-between items-center flex-wrap gap-2">
-                                    <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-[#1DB954]">STEP 2: PRIORITY INVESTMENT</h3>
-                                    <div className="flex items-center gap-2">
-                                       <span className="text-[9px] font-black text-zinc-400 uppercase">
-                                          Base: {Math.round(selectedPlaylist.successChance * 100)}%
-                                       </span>
-                                       <span className={`text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
-                                          totalPitchChance >= 100 
-                                             ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' 
-                                             : totalPitchChance >= 75
-                                             ? 'bg-[#1DB954]/20 text-[#1DB954] border-[#1DB954]/40'
-                                             : 'bg-white/10 text-white border-white/20'
-                                       }`}>
-                                          {totalPitchChance >= 100 ? '100% Guaranteed' : `Total: ${totalPitchChance}%`}
-                                       </span>
-                                    </div>
+                                    <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-[#1DB954]">STEP 2: SUBMISSION FEE</h3>
+                                    <span className="text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border bg-white/10 text-white border-white/20">
+                                      Approval Odds: {Math.round(selectedPlaylist.successChance * 100)}%
+                                    </span>
                                  </div>
 
-                                 {/* Quick Multiplier / Investment Tiers */}
-                                 <div className="grid grid-cols-3 gap-1.5">
-                                    {[
-                                       { label: 'Standard', mult: 0 },
-                                       { label: '+1x Priority', mult: 1 },
-                                       { label: '+2x Push', mult: 2 },
-                                       { label: '+4x Exec', mult: 4 },
-                                       { label: '+7x Heavy', mult: 7 },
-                                       { label: '+10x Lock', mult: 10 },
-                                    ].map(tier => {
-                                       const amount = selectedPlaylist.cost * tier.mult;
-                                       const isSelected = pitchInvestment === amount;
-                                       const canAfford = (artist.stats.money || 0) >= (selectedPlaylist.cost + amount);
-                                       return (
-                                          <button
-                                             key={tier.label}
-                                             type="button"
-                                             onClick={() => setPitchInvestment(amount)}
-                                             className={`py-2 px-1 rounded-xl text-center transition-all border ${
-                                                isSelected
-                                                   ? 'bg-[#1DB954] text-black border-[#1DB954] shadow-md font-black'
-                                                   : canAfford
-                                                   ? 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10 hover:text-white font-bold'
-                                                   : 'bg-white/[0.02] text-zinc-600 border-white/5 font-medium'
-                                             }`}
-                                          >
-                                             <div className="text-[9px] uppercase tracking-wider">{tier.label}</div>
-                                             <div className="text-[8px] opacity-80 mt-0.5 font-mono">
-                                                {tier.mult === 0 ? '+$0' : `+$${amount >= 1000000 ? (amount / 1000000).toFixed(1) + 'M' : (amount / 1000).toFixed(0) + 'k'}`}
-                                             </div>
-                                          </button>
-                                       );
-                                    })}
-                                 </div>
+                                 {req && (
+                                   <div className={`p-3 rounded-xl border text-[11px] space-y-1 ${
+                                     isEligible
+                                       ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                                       : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
+                                   }`}>
+                                     <p className="font-black uppercase tracking-wider text-[10px]">
+                                       {hasLabel
+                                         ? 'Label Access Unlocked (20% Off)'
+                                         : meetsFollowers
+                                         ? `Follower Requirement Met (${formatFollowers(req.minFollowers)}+)`
+                                         : meetsDailyStreams && hasSelectedTarget
+                                         ? `Daily Stream Requirement Met (${formatFollowers(targetDailyStreams)}/day)`
+                                         : 'Eligibility Requirement'}
+                                     </p>
+                                     <p className="text-[10px] opacity-90">
+                                       Requires <span className="font-bold">{formatFollowers(req.minFollowers)} followers</span> or a <span className="font-bold">label</span>. Independent artists under {formatFollowers(req.minFollowers)} followers need at least <span className="font-bold">{formatFollowers(req.minDailyStreams)} daily streams</span> on the selected release.
+                                     </p>
+                                   </div>
+                                 )}
 
-                                 <div className="space-y-2.5">
-                                    <div className="flex items-center justify-between bg-black/40 border border-white/5 rounded-xl px-3.5 py-2">
-                                       <span className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Custom Payola</span>
-                                       <div className="flex items-center gap-1">
-                                          <span className="text-zinc-500 text-xs font-bold">$</span>
-                                          <input 
-                                             type="number" 
-                                             min="0" 
-                                             step={Math.max(500, Math.round(selectedPlaylist.cost / 20))}
-                                             value={pitchInvestment} 
-                                             onChange={e => setPitchInvestment(Math.max(0, parseInt(e.target.value) || 0))} 
-                                             className="w-24 bg-transparent text-right font-mono font-bold text-white text-sm focus:outline-none focus:text-[#1DB954]" 
-                                          />
-                                       </div>
-                                    </div>
-                                    <input 
-                                      type="range" 
-                                      min="0" 
-                                      max={selectedPlaylist.cost * 10} 
-                                      step={Math.max(500, Math.round(selectedPlaylist.cost / 20))} 
-                                      value={Math.min(selectedPlaylist.cost * 10, pitchInvestment)} 
-                                      onChange={e => setPitchInvestment(parseInt(e.target.value))} 
-                                      className="w-full h-2 bg-white/10 rounded-full appearance-none accent-[#1DB954] cursor-pointer" 
-                                    />
-                                    <div className="flex justify-between text-[9px] font-black uppercase tracking-wider text-zinc-500 italic">
-                                       <span>+$0</span>
-                                       <span>+4x</span>
-                                       <span className="text-emerald-400">Guaranteed (+10x)</span>
-                                    </div>
-                                 </div>
-                                 
-                                 <div className="pt-3 border-t border-white/5 space-y-3">
+                                 <div className="pt-1 space-y-3">
                                     <div className="flex justify-between items-center bg-black/40 p-3.5 rounded-xl border border-white/5">
                                        <div className="space-y-0.5">
-                                          <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">TOTAL FEE</p>
-                                          <p className="text-xl font-black text-white italic tracking-tighter">
-                                            {artist.contract?.guaranteedPlaylisting ? (
-                                              <span className="text-emerald-400">COVERED BY LABEL</span>
-                                            ) : (
-                                              `$${(selectedPlaylist.cost + pitchInvestment).toLocaleString()}`
-                                            )}
+                                          <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">
+                                            {hasLabel ? 'SUBMISSION FEE (20% LABEL DISCOUNT)' : 'SUBMISSION FEE'}
                                           </p>
+                                          <div className="flex items-baseline gap-2">
+                                            <p className="text-xl font-black text-white italic tracking-tighter">
+                                              ${effectiveCost.toLocaleString()}
+                                            </p>
+                                            {hasLabel && (
+                                              <span className="text-xs font-mono text-zinc-500 line-through">
+                                                ${selectedPlaylist.cost.toLocaleString()}
+                                              </span>
+                                            )}
+                                          </div>
                                        </div>
-                                       {pitchBonus > 0 && (
-                                         <div className="text-right">
-                                           <p className="text-[9px] font-black text-emerald-400 uppercase tracking-widest">BOOST</p>
-                                           <p className="text-sm font-mono font-bold text-emerald-400">+{Math.round(pitchBonus * 100)}%</p>
-                                         </div>
+                                       {hasLabel && (
+                                         <span className="text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                           -20% Label
+                                         </span>
                                        )}
                                     </div>
                                     
                                     <button 
                                       onClick={handlePlaylistPitch} 
-                                      disabled={isProcessing || (pitchTargetType === 'Song' ? !pitchSongId : !pitchProjectId) || (!artist.contract?.guaranteedPlaylisting && artist.stats.money < (selectedPlaylist.cost + pitchInvestment)) || isTargetAlreadyInPlaylist} 
+                                      disabled={isProcessing || !hasSelectedTarget || !isEligible || !canAfford || isTargetAlreadyInPlaylist} 
                                       className={`w-full h-12 rounded-2xl font-black text-xs uppercase tracking-[0.15em] shadow-xl transition-all flex items-center justify-center gap-2 active:scale-95 ${
                                         isTargetAlreadyInPlaylist ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-50' : 
-                                        'bg-[#1DB954] hover:bg-[#19a34a] text-black disabled:opacity-20'
+                                        'bg-[#1DB954] hover:bg-[#19a34a] text-black disabled:opacity-25 disabled:cursor-not-allowed'
                                       }`}
                                     >
                                        {isProcessing ? (
                                           <div className="w-5 h-5 border-2 border-black/20 border-t-black rounded-full animate-spin" />
+                                       ) : isTargetAlreadyInPlaylist ? (
+                                          'PLACEMENT ACTIVE'
+                                       ) : req && !isEligible && hasSelectedTarget ? (
+                                          `NEEDS ${formatFollowers(req.minDailyStreams)} DAILY STREAMS`
                                        ) : (
-                                          isTargetAlreadyInPlaylist ? 'PLACEMENT ACTIVE' : totalPitchChance >= 100 ? 'SECURE GUARANTEED PLACEMENT' : 'SUBMIT TO BOARD'
+                                          'SUBMIT TO BOARD'
                                        )}
                                     </button>
                                  </div>

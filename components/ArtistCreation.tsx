@@ -1,5 +1,6 @@
 
 import React, { useState, useRef } from 'react';
+import { Lock, Unlock, X } from 'lucide-react';
 import { Gender, Genre, ArtistProfile, GroupType, CountryPopularity } from '../types';
 import { 
   Icons, 
@@ -26,6 +27,11 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
   const [groupType, setGroupType] = useState<GroupType>('Solo');
   const [members, setMembers] = useState<string[]>(['', '', '', '']);
   const [selectedLabel, setSelectedLabel] = useState<RecordLabelOption>('Independent');
+  const [labelUnlocked, setLabelUnlocked] = useState(false);
+  const [showLabelLockModal, setShowLabelLockModal] = useState(false);
+  const [pendingLabelId, setPendingLabelId] = useState<RecordLabelOption | null>(null);
+  const [labelCodeInput, setLabelCodeInput] = useState('');
+  const [labelCodeError, setLabelCodeError] = useState('');
   const [originCountry, setOriginCountry] = useState<string>('United States');
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -632,24 +638,56 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
               <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">
                 Record Label Deal
               </label>
-              <span className="text-[8px] font-black uppercase tracking-widest text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-0.5 rounded-full">
-                Starting Contract
-              </span>
+              {labelUnlocked ? (
+                <span className="inline-flex items-center gap-1 text-[8px] font-black uppercase tracking-widest text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
+                  <Unlock size={10} /> Labels Unlocked
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingLabelId(null);
+                    setLabelCodeInput('');
+                    setLabelCodeError('');
+                    setShowLabelLockModal(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-[8px] font-black uppercase tracking-widest text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-2.5 py-0.5 rounded-full cursor-pointer transition-colors"
+                >
+                  <Lock size={10} /> Unlock Labels
+                </button>
+              )}
             </div>
             
             <div className="grid grid-cols-1 gap-3">
               {RECORD_LABELS_DATA.map((label) => {
                 const isSelected = selectedLabel === label.id;
+                const isLocked = label.id !== 'Independent' && !labelUnlocked;
                 return (
                   <div
                     key={label.id}
-                    onClick={() => setSelectedLabel(label.id as RecordLabelOption)}
+                    onClick={() => {
+                      if (isLocked) {
+                        setPendingLabelId(label.id as RecordLabelOption);
+                        setLabelCodeInput('');
+                        setLabelCodeError('');
+                        setShowLabelLockModal(true);
+                        return;
+                      }
+                      setSelectedLabel(label.id as RecordLabelOption);
+                    }}
                     className={`p-4 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between relative overflow-hidden group ${
-                      isSelected
+                      isLocked
+                        ? 'border-white/5 bg-white/[0.03] opacity-75 hover:opacity-100 hover:border-amber-500/30'
+                        : isSelected
                         ? `${label.accentBorder} ${label.accentBg}`
                         : 'border-white/5 bg-white/5 hover:border-white/20 hover:bg-white/[0.07]'
                     }`}
                   >
+                    {isLocked && (
+                      <div className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/70 border border-amber-500/40 text-amber-300 text-[9px] font-black uppercase tracking-wider">
+                        <Lock size={10} /> Locked
+                      </div>
+                    )}
                     <div className="space-y-2.5">
                       <div className="flex items-start gap-3">
                         {label.logo ? (
@@ -677,11 +715,13 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
                             {label.parentCorp}
                           </p>
                         </div>
-                        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all ${
-                          isSelected ? label.checkColor : 'border-zinc-600 group-hover:border-zinc-400'
-                        }`}>
-                          {isSelected && <span className="text-[10px] font-black">✓</span>}
-                        </div>
+                        {!isLocked && (
+                          <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all ${
+                            isSelected ? label.checkColor : 'border-zinc-600 group-hover:border-zinc-400'
+                          }`}>
+                            {isSelected && <span className="text-[10px] font-black">✓</span>}
+                          </div>
+                        )}
                       </div>
 
                       <p className="text-[11px] text-zinc-300 font-medium leading-snug line-clamp-2">
@@ -830,6 +870,92 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
           </div>
         </div>
       </div>
+
+      {/* Record Label Unlock Code Modal */}
+      {showLabelLockModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-[360px] rounded-3xl bg-zinc-950 border border-white/15 shadow-2xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                  <Lock size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-white">
+                    Starting Labels Locked
+                  </h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    Enter the access code to start signed to a record label.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLabelLockModal(false)}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer shrink-0"
+                aria-label="Close"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <input
+                type="text"
+                value={labelCodeInput}
+                onChange={(e) => {
+                  setLabelCodeInput(e.target.value);
+                  if (labelCodeError) setLabelCodeError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (labelCodeInput.trim().toUpperCase() === 'COKERANTS') {
+                      setLabelUnlocked(true);
+                      if (pendingLabelId) setSelectedLabel(pendingLabelId);
+                      setShowLabelLockModal(false);
+                      setLabelCodeError('');
+                    } else {
+                      setLabelCodeError('Invalid code. Please try again.');
+                    }
+                  }
+                }}
+                placeholder="Enter unlock code"
+                autoFocus
+                className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 focus:border-amber-400 focus:outline-none text-sm font-bold tracking-widest uppercase text-white placeholder:text-zinc-500 placeholder:normal-case placeholder:tracking-normal"
+              />
+              {labelCodeError && (
+                <p className="text-[11px] font-semibold text-red-400">{labelCodeError}</p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowLabelLockModal(false)}
+                className="px-4 h-10 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold uppercase tracking-wider text-zinc-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (labelCodeInput.trim().toUpperCase() === 'COKERANTS') {
+                    setLabelUnlocked(true);
+                    if (pendingLabelId) setSelectedLabel(pendingLabelId);
+                    setShowLabelLockModal(false);
+                    setLabelCodeError('');
+                  } else {
+                    setLabelCodeError('Invalid code. Please try again.');
+                  }
+                }}
+                className="flex-1 h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Unlock Labels
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

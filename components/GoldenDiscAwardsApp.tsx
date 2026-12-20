@@ -41,8 +41,20 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
     return awardHistory.filter(h => h.year === artist.currentYear && !h.isWinner);
   }, [awardHistory, artist.currentYear]);
 
+  const isKpopGenre = (g?: string) => {
+    const val = String(g || '').toLowerCase();
+    return val === 'k-pop' || val === 'kpop' || val.includes('k-pop');
+  };
+
+  const isKpopArtist = useMemo(() => {
+    if (isKpopGenre(artist.mainGenre)) return true;
+    const anyKpopMember = (artist.groupMembers || []).some(m => isKpopGenre((m as any).genre));
+    if (anyKpopMember) return true;
+    return (artist.songs || []).some(s => s.status === 'Released' && isKpopGenre(s.genre));
+  }, [artist.mainGenre, artist.groupMembers, artist.songs]);
+
   const eligibleReleases = useMemo(() => {
-    const released = (artist.songs || []).filter(s => s.status === 'Released');
+    const released = (artist.songs || []).filter(s => s.status === 'Released' && isKpopGenre(s.genre));
     const albums: Record<string, { id: string; title: string; cover: string | null; type: 'Album'; genre: string }> = {};
     const tracks: { id: string; title: string; cover: string | null; type: 'Song'; genre: string }[] = [];
 
@@ -59,7 +71,11 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
   }, [artist.songs]);
 
   const handleAddSubmission = (catId: string) => {
-    if (!selectedSubmissionWork) return;
+    if (!isKpopArtist) {
+      alert('Only K-Pop artists, songs, and albums are eligible for the Golden Disc Awards.');
+      return;
+    }
+    if (!selectedSubmissionWork || !isKpopGenre(selectedSubmissionWork.genre)) return;
     const cat = GOLDEN_DISC_CATEGORIES.find(c => c.id === catId);
     if (!cat) return;
 
@@ -85,14 +101,21 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
   };
 
   const handleRevealNominations = () => {
+    if (!isKpopArtist) {
+      alert('Only K-Pop artists, songs, and albums can be nominated at the Golden Disc Awards.');
+      return;
+    }
     const subs = artist.goldenDiscSubmissions || [];
-    const releasedSongs = (artist.songs || []).filter(s => s.status === 'Released');
+    const releasedSongs = (artist.songs || []).filter(s => s.status === 'Released' && isKpopGenre(s.genre));
     const newNoms: KoreanAwardNomination[] = [];
 
     subs.filter(s => s.year === artist.currentYear).forEach(sub => {
-      const targetSong = releasedSongs.find(s => s.title.toLowerCase() === sub.workTitle.toLowerCase());
+      const targetSong = releasedSongs.find(
+        s => s.title.toLowerCase() === sub.workTitle.toLowerCase() || (s.projectTitle || '').toLowerCase() === sub.workTitle.toLowerCase()
+      );
+      if (!targetSong) return;
       const cat = GOLDEN_DISC_CATEGORIES.find(c => c.name === sub.category);
-      const streams = targetSong?.streams || 50000000;
+      const streams = targetSong?.streams || 0;
       const threshold = cat?.minStreams || 60000000;
 
       if (streams >= threshold * 0.6 || Math.random() < 0.65) {
@@ -109,17 +132,25 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
     });
 
     if (subs.length > 0 && newNoms.length === 0) {
-      const firstSub = subs[0];
-      const targetSong = releasedSongs.find(s => s.title.toLowerCase() === firstSub.workTitle.toLowerCase());
-      newNoms.push({
-        id: `gda-nom-auto-${Date.now()}`,
-        awardShow: 'Golden Disc',
-        category: firstSub.category,
-        workTitle: firstSub.workTitle,
-        year: artist.currentYear,
-        isWinner: false,
-        coverArt: targetSong?.coverArt || null
-      });
+      const firstSub = subs.find(sub =>
+        releasedSongs.some(
+          s => s.title.toLowerCase() === sub.workTitle.toLowerCase() || (s.projectTitle || '').toLowerCase() === sub.workTitle.toLowerCase()
+        )
+      );
+      if (firstSub) {
+        const targetSong = releasedSongs.find(
+          s => s.title.toLowerCase() === firstSub.workTitle.toLowerCase() || (s.projectTitle || '').toLowerCase() === firstSub.workTitle.toLowerCase()
+        );
+        newNoms.push({
+          id: `gda-nom-auto-${Date.now()}`,
+          awardShow: 'Golden Disc',
+          category: firstSub.category,
+          workTitle: firstSub.workTitle,
+          year: artist.currentYear,
+          isWinner: false,
+          coverArt: targetSong?.coverArt || null
+        });
+      }
     }
 
     let awardTweets: Tweet[] = [];
@@ -353,33 +384,42 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
 
               {/* Select Work */}
               <div className="space-y-3">
-                <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400">1. Select Eligible Song or Album to Submit</h3>
-                <div className="grid grid-cols-1 gap-2.5">
-                  {[...eligibleReleases.tracks, ...eligibleReleases.albums].map(work => {
-                    const isSelected = selectedSubmissionWork?.id === work.id;
-                    return (
-                      <div
-                        key={work.id}
-                        onClick={() => setSelectedSubmissionWork(work)}
-                        className={`p-3 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all ${
-                          isSelected
-                            ? 'bg-amber-900/40 border-amber-400 shadow-lg shadow-amber-900/40'
-                            : 'bg-black/30 border-white/10 hover:border-amber-500/30'
-                        }`}
-                      >
-                        {work.cover ? (
-                          <img src={work.cover} className="w-11 h-11 rounded-xl object-cover shrink-0" />
-                        ) : (
-                          <div className="w-11 h-11 rounded-xl bg-amber-950 flex items-center justify-center font-bold text-[10px] shrink-0">{work.type}</div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <span className="text-[9px] font-black uppercase text-amber-400 block">{work.type}</span>
-                          <p className="font-black text-xs text-white truncate">{work.title}</p>
+                <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400">1. Select Eligible K-Pop Song or Album</h3>
+                {(!isKpopArtist || (eligibleReleases.tracks.length === 0 && eligibleReleases.albums.length === 0)) ? (
+                  <div className="p-6 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-center space-y-1.5">
+                    <p className="text-xs font-black text-amber-300 uppercase tracking-wider">K-Pop Releases Only</p>
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                      Only K-Pop artists, K-Pop songs, and K-Pop albums are eligible to submit, be nominated, or win at the Golden Disc Awards.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5">
+                    {[...eligibleReleases.tracks, ...eligibleReleases.albums].map(work => {
+                      const isSelected = selectedSubmissionWork?.id === work.id;
+                      return (
+                        <div
+                          key={work.id}
+                          onClick={() => setSelectedSubmissionWork(work)}
+                          className={`p-3 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all ${
+                            isSelected
+                              ? 'bg-amber-900/40 border-amber-400 shadow-lg shadow-amber-900/40'
+                              : 'bg-black/30 border-white/10 hover:border-amber-500/30'
+                          }`}
+                        >
+                          {work.cover ? (
+                            <img src={work.cover} className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                          ) : (
+                            <div className="w-11 h-11 rounded-xl bg-amber-950 flex items-center justify-center font-bold text-[10px] shrink-0">{work.type}</div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <span className="text-[9px] font-black uppercase text-amber-400 block">{work.type} · K-Pop</span>
+                            <p className="font-black text-xs text-white truncate">{work.title}</p>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Select Category */}

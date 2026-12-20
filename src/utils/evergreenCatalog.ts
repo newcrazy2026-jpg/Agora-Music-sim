@@ -39,9 +39,8 @@ export function getSongEvergreenInfo(song: Song): SongEvergreenInfo {
   const spotifyStreams = song.streams || 0;
   const appleStreams = song.appleMusicStreams || 0;
   const ytStreams = song.youtubeMusicStreams || 0;
-  const amazonStreams = song.amazonMusicStreams || 0;
   const scStreams = song.soundCloudStreams || 0;
-  const totalStreams = spotifyStreams + appleStreams + ytStreams + amazonStreams + scStreams;
+  const totalStreams = spotifyStreams + appleStreams + ytStreams + scStreams;
 
   const sales = (song.sales || 0) + (song.itunesSales || 0);
   const totalUnits = sales + Math.floor(totalStreams / 1500);
@@ -127,6 +126,101 @@ export function getSongEvergreenInfo(song: Song): SongEvergreenInfo {
     progressToGold,
     streamsToGold
   };
+}
+
+/**
+ * Deterministic string hash for per-song rhythmic wave offsets.
+ */
+function hashSongSeed(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Computes a realistic, non-frozen dynamic catalog pull for big songs (50M / 100M / 250M / 500M / 1B+).
+ * Unlike a permanent flat floor, this value:
+ * - Slowly decays with age (never stuck at 550K/day forever)
+ * - Rises and falls over multi-week waves (playlist rotation, seasonality, nostalgia cycles)
+ * - Shifts slightly with day of week (Fri/Sat bump, Mon/Tue softer)
+ * - Varies naturally day-to-day with occasional gentle resurgence pulses
+ */
+export function computeDynamicCatalogStreams(params: {
+  songId: string;
+  spotifyStreams: number;
+  allStreams: number;
+  certifiedUnits: number;
+  daysOld: number;
+  currentDayNumber: number;
+  dayOfWeek: number; // 0=Sun..6=Sat
+  artistInHiatus?: boolean;
+  hasActiveEraBuzz?: boolean;
+  randomRoll?: number;
+}): number {
+  const {
+    songId,
+    spotifyStreams,
+    allStreams,
+    certifiedUnits,
+    daysOld,
+    currentDayNumber,
+    dayOfWeek,
+    artistInHiatus = false,
+    hasActiveEraBuzz = false,
+    randomRoll = Math.random(),
+  } = params;
+
+  // Base catalog stature scales smoothly with total song reach (no sharp flat step-locks)
+  let basePull = 0;
+  if (allStreams >= 1_000_000_000 || certifiedUnits >= 10_000_000) {
+    basePull = 260_000 + Math.min(200_000, Math.floor(Math.max(0, spotifyStreams - 1_000_000_000) / 15_000));
+  } else if (allStreams >= 500_000_000 || certifiedUnits >= 5_000_000) {
+    const t = Math.min(1, Math.max(0, (allStreams - 500_000_000) / 500_000_000));
+    basePull = 145_000 + t * 110_000;
+  } else if (allStreams >= 250_000_000 || certifiedUnits >= 2_000_000) {
+    const t = Math.min(1, Math.max(0, (allStreams - 250_000_000) / 250_000_000));
+    basePull = 80_000 + t * 65_000;
+  } else if (allStreams >= 100_000_000 || certifiedUnits >= 1_000_000) {
+    const t = Math.min(1, Math.max(0, (allStreams - 100_000_000) / 150_000_000));
+    basePull = 34_000 + t * 44_000;
+  } else if (allStreams >= 50_000_000 || certifiedUnits >= 500_000) {
+    const t = Math.min(1, Math.max(0, (allStreams - 50_000_000) / 50_000_000));
+    basePull = 14_000 + t * 20_000;
+  } else {
+    return 0;
+  }
+
+  // Real age decay: songs gradually cool over months/years instead of staying permanently high
+  const monthsPastPeak = Math.max(0, daysOld - 150) / 30;
+  const ageDecay = Math.max(0.24, 1 / (1 + monthsPastPeak * 0.045));
+
+  // Per-song multi-week + seasonal wave so songs naturally rise and dip over time
+  const seed = hashSongSeed(songId || 'song');
+  const phaseA = (seed % 360) * (Math.PI / 180);
+  const phaseB = ((seed >> 4) % 360) * (Math.PI / 180);
+  const mediumWave = Math.sin(currentDayNumber / 19 + phaseA) * 0.19; // ±19% ~2-month cycle
+  const fastWave = Math.sin(currentDayNumber / 5.5 + phaseB) * 0.10; // ±10% ~1-2 week wave
+  const waveMult = Math.max(0.66, Math.min(1.32, 1 + mediumWave + fastWave));
+
+  // Day-of-week listening pattern (Fri/Sat higher, Mon/Tue slightly softer)
+  const weekendMult =
+    dayOfWeek === 5 || dayOfWeek === 6 ? 1.09 :
+    dayOfWeek === 0 ? 1.03 :
+    dayOfWeek === 1 || dayOfWeek === 2 ? 0.94 : 1.0;
+
+  // Daily stochastic variance (±16%)
+  const dailyNoise = 0.84 + Math.max(0, Math.min(1, randomRoll)) * 0.32;
+
+  // Subtle organic bump when the artist is actively buzzing with a new era, gentle dip on long hiatus
+  const activityMult = hasActiveEraBuzz ? 1.14 : artistInHiatus ? 0.86 : 1.0;
+
+  return Math.max(
+    1_500,
+    Math.floor(basePull * ageDecay * waveMult * weekendMult * dailyNoise * activityMult)
+  );
 }
 
 export function getArtistEvergreenSummary(artist: ArtistProfile): ArtistEvergreenSummary {

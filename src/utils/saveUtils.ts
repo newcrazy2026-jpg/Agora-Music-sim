@@ -1003,8 +1003,17 @@ export async function parseSaveFile(fileOrBlob: Blob): Promise<ArtistProfile> {
   }
 
   if (!candidate) {
-    const jsonText = await decompressBlob(fileOrBlob);
-    candidate = parseSaveTextToCandidate(jsonText);
+    try {
+      let jsonText: string | null = await decompressBlob(fileOrBlob);
+      candidate = parseSaveTextToCandidate(jsonText);
+      jsonText = null;
+    } catch (parseErr: any) {
+      const msg = parseErr?.message || String(parseErr);
+      if (parseErr instanceof RangeError || /invalid string length|out of memory|allocation/i.test(msg)) {
+        throw new Error('This save file is too large for this browser tab to open in one pass. Try closing other tabs or using the compressed .json.gz version.');
+      }
+      throw parseErr;
+    }
   }
 
   // Restore any deduplicated image pointers on the unwrapped profile once

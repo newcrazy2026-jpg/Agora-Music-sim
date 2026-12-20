@@ -11,7 +11,7 @@ const ScreenLoader: React.FC = () => (
     <div className="w-8 h-8 rounded-full border-2 border-indigo-500/20 border-t-indigo-500 animate-spin" />
   </div>
 );
-import { RADIO_STATIONS, MONTHS, COVERING_ARTISTS, POP_BASE_AVATAR, CHART_DATA_AVATAR, US_RADIO_UPDATER_AVATAR, MEDIABASE_POP_AVATAR, REAL_ARTISTS, TOURING_DATA_AVATAR, MERCH_CD_TEMPLATE, MERCH_VINYL_TEMPLATE, getSongCoverArt, getAlbumCoverArt, getAdjustedPlayerFactor, normalizeCountryName, UK_CHART_AI_COVER, BILLBOARD_CHART_AI_COVER, CIRCLE_CHART_LOGO, REAL_KOREAN_ARTISTS, getAIChartCoverArt, HYBE_GEFFEN_LOGO, YG_ENTERTAINMENT_LOGO, ATLANTIC_RECORDS_LOGO, REPUBLIC_RECORDS_LOGO, COLUMBIA_RECORDS_LOGO, CAPITOL_RECORDS_LOGO, RCA_RECORDS_LOGO, EPIC_RECORDS_LOGO, WMG_WARNER_MUSIC_LOGO, KOREAN_TOP_ARTISTS, APPLE_MUSIC_TWEET_LOGO, MORGAN_WALLEN_TOUR_POSTER } from './constants';
+import { RADIO_STATIONS, MONTHS, POP_BASE_AVATAR, CHART_DATA_AVATAR, US_RADIO_UPDATER_AVATAR, MEDIABASE_POP_AVATAR, REAL_ARTISTS, TOURING_DATA_AVATAR, MERCH_CD_TEMPLATE, MERCH_VINYL_TEMPLATE, getSongCoverArt, getAlbumCoverArt, getAdjustedPlayerFactor, normalizeCountryName, UK_CHART_AI_COVER, BILLBOARD_CHART_AI_COVER, CIRCLE_CHART_LOGO, REAL_KOREAN_ARTISTS, getAIChartCoverArt, HYBE_GEFFEN_LOGO, YG_ENTERTAINMENT_LOGO, ATLANTIC_RECORDS_LOGO, REPUBLIC_RECORDS_LOGO, COLUMBIA_RECORDS_LOGO, CAPITOL_RECORDS_LOGO, RCA_RECORDS_LOGO, EPIC_RECORDS_LOGO, WMG_WARNER_MUSIC_LOGO, KOREAN_TOP_ARTISTS, APPLE_MUSIC_TWEET_LOGO, MORGAN_WALLEN_TOUR_POSTER } from './constants';
 import { getDeduplicatedRealSongs, getDeduplicatedRealAlbums, getDeduplicatedKoreanSongs, getDeduplicatedKoreanAlbums, rankCatalogForWeek, canonicalizeRealArtistName, normalizeSlug } from './src/utils/aiChartEngine';
 import { MERCH_STORE_TEMPLATES } from './components/merch/MerchTemplates';
 import { 
@@ -24,13 +24,27 @@ import {
 import { sanitizeProfileForExport, safeJsonStringify, mergeArtistProfiles, restoreDeduplicatedImages, downloadSaveFile } from './src/utils/saveUtils';
 import { isAlbumReleased } from './src/utils/albumUtils';
 import { matchesGenreFilter } from './src/utils/chartFilterUtils';
-import { saveSlotsToIDB, loadSlotsFromIDB, saveMetaToIDB, loadMetaFromIDB } from './src/utils/indexedDBStorage';
+import { saveSlotsToIDB, loadSlotsFromIDB, saveMetaToIDB, loadMetaFromIDB, markSlotsPersistedInIDB, clearPersistedRefForSlot } from './src/utils/indexedDBStorage';
 import { generatePopCraveGrammySubmissionsTweet } from './src/utils/awardTweets';
-import { APPLE_MUSIC_CITIES, generateAppleMusicChartData } from './src/utils/appleMusicCharts';
-import { getSongEvergreenInfo, getArtistEvergreenSummary, generateHiatusReturnTweet } from './src/utils/evergreenCatalog';
+import { generateAppleMusicChartData } from './src/utils/appleMusicCharts';
+import { getRIAASingleUnits, getRIAAAlbumUnits, getBPISingleUnits, getBPIAlbumUnits } from './src/utils/riaaUtils';
+import { getSongEvergreenInfo, getArtistEvergreenSummary, generateHiatusReturnTweet, computeDynamicCatalogStreams } from './src/utils/evergreenCatalog';
 import { maybeGenerateSeasonalFestivalEmail, executeBookedFestivalDay, REAL_FESTIVALS } from './src/utils/festivalData';
 import { evaluateDailyItunesChartUpdates } from './src/utils/itunesCharts';
 import { syncAwardPerformanceOffers } from './src/utils/awardPerformanceOffers';
+import { toRealCalendarDays } from './src/utils/dateUtils';
+import {
+  createEmptyTaxLedger,
+  getLedgerGrossIncome,
+  calculateAnnualTaxStatement,
+} from './src/utils/taxSystem';
+import { TaxStatementModal } from './components/TaxStatementModal';
+import {
+  computeDailyYoutubeSubGain,
+  computeMusicVideoViews,
+  computeMvDay1Views,
+  computeYouTubeVideoViews,
+} from './src/utils/youtubeViewMath';
 
 const INITIAL_SLOTS: SaveSlotData[] = [
   { id: 0, isEmpty: true },
@@ -265,7 +279,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   const rawMonth = toSafeNum(raw.currentMonth, 0);
   const currentMonth = Math.min(11, Math.max(0, Math.floor(rawMonth)));
   const currentDay = Math.min(31, Math.max(1, Math.floor(toSafeNum(raw.currentDay, 1))));
-  const totalDays = (currentYear * 365) + (currentMonth * 30) + currentDay;
+  const totalDays = toRealCalendarDays({ year: currentYear, month: currentMonth, day: currentDay });
 
   const mergedStats = {
     ...rawStats,
@@ -467,40 +481,12 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
   };
 
   const getMvDay1TimelineEstimate = (video: YouTubeVideo, song: any, includeReleaseDayExtra = true): number => {
-    let mvMult = 0.55;
-    if (video.directorType === 'A-List') mvMult *= 2.0;
-    else if (video.directorType === 'Indie') mvMult *= 1.3;
-    const day1GrowthFactor = video.directorType === 'Indie'
-      ? (Math.log10(2) / Math.log10(180))
-      : (Math.log10(2) / Math.log10(31));
-
-    const gains: number[] = Array.isArray(song?.dailyStreamGains) ? song.dailyStreamGains : [];
-    const totalGains = gains.reduce((a, b) => a + (Number(b) || 0), 0);
-    const baselineStreams = Math.max(0, (Number(song?.streams) || 0) - totalGains);
-
-    let streamsAtMvDay1 = Number(song?.streams) || 0;
-    const normUpload = normalizeGameDate(video.uploadDate);
-    if (gains.length > 0 && normUpload) {
-      const upTotal = (normUpload.year * 365) + (normUpload.month * 30) + normUpload.day;
-      const normRel = normalizeGameDate(song?.releaseDate);
-      const relTotal = normRel
-        ? (normRel.year * 365) + (normRel.month * 30) + normRel.day
-        : upTotal;
-      const daysDiff = Math.max(1, (upTotal + 1) - relTotal + (includeReleaseDayExtra ? 1 : 0));
-      if (gains.length > daysDiff) {
-        const slicedGains = gains.slice(0, daysDiff).reduce((a, b) => a + (Number(b) || 0), 0);
-        streamsAtMvDay1 = baselineStreams + slicedGains;
-      }
-    }
-
-    const streamVolume = Math.max(
-      streamsAtMvDay1,
-      Number(song?.firstDayStreams) || 0,
-      Number(gains[0]) || 0,
-      100000
-    );
-    const day1Potential = Math.max(50000, Math.floor(streamVolume * mvMult));
-    return Math.max(50000, Math.floor(day1Potential * day1GrowthFactor));
+    const curDate = {
+      day: Number(raw.currentDay) || 1,
+      month: Number(raw.currentMonth) || 1,
+      year: Number(raw.currentYear) || 2024,
+    };
+    return computeMvDay1Views(video, song, curDate, includeReleaseDayExtra);
   };
 
   const rawTweetsForMigration: any[] = (Array.isArray(raw.tweets) ? raw.tweets : [])
@@ -633,7 +619,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     });
   })() : [];
 
-  const curSimTotalDays = (currentYear * 365) + (currentMonth * 30) + currentDay;
+  const curSimTotalDays = toRealCalendarDays({ year: currentYear, month: currentMonth, day: currentDay });
   const normalizedYouTubeVideos: YouTubeVideo[] = (Array.isArray(raw.youtubeVideos) ? raw.youtubeVideos : [])
     .filter((v: any) => v && typeof v === 'object')
     .map((rawVideo: any) => {
@@ -654,7 +640,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     ) {
       return v;
     }
-    const upTotalDays = (v.uploadDate.year * 365) + (v.uploadDate.month * 30) + v.uploadDate.day;
+    const upTotalDays = toRealCalendarDays(v.uploadDate);
     const daysSinceUpload = Math.max(0, curSimTotalDays - upTotalDays);
     if (daysSinceUpload < 1) return v;
 
@@ -703,14 +689,13 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     }
 
     if (daysSinceUpload > 1 && song) {
-      let mvMult = 0.55;
-      if (v.directorType === 'A-List') mvMult *= 2.0;
-      else if (v.directorType === 'Indie') mvMult *= 1.3;
-      const day1GrowthFactor = v.directorType === 'Indie'
-        ? (Math.log10(2) / Math.log10(180))
-        : (Math.log10(2) / Math.log10(31));
-      const lifetimeStreamVol = Math.max(Number(song.streams) || 0, Number(song.firstDayStreams) || 0, 100000);
-      const lifetimeEst = Math.max(50000, Math.floor(Math.floor(lifetimeStreamVol * mvMult) * day1GrowthFactor));
+      const curDate = {
+        day: Number(raw.currentDay) || 1,
+        month: Number(raw.currentMonth) || 1,
+        year: Number(raw.currentYear) || 2024,
+      };
+      const lifetimeStreamVol = Math.max(Number(song.streams) || 0, Number(song.firstDayStreams) || 0);
+      const lifetimeEst = computeMusicVideoViews(v, song, 1, curDate, lifetimeStreamVol);
 
       if (!v.debutViews || v.debutViews <= 0) {
         return { ...v, debutViews: timelineEstWithExtra };
@@ -1359,6 +1344,11 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     lastItunesChartRanks: (raw.lastItunesChartRanks && typeof raw.lastItunesChartRanks === 'object') ? raw.lastItunesChartRanks : {},
     stationheadData: raw.stationheadData || undefined,
     mediaAppearances: Array.isArray(raw.mediaAppearances) ? raw.mediaAppearances.filter((x: any) => x && typeof x === 'object') : [],
+    taxLedgerYTD: raw.taxLedgerYTD && typeof raw.taxLedgerYTD === 'object' ? raw.taxLedgerYTD : undefined,
+    unfiledTaxLedger: raw.unfiledTaxLedger && typeof raw.unfiledTaxLedger === 'object' ? raw.unfiledTaxLedger : null,
+    taxHistory: Array.isArray(raw.taxHistory) ? raw.taxHistory.filter((x: any) => x && typeof x === 'object') : [],
+    pendingTaxStatement: raw.pendingTaxStatement && typeof raw.pendingTaxStatement === 'object' ? raw.pendingTaxStatement : null,
+    lastTaxYearFiled: typeof raw.lastTaxYearFiled === 'number' ? raw.lastTaxYearFiled : undefined,
   };
 
   if ((raw as any)._isMinimalFallback === true) {
@@ -1509,11 +1499,27 @@ const App: React.FC = () => {
 
         // Merge IDB slots and local slots per-slot with crash isolation and respect user modifications
         let bestSlots: SaveSlotData[] = idbSlots || localSlots;
+        const idbFailedSlotIds = new Set<number>();
+        if (idbSlots) {
+          for (const iSlot of idbSlots) {
+            if (iSlot && (iSlot as any)._idbLoadFailed) {
+              idbFailedSlotIds.add(iSlot.id);
+            }
+          }
+        }
         if (idbSlots && localSlots) {
           bestSlots = [0, 1, 2].map(id => {
             try {
               const iSlot = idbSlots.find(s => s.id === id);
               const lSlot = localSlots.find(s => s.id === id);
+              const iFailed = Boolean(iSlot && (iSlot as any)._idbLoadFailed);
+              if (iFailed) {
+                // Keep any local preview/save if present, but ALWAYS preserve _idbLoadFailed so autosave never wipes IDB chunks
+                if (lSlot && !lSlot.isEmpty && lSlot.artist) {
+                  return { ...lSlot, _idbLoadFailed: true } as any;
+                }
+                return { id, isEmpty: true, lastPlayed: iSlot?.lastPlayed || null, _idbLoadFailed: true } as any;
+              }
               if (!iSlot || iSlot.isEmpty || !iSlot.artist) return lSlot || { id, isEmpty: true };
               if (!lSlot || lSlot.isEmpty || !lSlot.artist) return iSlot;
               const merged = mergeArtistProfiles(iSlot.artist, lSlot.artist);
@@ -1537,27 +1543,50 @@ const App: React.FC = () => {
             if (existingInMem) return existingInMem;
           }
           const s = bestSlots.find(b => b.id === id) || { id, isEmpty: true };
-          if (s.isEmpty || !s.artist) return { id, isEmpty: true };
+          const sFailed = Boolean((s as any)._idbLoadFailed || idbFailedSlotIds.has(id));
+          if (s.isEmpty || !s.artist) {
+            return sFailed
+              ? ({ id, isEmpty: true, lastPlayed: s.lastPlayed || null, _idbLoadFailed: true } as any)
+              : { id, isEmpty: true };
+          }
           try {
             const valid = ensureValidArtist(s.artist);
-            return {
+            const resultSlot: any = {
               id,
               isEmpty: !valid,
               artist: valid,
               lastPlayed: s.lastPlayed || null
             };
+            if (sFailed) resultSlot._idbLoadFailed = true;
+            return resultSlot as SaveSlotData;
           } catch (slotErr) {
             console.warn(`Startup validation failed for slot ${id}, keeping raw save:`, slotErr);
-            return {
+            const resultSlot: any = {
               id,
               isEmpty: false,
               artist: s.artist,
               lastPlayed: s.lastPlayed || null
             };
+            if (sFailed) resultSlot._idbLoadFailed = true;
+            return resultSlot as SaveSlotData;
           }
         });
 
         if (!isMounted) return;
+
+        // Tell IndexedDB layer these freshly hydrated slots are already persisted on disk so boot doesn't immediately re-write huge saves
+        if (idbSlots) {
+          markSlotsPersistedInIDB(
+            validSlots.filter(vs => {
+              if ((vs as any)._idbLoadFailed) return false;
+              if (vs.artist && (vs.artist as any)._isMinimalFallback) return false;
+              const iSlot = idbSlots.find(i => i.id === vs.id);
+              const lSlot = localSlots.find(l => l.id === vs.id);
+              // Only mark as already persisted if it came from IDB (not upgraded from a fuller localStorage save)
+              return Boolean(iSlot && (iSlot.isEmpty ? vs.isEmpty : (!vs.isEmpty && (!lSlot || lSlot.isEmpty || !lSlot.artist || (lSlot.artist as any)._isMinimalFallback || toRealCalendarDays({ year: iSlot.artist?.currentYear || 0, month: iSlot.artist?.currentMonth || 0, day: iSlot.artist?.currentDay || 0 }) >= toRealCalendarDays({ year: lSlot.artist?.currentYear || 0, month: lSlot.artist?.currentMonth || 0, day: lSlot.artist?.currentDay || 0 })))));
+            })
+          );
+        }
 
         slotsRef.current = validSlots;
         setSlots(validSlots);
@@ -1581,14 +1610,15 @@ const App: React.FC = () => {
           if (targetSlotId !== null) {
             const matchedSlot = validSlots.find(s => s.id === targetSlotId);
             const isMinimalStub = Boolean(matchedSlot?.artist && (matchedSlot.artist as any)._isMinimalFallback);
-            if (matchedSlot && !matchedSlot.isEmpty && matchedSlot.artist && !isMinimalStub) {
+            const isFailedSlot = Boolean(matchedSlot && (matchedSlot as any)._idbLoadFailed);
+            if (matchedSlot && !matchedSlot.isEmpty && matchedSlot.artist && !isMinimalStub && !isFailedSlot) {
               setActiveSlotId(targetSlotId);
               activeSlotIdRef.current = targetSlotId;
               const targetView = idbView || localView || 'HOME';
               if (targetView === 'HOME' || targetView === 'CONTRACT') {
                 setView('HOME');
               }
-            } else if (isMinimalStub) {
+            } else if (isMinimalStub || isFailedSlot) {
               setActiveSlotId(null);
               activeSlotIdRef.current = null;
               setView('SAVES');
@@ -1666,10 +1696,12 @@ const App: React.FC = () => {
   };
 
   const saveLocalSlotsImmediate = async (slotsToSave: SaveSlotData[], forceIDB = false): Promise<boolean> => {
-    // 1. Save full non-fallback slots to IndexedDB (never clobber full IDB data with minimal localStorage stubs)
-    const idbSafeSlots = slotsToSave.filter(s => s.isEmpty || !s.artist || !(s.artist as any)._isMinimalFallback);
-    const hasOnlyFallbacks = idbSafeSlots.length === 0 && slotsToSave.some(s => !s.isEmpty && s.artist);
-    const idbWritePromise = hasOnlyFallbacks
+    // 1. Save full non-fallback, non-failed slots to IndexedDB (never clobber full IDB data with minimal stubs or failed-load placeholders)
+    const idbSafeSlots = slotsToSave.filter(
+      s => !(s as any)?._idbLoadFailed && (s.isEmpty || !s.artist || !(s.artist as any)._isMinimalFallback)
+    );
+    const hasOnlySkipped = idbSafeSlots.length === 0 && slotsToSave.some(s => (s as any)?._idbLoadFailed || (!s.isEmpty && s.artist));
+    const idbWritePromise = hasOnlySkipped
       ? Promise.resolve(false)
       : saveSlotsToIDB(idbSafeSlots, forceIDB).catch(() => false);
 
@@ -1746,12 +1778,12 @@ const App: React.FC = () => {
     } catch {}
   }, [activeFestivalId]);
 
-  // Debounced Local Storage sync (250ms) to ensure instant UI responsiveness during mass clicks
+  // Debounced Local Storage sync (650ms) to avoid overlapping chunked saves during rapid clicks on large careers
   useEffect(() => {
     if (!isStorageReady) return;
     const timer = setTimeout(() => {
       saveLocalSlotsImmediate(slots);
-    }, 250);
+    }, 650);
     return () => clearTimeout(timer);
   }, [slots, isStorageReady]);
 
@@ -1824,6 +1856,9 @@ const App: React.FC = () => {
                 lastPlayed: dbSlot.lastPlayed || null,
               };
               if (!localSlot || localSlot.isEmpty || !localSlot.artist) {
+                if (localSlot && (localSlot as any)._idbLoadFailed && (safeDbSlot.isEmpty || !safeDbSlot.artist)) {
+                  return localSlot;
+                }
                 return safeDbSlot;
               }
               if (safeDbSlot.isEmpty || !safeDbSlot.artist) {
@@ -1859,9 +1894,9 @@ const App: React.FC = () => {
           setSlots(mergedSlots);
           saveLocalSlotsImmediate(mergedSlots);
 
-          // Upload any slots where local had more recent progress
+          // Upload any valid full slots where local had more recent progress
           mergedSlots.forEach(s => {
-            if (!s.isEmpty && s.artist) {
+            if (!s.isEmpty && s.artist && !(s as any)._idbLoadFailed && !(s.artist as any)._isMinimalFallback) {
               saveUserSlot(currentUser.uid, s.id, s).catch(() => {});
             }
           });
@@ -1928,6 +1963,7 @@ const App: React.FC = () => {
         const currentUid = userRef.current?.uid;
         if (!currentUid) return;
         currentSlots.forEach(async (slot) => {
+          if ((slot as any)?._idbLoadFailed || (slot.artist && (slot.artist as any)._isMinimalFallback)) return;
           try {
             await saveUserSlot(currentUid, slot.id, slot);
           } catch (err) {
@@ -1942,6 +1978,7 @@ const App: React.FC = () => {
 
   const handleDeleteSlot = async (slotId: number) => {
     userModifiedSlotsRef.current.add(slotId);
+    clearPersistedRefForSlot(slotId);
     const baseSlots = slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots;
     const updatedSlots = baseSlots.map(slot => 
       slot.id === slotId ? { id: slotId, isEmpty: true } : slot
@@ -2025,8 +2062,8 @@ const App: React.FC = () => {
         const relDate = normalizeGameDate(s.originalReleaseDate) || normalizeGameDate(s.releaseDate);
         let daysOut = 0;
         if (relDate) {
-          const relTotal = (relDate.year * 365) + (relDate.month * 30) + relDate.day;
-          const currentTotal = (currentYear * 365) + (currentMonth * 30) + currentDay;
+          const relTotal = toRealCalendarDays(relDate);
+          const currentTotal = toRealCalendarDays({ year: currentYear, month: currentMonth, day: currentDay });
           daysOut = Math.max(0, currentTotal - relTotal);
         }
 
@@ -2686,8 +2723,8 @@ const App: React.FC = () => {
       
       let daysOut = 0;
       if (relDate) {
-        const relTotal = (relDate.year * 365) + (relDate.month * 30) + relDate.day;
-        const currentTotal = (currentYear * 365) + (currentMonth * 30) + currentDay;
+        const relTotal = toRealCalendarDays(relDate);
+        const currentTotal = toRealCalendarDays({ year: currentYear, month: currentMonth, day: currentDay });
         daysOut = Math.max(0, currentTotal - relTotal);
       }
 
@@ -3102,7 +3139,11 @@ const App: React.FC = () => {
     }
 
     const playerEntries: BillboardEntry[] = (artist.songs || [])
-      .filter(s => s.status === 'Released')
+      .filter(s => {
+        if (s.status !== 'Released') return false;
+        const g = String(s.genre || '').toLowerCase();
+        return g.includes('k-pop') || g.includes('kpop');
+      })
       .map(s => {
         const streams = (s.dailyStreamGains || []).slice(-8, -1).reduce((a, b) => a + b, 0) || (s.dailyStreamGains?.[s.dailyStreamGains.length - 1] || 10000) * 7;
         const hasZombie = (artist.activeBoosts || []).some(b => (b.source || '').includes('Zombie') || (b.source || '').includes('Midnight'));
@@ -3129,16 +3170,11 @@ const App: React.FC = () => {
         };
       });
 
+    // K-Pop songs chart: strictly K-Pop releases only
     const krSongs = getDeduplicatedKoreanSongs();
-    const intlSongs = getDeduplicatedRealSongs();
-    const seenPoolKeys = new Set<string>(krSongs.map(k => `${k.artistName.toLowerCase()}::${k.title.toLowerCase()}`));
-    const circleCombinedPool = [
-      ...krSongs,
-      ...intlSongs.filter(s => !seenPoolKeys.has(`${s.artistName.toLowerCase()}::${s.title.toLowerCase()}`))
-    ];
 
     const weekNumber = Math.floor(dayCount / 7);
-    const rankedCircleSongs = rankCatalogForWeek(circleCombinedPool, {
+    const rankedCircleSongs = rankCatalogForWeek(krSongs, {
       chartKey: 'circle-digital',
       weekNumber,
       limit: 240,
@@ -3193,8 +3229,8 @@ const App: React.FC = () => {
     });
 
     let padIndex = 0;
-    while (finalEntries.length < 200 && padIndex < circleCombinedPool.length) {
-      const comp = circleCombinedPool[padIndex];
+    while (finalEntries.length < 200 && padIndex < krSongs.length) {
+      const comp = krSongs[padIndex];
       padIndex++;
       const padKey = `${comp.artistName.toLowerCase()}::${comp.title.toLowerCase()}`;
       if (usedFinalKeys.has(padKey) || excludedKeys.has(padKey)) continue;
@@ -3250,7 +3286,12 @@ const App: React.FC = () => {
     }
 
     const playerProjects = (artist.songs || [])
-      .filter(s => s.status === 'Released' && s.projectTitle && isAlbumReleased(artist.songs, s.projectTitle, currentYear, currentMonth, currentDay, true))
+      .filter(s => {
+        if (s.status !== 'Released' || !s.projectTitle) return false;
+        const g = String(s.genre || '').toLowerCase();
+        if (!g.includes('k-pop') && !g.includes('kpop')) return false;
+        return isAlbumReleased(artist.songs, s.projectTitle, currentYear, currentMonth, currentDay, true);
+      })
       .reduce((acc, s) => {
         const albumKey = s.projectTitle!;
         const config = artist.koreanPhysicalProjects?.[albumKey];
@@ -3288,16 +3329,11 @@ const App: React.FC = () => {
 
     const playerList = Object.values(playerProjects);
 
+    // K-Pop albums chart: strictly K-Pop albums only
     const krAlbums = getDeduplicatedKoreanAlbums();
-    const intlAlbums = getDeduplicatedRealAlbums();
-    const seenKrAlbumKeys = new Set<string>(krAlbums.map(k => `${k.artistName.toLowerCase()}::${k.title.toLowerCase()}`));
-    const circleCombinedAlbums = [
-      ...krAlbums,
-      ...intlAlbums.filter(a => !seenKrAlbumKeys.has(`${a.artistName.toLowerCase()}::${a.title.toLowerCase()}`))
-    ];
 
     const weekNumber = Math.floor(dayCount / 7);
-    const rankedCircleAlbums = rankCatalogForWeek(circleCombinedAlbums, {
+    const rankedCircleAlbums = rankCatalogForWeek(krAlbums, {
       chartKey: 'circle-album',
       weekNumber,
       limit: 140,
@@ -3350,8 +3386,8 @@ const App: React.FC = () => {
     });
 
     let padIndex = 0;
-    while (finalEntries.length < 100 && padIndex < circleCombinedAlbums.length) {
-      const comp = circleCombinedAlbums[padIndex];
+    while (finalEntries.length < 100 && padIndex < krAlbums.length) {
+      const comp = krAlbums[padIndex];
       padIndex++;
       const padKey = `${comp.artistName.toLowerCase()}::${comp.title.toLowerCase()}`;
       if (usedFinalKeys.has(padKey) || excludedKeys.has(padKey)) continue;
@@ -3399,20 +3435,27 @@ const App: React.FC = () => {
     let baseSlots = slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots;
     let slot = baseSlots.find(s => s.id === id);
 
-    // If slot is still marked minimal fallback (e.g. slow IDB cold open), perform a direct IDB read before proceeding
-    if (slot?.artist && (slot.artist as any)._isMinimalFallback) {
+    // If slot is still marked minimal fallback or transiently failed IDB load, retry a direct IDB read before proceeding
+    if ((slot as any)?._idbLoadFailed || (slot?.artist && (slot.artist as any)._isMinimalFallback)) {
       try {
         const freshIdb = await loadSlotsFromIDB();
         const idbSlot = freshIdb?.find(s => s.id === id);
-        if (idbSlot && !idbSlot.isEmpty && idbSlot.artist && !(idbSlot.artist as any)._isMinimalFallback) {
+        if (
+          idbSlot &&
+          !(idbSlot as any)._idbLoadFailed &&
+          !idbSlot.isEmpty &&
+          idbSlot.artist &&
+          !(idbSlot.artist as any)._isMinimalFallback
+        ) {
           const valid = ensureValidArtist(idbSlot.artist);
           if (valid) {
             const hydratedSlot: SaveSlotData = {
               id,
               isEmpty: false,
               artist: valid,
-              lastPlayed: idbSlot.lastPlayed || slot.lastPlayed || undefined,
+              lastPlayed: idbSlot.lastPlayed || slot?.lastPlayed || undefined,
             };
+            markSlotsPersistedInIDB([hydratedSlot]);
             baseSlots = baseSlots.map(s => (s.id === id ? hydratedSlot : s));
             slotsRef.current = baseSlots;
             setSlots(baseSlots);
@@ -3420,6 +3463,12 @@ const App: React.FC = () => {
           }
         }
       } catch {}
+    }
+
+    if ((slot as any)?._idbLoadFailed) {
+      throw new Error(
+        'Could not finish reading this large save from browser storage. Tap the slot again to retry, or re-import your backup save file (.json / .json.gz).'
+      );
     }
 
     if (slot?.artist && (slot.artist as any)._isMinimalFallback) {
@@ -3438,7 +3487,7 @@ const App: React.FC = () => {
         const artist = slot.artist;
         let needsUpdate = false;
         let updatedArtist = { ...artist };
-        const totalDays = (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay;
+        const totalDays = toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay });
         if (!artist.billboardHistory || artist.billboardHistory.length === 0) {
           updatedArtist.billboardHistory = safeChartList(() => generateBillboardChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay));
           updatedArtist.lastBillboardUpdateDay = totalDays;
@@ -3600,7 +3649,7 @@ const App: React.FC = () => {
         }
       };
 
-      const totalDays = (profile.currentYear * 365) + (profile.currentMonth * 30) + profile.currentDay;
+      const totalDays = toRealCalendarDays({ year: profile.currentYear, month: profile.currentMonth, day: profile.currentDay });
       const history = (profile.billboardHistory && profile.billboardHistory.length > 0) 
         ? profile.billboardHistory 
         : safeChartList(() => generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay));
@@ -3709,13 +3758,15 @@ const App: React.FC = () => {
         achievedMilestones: profile.achievedMilestones || [],
         activeBoosts: profile.activeBoosts || []
       };
+      clearPersistedRefForSlot(id);
       const baseSlots = (slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots);
-      const updatedSlots = baseSlots.map(slot => slot.id === id ? { ...slot, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
+      const updatedSlots = baseSlots.map(slot => slot.id === id ? { id, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
       slotsRef.current = updatedSlots;
       setSlots(updatedSlots);
       let storageWarning: string | undefined;
       try {
-        const savedToIdb = await saveLocalSlotsImmediate(updatedSlots, true);
+        // Persist ONLY the newly imported slot (other unchanged slots are skipped via lastSavedArtistRef)
+        const savedToIdb = await saveLocalSlotsImmediate(updatedSlots, false);
         if (!savedToIdb) {
           storageWarning = 'but browser storage failed to persist this large save. Export a backup copy before closing.';
         }
@@ -3735,7 +3786,7 @@ const App: React.FC = () => {
 
   const handleCreateArtist = (profile: ArtistProfile) => {
     if (activeSlotId === null) return;
-    const totalDays = (profile.currentYear * 365) + (profile.currentMonth * 30) + profile.currentDay;
+    const totalDays = toRealCalendarDays({ year: profile.currentYear, month: profile.currentMonth, day: profile.currentDay });
     const initialChart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay);
     const initialChart200 = generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay);
     const initialAltChart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, Genre.ALTERNATIVE);
@@ -4123,7 +4174,7 @@ const App: React.FC = () => {
         nextYear += 1;
       }
     }
-    const totalDaysElapsed = (nextYear * 365) + (nextMonth * 30) + nextDay;
+    const totalDaysElapsed = toRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay });
     
     let updatedAge = artist.age;
     const isBirthday = (nextMonth === (artist.birthMonth ?? 0) && nextDay === (artist.birthDay ?? 1));
@@ -4409,8 +4460,8 @@ const App: React.FC = () => {
       if (item.status === 'Archived' || item.stock <= 0) return item;
       
       // Calculate days since release
-      const releaseDay = item.releaseDate.day + (item.releaseDate.month * 30) + (item.releaseDate.year * 360);
-      const currentDay = artist.currentDay + (artist.currentMonth * 30) + (artist.currentYear * 360);
+      const releaseDay = toRealCalendarDays(item.releaseDate);
+      const currentDay = toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay });
       const daysSinceRelease = Math.max(0, currentDay - releaseDay);
       
       // Hype decay factor: starts at 1.0, decays over time. 
@@ -4593,8 +4644,8 @@ const App: React.FC = () => {
         if (song.status === 'Scheduled' && song.releaseDate) {
           const projectKey = song.projectTitle || song.title;
           if (!projectsDailyPreSaves.hasOwnProperty(projectKey)) {
-             const relTotal = (song.releaseDate.year * 365) + (song.releaseDate.month * 30) + song.releaseDate.day;
-             const currentTotal = (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay;
+             const relTotal = toRealCalendarDays(song.releaseDate);
+             const currentTotal = toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay });
              const daysUntil = relTotal - currentTotal;
              
              if (daysUntil > 0) {
@@ -4726,7 +4777,7 @@ const App: React.FC = () => {
 
       const relDate = song.originalReleaseDate || song.releaseDate;
       let daysOut = 0;
-      if (relDate) { const relTotal = (relDate.year * 365) + (relDate.month * 30) + relDate.day; daysOut = Math.max(0, (artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay) - relTotal); } 
+      if (relDate) { const relTotal = toRealCalendarDays(relDate); daysOut = Math.max(0, toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay }) - relTotal); } 
       else { daysOut = 30; }
 
       const decayThreshold = isNonSingleAlbumTrack ? 180 : 365;
@@ -4866,83 +4917,38 @@ const App: React.FC = () => {
       }
       organicStreamGain = Math.floor(organicStreamGain * rookiePacingFactor);
       
-      // Evergreen Catalog Status & Guaranteed Non-Decaying Floors:
-      // When songs reach Gold/Platinum certification or cross 50M/100M streams, they lock into "Evergreen Catalog" status.
-      // Evergreen tracks generate consistent, predictable passive revenue and daily streams indefinitely.
-      const songTotalAllStreams = (song.streams || 0) + (song.appleMusicStreams || 0) + (song.youtubeMusicStreams || 0) + (song.amazonMusicStreams || 0);
+      // Dynamic Catalog Streaming Curve (replaces hard permanent flat evergreen floors):
+      // Even 50M/100M/250M/500M/1B+ songs naturally rise, dip, fluctuate day-to-day, and slowly cool over time.
+      const songTotalAllStreams = (song.streams || 0) + (song.appleMusicStreams || 0) + (song.youtubeMusicStreams || 0) + (song.soundCloudStreams || 0);
       const songCertifiedUnits = (song.sales || 0) + (song.itunesSales || 0) + Math.floor(songTotalAllStreams / 1500);
+      const evergreenTierInfo = getSongEvergreenInfo(song);
 
-      const isGoldOr50M = songTotalAllStreams >= 50000000 || songCertifiedUnits >= 500000;
-      const isPlatinumOr100M = songTotalAllStreams >= 100000000 || songCertifiedUnits >= 1000000;
-      const isMultiPlatOr250M = songTotalAllStreams >= 250000000 || songCertifiedUnits >= 2000000;
-      const isDiamondOr1B = songTotalAllStreams >= 1000000000 || songCertifiedUnits >= 10000000;
-
-      let evergreenFloor = 0;
-      let evergreenPassiveRoyalties = 0;
-      let evergreenTier: 'Diamond' | 'Multi-Platinum' | 'Platinum' | 'Gold' | null = null;
-
-      if (isDiamondOr1B) {
-        evergreenFloor = 550000;
-        evergreenPassiveRoyalties = 2200;
-        evergreenTier = 'Diamond';
-      } else if (isMultiPlatOr250M) {
-        evergreenFloor = songTotalAllStreams >= 500000000 ? 320000 : 190000;
-        evergreenPassiveRoyalties = songTotalAllStreams >= 500000000 ? 1280 : 760;
-        evergreenTier = 'Multi-Platinum';
-      } else if (isPlatinumOr100M) {
-        evergreenFloor = 95000;
-        evergreenPassiveRoyalties = 380;
-        evergreenTier = 'Platinum';
-      } else if (isGoldOr50M) {
-        evergreenFloor = 42000;
-        evergreenPassiveRoyalties = 168;
-        evergreenTier = 'Gold';
-      }
-
+      // No double-counted flat passive royalty cash; songs earn real streaming royalties from actual streams.
+      const evergreenPassiveRoyalties = 0;
       dailyEvergreenRoyaltiesTotal += evergreenPassiveRoyalties;
 
-      // During Hiatus Mode: Zero promotional decay penalty!
+      // During Hiatus Mode: gentler decay penalty, without freezing daily numbers flat
       if (artist.inHiatus) {
         organicDecay = Math.max(0.85, organicDecay);
-        organicStreamGain = Math.max(organicStreamGain, (effectiveActiveAudience * 0.0028) * 0.95);
+        organicStreamGain = Math.max(organicStreamGain, Math.floor((effectiveActiveAudience * 0.0022) * (0.85 + Math.random() * 0.30)));
       }
 
-      // User requested specific floors for massive hits:
-      const totalStreams = song.streams || 0;
-      let userCatalogFloor = 0;
+      const dynamicCatalogPull = computeDynamicCatalogStreams({
+        songId: song.id,
+        spotifyStreams: song.streams || 0,
+        allStreams: songTotalAllStreams,
+        certifiedUnits: songCertifiedUnits,
+        daysOld: daysOut,
+        currentDayNumber: toRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay }),
+        dayOfWeek: dayOfWeekOfNextDay,
+        artistInHiatus: Boolean(artist.inHiatus),
+        hasActiveEraBuzz: (artist.activeBoosts || []).length > 0,
+      });
 
-      if (totalStreams >= 2000000000) {
-        userCatalogFloor = 550000;
-      } else if (totalStreams >= 1500000000) {
-        userCatalogFloor = 450000;
-      } else if (totalStreams >= 1000000000) {
-        userCatalogFloor = 350000;
-      } else if (totalStreams >= 500000000) {
-        userCatalogFloor = 250000;
-      } else if (totalStreams >= 450000000) {
-        userCatalogFloor = 225000;
-      } else if (totalStreams >= 400000000) {
-        userCatalogFloor = 200000;
-      } else if (totalStreams >= 375000000) {
-        userCatalogFloor = 185000;
-      } else if (totalStreams >= 350000000) {
-        userCatalogFloor = 175000;
-      } else if (totalStreams >= 310000000) {
-        userCatalogFloor = 150000;
-      } else if (totalStreams >= 300000000) {
-        userCatalogFloor = 145000;
-      } else if (totalStreams >= 225000000) {
-        userCatalogFloor = 85000;
-      } else if (totalStreams >= 200000000) {
-        userCatalogFloor = 75000;
-      } else if (totalStreams >= 150000000) {
-        userCatalogFloor = 55000;
-      } else if (totalStreams >= 100000000) {
-        userCatalogFloor = 35000;
+      if (dynamicCatalogPull > organicStreamGain) {
+        // Blend smoothly toward dynamic oscillating catalog pull rather than locking to a fixed floor
+        organicStreamGain = Math.floor(organicStreamGain * 0.25 + dynamicCatalogPull * 0.75);
       }
-      
-      userCatalogFloor = Math.max(userCatalogFloor, evergreenFloor);
-      organicStreamGain = Math.max(organicStreamGain, userCatalogFloor);
 
       let songMultiplier = dailyStreamMultiplier;
 
@@ -5052,8 +5058,8 @@ const App: React.FC = () => {
         
         if (isPostReleaseSingle) {
           const prDate = song.postReleaseSingleDate!;
-          const prTotal = (prDate.year * 365) + (prDate.month * 30) + prDate.day;
-          const currentTotal = (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay;
+          const prTotal = toRealCalendarDays(prDate);
+          const currentTotal = toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay });
           if (currentTotal >= prTotal && currentTotal <= prTotal + 30) {
             // Give a bigger boost to post-release singles to simulate the push
             baseAddedStreams = Math.floor(baseAddedStreams * 1.50);
@@ -5255,34 +5261,9 @@ const App: React.FC = () => {
         finalAddedAmazon = 0;
       }
 
-      // FILM SOUNDTRACK & SYNC OPPORTUNITIES: SLEEPER HIT MULTIPLIER & VIRAL SURGE
-      let syncSleeperRemaining = song.sleeperHitDaysRemaining || 0;
-      let activeSync = song.syncPlacement;
-      if (activeSync && syncSleeperRemaining > 0) {
-        const mult = activeSync.sleeperHitMultiplier || 4.2;
-        // Organic sync boost from cinema trailer, Netflix audience, or gaming soundtrack rotation
-        const baseSurge = activeSync.mediaType === 'Blockbuster Movie Trailer'
-          ? Math.floor(420000 + Math.random() * 450000)
-          : activeSync.mediaType === 'Video Game Soundtrack'
-          ? Math.floor(360000 + Math.random() * 400000)
-          : Math.floor(320000 + Math.random() * 380000);
-        
-        finalAddedStreams = Math.floor(finalAddedStreams * mult) + baseSurge;
-        finalAddedAppleMusic = Math.floor(finalAddedAppleMusic * mult) + Math.floor(baseSurge * 0.45);
-        finalAddedAmazon = Math.floor(finalAddedAmazon * mult) + Math.floor(baseSurge * 0.16);
-        finalAddedYoutube = Math.floor(finalAddedYoutube * mult) + Math.floor(baseSurge * 0.28);
-        finalAddedSoundCloud = Math.floor(finalAddedSoundCloud * mult) + Math.floor(baseSurge * 0.06);
-
-        syncSleeperRemaining--;
-        const dailyEarned = Math.floor((finalAddedStreams * 0.004) * (activeSync.royaltyRate / 100));
-        activeSync = {
-          ...activeSync,
-          sleeperDaysRemaining: syncSleeperRemaining,
-          dailyStreams: finalAddedStreams,
-          totalRoyaltyEarned: (activeSync.totalRoyaltyEarned || 0) + dailyEarned,
-          sleeperStatus: syncSleeperRemaining > 15 ? 'Active Viral Run' : 'Catalog Staple'
-        };
-      }
+      // Sync placements removed from the game
+      const syncSleeperRemaining = 0;
+      const activeSync = undefined;
 
       // Realistic Streaming Cap:
       // Impossible to do 20 million daily streams and really hard to even do 10 million.
@@ -5449,14 +5430,14 @@ const App: React.FC = () => {
         viralSpikeDaysRemaining: undefined,
         viralPostSpikeCatalogMultiplier: undefined,
         syncPlacement: activeSync,
-        isSleeperHit: Boolean(activeSync && syncSleeperRemaining > 0),
+        isSleeperHit: false,
         sleeperHitDaysRemaining: syncSleeperRemaining,
         sleeperHitOriginYear: song.sleeperHitOriginYear || (song.releaseDate?.year || artist.currentYear),
-        isEvergreen: isGoldOr50M,
-        evergreenTier: evergreenTier || undefined,
-        evergreenUnlockedDay: song.evergreenUnlockedDay || (isGoldOr50M ? totalDaysElapsed : undefined),
-        evergreenDailyStreamFloor: evergreenFloor,
-        evergreenDailyPassiveRoyalties: evergreenPassiveRoyalties
+        isEvergreen: evergreenTierInfo.isEvergreen,
+        evergreenTier: evergreenTierInfo.tier || undefined,
+        evergreenUnlockedDay: song.evergreenUnlockedDay || (evergreenTierInfo.isEvergreen ? totalDaysElapsed : undefined),
+        evergreenDailyStreamFloor: 0,
+        evergreenDailyPassiveRoyalties: 0
       };
     });
 
@@ -6127,8 +6108,8 @@ const App: React.FC = () => {
         if (linkedProject && (linkedProject.status === 'Scheduled' || linkedProject.status === 'Released')) {
           const relDate = linkedProject.releaseDate || linkedProject.originalReleaseDate;
           if (relDate) {
-            const relTotal = (relDate.year * 365) + (relDate.month * 30) + relDate.day;
-            const currentTotal = (nextYear * 365) + (nextMonth * 30) + nextDay;
+            const relTotal = toRealCalendarDays(relDate);
+            const currentTotal = toRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay });
             const daysUntil = relTotal - currentTotal;
             
             // Post if the album is not fully out yet (daysUntil > 0)
@@ -6280,31 +6261,7 @@ const App: React.FC = () => {
         const usStreamStr = streamsRegion >= 1000000000 ? `${(streamsRegion/1000000000).toFixed(3)} billion` : streamsRegion >= 1000000 ? `${(streamsRegion/1000000).toFixed(3)} million` : `${(streamsRegion/1000).toFixed(0)}k`;
         const ukStreamStr = ukStreamsToday >= 1000000 ? `${(ukStreamsToday/1000000).toFixed(3)} million` : `${(ukStreamsToday/1000).toFixed(0)}k`;
 
-        // 2. Film/Game Sync Sleeper Hit Re-Entry Alert (re-entering the Global charts months after release)
-        if (song.syncPlacement && gRankToday && (!gRankYesterday || gRankYesterday > 100 || !song.syncPlacement.reEnteredChart)) {
-          if (!song.syncPlacement.reEnteredChart) {
-            song.syncPlacement.reEnteredChart = true;
-            song.syncPlacement.chartReEntryPeak = gRankToday;
-            const cdLikes = Math.floor(artist.stats.followers / 15 + 32000);
-            updatedTweets.unshift({
-              id: `cd-sync-sleeper-${song.id}-${totalDaysElapsed}`,
-              authorHandle: 'chartdata',
-              authorName: 'chart data',
-              authorAvatar: CHART_DATA_AVATAR,
-              content: `🚨 SLEEPER HIT: “${song.title}” by ${songArtistLabel} has re-entered the Daily Top Songs Global chart at #${gRankToday} (${streamStr} streams) following its viral sync in ${song.syncPlacement.projectTitle} (${song.syncPlacement.studioOrPublisher})!`,
-              timestamp: 'Just now',
-              likes: cdLikes,
-              retweets: Math.floor(cdLikes / 4),
-              replies: Math.floor(cdLikes / 10),
-              views: cdLikes * 35,
-              isVerified: true,
-              headerMedia: songHeaderMedia,
-              media: song.originalCoverArt || song.coverArt,
-              memberId: songMemberId
-            });
-            addNotification('Global Sleeper Hit Re-Entry!', `"${song.title}" re-entered the Global charts at #${gRankToday} thanks to ${song.syncPlacement.projectTitle}!`, 'Chart');
-          }
-        }
+        // Sync sleeper hit re-entry notifications removed with sync feature
 
         // 3. Biggest Gainer / Peak Update on Global
         if (gRankToday && gRankYesterday && gRankYesterday > gRankToday) {
@@ -6554,8 +6511,8 @@ const App: React.FC = () => {
         if (gRankToday || usRankToday || ukRankToday) {
           const statsHandle = `stats${(artist.name || 'artist').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
           const statsName = `${artist.name} Charts`;
-          const releaseDay = song.releaseDate ? (song.releaseDate.year * 365 + song.releaseDate.month * 30 + song.releaseDate.day) : 0;
-          const currentSimDay = artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
+          const releaseDay = song.releaseDate ? toRealCalendarDays(song.releaseDate) : 0;
+          const currentSimDay = toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay });
           const daysSinceRelease = releaseDay > 0 ? Math.max(1, currentSimDay - releaseDay + 1) : Math.max(1, song.dailyStreamGains?.length || 1);
           const isDebutDay = daysSinceRelease === 1 || (!gRankYesterday && !usRankYesterday && !ukRankYesterday);
 
@@ -7130,7 +7087,7 @@ const App: React.FC = () => {
     // =========================================================================
     // APPLE MUSIC TRACKING, CITY CHARTS & CHART DATA DEBUT TWEETS
     // =========================================================================
-    const amCurrentSeedDay = (nextYear * 365) + (nextMonth * 30) + nextDay;
+    const amCurrentSeedDay = toRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay });
     const appleMusicSongsToday = generateAppleMusicChartData({
       artist: { ...artist, songs: processedSongs },
       chartType: 'songs',
@@ -7145,56 +7102,7 @@ const App: React.FC = () => {
       seedDay: amCurrentSeedDay
     });
 
-    // 1. Apple Music City Charts #1 Unlocks
-    APPLE_MUSIC_CITIES.forEach(city => {
-      const cityChart = generateAppleMusicChartData({
-        artist: { ...artist, songs: processedSongs },
-        chartType: 'city',
-        cityId: city.id,
-        seedDay: amCurrentSeedDay
-      });
-      const topSongEntry = cityChart[0];
-      if (topSongEntry && topSongEntry.isPlayer) {
-        const matchingSong = processedSongs.find(s => `player-am-song-${s.id}` === topSongEntry.id || s.title === topSongEntry.title);
-        if (matchingSong) {
-          if (!matchingSong.appleMusicCityPeaks) matchingSong.appleMusicCityPeaks = {};
-          matchingSong.appleMusicCityPeaks[city.name] = 1;
-
-          const alreadyUnlocked = (artist.unlockedAppleMusicCities || []).includes(city.name);
-          if (!alreadyUnlocked) {
-            if (!artist.unlockedAppleMusicCities) artist.unlockedAppleMusicCities = [];
-            artist.unlockedAppleMusicCities.push(city.name);
-
-            const songMemberId = getMemberIdForSong(matchingSong.title) || matchingSong.memberId;
-            const songMember = (artist.groupMembers || []).find(m => m.id === songMemberId || m.name === matchingSong.artistName);
-            const songArtistLabel = songMember ? songMember.name : (matchingSong.artistName || artist.name);
-            const cdLikes = Math.floor(artist.stats.followers / 20 + 24000);
-
-            updatedTweets.unshift({
-              id: `cd-am-city-no1-${city.id}-${matchingSong.id}-${totalDaysElapsed}`,
-              authorHandle: 'chartdata',
-              authorName: 'chart data',
-              authorAvatar: CHART_DATA_AVATAR,
-              content: `🚨 “${matchingSong.title}” by ${songArtistLabel} officially reaches #1 on the Apple Music ${city.name} City Chart for the first time (${city.headline}).`,
-              timestamp: 'Just now',
-              likes: cdLikes,
-              retweets: Math.floor(cdLikes / 4),
-              replies: Math.floor(cdLikes / 12),
-              views: cdLikes * 30,
-              isVerified: true,
-              media: [matchingSong.originalCoverArt || matchingSong.coverArt || artist.profilePic, APPLE_MUSIC_TWEET_LOGO].filter(Boolean) as string[],
-              memberId: songMemberId
-            });
-
-            addNotification(
-              'Apple Music City #1 Milestone!',
-              `“${matchingSong.title}” hit #1 on the Apple Music ${city.name} City Chart! Local radio rotation & tour ticket demand in ${city.name} have surged!`,
-              'Chart'
-            );
-          }
-        }
-      }
-    });
+    // Apple Music City Charts removed (Global, USA, UK, Canada + Genre charts only)
 
     // 2. Apple Music Songs Debut & Milestone Tweets (Debut position, highest debut, lowest debut, first time on it, simultaneous count)
     tracksOnFirstDay.forEach(song => {
@@ -8079,10 +7987,10 @@ const App: React.FC = () => {
       }
     });
 
-    const albumProjects: Record<string, { streams: number, appleMusicStreams: number, amazonMusicStreams: number, youtubeMusicStreams: number, sales: number, cover: string | null }> = {};
-    processedSongs.forEach(song => { if (song.status === 'Released' && (song.releaseType === ReleaseType.EP || song.releaseType === ReleaseType.ALBUM || song.releaseType === ReleaseType.DELUXE || song.releaseType === ReleaseType.RE_UP || song.releaseType === ReleaseType.MIXTAPE || song.releaseType === ReleaseType.LIVE_ALBUM || song.releaseType === ReleaseType.COMPILATION || song.releaseType === ReleaseType.COLLAB_ALBUM)) { const key = song.projectTitle?.replace(' (Deluxe)', '')?.replace(' (Re-Up)', '') || "Unknown"; if (!albumProjects[key]) albumProjects[key] = { streams: 0, appleMusicStreams: 0, amazonMusicStreams: 0, youtubeMusicStreams: 0, sales: 0, cover: song.coverArt }; albumProjects[key].streams += song.streams; albumProjects[key].appleMusicStreams += (song.appleMusicStreams || 0); albumProjects[key].amazonMusicStreams += (song.amazonMusicStreams || 0); albumProjects[key].youtubeMusicStreams += (song.youtubeMusicStreams || 0); albumProjects[key].sales += song.sales; } });
+    const albumProjects: Record<string, { streams: number, appleMusicStreams: number, amazonMusicStreams: number, youtubeMusicStreams: number, sales: number, cover: string | null, songs: Song[] }> = {};
+    processedSongs.forEach(song => { if (song.status === 'Released' && (song.releaseType === ReleaseType.EP || song.releaseType === ReleaseType.ALBUM || song.releaseType === ReleaseType.DELUXE || song.releaseType === ReleaseType.RE_UP || song.releaseType === ReleaseType.MIXTAPE || song.releaseType === ReleaseType.LIVE_ALBUM || song.releaseType === ReleaseType.COMPILATION || song.releaseType === ReleaseType.COLLAB_ALBUM)) { const key = song.projectTitle?.replace(' (Deluxe)', '')?.replace(' (Re-Up)', '') || "Unknown"; if (!albumProjects[key]) albumProjects[key] = { streams: 0, appleMusicStreams: 0, amazonMusicStreams: 0, youtubeMusicStreams: 0, sales: 0, cover: song.coverArt, songs: [] }; albumProjects[key].streams += song.streams; albumProjects[key].appleMusicStreams += (song.appleMusicStreams || 0); albumProjects[key].amazonMusicStreams += (song.amazonMusicStreams || 0); albumProjects[key].youtubeMusicStreams += (song.youtubeMusicStreams || 0); albumProjects[key].sales += song.sales; albumProjects[key].songs.push(song); } });
     Object.entries(albumProjects).forEach(([title, data]) => { 
-      const units = data.sales + Math.floor((data.streams + data.appleMusicStreams + data.amazonMusicStreams + data.youtubeMusicStreams) / 3000); 
+      const units = getRIAAAlbumUnits(data.songs); 
       const thresholds = [500000, 1000000, 2000000, 5000000, 10000000]; 
       thresholds.forEach(t => { 
         const mId = `riaa-album-${title}-${t}`; 
@@ -8094,14 +8002,14 @@ const App: React.FC = () => {
         } 
       }); 
 
-      // BPI (UK) Album Certifications: 200k Silver, 400k Gold, 600k Platinum
-      const ukAlbumUnits = Math.floor(data.sales * 0.14) + Math.floor((data.streams + data.appleMusicStreams + data.amazonMusicStreams + data.youtubeMusicStreams) * 0.14 / 1500);
-      const bpiAlbumThresholds = [200000, 400000, 600000, 1200000];
+      // BPI (UK) Album Certifications: 60k Silver, 100k Gold, 300k Platinum
+      const ukAlbumUnits = getBPIAlbumUnits(data.songs);
+      const bpiAlbumThresholds = [60000, 100000, 300000, 600000, 900000];
       bpiAlbumThresholds.forEach(t => {
         const mId = `bpi-album-${title}-${t}`;
         if (ukAlbumUnits >= t && !milestones.includes(mId)) {
           newAchievedMilestones.push(mId);
-          const label = t >= 1200000 ? `${t/600000}x Platinum` : t >= 600000 ? 'Platinum' : t >= 400000 ? 'Gold' : 'Silver';
+          const label = t >= 600000 ? `${t/300000}x Platinum` : t >= 300000 ? 'Platinum' : t >= 100000 ? 'Gold' : 'Silver';
           const cdLikes = Math.floor(ukAlbumUnits / 800 + 600);
           updatedTweets.unshift({ id: `cd-bpi-album-${mId}`, authorHandle: 'chartdata', authorName: 'chart data', authorAvatar: CHART_DATA_AVATAR, content: `BRIT Certified: ${getArtistLabelForAlbum(title)}, "${title}" (Album) is now certified ${label} in the UK.`, timestamp: 'Just now', likes: cdLikes, retweets: Math.floor(cdLikes / 8), replies: Math.floor(cdLikes / 30), views: cdLikes * 20, isVerified: true, media: data.cover, headerMedia: artist.profilePic });
         }
@@ -8213,10 +8121,7 @@ const App: React.FC = () => {
         ? songMember.headerPic
         : ((artist.headerPic && artist.headerPic !== artist.profilePic) ? artist.headerPic : DEFAULT_ARTIST_BANNER);
       const totalStreams = song.streams;
-      const totalAppleMusicStreams = song.appleMusicStreams || 0;
-      const totalAmazonMusicStreams = song.amazonMusicStreams || 0;
-      const totalYoutubeMusicStreams = song.youtubeMusicStreams || 0;
-      const units = song.sales + Math.floor((totalStreams + totalAppleMusicStreams + totalAmazonMusicStreams + totalYoutubeMusicStreams) / 3000);
+      const units = getRIAASingleUnits(song);
       const songCover = song.originalCoverArt || song.coverArt || getSongCoverArt(song);
       const artistHandle = (song.isPlayerFeature && song.primaryArtist) ? songArtistHandle : (songArtistName || '').replace(/\s+/g, '');
       const daysTaken = Math.max(1, (song.dailyStreamGains || []).length);
@@ -8338,7 +8243,7 @@ const App: React.FC = () => {
       });
 
       // BPI (UK) Single Certifications: 200k Silver, 400k Gold, 600k Platinum, 1.2M 2x Platinum
-      const ukSingleUnits = Math.floor((song.sales + (song.itunesSales || 0)) * 0.14) + Math.floor(totalStreams * 0.14 / 1500);
+      const ukSingleUnits = getBPISingleUnits(song);
       const bpiSingleThresholds = [200000, 400000, 600000, 1200000, 1800000];
       bpiSingleThresholds.forEach(t => {
         const mId = `bpi-single-${song.id}-${t}`;
@@ -9398,26 +9303,9 @@ const App: React.FC = () => {
       effectiveBrandPassive = Math.floor(brandPassiveIncome * (1 - updatedContract.brandDealCutPercentage));
     }
 
-    // COVER LICENSING PASSIVE INCOME
-    let coverLicensingPassiveIncome = 0;
-    const yearsSinceRefusal = artist.heldOutElvis ? Math.max(0, artist.currentYear - (artist.elvisRefusalYear || artist.currentYear)) : 0;
-    const publishingMultiplier = artist.heldOutElvis ? Math.pow(2, Math.floor(yearsSinceRefusal / 10) + 1) : 1.0;
-
-    const updatedLicensedSongs = (artist.licensedSongs || []).map(licensed => {
-      if (licensed.status === 'active') {
-        const dailyStreamsFluctuated = Math.floor(licensed.dailyStreams * (0.9 + Math.random() * 0.2));
-        const dailyCoverRoyalty = (dailyStreamsFluctuated * 0.005) * (licensed.royaltyRate / 100);
-        const dailyCoverSales = Math.floor(dailyStreamsFluctuated / 150);
-        const dailySalesRoyalty = (dailyCoverSales * 1.29) * (licensed.royaltyRate / 100);
-        const earnedToday = (dailyCoverRoyalty + dailySalesRoyalty) * publishingMultiplier;
-        coverLicensingPassiveIncome += earnedToday;
-        return {
-          ...licensed,
-          totalEarned: (licensed.totalEarned || 0) + earnedToday
-        };
-      }
-      return licensed;
-    });
+    // Cover licensing & publishing buyouts removed from the game
+    const coverLicensingPassiveIncome = 0;
+    const updatedLicensedSongs = artist.licensedSongs || [];
 
     const dailyRevenue = streamingRevenue + effectiveMerchRevenue + effectiveTourRevenue + effectiveBrandPassive + snapchatRevenueToday + coverLicensingPassiveIncome;
     newMoney += dailyRevenue;
@@ -9436,17 +9324,11 @@ const App: React.FC = () => {
       const rookieSocialPacing = isIndieRookieArtist ? 0.55 : 1.0;
 
       newFollowers += Math.floor(streamFollowerGain * rookieSocialPacing); 
-      newYoutubeSubs += Math.floor((totalDailyActiveStreams / 14000) * rookieSocialPacing); 
       newInstagramFollowers += Math.floor((totalDailyActiveStreams / 12000) * rookieSocialPacing);
       newTwitterFollowers += Math.floor((totalDailyActiveStreams / 30000) * rookieSocialPacing); // Core stans
       newTiktokFollowers += Math.floor((totalDailyActiveStreams / 36000) * rookieSocialPacing); // Viral discovery
       // Growth for snapchat too from general fame
       newSnapchatFollowers += Math.floor((totalDailyActiveStreams / 15000) * rookieSocialPacing);
-    }
-
-    // Growth from having videos
-    if (artist.youtubeVideos.length > 0) {
-      newYoutubeSubs += Math.floor(artist.youtubeVideos.length * (Math.random() * 5 + 2));
     }
 
     // 4. Tour Simulation
@@ -11159,6 +11041,9 @@ const App: React.FC = () => {
       return num.toLocaleString();
     };
 
+    const nextDateObj = { day: nextDay, month: nextMonth, year: nextYear };
+    let dailyNewVideoViewsTotal = 0;
+
     const updatedYouTubeVideos = (artist.youtubeVideos || []).map(video => {
       const song = processedSongs.find(s => s.id === video.songId) || artist.songs.find(s => s.id === video.songId);
       const songSlug = (song?.title || "video").toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -11168,83 +11053,56 @@ const App: React.FC = () => {
       const ytHeaderMedia = ytSongMember ? (ytSongMember.avatar || artist.profilePic) : artist.profilePic;
       const coverArt = video.thumbnail || song?.coverArt || ytHeaderMedia;
       
-      const curTotal = (nextYear * 365) + (nextMonth * 30) + nextDay;
-      const upTotal = (video.uploadDate.year * 365) + (video.uploadDate.month * 30) + video.uploadDate.day;
+      const curTotal = toRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay });
+      const upTotal = toRealCalendarDays(video.uploadDate);
       const daysSinceUpload = Math.max(0, curTotal - upTotal);
 
-      // Estimate current views using the game formula
-      let currentViews = video.views || 0;
+      // Compute current views using the shared realistic YouTube formula
+      const prevViews = Math.max(0, video.views || 0);
+      const mvForSong = (artist.youtubeVideos || []).find(v => v.songId === video.songId && v.type === "Official Music Video");
+      const effectiveMvForChild = mvForSong
+        ? {
+            ...mvForSong,
+            views: Math.max(
+              mvForSong.views || 0,
+              computeYouTubeVideoViews(mvForSong, artist, song, undefined, nextDateObj)
+            ),
+          }
+        : undefined;
+
+      const currentViews = computeYouTubeVideoViews(
+        video,
+        artist,
+        song,
+        effectiveMvForChild,
+        nextDateObj
+      );
+      const updatedViews = Math.max(prevViews, currentViews);
+      dailyNewVideoViewsTotal += Math.max(0, updatedViews - prevViews);
+
       let fullDayDebutViews = video.debutViews;
 
       if (video.type === "Official Music Video") {
-        const streams = song?.streams || 100000;
-        let mvMult = 0.55;
-        if (video.directorType === "A-List") mvMult *= 2.0;
-        else if (video.directorType === "Indie") mvMult *= 1.3;
-        const totalPotential = Math.max(50000, Math.floor(streams * mvMult));
-        const growthFactor = video.directorType === "Indie"
-          ? Math.min(1.2, Math.log10(daysSinceUpload + 1) / Math.log10(180))
-          : Math.min(1.0, Math.log10(daysSinceUpload + 1) / Math.log10(31));
-        currentViews = Math.floor(totalPotential * growthFactor);
-
-        // Calculate official full-day (24-hour) debut views after the first full day
-        const day1GrowthFactor = video.directorType === "Indie"
-          ? (Math.log10(2) / Math.log10(180))
-          : (Math.log10(2) / Math.log10(31));
-        const streamVolume = Math.max(
-          song?.streams || 0,
-          song?.firstDayStreams || 0,
-          song?.dailyStreamGains?.[0] || 0,
-          100000
-        );
-        const day1Potential = Math.max(50000, Math.floor(streamVolume * mvMult));
-        const real24hViews = Math.floor(day1Potential * day1GrowthFactor);
+        const real24hViews = computeMvDay1Views(video, song, nextDateObj, true);
 
         if (daysSinceUpload === 1) {
-          // Exactly 1 full day has passed: lock in the real 24-hour debut views once
+          // Exactly 1 full day has passed: lock in the real 24-hour debut views once (no 50K minimum)
           fullDayDebutViews = (video.debutViews && video.debutViews > 0)
             ? video.debutViews
-            : Math.max(currentViews, real24hViews, 50000);
+            : Math.max(updatedViews, real24hViews);
         } else if (daysSinceUpload > 1) {
           // Never overwrite already-locked debutViews with later lifetime song.streams!
-          if (video.debutViews && video.debutViews > 0) {
-            fullDayDebutViews = video.debutViews;
-          } else {
-            const gains = Array.isArray(song?.dailyStreamGains) ? song.dailyStreamGains : [];
-            const totalGains = gains.reduce((a, b) => a + b, 0);
-            const baselineStreams = Math.max(0, (song?.streams || 0) - totalGains);
-            let streamsAtMvDay1 = song?.streams || 0;
-            if (gains.length > 0) {
-              const relTotal = song?.releaseDate
-                ? (song.releaseDate.year * 365) + (song.releaseDate.month * 30) + song.releaseDate.day
-                : upTotal;
-              const gainsCountAtMvDay1 = Math.max(1, (upTotal + 1) - relTotal + 1);
-              if (gains.length > gainsCountAtMvDay1) {
-                streamsAtMvDay1 = baselineStreams + gains.slice(0, gainsCountAtMvDay1).reduce((a, b) => a + b, 0);
-              }
-            }
-            const mvDay1Volume = Math.max(streamsAtMvDay1, song?.firstDayStreams || 0, gains[0] || 0, 100000);
-            fullDayDebutViews = Math.max(50000, Math.floor(Math.max(50000, Math.floor(mvDay1Volume * mvMult)) * day1GrowthFactor));
-          }
+          fullDayDebutViews = (video.debutViews && video.debutViews > 0)
+            ? video.debutViews
+            : real24hViews;
         } else {
           fullDayDebutViews = undefined;
         }
-      } else if (video.type === "Choreography Version") {
-        const mv = (artist.youtubeVideos || []).find(v => v.songId === video.songId && v.type === "Official Music Video");
-        const mvViews = mv ? mv.views || Math.floor((song?.streams || 100000) * 0.55) : Math.floor((song?.streams || 100000) * 0.55);
-        const totalPotential = Math.max(35000, Math.floor(mvViews * 0.58));
-        const growthFactor = Math.min(1.0, Math.log10(daysSinceUpload + 1) / Math.log10(45));
-        currentViews = Math.floor(totalPotential * growthFactor);
-      } else if (video.type === "Performance Video") {
-        const streams = song?.streams || 100000;
-        const totalPotential = Math.max(30000, Math.floor(streams * 0.34));
-        const growthFactor = Math.min(1.0, Math.log10(daysSinceUpload + 1) / Math.log10(38));
-        currentViews = Math.floor(totalPotential * growthFactor);
       }
 
       // Official Music Video 24-Hour Debut Post (after a full day: when video comes out and the next day)
       if (video.type === "Official Music Video" && daysSinceUpload >= 1 && daysSinceUpload <= 3) {
-        const mvDebutViews = fullDayDebutViews || Math.max(video.debutViews || 0, currentViews, 50000);
+        const mvDebutViews = fullDayDebutViews || Math.max(video.debutViews || 0, updatedViews);
         const tweetId = `pb-yt-mv-24h-${video.id}`;
         const cdTweetId = `cd-yt-mv-debut-${video.id}`;
         const alreadyTweeted = updatedTweets.some(t => t.id === tweetId || t.id === cdTweetId) || 
@@ -11408,13 +11266,31 @@ const App: React.FC = () => {
 
       return {
         ...video,
-        views: Math.max(video.views || 0, currentViews),
+        views: updatedViews,
         debutViews: fullDayDebutViews || video.debutViews
       };
     });
 
+    // Realistic daily YouTube subscriber gain tied to actual new video views + modest stream discovery
+    const totalDailyActiveStreamsForYt =
+      dailyStreamsTotal +
+      dailyAppleMusicStreamsTotal +
+      dailyAmazonMusicStreamsTotal +
+      dailyYoutubeMusicStreamsTotal;
+    const isIndieRookieForYt =
+      (!artist.contract || artist.contract.labelName === 'Independent') &&
+      (artist.stats.followers || 0) < 150000;
+    const ytSubGainToday = computeDailyYoutubeSubGain({
+      dailyNewVideoViews: dailyNewVideoViewsTotal,
+      dailyYoutubeMusicStreams: dailyYoutubeMusicStreamsTotal,
+      totalDailyActiveStreams: totalDailyActiveStreamsForYt,
+      currentSubs: newYoutubeSubs || 0,
+      rookieSocialPacing: isIndieRookieForYt ? 0.55 : 1.0,
+    });
+    newYoutubeSubs = Math.max(0, (newYoutubeSubs || 0) + ytSubGainToday);
+
     // 4. Channel Subscriber Milestones (1M, 5M, 10M, 20M, 50M, 100M)
-    const ytSubs = artist.stats.youtubeSubscribers || 0;
+    const ytSubs = newYoutubeSubs || 0;
     const subMilestones = [
       { value: 100000000, label: "100M" },
       { value: 50000000, label: "50M" },
@@ -11460,45 +11336,11 @@ const App: React.FC = () => {
         }
 
         const song = processedSongs.find(s => s.id === video.songId) || artist.songs.find(s => s.id === video.songId);
-        let videoMultiplier = 0.55;
-        if (video.directorType === 'A-List') {
-          videoMultiplier *= 2.0;
-        } else if (video.directorType === 'Indie') {
-          videoMultiplier *= 1.3;
-        }
-
-        const gains = Array.isArray(song?.dailyStreamGains) ? song.dailyStreamGains : [];
-        const totalGains = gains.reduce((a, b) => a + b, 0);
-        const baselineStreams = Math.max(0, (song?.streams || 0) - totalGains);
-        let streamsAtMvDay1 = song?.streams || 0;
-        if (gains.length > 0 && video.uploadDate) {
-          const upTotal = (video.uploadDate.year * 365) + (video.uploadDate.month * 30) + video.uploadDate.day;
-          const relTotal = song?.releaseDate
-            ? (song.releaseDate.year * 365) + (song.releaseDate.month * 30) + song.releaseDate.day
-            : upTotal;
-          const gainsCountAtMvDay1 = Math.max(1, (upTotal + 1) - relTotal + 1);
-          if (gains.length > gainsCountAtMvDay1) {
-            streamsAtMvDay1 = baselineStreams + gains.slice(0, gainsCountAtMvDay1).reduce((a, b) => a + b, 0);
-          }
-        }
-
-        const streamVolume = Math.max(
-          streamsAtMvDay1,
-          song?.firstDayStreams || 0,
-          gains[0] || 0,
-          100000
-        );
-        const totalPotentialViews = Math.max(50000, Math.floor(streamVolume * videoMultiplier));
-        const growthFactor = video.directorType === 'Indie'
-          ? (Math.log10(2) / Math.log10(180))
-          : (Math.log10(2) / Math.log10(31));
-
-        const calculatedDay1Views = Math.floor(totalPotentialViews * growthFactor);
-        return Math.max(calculatedDay1Views, 50000);
+        return computeMvDay1Views(video, song, nextDateObj, true);
       };
 
       const isGroup = Boolean(artist.groupMembers && artist.groupMembers.length > 0);
-      const curTotalDays = (nextYear * 365) + (nextMonth * 30) + nextDay;
+      const curTotalDays = toRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay });
 
       const processMVDebutList = (mvs: YouTubeVideo[], entityName: string, entityAvatar: string | null, entityMemberId?: string) => {
         if (mvs.length === 0) return;
@@ -11520,7 +11362,7 @@ const App: React.FC = () => {
           const alreadyRecorded = (artist.achievedMilestones || []).includes(milestoneKey) || newAchievedMilestones.includes(milestoneKey);
           if (alreadyRecorded) return false;
 
-          const upTotalDays = (item.video.uploadDate.year * 365) + (item.video.uploadDate.month * 30) + item.video.uploadDate.day;
+          const upTotalDays = toRealCalendarDays(item.video.uploadDate);
           const daysSince = Math.max(0, curTotalDays - upTotalDays);
           return daysSince >= 1 && daysSince <= 3;
         });
@@ -11636,7 +11478,7 @@ const App: React.FC = () => {
           if (s.status !== 'Released' || !s.releaseDate) return false;
           const isAlbum = s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.DELUXE || s.releaseType === ReleaseType.LIVE_ALBUM || s.releaseType === ReleaseType.COMPILATION || s.releaseType === ReleaseType.COLLAB_ALBUM;
           if (!isAlbum) return false;
-          const relTotal = (s.releaseDate.year * 365) + (s.releaseDate.month * 30) + s.releaseDate.day;
+          const relTotal = toRealCalendarDays(s.releaseDate);
           const daysSinceRelease = totalDaysElapsed - relTotal;
           return daysSinceRelease >= 0 && daysSinceRelease < 6;
         })
@@ -11651,7 +11493,7 @@ const App: React.FC = () => {
         if (!hasTweetedMidweek) {
           // Calculate days out
           const relDate = recentlyReleasedProject.releaseDate!;
-          const relTotal = (relDate.year * 365) + (relDate.month * 30) + relDate.day;
+          const relTotal = toRealCalendarDays(relDate);
           const daysOut = Math.max(1, totalDaysElapsed - relTotal);
 
           // Sum USA streams & pure sales for the album project
@@ -11926,7 +11768,7 @@ const App: React.FC = () => {
       // Calculate days since release
       let daysSinceRelease = 999;
       if (song.releaseDate) {
-        const relTotal = (song.releaseDate.year * 365) + (song.releaseDate.month * 30) + song.releaseDate.day;
+        const relTotal = toRealCalendarDays(song.releaseDate);
         daysSinceRelease = totalDaysElapsed - relTotal;
       }
 
@@ -12124,8 +11966,8 @@ const App: React.FC = () => {
         }
       }
 
-      // 4. RIAA / Certification Milestone
-      const totalUnits = (song.sales || 0) + (song.itunesSales || 0) + Math.floor((song.streams || 0) / 150);
+      // 4. RIAA / Certification Milestone (unified with riaaUtils.ts)
+      const totalUnits = getRIAASingleUnits(song);
       const certMilestones = [
         { threshold: 10000000, label: "DIAMOND", unitsText: "10,000,000" },
         { threshold: 5000000, label: "5x PLATINUM", unitsText: "5,000,000" },
@@ -12139,7 +11981,8 @@ const App: React.FC = () => {
       for (const cert of certMilestones) {
         if (totalUnits >= cert.threshold) {
           const certTweetId = `cd-riaa-${cert.label.toLowerCase().replace(/\s+/g, '')}-${song.id}`;
-          if (!updatedTweets.some(t => t.id === certTweetId) && !(artist.tweets || []).some(t => t.id === certTweetId) && !(newAchievedMilestones || []).includes(certTweetId)) {
+          const unifiedMilestoneId = `riaa-${song.id}-${cert.threshold}`;
+          if (!updatedTweets.some(t => t.id === certTweetId) && !(artist.tweets || []).some(t => t.id === certTweetId) && !(newAchievedMilestones || []).includes(certTweetId) && !milestones.includes(unifiedMilestoneId)) {
             newAchievedMilestones.push(certTweetId);
             const likes = Math.floor(totalUnits / 120 + 3000);
             updatedTweets.unshift({
@@ -12357,223 +12200,7 @@ const App: React.FC = () => {
       );
     }
 
-    if (artist.songs && artist.songs.length > 0) {
-      // 1. Elvis Clause Buyout Demands (approx 5% chance per day, only 1 pending at a time)
-      const hasPendingElvisDemand = updatedEmails.some(e => e.type === 'elvis_demand' && e.offer?.status === 'pending');
-      if (!hasPendingElvisDemand && Math.random() < 0.05) {
-        const eligibleSongs = (artist.songs || []).filter(s => s.status === 'Released' || s.status === 'Recorded');
-        if (eligibleSongs.length > 0) {
-          const randomSong = eligibleSongs[Math.floor(Math.random() * eligibleSongs.length)];
-          const legendaryArtists = [
-            { name: 'Colonel Parker (for Elvis Presley)', avatar: '👑', bio: 'The legendary manager of the King of Rock \'n\' Roll.' },
-            { name: 'Apex Pictures Music Supervisor', avatar: '🎬', bio: 'Head of music licensing for massive Hollywood blockbuster movies.' },
-            { name: 'Legacy Publishing Executive', avatar: '👔', bio: 'Senior Chairman of Legacy Song Acquisitions.' }
-          ];
-          const demandSource = legendaryArtists[Math.floor(Math.random() * legendaryArtists.length)];
-          const isElvis = demandSource.name.includes('Parker');
-          
-          let minFee = 500000;
-          let maxFee = 1500000;
-          if (artist.stats.followers > 10000000) {
-            minFee = 2000000;
-            maxFee = 5000000;
-          } else if (artist.stats.followers > 1000000) {
-            minFee = 1000000;
-            maxFee = 2500000;
-          }
-          const upfrontFee = Math.floor(minFee + Math.random() * (maxFee - minFee));
-          const subject = isElvis 
-            ? `URGENT DEMAND: 50% Rights Purchase for Elvis Presley Cover of "${randomSong.title}"` 
-            : `OFFER: Blockbuster Film Ending Placement for "${randomSong.title}" (50% Publishing Buyout)`;
-
-          const content = isElvis
-            ? `Dear ${artist.name},\n\nI represent Elvis Presley. He has heard your track "${randomSong.title}" and is absolutely desperate to record a massive studio cover version of it. It is guaranteed to be a worldwide hit.\n\nUnder our strict, non-negotiable policy for any songwriter we cover: you must sell us exactly 50% of your publishing and songwriting rights for this song.\n\n- Upfront Publishing Purchase Fee: $${upfrontFee.toLocaleString()}\n- Your Remaining Songwriting Royalty Rate: 15% (Normally 30%, but halved due to our 50% buyout)\n\nLet me be frank: if you refuse to sign this agreement, we will ensure our powerful networks limit the streaming push of your track on the radio and playlists for the next 30 days. But if you accept, we will pay you $${upfrontFee.toLocaleString()} immediately and Elvis will make your song legendary.\n\nChoose wisely.\n\nBest regards,\nColonel Parker`
-            : `Dear ${artist.name},\n\nWe are currently in production on a $200 million Hollywood blockbuster movie. Our director wants to use your song "${randomSong.title}" for the climactic end-credits sequence. It will expose your work to hundreds of millions of viewers globally.\n\nHere is our final offer: we will buy 50% of your publishing and songwriting rights for this track in perpetuity for an upfront payment of $${upfrontFee.toLocaleString()}.\n\n- Upfront Buyout Fee: $${upfrontFee.toLocaleString()}\n- Your Remaining Songwriting Royalty Rate: 15% (Instead of 30%)\n\nIf you decline, we will select another song, and our affiliate playlist curators will scale back active curation on your track for 30 days to avoid competing with our film campaign. If you sign, the $${upfrontFee.toLocaleString()} is yours immediately.\n\nSincerely,\n${demandSource.name}`;
-
-          const elvisDemandEmail: Email = {
-            id: `elvis-demand-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-            sender: demandSource.name,
-            senderAvatar: demandSource.avatar,
-            subject: subject,
-            content: content,
-            dateStr: `${MONTHS[nextMonth]} ${nextDay}, ${nextYear}`,
-            isRead: false,
-            type: 'elvis_demand',
-            offer: {
-              id: `elvis-offer-det-${Date.now()}`,
-              songId: randomSong.id,
-              songTitle: randomSong.title,
-              coveringArtist: isElvis ? 'Elvis Presley' : 'Blockbuster Movie Soundtrack',
-              coveringArtistGenre: isElvis ? 'Classic Rock' : 'Soundtrack',
-              coveringArtistPopularity: 99,
-              upfrontFee: upfrontFee,
-              royaltyRate: 15,
-              status: 'pending'
-            },
-            timestamp: Date.now()
-          };
-          updatedEmails.unshift(elvisDemandEmail);
-          addNotification('Publishing Demand Received', `A legacy buyer is demanding 50% of your rights for "${randomSong.title}"!`, 'System');
-        }
-      }
-
-      // 2. Standard Cover Proposals (12% chance)
-      else if (Math.random() < 0.12) {
-        const eligibleSongs = (artist.songs || []).filter(s => s.status === 'Released' || s.status === 'Recorded');
-        if (eligibleSongs.length > 0) {
-          const randomSong = eligibleSongs[Math.floor(Math.random() * eligibleSongs.length)];
-          const coveringArtist = COVERING_ARTISTS[Math.floor(Math.random() * COVERING_ARTISTS.length)];
-          
-          let minFee = 50000;
-          let maxFee = 150000;
-          if (artist.stats.followers > 10000000) {
-            minFee = 500000;
-            maxFee = 1500000;
-          } else if (artist.stats.followers > 1000000) {
-            minFee = 150000;
-            maxFee = 500000;
-          }
-          
-          const upfrontFee = Math.floor(minFee + Math.random() * (maxFee - minFee));
-          const royaltyRate = Math.floor(20 + Math.random() * 21); // 20% to 40%
-          
-          const newOfferEmail: Email = {
-            id: `offer-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-            sender: `${coveringArtist.name} (via Management)`,
-            senderAvatar: coveringArtist.avatar,
-            subject: `STUDIO COVER PROPOSAL: "${randomSong.title}"`,
-            content: `Dear ${artist.name},\n\nI hope you are having an outstanding week!\n\nI've been going through your songwriting catalog and am deeply inspired by "${randomSong.title}". The melodies and emotional layers of this track are absolute genius.\n\nUnder your Dolly-level publishing model, I know you hold absolute copyright ownership. I completely respect that and would love to enter an exclusive studio cover licensing agreement under these terms:\n\n- Upfront Publishing License Fee: $${upfrontFee.toLocaleString()}\n- Songwriting Royalty Rate: ${royaltyRate}%\n\nI am confident our version will get massive global rotation, leading to significant passive dividends for your catalog worth. Let's make this happen!\n\nWarm regards,\n${coveringArtist.name}\n${coveringArtist.bio}`,
-            dateStr: `${MONTHS[nextMonth]} ${nextDay}, ${nextYear}`,
-            isRead: false,
-            type: 'licensing_offer',
-            offer: {
-              id: `offer-det-${Date.now()}`,
-              songId: randomSong.id,
-              songTitle: randomSong.title,
-              coveringArtist: coveringArtist.name,
-              coveringArtistGenre: coveringArtist.genre,
-              coveringArtistPopularity: coveringArtist.popularity,
-              upfrontFee: upfrontFee,
-              royaltyRate: royaltyRate,
-              status: 'pending'
-            },
-            timestamp: Date.now()
-          };
-          
-          updatedEmails.unshift(newOfferEmail);
-          addNotification('New Publishing Inquiry', `Superstar ${coveringArtist.name} wants to cover your song "${randomSong.title}"!`, 'System');
-        }
-      }
-
-      // 3. Film Soundtrack & Sync Licensing Opportunities (Movie Trailer, Netflix series, Video Game)
-      else if (Math.random() < 0.20) { // 20% chance every simulated day
-        const hasPendingSyncOffer = updatedEmails.some(e => e.type === 'sync_offer' && e.syncOffer?.status === 'pending');
-        const eligibleSongs = (processedSongs || []).filter(s => s.status === 'Released');
-        
-        if (!hasPendingSyncOffer && eligibleSongs.length > 0) {
-          // Select candidate song - can pick older released tracks to spark sleeper hits
-          const targetSong = eligibleSongs[Math.floor(Math.random() * eligibleSongs.length)];
-
-          const SYNC_OPPORTUNITIES_POOL = [
-            {
-              mediaType: 'Blockbuster Movie Trailer' as const,
-              projectTitle: 'Dune: Awakening (Official Theatrical Trailer)',
-              studioOrPublisher: 'Warner Bros. Pictures & Legendary',
-              studioLogo: '🎬',
-              description: 'License the master rights for the worldwide teaser trailer premiering across IMAX theaters and prime-time broadcast. Movie trailer syncs generate tremendous global buzz, Shazam spikes, and massive chart surges.',
-              baseFee: 320000,
-              royaltyRate: 25,
-              audienceReach: '45,000,000+ Theatrical & YouTube Views'
-            },
-            {
-              mediaType: 'Blockbuster Movie Trailer' as const,
-              projectTitle: 'The Batman: Echoes (Official Teaser)',
-              studioOrPublisher: 'Warner Bros. Pictures & DC Studios',
-              studioLogo: '🦇',
-              description: 'Featured as the climactic needle-drop in the worldwide marketing campaign. Trailer syncs turn deep album cuts into explosive sleeper hits.',
-              baseFee: 280000,
-              royaltyRate: 22,
-              audienceReach: '60,000,000+ Trailer Impressions'
-            },
-            {
-              mediaType: 'Summer Netflix Romance Series' as const,
-              projectTitle: 'The Summer We Met in Amalfi (Season 2 Finale)',
-              studioOrPublisher: 'Netflix Originals',
-              studioLogo: '🍿',
-              description: 'The definitive slow-burn emotional climax of Season 2. Netflix teen/romance series are famous for catapulting back-catalog songs to #1 on Spotify Global and TikTok viral loops.',
-              baseFee: 190000,
-              royaltyRate: 35,
-              audienceReach: '28,000,000 Global Netflix Households'
-            },
-            {
-              mediaType: 'Summer Netflix Romance Series' as const,
-              projectTitle: 'Heartstrings: London Nights (Episode 6)',
-              studioOrPublisher: 'Netflix Originals',
-              studioLogo: '🍷',
-              description: 'Key emotional montage during the rain-drenched lovers reunion. Streamers and Gen Z viewers are already pre-saving the soundtrack.',
-              baseFee: 160000,
-              royaltyRate: 30,
-              audienceReach: '22,000,000 Global Viewers'
-            },
-            {
-              mediaType: 'Video Game Soundtrack' as const,
-              projectTitle: 'EA Sports FC 26 (Official Worldwide In-Game Soundtrack)',
-              studioOrPublisher: 'EA Sports',
-              studioLogo: '⚽',
-              description: 'Securing a coveted spot on the EA FC soundtrack guarantees perpetual daily radio spins from tens of millions of gamers worldwide, creating a bulletproof multi-month sleeper hit.',
-              baseFee: 240000,
-              royaltyRate: 28,
-              audienceReach: '35,000,000 Active Players Worldwide'
-            },
-            {
-              mediaType: 'Video Game Soundtrack' as const,
-              projectTitle: 'Grand Theft Auto VI: Radio Los Santos Heavy Rotation',
-              studioOrPublisher: 'Rockstar Games',
-              studioLogo: '🎮',
-              description: 'Placed on primary in-car radio rotation in Vice City. GTA radio placements have historically reignited songs to re-enter global streaming charts years after release.',
-              baseFee: 450000,
-              royaltyRate: 32,
-              audienceReach: '80,000,000+ Gamers Worldwide'
-            }
-          ];
-
-          const chosenOpportunity = SYNC_OPPORTUNITIES_POOL[Math.floor(Math.random() * SYNC_OPPORTUNITIES_POOL.length)];
-          const popularityBoost = Math.max(1, (artist.stats.followers || 100000) / 1000000);
-          const upfrontFee = Math.floor(chosenOpportunity.baseFee * (0.85 + Math.random() * 0.4) * Math.min(3, popularityBoost));
-
-          const syncOffer: SyncOffer = {
-            id: `sync-offer-${Date.now()}`,
-            songId: targetSong.id,
-            songTitle: targetSong.title,
-            mediaType: chosenOpportunity.mediaType,
-            projectTitle: chosenOpportunity.projectTitle,
-            studioOrPublisher: chosenOpportunity.studioOrPublisher,
-            studioLogo: chosenOpportunity.studioLogo,
-            upfrontFee: upfrontFee,
-            royaltyRate: chosenOpportunity.royaltyRate,
-            audienceReach: chosenOpportunity.audienceReach,
-            status: 'pending',
-            description: chosenOpportunity.description
-          };
-
-          const newSyncOfferEmail: Email = {
-            id: `sync-email-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-            sender: `${chosenOpportunity.studioOrPublisher} (Music Supervision)`,
-            senderAvatar: chosenOpportunity.studioLogo,
-            subject: `SYNC LICENSING OFFER: "${targetSong.title}" for ${chosenOpportunity.projectTitle}`,
-            content: `Dear ${artist.name},\n\nThe Music Supervision & Licensing Department at ${chosenOpportunity.studioOrPublisher} has selected your song "${targetSong.title}" for an exclusive sync placement in ${chosenOpportunity.projectTitle}.\n\nSync Details:\n- Media Type: ${chosenOpportunity.mediaType}\n- Project: ${chosenOpportunity.projectTitle}\n- Guaranteed Upfront Master & Sync License: $${upfrontFee.toLocaleString()}\n- Ongoing Publishing/Master Royalty: ${chosenOpportunity.royaltyRate}%\n- Estimated Global Reach: ${chosenOpportunity.audienceReach}\n\n${chosenOpportunity.description}\n\nLicensing songs for high-profile visual media creates explosive sleeper hits that re-enter the Spotify Global and Billboard charts months or even years after release. We are prepared to execute paperwork immediately upon your confirmation.\n\nWarm regards,\nMusic Supervision Group\n${chosenOpportunity.studioOrPublisher}`,
-            dateStr: `${MONTHS[nextMonth]} ${nextDay}, ${nextYear}`,
-            isRead: false,
-            type: 'sync_offer',
-            syncOffer: syncOffer,
-            timestamp: Date.now()
-          };
-
-          updatedEmails.unshift(newSyncOfferEmail);
-          addNotification('New Sync Opportunity!', `${chosenOpportunity.studioOrPublisher} wants "${targetSong.title}" for ${chosenOpportunity.projectTitle}!`, 'System');
-        }
-      }
-    }
+    // Licensing, Sync, and Studio Cover emails removed from the game
 
     // Morgan Wallen Direct Supporting Act Invitation
     // "he ask only country artist to open for him and you need at least 1 song and if you do the tour chart data post his touring poster and ur profile pic saying how ur opening for him and you only get asked to 1x and he ask after you released a song and its a full 10 months old."
@@ -12589,11 +12216,11 @@ const App: React.FC = () => {
     const releasedList = (processedSongs || []).filter(s => s.status === 'Released');
 
     if (!morganWallenOfferReceived && isCountry && releasedList.length >= 1) {
-      const nextTotalDaysSim = (nextYear * 365) + (nextMonth * 30) + nextDay;
+      const nextTotalDaysSim = toRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay });
       const hasTenMonthOldSong = releasedList.some(s => {
         if (!s.releaseDate) return false;
-        const songDays = (s.releaseDate.year * 365) + (s.releaseDate.month * 30) + s.releaseDate.day;
-        return (nextTotalDaysSim - songDays) >= 300; // 300 days = 10 full months
+        const songDays = toRealCalendarDays(s.releaseDate);
+        return (nextTotalDaysSim - songDays) >= 304; // ~10 real calendar months
       });
 
       if (hasTenMonthOldSong) {
@@ -12661,14 +12288,8 @@ const App: React.FC = () => {
     let updatedHollywoodHistory = artist.hollywoodHistory ? [...artist.hollywoodHistory] : [];
     let finalSongs = [...processedSongs];
 
-    // Update active sync deals to reflect daily stream gains and viral sleeper status
-    let updatedActiveSyncDeals = (artist.activeSyncDeals || []).map(deal => {
-      const match = finalSongs.find(s => s.id === deal.songId);
-      if (match && match.syncPlacement) {
-        return match.syncPlacement;
-      }
-      return deal;
-    });
+    // Active sync deals removed from the game
+    const updatedActiveSyncDeals: SyncPlacement[] = [];
 
     if (updatedActiveFilmShoot) {
       updatedActiveFilmShoot.daysRemaining -= 1;
@@ -13062,6 +12683,7 @@ const App: React.FC = () => {
     let updatedFestivalHistory = [...(artist.festivalHistory || [])];
     let updatedCountryPopularity = artist.countryPopularity ? { ...artist.countryPopularity } : undefined;
     let festivalPrestigeBonus = 0;
+    let festivalPayoutToday = 0;
     const festivalYouTubeVideos: YouTubeVideo[] = [];
 
     const dueFestivals = updatedBookedFestivals.filter(
@@ -13072,6 +12694,7 @@ const App: React.FC = () => {
       for (const bookedFest of dueFestivals) {
         const result = executeBookedFestivalDay(artist, bookedFest, nextDay, nextMonth, nextYear);
         newMoney += result.payout;
+        festivalPayoutToday += result.payout;
         newFollowers += result.followerGain;
         festivalPrestigeBonus += result.prestigeGain;
 
@@ -13141,8 +12764,71 @@ const App: React.FC = () => {
       updatedEmails = awardOfferSync.emails;
     }
 
+    // =========================================================================
+    // ANNUAL REAL-WORLD TAXES (Accumulate YTD, rollover Jan 1, file Apr 15)
+    // =========================================================================
+    let updatedTaxLedgerYTD = artist.taxLedgerYTD && artist.taxLedgerYTD.year === artist.currentYear
+      ? { ...artist.taxLedgerYTD }
+      : createEmptyTaxLedger(artist.currentYear);
+    let updatedUnfiledTaxLedger = artist.unfiledTaxLedger ? { ...artist.unfiledTaxLedger } : null;
+    let updatedTaxHistory = [...(artist.taxHistory || [])];
+    let updatedPendingTaxStatement = artist.pendingTaxStatement || null;
+    let updatedLastTaxYearFiled = artist.lastTaxYearFiled;
+
+    // Accumulate today's taxable career earnings
+    updatedTaxLedgerYTD.streaming += Math.max(0, Math.floor(streamingRevenue || 0));
+    updatedTaxLedgerYTD.touring += Math.max(0, Math.floor((effectiveTourRevenue || 0) + (festivalPayoutToday || 0)));
+    updatedTaxLedgerYTD.merch += Math.max(0, Math.floor(effectiveMerchRevenue || 0));
+    updatedTaxLedgerYTD.brandDeals += Math.max(0, Math.floor(effectiveBrandPassive || 0));
+    updatedTaxLedgerYTD.licensing += Math.max(0, Math.floor(coverLicensingPassiveIncome || 0));
+    updatedTaxLedgerYTD.films += Math.max(0, Math.floor(concertFilmRevenueToday || 0));
+
+    // Rollover on Jan 1 to close out the completed tax year
+    if (nextYear > artist.currentYear) {
+      if (getLedgerGrossIncome(updatedTaxLedgerYTD) >= 1000) {
+        updatedUnfiledTaxLedger = updatedTaxLedgerYTD;
+        addNotification(
+          'Tax Forms Ready',
+          `Your ${artist.currentYear} tax documents are ready. Taxes will be filed and deducted on April 15.`,
+          'System'
+        );
+      }
+      updatedTaxLedgerYTD = createEmptyTaxLedger(nextYear);
+    }
+
+    // File & deduct automatically on Tax Day (April 15) or first day after April 15 if unfiled
+    const isTaxDayOrPast = (nextMonth > 3) || (nextMonth === 3 && nextDay >= 15);
+    if (
+      isTaxDayOrPast &&
+      updatedUnfiledTaxLedger &&
+      updatedLastTaxYearFiled !== updatedUnfiledTaxLedger.year &&
+      getLedgerGrossIncome(updatedUnfiledTaxLedger) >= 1000
+    ) {
+      const balanceBeforeTax = Math.floor(newMoney + concertFilmRevenueToday);
+      const statement = calculateAnnualTaxStatement({
+        ledger: updatedUnfiledTaxLedger,
+        filedDate: { day: nextDay, month: nextMonth, year: nextYear },
+        balanceBefore: balanceBeforeTax,
+      });
+      newMoney -= statement.totalTax;
+      updatedPendingTaxStatement = statement;
+      updatedTaxHistory = [statement, ...updatedTaxHistory].slice(0, 20);
+      updatedLastTaxYearFiled = statement.taxYear;
+      updatedUnfiledTaxLedger = null;
+      addNotification(
+        'Taxes Deducted',
+        `$${statement.totalTax.toLocaleString()} (${statement.effectiveTaxRate.toFixed(1)}%) was deducted for your ${statement.taxYear} taxes.`,
+        'System'
+      );
+    }
+
     const updatedProfile: ArtistProfile = {
       ...artist,
+      taxLedgerYTD: updatedTaxLedgerYTD,
+      unfiledTaxLedger: updatedUnfiledTaxLedger,
+      taxHistory: updatedTaxHistory,
+      pendingTaxStatement: updatedPendingTaxStatement,
+      lastTaxYearFiled: updatedLastTaxYearFiled,
       inHiatus: updatedInHiatus,
       hiatusDaysRemaining: updatedHiatusDaysRemaining,
       hiatusTotalDays: artist.hiatusTotalDays,
@@ -13300,7 +12986,7 @@ const App: React.FC = () => {
       hiatusDaysRemaining: 0,
       energy: 100,
       vocalHealth: 100,
-      lastHiatusReturnDay: (currentArtist.currentYear * 365) + (currentArtist.currentMonth * 30) + currentArtist.currentDay,
+      lastHiatusReturnDay: toRealCalendarDays({ year: currentArtist.currentYear, month: currentArtist.currentMonth, day: currentArtist.currentDay }),
       stats: {
         ...currentArtist.stats,
         satisfaction: 100
@@ -13423,6 +13109,20 @@ const App: React.FC = () => {
           </div>
         )}
       </main>
+
+      {/* Annual Tax Day Pop-Up Statement */}
+      {view === 'HOME' && currentArtist?.pendingTaxStatement && (
+        <TaxStatementModal
+          statement={currentArtist.pendingTaxStatement}
+          artistName={currentArtist.name}
+          onAcknowledge={() =>
+            handleUpdateArtist({
+              ...currentArtist,
+              pendingTaxStatement: null,
+            })
+          }
+        />
+      )}
 
       {/* Notification Toasts */}
       <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 pointer-events-none w-[calc(100%-24px)] max-w-[400px]">

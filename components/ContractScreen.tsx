@@ -55,8 +55,8 @@ const ContractScreen: React.FC<ContractScreenProps> = ({ artist, onSign }) => {
               <li className="flex items-start">
                 <span className="text-emerald-500 mr-2.5 mt-0.5 text-base">✓</span>
                 <div>
-                  <span className="font-black text-white block text-xs uppercase tracking-wide">Guaranteed Spotify 'Today's Top Hits' Placement</span>
-                  <span className="text-[11px] text-zinc-400 font-medium">Your debut single will be pushed to the top of the biggest playlist in the world.</span>
+                  <span className="font-black text-white block text-xs uppercase tracking-wide">20% Off Editorial Playlist Submissions</span>
+                  <span className="text-[11px] text-zinc-400 font-medium">Skip indie follower/stream gates and save 20% on every playlist pitch.</span>
                 </div>
               </li>
               <li className="flex items-start">

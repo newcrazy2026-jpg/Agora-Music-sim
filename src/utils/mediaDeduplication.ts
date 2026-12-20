@@ -69,6 +69,12 @@ function isMediaString(val: unknown, key?: string): boolean {
 
 export interface DeduplicateOptions {
   mutateInPlace?: boolean;
+  /**
+   * Non-mutating structural sharing mode: reuses untouched objects/arrays and only
+   * shallow-clones containers along paths where a string is replaced with a #img_X pointer.
+   * Dramatically lowers RAM usage and CPU time when saving large profiles to IndexedDB.
+   */
+  copyOnWrite?: boolean;
 }
 
 function safeDeepClone<T>(input: T): T {
@@ -107,6 +113,7 @@ function safeDeepClone<T>(input: T): T {
  * Deduplicates all image assets across an ArtistProfile.
  * Returns a profile with pointers and the attached _mediaMap dictionary.
  * Pass { mutateInPlace: true } when the caller already owns an isolated clone (such as inside a Web Worker).
+ * Pass { copyOnWrite: true } for low-memory read-only serialization (e.g. IndexedDB saves).
  */
 export function deduplicateProfileImages(
   profile: any,
@@ -120,25 +127,9 @@ export function deduplicateProfileImages(
     return { profile, mediaMap: {}, stats: { uniqueImages: 0, replacedPointers: 0, estimatedBytesSaved: 0 } };
   }
 
-  let workingCopy: any;
-  if (options?.mutateInPlace) {
-    workingCopy = profile;
-  } else {
-    // Deep clone working copy to ensure the active React state is never mutated
-    try {
-      workingCopy = structuredClone(profile);
-    } catch {
-      try {
-        workingCopy = safeDeepClone(profile);
-      } catch {
-        workingCopy = JSON.parse(JSON.stringify(profile));
-      }
-    }
-  }
-
   const existingMap =
-    (workingCopy._mediaMap && typeof workingCopy._mediaMap === 'object' ? workingCopy._mediaMap : null) ||
-    (workingCopy.__mediaMap && typeof workingCopy.__mediaMap === 'object' ? workingCopy.__mediaMap : null);
+    (profile._mediaMap && typeof profile._mediaMap === 'object' ? profile._mediaMap : null) ||
+    (profile.__mediaMap && typeof profile.__mediaMap === 'object' ? profile.__mediaMap : null);
 
   const imageToId = new Map<string, string>();
   const mediaMap: Record<string, string> = existingMap ? { ...existingMap } : {};
@@ -173,6 +164,124 @@ export function deduplicateProfileImages(
     }
     return pointer;
   };
+
+  if (options?.copyOnWrite && !options?.mutateInPlace) {
+    const activeSet = new Set<object>();
+    const memo = new WeakMap<object, { node: any; changed: boolean }>();
+
+    const walk = (node: any, parentKey?: string): { node: any; changed: boolean } => {
+      if (node === null || typeof node !== 'object') {
+        if (typeof node === 'string' && isMediaString(node, parentKey)) {
+          return { node: getOrAssignPointer(node), changed: true };
+        }
+        return { node, changed: false };
+      }
+
+      if (typeof window !== 'undefined' && (node instanceof HTMLElement || node === window || node === document)) {
+        return { node: undefined, changed: true };
+      }
+
+      if (node instanceof Date) {
+        return { node, changed: false };
+      }
+
+      const cached = memo.get(node);
+      if (cached) return cached;
+
+      if (activeSet.has(node)) {
+        return { node: undefined, changed: true };
+      }
+
+      activeSet.add(node);
+      try {
+        if (Array.isArray(node)) {
+          let cloned: any[] | null = null;
+          for (let i = 0; i < node.length; i++) {
+            const val = node[i];
+            if (typeof val === 'string') {
+              if (isMediaString(val, parentKey)) {
+                if (!cloned) cloned = node.slice();
+                cloned[i] = getOrAssignPointer(val);
+              }
+            } else if (val && typeof val === 'object') {
+              const res = walk(val, parentKey);
+              if (res.changed) {
+                if (!cloned) cloned = node.slice();
+                cloned[i] = res.node;
+              }
+            }
+          }
+          const result = cloned ? { node: cloned, changed: true } : { node, changed: false };
+          memo.set(node, result);
+          return result;
+        } else {
+          const keys = Object.keys(node);
+          let cloned: Record<string, any> | null = null;
+          for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (k === '_mediaMap' || k === '__mediaMap') continue;
+            const val = node[k];
+            if (typeof val === 'string') {
+              if (isMediaString(val, k)) {
+                if (!cloned) cloned = { ...node };
+                cloned[k] = getOrAssignPointer(val);
+              }
+            } else if (val && typeof val === 'object') {
+              const res = walk(val, k);
+              if (res.changed) {
+                if (!cloned) cloned = { ...node };
+                cloned[k] = res.node;
+              }
+            }
+          }
+          const result = cloned ? { node: cloned, changed: true } : { node, changed: false };
+          memo.set(node, result);
+          return result;
+        }
+      } finally {
+        activeSet.delete(node);
+      }
+    };
+
+    const walked = walk(profile);
+    const hasMedia = counter > 0 || Object.keys(mediaMap).length > 0;
+    let outProfile = walked.node;
+    if (hasMedia || profile.__mediaMap) {
+      outProfile = walked.changed ? outProfile : { ...profile };
+      if (hasMedia) {
+        outProfile._mediaMap = mediaMap;
+      }
+      if (outProfile.__mediaMap) {
+        delete outProfile.__mediaMap;
+      }
+    }
+
+    return {
+      profile: outProfile,
+      mediaMap,
+      stats: {
+        uniqueImages: counter,
+        replacedPointers: replacedCount,
+        estimatedBytesSaved: savedBytes
+      }
+    };
+  }
+
+  let workingCopy: any;
+  if (options?.mutateInPlace) {
+    workingCopy = profile;
+  } else {
+    // Deep clone working copy to ensure the active React state is never mutated
+    try {
+      workingCopy = structuredClone(profile);
+    } catch {
+      try {
+        workingCopy = safeDeepClone(profile);
+      } catch {
+        workingCopy = JSON.parse(JSON.stringify(profile));
+      }
+    }
+  }
 
   // Stack-based traversal to safely handle deeply nested structures without recursion limits
   const stack: { obj: any; parentKey?: string }[] = [{ obj: workingCopy }];

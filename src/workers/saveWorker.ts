@@ -37,10 +37,12 @@ self.onmessage = async (event: MessageEvent) => {
       if (!blob) {
         throw new Error('Missing save file blob');
       }
-      const jsonText = await decompressBlob(blob);
-      const rawCandidate = parseSaveTextToCandidate(jsonText);
+      let jsonText: string | null = await decompressBlob(blob);
+      let rawCandidate: any = parseSaveTextToCandidate(jsonText);
+      jsonText = null;
       // Deduplicate images in-place inside worker before structuredClone transfer back to UI thread
       const { profile: compactCandidate } = deduplicateProfileImages(rawCandidate, { mutateInPlace: true });
+      rawCandidate = null;
       try {
         (self as any).postMessage({
           id,

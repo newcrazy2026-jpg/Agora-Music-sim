@@ -223,7 +223,77 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                 key={slot.id}
                 className="bg-zinc-900/75 backdrop-blur-xl border border-white/10 rounded-3xl overflow-hidden shadow-xl transition-colors hover:border-indigo-500/35"
               >
-                {slot.isEmpty || !slot.artist ? (
+                {(slot as any)._idbLoadFailed && !slot.artist ? (
+                  <div>
+                    <button
+                      type="button"
+                      disabled={openingSlotId !== null || isImporting}
+                      onClick={() => handleOpenSlot(slot.id)}
+                      className="w-full min-h-[92px] p-4 flex items-center gap-3.5 text-left active:bg-white/[0.04] transition-colors cursor-pointer disabled:opacity-75"
+                    >
+                      <div className="w-14 h-14 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-center shrink-0 text-amber-400">
+                        <Disc3 className="w-6 h-6" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-medium text-amber-400">
+                          Slot 0{slot.id + 1}{slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}
+                        </p>
+                        <h3 className="text-base font-bold text-white truncate">
+                          Save Couldn&apos;t Load
+                        </h3>
+                        <p className="text-xs text-amber-300/90 truncate">
+                          {openingSlotId === slot.id ? 'Retrying full load...' : 'Tap to retry loading saved career'}
+                        </p>
+                      </div>
+                      {openingSlotId === slot.id ? (
+                        <div className="w-5 h-5 border-2 border-amber-400 border-t-transparent rounded-full animate-spin shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-5 h-5 text-amber-400/70 shrink-0" />
+                      )}
+                    </button>
+                    <div className="border-t border-white/5 px-3 py-2 bg-black/25 flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={openingSlotId !== null || isImporting}
+                        onClick={() => handleOpenSlot(slot.id)}
+                        className="flex-1 min-h-[44px] px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <span>Retry Load</span>
+                      </button>
+                      <input
+                        id={`import-failed-slot-${slot.id}`}
+                        type="file"
+                        className="sr-only"
+                        disabled={isImporting}
+                        onChange={(e) => handleFileChange(e, slot.id)}
+                      />
+                      <label
+                        htmlFor={`import-failed-slot-${slot.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isImporting) e.preventDefault();
+                        }}
+                        className={`flex-1 min-h-[44px] px-3 rounded-xl bg-white/5 hover:bg-emerald-500/20 text-zinc-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}
+                        title="Import Save File (.json / .json.gz)"
+                      >
+                        <Icons.Upload size={14} />
+                        <span>Import</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSlotToDelete(slot);
+                        }}
+                        className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                        title="Delete Career"
+                        aria-label={`Delete Slot 0${slot.id + 1}`}
+                      >
+                        <Icons.Trash size={15} />
+                      </button>
+                    </div>
+                  </div>
+                ) : slot.isEmpty || !slot.artist ? (
                   <div className="flex items-center">
                     <button
                       type="button"
@@ -295,14 +365,16 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                         <h3 className="text-lg font-bold text-white truncate mt-0.5">
                           {slot.artist.name}
                         </h3>
-                        <p className={`text-xs truncate mt-0.5 ${!isHydratingStorage && (slot.artist as any)._isMinimalFallback ? 'text-amber-400 font-medium' : 'text-zinc-400'}`}>
+                        <p className={`text-xs truncate mt-0.5 ${!isHydratingStorage && ((slot as any)._idbLoadFailed || (slot.artist as any)._isMinimalFallback) ? 'text-amber-400 font-medium' : 'text-zinc-400'}`}>
                           {openingSlotId === slot.id
                             ? 'Loading save...'
-                            : (slot.artist as any)._isMinimalFallback
-                              ? isHydratingStorage
-                                ? 'Restoring full career data...'
-                                : 'Preview Only — Re-import Save File to Restore Full Data'
-                              : `${slot.artist.mainGenre} ${slot.artist.groupType && slot.artist.groupType !== 'Solo' ? slot.artist.groupType : 'Artist'}${slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}`}
+                            : (slot as any)._idbLoadFailed
+                              ? 'Save Couldn\u2019t Finish Loading \u2014 Tap to Retry'
+                              : (slot.artist as any)._isMinimalFallback
+                                ? isHydratingStorage
+                                  ? 'Restoring full career data...'
+                                  : 'Preview Only — Re-import Save File to Restore Full Data'
+                                : `${slot.artist.mainGenre} ${slot.artist.groupType && slot.artist.groupType !== 'Solo' ? slot.artist.groupType : 'Artist'}${slot.lastPlayed ? ` · ${slot.lastPlayed}` : ''}`}
                         </p>
                       </div>
                       {openingSlotId === slot.id ? (

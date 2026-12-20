@@ -10,6 +10,13 @@ import {
   YouTubeShortComment
 } from "../types";
 import { Icons, MONTHS, POP_BASE_AVATAR } from "../constants";
+import {
+  computeRealisticShortStats,
+  computeYouTubeVideoViews,
+  getSongUploadSnapshot,
+  getVideoDeterministicHash,
+} from "../src/utils/youtubeViewMath";
+import { toRealCalendarDays } from "../src/utils/dateUtils";
 
 export const YouTubeShortsLogo = ({
   className = "w-5 h-5",
@@ -440,8 +447,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     | "Casual / DIY ($0)"
     | "Selfie & Ring Light ($200)"
     | "Pro Studio / Choreography ($800)"
-    | "Viral Algorithm Spike ($5,000)"
-    | "Global Megahit / 1M Subs ($10,000)"
+    | "Promoted Short Boost ($5,000)"
   >("Casual / DIY ($0)");
   const shortThumbnailInputRef = useRef<HTMLInputElement>(null);
 
@@ -857,9 +863,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
           ? 200
           : shortProductionTier === "Pro Studio / Choreography ($800)"
             ? 800
-            : shortProductionTier === "Viral Algorithm Spike ($5,000)"
-              ? 5000
-              : 10000;
+            : 5000;
 
     if (artist.stats.money < cost) {
       alert("Insufficient funds to produce this YouTube Short.");
@@ -895,48 +899,34 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
       isPlayer = false;
     }
 
-    // Roll for Algorithmic Viral Spike
-    let viralChance = 0.22;
-    if (shortProductionTier === "Global Megahit / 1M Subs ($10,000)") {
-      viralChance = 1.0;
-    } else if (shortProductionTier === "Viral Algorithm Spike ($5,000)") {
-      viralChance = 0.99;
-    } else {
-      if (cost >= 800) viralChance += 0.08;
-      if (
-        shortCategory === "Dance Challenge" ||
-        shortCategory === "Chorus Lip-Sync"
-      )
-        viralChance += 0.05;
-      if (artist.stats.followers > 40000) viralChance += 0.05;
+    // Realistic viral odds — no guaranteed 1M-sub exploit
+    let viralChance = 0.08;
+    if (shortProductionTier === "Promoted Short Boost ($5,000)") {
+      viralChance = 0.36;
+    } else if (cost >= 800) {
+      viralChance += 0.08;
+    } else if (cost >= 200) {
+      viralChance += 0.04;
     }
-
-    const isViral = Math.random() < viralChance;
-
-    let views = 0;
-    let likes = 0;
-    let commentsCount = 0;
-    let subGained = 0;
-
-    if (shortProductionTier === "Global Megahit / 1M Subs ($10,000)") {
-      // 100% Guaranteed 1 Million Subscribers
-      subGained = 1000000;
-      views = Math.floor(65000000 + Math.random() * 45000000); // 65M to 110M views
-      likes = Math.floor(views * (0.09 + Math.random() * 0.03));
-      commentsCount = Math.floor(views * (0.002 + Math.random() * 0.001));
-    } else if (isViral) {
-      // 5.2M to 28M views
-      views = Math.floor(5200000 + Math.random() * 22800000);
-      likes = Math.floor(views * (0.08 + Math.random() * 0.04));
-      commentsCount = Math.floor(views * (0.0012 + Math.random() * 0.001));
-      subGained = Math.floor(12000 + Math.random() * 48000);
-    } else {
-      // 55K to 580K views
-      views = Math.floor(55000 + Math.random() * 525000);
-      likes = Math.floor(views * (0.07 + Math.random() * 0.03));
-      commentsCount = Math.floor(views * (0.001 + Math.random() * 0.0008));
-      subGained = Math.floor(450 + Math.random() * 3200);
+    if (
+      shortCategory === "Dance Challenge" ||
+      shortCategory === "Chorus Lip-Sync"
+    ) {
+      viralChance += 0.03;
     }
+    if (artist.stats.followers > 40000) viralChance += 0.03;
+
+    const isViral = Math.random() < Math.min(0.45, viralChance);
+
+    const scaled = computeRealisticShortStats({
+      isViral,
+      currentSubs: artist.stats.youtubeSubscribers || 0,
+      followers: artist.stats.followers || 0,
+    });
+    const views = scaled.views;
+    const likes = scaled.likes;
+    const commentsCount = scaled.commentsCount;
+    const subGained = scaled.subGained;
 
     const updatedSoundUsage = { ...(artist.youtubeSoundUsage || {}) };
     if (songId) {
@@ -1087,10 +1077,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     month: number;
     year: number;
   }) => {
-    const curTotal =
-      artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
-    const upTotal =
-      uploadDate.year * 365 + uploadDate.month * 30 + uploadDate.day;
+    const curTotal = toRealCalendarDays({
+      year: artist.currentYear,
+      month: artist.currentMonth,
+      day: artist.currentDay,
+    });
+    const upTotal = toRealCalendarDays(uploadDate);
     const diff = curTotal - upTotal;
 
     if (diff <= 0) return "just now";
@@ -1223,19 +1215,31 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
       videoTitle = `“${song.title}” Performance Video | ${videoArtistName}`;
     }
 
-    const mvStreams = (song.firstDayStreams && song.firstDayStreams > 0)
-      ? song.firstDayStreams
-      : (song.dailyStreamGains?.[0] || song.streams || 100000);
-    let mvMultiplier = 0.55;
-    if (selectedDirectorType === "A-List") mvMultiplier *= 2.0;
-    else if (selectedDirectorType === "Indie") mvMultiplier *= 1.3;
-    const mvPotential = Math.max(50000, Math.floor(mvStreams * mvMultiplier));
-    const mvGrowthFactor = selectedDirectorType === "Indie"
-      ? (Math.log10(2) / Math.log10(180))
-      : (Math.log10(2) / Math.log10(31));
-    const initialDebutViews = selectedVideoType === "Official Music Video"
-      ? Math.max(50000, Math.floor(mvPotential * mvGrowthFactor))
-      : undefined;
+    const existingMvForSong = (artist.youtubeVideos || []).find(
+      (v) => v.songId === song.id && v.type === "Official Music Video",
+    );
+    const curDateSnapshot = {
+      day: artist.currentDay,
+      month: artist.currentMonth,
+      year: artist.currentYear,
+    };
+    const existingMvLiveViews = existingMvForSong
+      ? Math.max(
+          existingMvForSong.views || 0,
+          computeYouTubeVideoViews(
+            existingMvForSong,
+            artist,
+            song,
+            undefined,
+            curDateSnapshot,
+          ),
+        )
+      : 0;
+    const uploadSnapshot = getSongUploadSnapshot(
+      song,
+      curDateSnapshot,
+      existingMvLiveViews,
+    );
 
     const newVideo: YouTubeVideo = {
       id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
@@ -1254,69 +1258,62 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         selectedVideoType === "Official Music Video"
           ? selectedDirectorType
           : undefined,
-      uploadDate: {
-        day: artist.currentDay,
-        month: artist.currentMonth,
-        year: artist.currentYear,
-      },
+      uploadDate: curDateSnapshot,
+      streamsAtUpload: uploadSnapshot.streamsAtUpload,
+      dailyStreamsAtUpload: uploadSnapshot.dailyStreamsAtUpload,
+      uploadSongDaysOld: uploadSnapshot.uploadSongDaysOld,
+      wasSongAlreadyOut: uploadSnapshot.wasSongAlreadyOut,
+      mvViewsAtUpload: existingMvForSong ? uploadSnapshot.mvViewsAtUpload : undefined,
     };
 
-    // Add boost if it's an Official Music Video, MV Teaser, BTS, Choreography Ver, or Performance Video
+    // Add realistic, duration-matched boosts
     let updatedBoosts = [...(artist.activeBoosts || [])];
     if (selectedVideoType === "Official Music Video") {
-      let mvMultiplier =
+      const mvBoostMultiplier =
         selectedDirectorType === "A-List"
-          ? 1.5
+          ? 1.35
           : selectedDirectorType === "Indie"
-            ? 1.2
-            : 1.1;
+            ? 1.12
+            : 1.08;
 
       updatedBoosts.push({
         id: `mv-boost-${newVideo.id}`,
-        multiplier: mvMultiplier,
-        daysLeft: selectedDirectorType === "Indie" ? 60 : 21,
+        multiplier: mvBoostMultiplier,
+        daysLeft: selectedDirectorType === "Indie" ? 14 : 5,
         songId: song.id,
       });
     } else if (selectedVideoType === "MV Teaser") {
       updatedBoosts.push({
         id: `teaser-boost-${newVideo.id}`,
-        multiplier: 1.25,
-        daysLeft: 21,
+        multiplier: 1.08,
+        daysLeft: 3,
         songId: song.id,
       });
     } else if (selectedVideoType === "Behind The Scenes") {
       updatedBoosts.push({
         id: `bts-boost-${newVideo.id}`,
-        multiplier: 1.15,
-        daysLeft: 14,
+        multiplier: 1.04,
+        daysLeft: 4,
         songId: song.id,
       });
     } else if (selectedVideoType === "Choreography Version") {
       updatedBoosts.push({
         id: `choreo-boost-${newVideo.id}`,
-        multiplier: 1.2,
-        daysLeft: 18,
+        multiplier: 1.10,
+        daysLeft: 7,
         songId: song.id,
       });
     } else if (selectedVideoType === "Performance Video") {
       updatedBoosts.push({
         id: `perf-boost-${newVideo.id}`,
-        multiplier: 1.18,
-        daysLeft: 16,
+        multiplier: 1.10,
+        daysLeft: 7,
         songId: song.id,
       });
     }
 
-    const bonusSubscribers =
-      selectedVideoType === "MV Teaser"
-        ? Math.floor(Math.random() * 5000 + 3000)
-        : selectedVideoType === "Behind The Scenes"
-          ? Math.floor(Math.random() * 4000 + 2000)
-          : selectedVideoType === "Choreography Version"
-            ? Math.floor(Math.random() * 4500 + 3000)
-            : selectedVideoType === "Performance Video"
-              ? Math.floor(Math.random() * 4000 + 2500)
-              : 0;
+    // No flat instant subscriber dumps on upload; subs grow realistically from actual video views each day
+    const bonusSubscribers = 0;
 
     const songSlug = (song.title || "video").toLowerCase().replace(/[^a-z0-9]/g, '');
     const videoMedia = thumbnail || song.coverArt || artist.profilePic;
@@ -1432,11 +1429,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         money: artist.stats.money - totalCost,
         youtubeSubscribers:
           (artist.stats.youtubeSubscribers || 0) + bonusSubscribers,
-        followers:
-          artist.stats.followers +
-          (selectedVideoType === "MV Teaser"
-            ? Math.floor(Math.random() * 4000 + 2000)
-            : 0),
+        followers: artist.stats.followers,
       },
       youtubeVideos: [...artist.youtubeVideos, newVideo],
       activeBoosts: updatedBoosts,
@@ -1450,123 +1443,48 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
   };
 
   const getVideoStats = (video: YouTubeVideo) => {
+    const song = artist.songs.find((s) => s.id === video.songId);
+    const mv = (artist.youtubeVideos || []).find(
+      (v) => v.songId === video.songId && v.type === "Official Music Video",
+    );
+    const curDate = {
+      day: artist.currentDay,
+      month: artist.currentMonth,
+      year: artist.currentYear,
+    };
+    const curTotal = toRealCalendarDays(curDate);
+    const upTotal = toRealCalendarDays(video.uploadDate);
+    const daysSinceUpload = Math.max(0, curTotal - upTotal);
+
+    const computedViews = computeYouTubeVideoViews(video, artist, song, mv, curDate);
+    const views =
+      daysSinceUpload <= 0
+        ? Math.max(0, video.views || 0)
+        : Math.max(
+            computedViews,
+            video.views || 0,
+            video.type === "Official Music Video" && video.debutViews
+              ? video.debutViews
+              : 0,
+          );
+
+    const hash = Math.abs(getVideoDeterministicHash(video));
+
     if (video.type === "Live Performance" || video.type === "Interview") {
-      const baseViews = video.views || 500000;
-      const curTotal =
-        artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
-      const upTotal =
-        video.uploadDate.year * 365 +
-        video.uploadDate.month * 30 +
-        video.uploadDate.day;
-      const daysSinceUpload = Math.max(1, curTotal - upTotal);
-
-      let growthFactor = 1.0;
-      if (daysSinceUpload <= 1) {
-        growthFactor = 1.0;
-      } else if (daysSinceUpload <= 7) {
-        growthFactor = 1.0 + (daysSinceUpload - 1) * 0.025;
-      } else {
-        growthFactor = 1.15 + (daysSinceUpload - 7) * 0.0002;
-      }
-      const views = Math.floor(baseViews * growthFactor);
-
       const likes = Math.floor(views * 0.04);
-      const dislikes = Math.floor(likes * (0.005 + Math.random() * 0.01));
+      const dislikes = Math.floor(likes * (0.005 + (hash % 10) / 1000));
       const comments = Math.floor(views * 0.003);
-
       return { views, likes, dislikes, comments };
     }
 
     if (video.type === "MV Teaser") {
-      const curTotal =
-        artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
-      const upTotal =
-        video.uploadDate.year * 365 +
-        video.uploadDate.month * 30 +
-        video.uploadDate.day;
-      const daysSinceUpload = Math.max(1, curTotal - upTotal);
-      const song = artist.songs.find((s) => s.id === video.songId);
-      const yearsAgo = Math.max(0, artist.currentYear - video.uploadDate.year);
-
-      // Distinguish Teaser 1, 2, 3 so sequential teasers for the same song have realistic drop-off / hype differences
-      const isTeaser1 = video.title.includes("Teaser 1");
-      const isTeaser2 = video.title.includes("Teaser 2");
-      const isTeaser3 = video.title.includes("Teaser 3");
-      const teaserOrderMultiplier = isTeaser1 ? 1.08 : isTeaser2 ? 0.84 : isTeaser3 ? 0.94 : 1.0;
-
-      // Deterministic hash based on video id + title so every teaser gets its own unique view count
-      let hash = 0;
-      const seedStr = video.id + (video.title || "");
-      for (let i = 0; i < seedStr.length; i++) {
-        hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
-        hash |= 0;
-      }
-      const variance = 0.86 + (Math.abs(hash % 280) / 1000); // 0.86 to 1.14 unique variance
-
-      // Growth over time: new teasers surge during the first 14 days; older teasers from years ago continue catalog accumulation
-      let growthFactor = 1.0;
-      if (daysSinceUpload <= 14) {
-        growthFactor = Math.min(1.0, Math.log10(daysSinceUpload + 1) / Math.log10(14));
-      } else {
-        growthFactor = 1.0 + Math.min(0.70, Math.log10(daysSinceUpload - 13) * 0.18);
-      }
-
-      // If the song was released, tie teaser potential to song streams and its release era
-      let basePotential = 0;
-      if (song && song.streams > 0) {
-        const songBase = Math.floor(song.streams * 0.12);
-        const subBase = Math.floor(
-          (artist.stats.youtubeSubscribers || 100000) * 0.28 +
-            artist.stats.followers * 0.15,
-        );
-        basePotential = Math.max(25000, Math.floor(songBase * 0.7 + subBase * 0.3));
-        if (yearsAgo > 0) {
-          const eraScale = Math.max(0.35, 1.0 - yearsAgo * 0.12);
-          basePotential = Math.max(15000, Math.floor(basePotential * eraScale));
-        }
-      } else {
-        basePotential = Math.max(
-          35000,
-          Math.floor(
-            (artist.stats.youtubeSubscribers || 100000) * 0.28 +
-              artist.stats.followers * 0.15,
-          ),
-        );
-      }
-
-      const views = Math.max(
-        5000,
-        Math.floor(basePotential * teaserOrderMultiplier * variance * growthFactor),
-      );
-      const likes = Math.floor(views * (0.07 + (Math.abs(hash % 20) / 1000)));
-      const dislikes = Math.floor(likes * (0.003 + (Math.abs(hash % 10) / 2000)));
-      const comments = Math.floor(views * (0.012 + (Math.abs(hash % 15) / 2000)));
+      const likes = Math.floor(views * (0.07 + (hash % 20) / 1000));
+      const dislikes = Math.floor(likes * (0.003 + (hash % 10) / 2000));
+      const comments = Math.floor(views * (0.012 + (hash % 15) / 2000));
       return { views, likes, dislikes, comments };
     }
 
     if (video.type === "Behind The Scenes") {
-      const mv = artist.youtubeVideos.find(
-        (v) => v.songId === video.songId && v.type === "Official Music Video",
-      );
-      const song = artist.songs.find((s) => s.id === video.songId);
-      const mvViews = mv
-        ? mv.views || Math.floor((song?.streams || 100000) * 0.55)
-        : Math.floor((song?.streams || 100000) * 0.55);
-      const curTotal =
-        artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
-      const upTotal =
-        video.uploadDate.year * 365 +
-        video.uploadDate.month * 30 +
-        video.uploadDate.day;
-      const daysSinceUpload = Math.max(1, curTotal - upTotal);
-      const isPt1 = video.title.includes("Pt.1");
-      const baseRatio = isPt1 ? 0.32 : 0.24;
-      const totalPotential = Math.max(25000, Math.floor(mvViews * baseRatio));
-      const growthFactor = Math.min(
-        1.0,
-        Math.log10(daysSinceUpload + 1) / Math.log10(28),
-      );
-      const views = Math.floor(totalPotential * growthFactor);
       const likes = Math.floor(views * 0.065);
       const dislikes = Math.floor(likes * 0.004);
       const comments = Math.floor(views * 0.009);
@@ -1574,26 +1492,6 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     }
 
     if (video.type === "Choreography Version") {
-      const song = artist.songs.find((s) => s.id === video.songId);
-      const mv = artist.youtubeVideos.find(
-        (v) => v.songId === video.songId && v.type === "Official Music Video",
-      );
-      const mvViews = mv
-        ? mv.views || Math.floor((song?.streams || 100000) * 0.55)
-        : Math.floor((song?.streams || 100000) * 0.55);
-      const curTotal =
-        artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
-      const upTotal =
-        video.uploadDate.year * 365 +
-        video.uploadDate.month * 30 +
-        video.uploadDate.day;
-      const daysSinceUpload = Math.max(1, curTotal - upTotal);
-      const totalPotential = Math.max(35000, Math.floor(mvViews * 0.58));
-      const growthFactor = Math.min(
-        1.0,
-        Math.log10(daysSinceUpload + 1) / Math.log10(45),
-      );
-      const views = Math.floor(totalPotential * growthFactor);
       const likes = Math.floor(views * 0.078);
       const dislikes = Math.floor(likes * 0.004);
       const comments = Math.floor(views * 0.012);
@@ -1601,77 +1499,13 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     }
 
     if (video.type === "Performance Video") {
-      const song = artist.songs.find((s) => s.id === video.songId);
-      const streams = song?.streams || 100000;
-      const curTotal =
-        artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
-      const upTotal =
-        video.uploadDate.year * 365 +
-        video.uploadDate.month * 30 +
-        video.uploadDate.day;
-      const daysSinceUpload = Math.max(1, curTotal - upTotal);
-      const totalPotential = Math.max(30000, Math.floor(streams * 0.34));
-      const growthFactor = Math.min(
-        1.0,
-        Math.log10(daysSinceUpload + 1) / Math.log10(38),
-      );
-      const views = Math.floor(totalPotential * growthFactor);
       const likes = Math.floor(views * 0.068);
       const dislikes = Math.floor(likes * 0.005);
       const comments = Math.floor(views * 0.010);
       return { views, likes, dislikes, comments };
     }
 
-    const song = artist.songs.find((s) => s.id === video.songId);
-    if (!song) return { views: 0, likes: 0, dislikes: 0, comments: 0 };
-
-    const ratios = {
-      "Official Music Video": 0.55,
-      "Official Lyric Video": 0.22,
-      "Official Audio": 0.15,
-      "Official Visualizer": 0.18,
-    };
-
-    // Calculate "day by day" growth factor
-    const curTotal =
-      artist.currentYear * 365 + artist.currentMonth * 30 + artist.currentDay;
-    const upTotal =
-      video.uploadDate.year * 365 +
-      video.uploadDate.month * 30 +
-      video.uploadDate.day;
-    const daysSinceUpload = Math.max(1, curTotal - upTotal);
-
-    // Base views from song streams, but scaled by time
-    // If it's a new video, it should have a surge
-    let videoMultiplier = ratios[video.type as keyof typeof ratios] || 0.1;
-
-    // Director Boosts
-    if (video.directorType === "A-List") {
-      videoMultiplier *= 2.0; // 2x boost for A-List
-    } else if (video.directorType === "Indie") {
-      videoMultiplier *= 1.3; // Moderate boost
-    }
-
-    const totalPotentialViews = Math.floor(song.streams * videoMultiplier);
-
-    // Growth curve: fast at first, then slows down
-    // Indie directors create "Cult Classics" that grow slower but longer
-    let growthFactor;
-    if (video.directorType === "Indie") {
-      // Slower initial growth, but potentially higher ceiling over a long time
-      growthFactor = Math.min(
-        1.2,
-        Math.log10(daysSinceUpload + 1) / Math.log10(180),
-      );
-    } else {
-      growthFactor = Math.min(
-        1,
-        Math.log10(daysSinceUpload + 1) / Math.log10(31),
-      );
-    }
-
-    const computedViews = Math.floor(totalPotentialViews * growthFactor);
-    const views = Math.max(computedViews, video.views || 0, (video.debutViews && daysSinceUpload >= 1) ? video.debutViews : 0);
+    if (!song && views === 0) return { views: 0, likes: 0, dislikes: 0, comments: 0 };
 
     // Realistic like ratio (usually 3-10% of views for music)
     const engagementMultiplier =
@@ -1680,8 +1514,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
       (0.05 + Math.sin(video.id.length) * 0.03) * engagementMultiplier;
 
     const likes = Math.floor(views * likeRatio);
-    // Dislikes are hidden on real YouTube now, but we show them for "realism" in the app
-    const dislikes = Math.floor(likes * (0.005 + Math.random() * 0.01));
+    const dislikes = Math.floor(likes * (0.005 + (hash % 10) / 1000));
     const comments = Math.floor(views * 0.008 * engagementMultiplier);
 
     return { views, likes, dislikes, comments };
@@ -5108,19 +4941,15 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                   },
                   {
                     name: "Selfie & Ring Light ($200)",
-                    sub: "+8% viral algorithm bonus",
+                    sub: "+4% organic breakout odds",
                   },
                   {
                     name: "Pro Studio / Choreography ($800)",
-                    sub: "+16% viral algorithm spike",
+                    sub: "+8% organic breakout odds",
                   },
                   {
-                    name: "Viral Algorithm Spike ($5,000)",
-                    sub: "99% viral algorithm spike",
-                  },
-                  {
-                    name: "Global Megahit / 1M Subs ($10,000)",
-                    sub: "⚡ +1,000,000 Guaranteed Subs",
+                    name: "Promoted Short Boost ($5,000)",
+                    sub: "Higher discovery reach (36% breakout)",
                   },
                 ].map((tier) => (
                   <button
@@ -5132,8 +4961,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                           | "Casual / DIY ($0)"
                           | "Selfie & Ring Light ($200)"
                           | "Pro Studio / Choreography ($800)"
-                          | "Viral Algorithm Spike ($5,000)"
-                          | "Global Megahit / 1M Subs ($10,000)",
+                          | "Promoted Short Boost ($5,000)",
                       )
                     }
                     className={`p-2.5 rounded-2xl border text-left flex flex-col justify-between transition-all ${

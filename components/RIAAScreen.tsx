@@ -2,6 +2,14 @@
 import React, { useState, useMemo } from 'react';
 import { ArtistProfile, Song, ReleaseType } from '../types';
 import { Icons, MONTHS } from '../constants';
+import {
+  getRIAASingleUnits,
+  getRIAAAlbumUnits,
+  getBPISingleUnits,
+  getBPIAlbumUnits,
+  getRIAACertTier,
+  getBPICertTier,
+} from '../src/utils/riaaUtils';
 
 interface RIAAScreenProps {
   artist: ArtistProfile;
@@ -61,96 +69,71 @@ const RIAAScreen: React.FC<RIAAScreenProps> = ({ artist, onBack }) => {
   const [certBody, setCertBody] = useState<'RIAA' | 'BPI'>('RIAA');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  // RIAA (USA): Gold @ 500k, Platinum @ 1M, Diamond @ 10M
-  // BPI (UK): Silver @ 200k, Gold @ 400k, Platinum @ 600k, Multi-Platinum @ 1.2M+
-  const calculateCerts = (units: number, releaseDateStr: string, body: 'RIAA' | 'BPI'): Certification[] => {
-    const certs: Certification[] = [];
-    if (body === 'RIAA') {
-      if (units >= 10000000) {
-        certs.push({ type: 'Diamond', multiplicity: 1, date: releaseDateStr });
-      } else if (units >= 1000000) {
-        certs.push({ type: 'Platinum', multiplicity: Math.floor(units / 1000000), date: releaseDateStr });
-      } else if (units >= 500000) {
-        certs.push({ type: 'Gold', multiplicity: 1, date: releaseDateStr });
-      }
-    } else {
-      // BPI (United Kingdom)
-      if (units >= 600000) {
-        const mult = Math.floor(units / 600000);
-        certs.push({ type: mult > 1 ? 'Multi-Platinum' : 'Platinum', multiplicity: mult, date: releaseDateStr });
-      } else if (units >= 400000) {
-        certs.push({ type: 'Gold', multiplicity: 1, date: releaseDateStr });
-      } else if (units >= 200000) {
-        certs.push({ type: 'Silver', multiplicity: 1, date: releaseDateStr });
-      }
-    }
-    return certs;
+  const calculateCerts = (
+    units: number,
+    releaseDateStr: string,
+    body: 'RIAA' | 'BPI',
+    format: 'SINGLE' | 'ALBUM' | 'EP'
+  ): Certification[] => {
+    const tier = body === 'RIAA' ? getRIAACertTier(units) : getBPICertTier(units, format);
+    if (!tier) return [];
+    return [{ type: tier.type, multiplicity: tier.multiplicity, date: releaseDateStr }];
   };
 
   const rows: CertRowData[] = useMemo(() => {
     const data: CertRowData[] = [];
     const releasedSongs = (artist.songs || []).filter(s => s.status === 'Released');
+    const isUk = certBody === 'BPI';
 
-    // 1. Group by Projects (Albums/EPs)
+    // 1. Group by Projects (Albums/EPs/Mixtapes/Deluxe/etc.)
     const projectGroups: Record<string, Song[]> = {};
     releasedSongs.forEach(s => {
-      if (s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.ALBUM) {
-        const key = s.projectTitle || "Unknown";
+      const isAlbumProject =
+        s.releaseType === ReleaseType.EP ||
+        s.releaseType === ReleaseType.ALBUM ||
+        s.releaseType === ReleaseType.DELUXE ||
+        s.releaseType === ReleaseType.RE_UP ||
+        s.releaseType === ReleaseType.MIXTAPE ||
+        s.releaseType === ReleaseType.LIVE_ALBUM ||
+        s.releaseType === ReleaseType.COMPILATION ||
+        s.releaseType === ReleaseType.COLLAB_ALBUM;
+      if (isAlbumProject && s.projectTitle) {
+        const key = s.projectTitle.replace(' (Deluxe)', '').replace(' (Re-Up)', '').trim();
         if (!projectGroups[key]) projectGroups[key] = [];
         projectGroups[key].push(s);
       }
     });
 
     Object.entries(projectGroups).forEach(([title, songs]) => {
-      const isUk = certBody === 'BPI';
-      const totalStreams = songs.reduce((sum, s) => {
-        const str = s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0) + (s.amazonMusicStreams || 0) + (s.soundCloudStreams || 0);
-        return sum + (isUk ? str * 0.14 : str * 0.27);
-      }, 0);
-      
-      const totalSales = songs.reduce((sum, s) => {
-        const sSales = isUk ? (s.dailyUkSalesGains?.reduce((a, b) => a + b, 0) || Math.floor(s.sales * 0.14)) : (s.dailyUsaSalesGains?.reduce((a, b) => a + b, 0) || Math.floor(s.sales * 0.27));
-        const sItunes = isUk ? Math.floor((s.itunesSales || 0) * 0.14) : Math.floor((s.itunesSales || 0) * 0.27);
-        return sum + sSales + sItunes;
-      }, 0);
-
-      // 1 unit = 1 pure sale OR SEA conversion (1250/3750 streams in US, 1000/2500 in UK)
-      const streamDivider = isUk ? 1500 : 1500;
-      const units = totalSales + Math.floor(totalStreams / streamDivider);
+      const units = isUk ? getBPIAlbumUnits(songs) : getRIAAAlbumUnits(songs);
       const relDateRaw = songs[0].releaseDate;
       const relDate = relDateRaw ? `${MONTHS[relDateRaw.month]} ${relDateRaw.day}, ${relDateRaw.year}` : 'N/A';
-      const certs = calculateCerts(units, relDate, certBody);
+      const format: 'ALBUM' | 'EP' = songs[0].releaseType === ReleaseType.EP ? 'EP' : 'ALBUM';
+      const certs = calculateCerts(units, relDate, certBody, format);
 
       if (certs.length > 0) {
         data.push({
           id: `project-${title}`,
           artist: artist.name,
-          title: title,
+          title,
           certDate: certs[0].date,
-          label: isUk ? 'BPI / OFFICIAL UK / AGORA INDEPENDENT' : 'RIAA / AGORA INDEPENDENT',
-          format: (songs[0].releaseType?.toUpperCase() as any) || 'ALBUM',
+          label: isUk ? 'BPI / OFFICIAL UK' : 'RIAA (USA)',
+          format,
           units,
           releaseDate: relDate,
-          genre: songs[0].genre.toUpperCase(),
-          certs
+          genre: (songs[0].genre || 'Pop').toUpperCase(),
+          certs,
         });
       }
     });
 
-    // 2. Handle Standalone Singles
+    // 2. Singles (Real-world RIAA: 1 sale = 1 unit, 150 US streams = 1 unit; BPI: 100 UK streams = 1 unit)
     releasedSongs.forEach(s => {
       if (s.wasSingle || s.releaseType === ReleaseType.SINGLE) {
-        const isUk = certBody === 'BPI';
-        const rawStreams = s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0) + (s.amazonMusicStreams || 0) + (s.soundCloudStreams || 0);
-        const totalStreams = isUk ? rawStreams * 0.14 : rawStreams * 0.27;
-        const totalSales = isUk 
-          ? (s.dailyUkSalesGains?.reduce((a, b) => a + b, 0) || Math.floor(s.sales * 0.14)) + Math.floor((s.itunesSales || 0) * 0.14)
-          : (s.dailyUsaSalesGains?.reduce((a, b) => a + b, 0) || Math.floor(s.sales * 0.27)) + Math.floor((s.itunesSales || 0) * 0.27);
-
-        const units = totalSales + Math.floor(totalStreams / 1500);
+        const units = isUk ? getBPISingleUnits(s) : getRIAASingleUnits(s);
         const relDateRaw = s.originalReleaseDate || s.releaseDate;
         const relDate = relDateRaw ? `${MONTHS[relDateRaw.month]} ${relDateRaw.day}, ${relDateRaw.year}` : 'N/A';
-        const certs = calculateCerts(units, relDate, certBody);
+        const certs = calculateCerts(units, relDate, certBody, 'SINGLE');
 
         if (certs.length > 0) {
           data.push({
@@ -158,12 +141,12 @@ const RIAAScreen: React.FC<RIAAScreenProps> = ({ artist, onBack }) => {
             artist: artist.name,
             title: s.title,
             certDate: certs[0].date,
-            label: isUk ? 'BPI / OFFICIAL UK / AGORA INDEPENDENT' : 'RIAA / AGORA INDEPENDENT',
+            label: isUk ? 'BPI / OFFICIAL UK' : 'RIAA (USA)',
             format: 'SINGLE',
             units,
             releaseDate: relDate,
-            genre: s.genre.toUpperCase(),
-            certs
+            genre: (s.genre || 'Pop').toUpperCase(),
+            certs,
           });
         }
       }
@@ -290,8 +273,8 @@ const RIAAScreen: React.FC<RIAAScreenProps> = ({ artist, onBack }) => {
                          <p className="text-sm font-black uppercase tracking-widest">No {certBody} Certifications Recorded</p>
                          <p className="text-xs font-medium">
                            {certBody === 'RIAA' 
-                             ? 'Reach 500,000 certified units in the US (1 sale = 1 unit, 1,500 streams = 1 unit) to earn your first RIAA Gold record.' 
-                             : 'Reach 200,000 certified units in the UK to earn your first BPI Silver award, 400,000 for Gold, or 600,000 for Platinum.'}
+                             ? 'Reach 500,000 US units (Singles: 150 streams = 1 unit · Albums: 1,500 streams or 10 track sales = 1 unit) for RIAA Gold.' 
+                             : 'BPI UK thresholds — Singles: 200K Silver / 400K Gold / 600K Platinum · Albums: 60K Silver / 100K Gold / 300K Platinum.'}
                          </p>
                       </div>
                    </div>
