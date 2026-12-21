@@ -1430,7 +1430,7 @@ const App: React.FC = () => {
       const parsedSlotId = savedSlotId !== null ? parseInt(savedSlotId, 10) : null;
       const matched = parsedSlotId !== null ? initialSlots.find(s => s.id === parsedSlotId && !s.isEmpty && s.artist) : undefined;
       const isMinimalStub = Boolean(matched?.artist && (matched.artist as any)._isMinimalFallback);
-      if (saved === 'CREATION') return 'CREATION';
+      if (saved === 'MODE_SELECT' || saved === 'CREATION') return saved;
       if (saved && (saved === 'HOME' || saved === 'CONTRACT') && matched && !isMinimalStub) {
         return 'HOME';
       }
@@ -1947,7 +1947,7 @@ const App: React.FC = () => {
 
   // Safeguard: Only reset to SAVES if storage is ready and slot is genuinely non-existent and empty
   useEffect(() => {
-    if (isStorageReady && !isLoadingSlots && view !== 'SAVES' && view !== 'CREATION') {
+    if (isStorageReady && !isLoadingSlots && view !== 'SAVES' && view !== 'MODE_SELECT' && view !== 'CREATION') {
       if (!currentArtist) {
         const localSlots = slotsRef.current.length > 0 ? slotsRef.current : loadInitialSlots();
         const match = activeSlotId !== null ? localSlots.find(s => s.id === activeSlotId)?.artist : null;
