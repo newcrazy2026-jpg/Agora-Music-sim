@@ -273,6 +273,67 @@ service cloud.firestore {
         && data.createdAtMs > 0;
     }
 
+    function isValidChallengeTweet(data, serverCode, tweetId) {
+      return data.keys().hasAll([
+          'id',
+          'serverCode',
+          'authorUid',
+          'kind',
+          'authorName',
+          'authorHandle',
+          'isVerified',
+          'content',
+          'dayKey',
+          'createdAt',
+          'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'serverCode',
+          'authorUid',
+          'kind',
+          'authorName',
+          'authorHandle',
+          'authorAvatarUrl',
+          'isVerified',
+          'content',
+          'collageHeader',
+          'collageItems',
+          'dayKey',
+          'createdAt',
+          'createdAtMs'
+        ])
+        && data.id is string
+        && data.id == tweetId
+        && isValidId(data.id)
+        && data.serverCode is string
+        && data.serverCode == serverCode
+        && data.authorUid is string
+        && data.authorUid == request.auth.uid
+        && data.kind in ['player', 'top9_total', 'top9_daily']
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.authorHandle is string
+        && data.authorHandle.size() >= 1
+        && data.authorHandle.size() <= 60
+        && (!('authorAvatarUrl' in data) || isValidImageRef(data.authorAvatarUrl))
+        && data.isVerified is bool
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 500
+        && isValidOptionalStr(data, 'collageHeader', 60)
+        && (!('collageItems' in data) || data.collageItems == null || isValidBoundedStatList(data.collageItems, 9))
+        && data.dayKey is string
+        && data.dayKey.size() == 10
+        && data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.createdAt is string
+        && data.createdAt.size() > 0
+        && data.createdAt.size() <= 40
+        && data.createdAtMs is int
+        && data.createdAtMs > 0;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow create: if isOwner(userId) && isValidUser(incoming());
@@ -377,6 +438,30 @@ service cloud.firestore {
           && isValidServerCode(serverCode)
           && isValidId(newsId)
           && existing().actorUid == request.auth.uid;
+      }
+
+      match /tweets/{tweetId} {
+        allow get: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && isValidId(tweetId)
+          && exists(/databases/$(database)/documents/challengeServers/$(serverCode)/players/$(request.auth.uid));
+
+        allow list: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && resource.data.serverCode == serverCode
+          && exists(/databases/$(database)/documents/challengeServers/$(serverCode)/players/$(request.auth.uid));
+
+        allow create: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && isValidId(tweetId)
+          && isValidChallengeTweet(incoming(), serverCode, tweetId)
+          && exists(/databases/$(database)/documents/challengeServers/$(serverCode)/players/$(request.auth.uid));
+
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && isValidId(tweetId)
+          && existing().authorUid == request.auth.uid;
       }
     }
   }

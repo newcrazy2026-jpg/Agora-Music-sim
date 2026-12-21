@@ -343,15 +343,20 @@ export function computeChallengePlayerSnapshot(
       coverUrl: getDisplayImageUrl(a.coverRaw, allowRawDataUri),
     }));
 
-  // Top 5 Songs by Spotify streams (with song cover art)
+  // Top 9 Songs by Spotify streams (with song cover art & latest daily stream gain)
   const topSongs: ChallengeSongStat[] = releasedSongs
-    .map((s) => ({
-      title: safeString(s.title, 100, 'Untitled Song'),
-      streams: safeNonNeg(s.streams),
-      coverUrl: getDisplayImageUrl(s.coverArt || s.originalCoverArt || artist.profilePic || null, allowRawDataUri),
-    }))
+    .map((s) => {
+      const gains = Array.isArray(s.dailyStreamGains) ? s.dailyStreamGains : [];
+      const latestDaily = gains.length > 0 ? safeNonNeg(gains[gains.length - 1]) : 0;
+      return {
+        title: safeString(s.title, 100, 'Untitled Song'),
+        streams: safeNonNeg(s.streams),
+        dailyStreams: latestDaily,
+        coverUrl: getDisplayImageUrl(s.coverArt || s.originalCoverArt || artist.profilePic || null, allowRawDataUri),
+      };
+    })
     .sort((a, b) => b.streams - a.streams)
-    .slice(0, 5);
+    .slice(0, 9);
 
   // Highest-viewed Official Music Video (with video thumbnail, fallback to matching song cover art)
   const videos = Array.isArray(artist.youtubeVideos) ? artist.youtubeVideos.filter(Boolean) : [];
@@ -437,6 +442,7 @@ export async function buildSyncableChallengePlayerSnapshot(
       full.topSongs.map(async (s) => ({
         title: s.title,
         streams: s.streams,
+        dailyStreams: safeNonNeg(s.dailyStreams),
         coverUrl: await compressDataUriToThumbnail(s.coverUrl, 'square'),
       }))
     ),

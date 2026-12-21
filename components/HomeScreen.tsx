@@ -40,6 +40,7 @@ const AMAsApp = React.lazy(() => import('./AMAsApp'));
 const CountryPopularityApp = React.lazy(() => import('./CountryPopularityApp'));
 const ChallengeStatsApp = React.lazy(() => import('./ChallengeStatsApp'));
 const ChallengeNewsApp = React.lazy(() => import('./ChallengeNewsApp'));
+const Twitter2App = React.lazy(() => import('./Twitter2App'));
 import { auth, onAuthStateChanged } from '../src/services/firebaseService';
 import { getNewsLastReadMs, markNewsRead, subscribeToChallengeNews } from '../src/services/challengeService';
 
@@ -246,7 +247,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
-  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | null>(null);
+  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | null>(null);
   const [hasUnreadServerNews, setHasUnreadServerNews] = useState<boolean>(false);
   const [showBlindNewsAlert, setShowBlindNewsAlert] = useState<boolean>(false);
   const lastSeenNewsMsRef = useRef<number | null>(null);
@@ -2256,6 +2257,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   if (openApp === 'wikipedia') return <LazySubApp label="Wikipedia" onBack={() => setOpenApp(null)}><WikipediaApp artist={artist} initialSubjectId={artist.activeMemberPerspectiveId || 'main'} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'stats') return <LazySubApp label="Stats" onBack={() => setOpenApp(null)}><ChallengeStatsApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'server_news') return <LazySubApp label="Server Wire" onBack={() => setOpenApp(null)}><ChallengeNewsApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'twitter_2') return <LazySubApp label="Twitter 2.0" onBack={() => setOpenApp(null)}><Twitter2App artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
 
 
   const isCoreHomeTab =
@@ -5687,6 +5689,30 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                           </div>
                           <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
                             {artist.challengeServer?.code ? 'Overtakes, Milestones & Chart News' : 'Challenge Mode Breaking News'}
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => setOpenApp('twitter_2')}
+                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-sky-500/25 hover:border-sky-400/60 cursor-pointer"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-black border border-zinc-700 flex items-center justify-center shadow-lg text-white shrink-0">
+                          <div className="scale-[0.65] flex items-center justify-center">
+                            <Icons.Twitter />
+                          </div>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <h3 className="text-sm font-black text-white/90 group-hover:text-sky-300 truncate">Twitter 2.0</h3>
+                            {artist.challengeServer?.code && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[9px] font-black font-mono text-sky-200 shrink-0">
+                                #{artist.challengeServer.code}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                            {artist.challengeServer?.code ? 'Player Feed & Daily Top 9 Charts' : 'Challenge Mode Twitter'}
                           </p>
                         </div>
                       </button>

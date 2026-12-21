@@ -1857,6 +1857,7 @@ export interface ChallengeAlbumStat {
 export interface ChallengeSongStat {
   title: string;
   streams: number;
+  dailyStreams?: number;
   coverUrl?: string | null;
 }
 
@@ -1920,6 +1921,34 @@ export interface ChallengeNewsItem {
   mediaShape: ChallengeNewsMediaShape;
   priority: number;
   careerDate: string;
+  createdAt: string;
+  createdAtMs: number;
+}
+
+export type ChallengeTweetKind = 'player' | 'top9_total' | 'top9_daily';
+
+export interface ChallengeTweetCollageItem {
+  title: string;
+  artistName: string;
+  artistUid: string;
+  dailyStreams: number;
+  totalStreams: number;
+  avatarUrl?: string | null;
+}
+
+export interface ChallengeTweet {
+  id: string;
+  serverCode: string;
+  authorUid: string;
+  kind: ChallengeTweetKind;
+  authorName: string;
+  authorHandle: string;
+  authorAvatarUrl?: string | null;
+  isVerified: boolean;
+  content: string;
+  collageHeader?: string | null;
+  collageItems?: ChallengeTweetCollageItem[];
+  dayKey: string;
   createdAt: string;
   createdAtMs: number;
 }

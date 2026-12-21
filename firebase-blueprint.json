@@ -124,6 +124,40 @@
         "createdAt",
         "createdAtMs"
       ]
+    },
+    "ChallengeTweet": {
+      "title": "ChallengeTweet",
+      "description": "Shared Twitter 2.0 post inside a Challenge Mode server (player text tweets and Chart Data daily Top 9 collage tweets)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serverCode": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[1-9][0-9]{3}$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["player", "top9_total", "top9_daily"] },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorHandle": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorAvatarUrl": { "type": "string", "maxLength": 25000 },
+        "isVerified": { "type": "boolean" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "collageHeader": { "type": "string", "maxLength": 60 },
+        "collageItems": { "type": "array" },
+        "dayKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdAtMs": { "type": "integer" }
+      },
+      "required": [
+        "id",
+        "serverCode",
+        "authorUid",
+        "kind",
+        "authorName",
+        "authorHandle",
+        "isVerified",
+        "content",
+        "dayKey",
+        "createdAt",
+        "createdAtMs"
+      ]
     }
   },
   "firestore": {
@@ -146,6 +180,10 @@
     "/challengeServers/{serverCode}/news/{newsId}": {
       "schema": "ChallengeNewsItem",
       "description": "Immutable breaking news events emitted for major overtakes, milestones, and chart debuts in the server"
+    },
+    "/challengeServers/{serverCode}/tweets/{tweetId}": {
+      "schema": "ChallengeTweet",
+      "description": "Twitter 2.0 posts for Challenge Mode (player text posts and daily Chart Data Top 9 collages)"
     }
   }
 }

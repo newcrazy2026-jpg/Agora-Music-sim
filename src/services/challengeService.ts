@@ -13,7 +13,13 @@ import {
 } from 'firebase/firestore';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { db, auth } from './firebaseService';
-import { ArtistProfile, ChallengeNewsItem, ChallengePlayerSnapshot, ChallengeServerInfo } from '../../types';
+import {
+  ArtistProfile,
+  ChallengeNewsItem,
+  ChallengePlayerSnapshot,
+  ChallengeServerInfo,
+  ChallengeTweet,
+} from '../../types';
 import {
   buildSyncableChallengePlayerSnapshot,
   createPlaceholderPlayerSnapshot,
@@ -21,6 +27,7 @@ import {
   isValidChallengeCode,
 } from '../utils/challengeStats';
 import { detectChallengeNewsEvents } from '../utils/challengeNews';
+import { buildDailyTop9ChartTweets, getTodayUtcDayKey } from '../utils/challengeTweets';
 
 enum OperationType {
   CREATE = 'create',
@@ -495,5 +502,240 @@ export async function fetchChallengeNewsOnce(
     return list;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+// ============================================================================
+// Twitter 2.0 (Challenge Mode shared player feed + daily Top 9 Chart Data)
+// ============================================================================
+
+const publishedTop9DayCache = new Set<string>();
+
+function shortTweetHash(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * Subscribes to live Twitter 2.0 posts for a Challenge Mode server.
+ * Only today's (UTC dayKey) tweets are displayed on the timeline; older ones are dropped the next day.
+ */
+export function subscribeToChallengeTweets(
+  serverCode: string,
+  onTweets: (tweets: ChallengeTweet[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  if (!db || !isValidChallengeCode(serverCode)) {
+    onTweets([]);
+    return () => {};
+  }
+  const code = serverCode.trim();
+  const path = `challengeServers/${code}/tweets`;
+  const tweetsQuery = query(
+    collection(db, 'challengeServers', code, 'tweets'),
+    where('serverCode', '==', code),
+    limit(80)
+  );
+
+  return onSnapshot(
+    tweetsQuery,
+    (snapshot) => {
+      const list: ChallengeTweet[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as ChallengeTweet;
+        if (data && data.id) list.push(data);
+      });
+      list.sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+      onTweets(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrappedErr) {
+        if (onError && wrappedErr instanceof Error) {
+          onError(wrappedErr);
+        }
+      }
+    }
+  );
+}
+
+/**
+ * One-time manual refresh of Twitter 2.0 posts.
+ */
+export async function fetchChallengeTweetsOnce(
+  serverCode: string
+): Promise<ChallengeTweet[]> {
+  if (!db || !isValidChallengeCode(serverCode)) return [];
+  const code = serverCode.trim();
+  const path = `challengeServers/${code}/tweets`;
+  try {
+    const tweetsQuery = query(
+      collection(db, 'challengeServers', code, 'tweets'),
+      where('serverCode', '==', code),
+      limit(80)
+    );
+    const snapshot = await getDocs(tweetsQuery);
+    const list: ChallengeTweet[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ChallengeTweet;
+      if (data && data.id) list.push(data);
+    });
+    list.sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+/**
+ * Publishes a text-only tweet from the signed-in player into Twitter 2.0.
+ */
+export async function postChallengePlayerTweet(
+  userId: string,
+  artist: ArtistProfile,
+  rawContent: string
+): Promise<ChallengeTweet> {
+  if (!db || !userId || !artist?.challengeServer?.code) {
+    throw new Error('Twitter 2.0 is only available in Challenge Mode.');
+  }
+  const code = artist.challengeServer.code.trim();
+  if (!isValidChallengeCode(code)) {
+    throw new Error('Invalid Challenge Mode server code.');
+  }
+  const content = rawContent.trim().slice(0, 280);
+  if (!content) {
+    throw new Error('Write something before posting.');
+  }
+
+  const nowMs = Date.now();
+  const dayKey = getTodayUtcDayKey(nowMs);
+  const rand = Math.random().toString(36).slice(2, 7);
+  const id = `tw_${shortTweetHash(userId)}_${nowMs.toString(36)}_${rand}`;
+
+  // Use the player's already-compressed avatar from snapshot builder so it fits Firestore rule caps
+  const snap = await buildSyncableChallengePlayerSnapshot(artist, code, userId);
+  const rawHandle = (artist.name || 'artist')
+    .replace(/^@/, '')
+    .replace(/[^a-zA-Z0-9_]/g, '')
+    .toLowerCase()
+    .slice(0, 60);
+
+  const tweet: ChallengeTweet = {
+    id,
+    serverCode: code,
+    authorUid: userId,
+    kind: 'player',
+    authorName: (artist.name || 'Artist').trim().slice(0, 80),
+    authorHandle: rawHandle || 'artist',
+    authorAvatarUrl: snap.avatarUrl || null,
+    isVerified: true,
+    content,
+    collageHeader: null,
+    collageItems: null as unknown as undefined,
+    dayKey,
+    createdAt: new Date(nowMs).toISOString(),
+    createdAtMs: nowMs,
+  };
+
+  // Strip null optional collageItems key cleanly
+  delete (tweet as Partial<ChallengeTweet>).collageItems;
+  if (!tweet.collageHeader) delete (tweet as Partial<ChallengeTweet>).collageHeader;
+
+  const tweetRef = doc(db, 'challengeServers', code, 'tweets', id);
+  try {
+    await setDoc(tweetRef, tweet);
+    return tweet;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `challengeServers/${code}/tweets/${id}`);
+  }
+}
+
+/**
+ * Deletes a tweet owned by the signed-in user.
+ */
+export async function deleteChallengeTweet(
+  serverCode: string,
+  tweetId: string
+): Promise<void> {
+  if (!db || !isValidChallengeCode(serverCode) || !tweetId) return;
+  const code = serverCode.trim();
+  const tweetRef = doc(db, 'challengeServers', code, 'tweets', tweetId);
+  try {
+    await deleteDoc(tweetRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `challengeServers/${code}/tweets/${tweetId}`);
+  }
+}
+
+/**
+ * Ensures today's two Chart Data Top 9 collage tweets exist for this server:
+ *   - top9_total_{dayKey}: "Most streamed songs by {players}"
+ *   - top9_daily_{dayKey}: "Most streamed songs today by {players}"
+ * Also deletes expired tweets (dayKey < today) authored by this user so Twitter 2.0 resets cleanly each day.
+ */
+export async function ensureDailyTop9TweetsAndCleanup(params: {
+  serverCode: string;
+  userId: string;
+  serverName: string;
+  players: ChallengePlayerSnapshot[];
+  existingTweets: ChallengeTweet[];
+}): Promise<void> {
+  const { serverCode, userId, serverName, players, existingTweets } = params;
+  if (!db || !userId || !isValidChallengeCode(serverCode)) return;
+  const code = serverCode.trim();
+  const todayKey = getTodayUtcDayKey();
+
+  // 1) Clean up yesterday's (or older) tweets authored by this user
+  const expiredMine = existingTweets.filter(
+    (t) => t && t.id && t.authorUid === userId && t.dayKey && t.dayKey < todayKey
+  );
+  for (const oldTweet of expiredMine) {
+    try {
+      await deleteDoc(doc(db, 'challengeServers', code, 'tweets', oldTweet.id));
+    } catch {
+      // Ignore already-deleted or transient failures
+    }
+  }
+
+  // 2) Publish today's two Chart Data Top 9 collage tweets if not yet posted
+  const cacheKey = `${code}_${todayKey}`;
+  const candidates = buildDailyTop9ChartTweets({
+    serverCode: code,
+    serverName,
+    authorUid: userId,
+    players,
+    dayKey: todayKey,
+  });
+  if (candidates.length === 0) return;
+
+  const existingIds = new Set(existingTweets.map((t) => t.id));
+  if (candidates.every((c) => existingIds.has(c.id))) {
+    publishedTop9DayCache.add(cacheKey);
+    return;
+  }
+  if (publishedTop9DayCache.has(cacheKey)) return;
+
+  let allAccountedFor = true;
+  for (const tweet of candidates) {
+    if (existingIds.has(tweet.id)) continue;
+    const tweetRef = doc(db, 'challengeServers', code, 'tweets', tweet.id);
+    try {
+      const check = await getDoc(tweetRef);
+      if (check.exists()) continue;
+      await setDoc(tweetRef, tweet);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.toLowerCase().includes('permission') && !msg.toLowerCase().includes('insufficient')) {
+        allAccountedFor = false;
+      }
+    }
+  }
+  if (allAccountedFor) {
+    publishedTop9DayCache.add(cacheKey);
   }
 }
