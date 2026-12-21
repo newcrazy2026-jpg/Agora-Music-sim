@@ -489,7 +489,7 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
     setIsLoading(true);
     setErrorMsg(null);
 
-    syncChallengePlayerStats(authUserUid, artist, { force: true }).catch(() => {});
+    syncChallengePlayerStats(authUserUid, artist).catch(() => {});
 
     fetchChallengeServerMeta(serverCode)
       .then((meta) => {

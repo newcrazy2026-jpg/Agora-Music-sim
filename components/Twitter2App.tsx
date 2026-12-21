@@ -229,7 +229,7 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
     setIsLoading(true);
     setErrorMsg(null);
 
-    syncChallengePlayerStats(authUserUid, artist, { force: true }).catch(() => {});
+    syncChallengePlayerStats(authUserUid, artist).catch(() => {});
 
     fetchChallengeServerMeta(serverCode)
       .then((meta) => {

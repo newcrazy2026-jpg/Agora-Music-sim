@@ -557,7 +557,7 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
     setErrorMsg(null);
     markNewsRead(serverCode, Date.now());
 
-    syncChallengePlayerStats(authUserUid, artist, { force: true }).catch(() => {});
+    syncChallengePlayerStats(authUserUid, artist).catch(() => {});
 
     fetchChallengeServerMeta(serverCode)
       .then((meta) => {

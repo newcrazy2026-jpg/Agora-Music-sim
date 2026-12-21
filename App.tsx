@@ -1793,8 +1793,14 @@ const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [slots, isStorageReady]);
 
-  // Ensure latest slots are saved immediately if user leaves, blurs, or switches tabs
+  // Ensure latest slots are saved locally immediately on leave/blur; sync to cloud only when hiding/unloading (throttled in saveUserSlot)
   useEffect(() => {
+    const handleLocalSaveOnly = () => {
+      if (isStorageReadyRef.current && slotsRef.current && slotsRef.current.length > 0) {
+        saveLocalSlotsImmediate(slotsRef.current);
+      }
+    };
+
     const handleImmediateSave = () => {
       if (isStorageReadyRef.current && slotsRef.current && slotsRef.current.length > 0) {
         saveLocalSlotsImmediate(slotsRef.current);
@@ -1815,13 +1821,13 @@ const App: React.FC = () => {
 
     window.addEventListener('beforeunload', handleImmediateSave);
     window.addEventListener('pagehide', handleImmediateSave);
-    window.addEventListener('blur', handleImmediateSave);
+    window.addEventListener('blur', handleLocalSaveOnly);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('beforeunload', handleImmediateSave);
       window.removeEventListener('pagehide', handleImmediateSave);
-      window.removeEventListener('blur', handleImmediateSave);
+      window.removeEventListener('blur', handleLocalSaveOnly);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
@@ -1848,9 +1854,11 @@ const App: React.FC = () => {
           if (!isMounted) return;
 
           const currentLocalSlots = slotsRef.current.length > 0 ? slotsRef.current : loadInitialSlots();
+          const dirtySlotIds = new Set<number>();
           const mergedSlots = dbSlots.map((dbSlot, idx) => {
             const localSlot = currentLocalSlots.find(s => s.id === dbSlot.id) || currentLocalSlots[idx];
             if (userModifiedSlotsRef.current.has(dbSlot.id) && localSlot) {
+              dirtySlotIds.add(dbSlot.id);
               return localSlot;
             }
             try {
@@ -1868,8 +1876,28 @@ const App: React.FC = () => {
                 return safeDbSlot;
               }
               if (safeDbSlot.isEmpty || !safeDbSlot.artist) {
+                dirtySlotIds.add(dbSlot.id);
                 return localSlot;
               }
+              // Both have artist: only upload back to cloud if local actually has newer/more progress than cloud
+              const localDate = toRealCalendarDays({
+                year: localSlot.artist.currentYear || 2024,
+                month: localSlot.artist.currentMonth || 0,
+                day: localSlot.artist.currentDay || 1,
+              });
+              const dbDate = toRealCalendarDays({
+                year: safeDbSlot.artist.currentYear || 2024,
+                month: safeDbSlot.artist.currentMonth || 0,
+                day: safeDbSlot.artist.currentDay || 1,
+              });
+              const localSongsCount = Array.isArray(localSlot.artist.songs) ? localSlot.artist.songs.length : 0;
+              const dbSongsCount = Array.isArray(safeDbSlot.artist.songs) ? safeDbSlot.artist.songs.length : 0;
+              const localStreams = Number(localSlot.artist.stats?.streams) || 0;
+              const dbStreams = Number(safeDbSlot.artist.stats?.streams) || 0;
+              if (localDate > dbDate || localSongsCount > dbSongsCount || localStreams > dbStreams) {
+                dirtySlotIds.add(dbSlot.id);
+              }
+
               // Both have artist: union-merge chart histories, songs, and retain maximum progress
               const mergedRaw = mergeArtistProfiles(localSlot.artist, safeDbSlot.artist);
               const merged = mergedRaw ? ensureValidArtist(mergedRaw) : null;
@@ -1892,6 +1920,7 @@ const App: React.FC = () => {
               const activeIdx = mergedSlots.findIndex(s => s.id === activeSlotIdRef.current);
               if (activeIdx !== -1) {
                 mergedSlots[activeIdx] = currentActive;
+                dirtySlotIds.add(currentActive.id);
               }
             }
           }
@@ -1900,9 +1929,15 @@ const App: React.FC = () => {
           setSlots(mergedSlots);
           saveLocalSlotsImmediate(mergedSlots);
 
-          // Upload any valid full slots where local had more recent progress
+          // Upload ONLY slots where local genuinely had newer progress than the cloud copy
           mergedSlots.forEach(s => {
-            if (!s.isEmpty && s.artist && !(s as any)._idbLoadFailed && !(s.artist as any)._isMinimalFallback) {
+            if (
+              dirtySlotIds.has(s.id) &&
+              !s.isEmpty &&
+              s.artist &&
+              !(s as any)._idbLoadFailed &&
+              !(s.artist as any)._isMinimalFallback
+            ) {
               saveUserSlot(currentUser.uid, s.id, s).catch(() => {});
             }
           });
@@ -2005,7 +2040,7 @@ const App: React.FC = () => {
         removeChallengePlayer(userRef.current.uid, deletedServerCode).catch(() => {});
       }
       try {
-        await saveUserSlot(userRef.current.uid, slotId, { id: slotId, isEmpty: true });
+        await saveUserSlot(userRef.current.uid, slotId, { id: slotId, isEmpty: true }, { force: true });
       } catch (err) {
         console.error("Failed to delete slot from cloud:", err);
       }
@@ -3937,7 +3972,7 @@ const App: React.FC = () => {
     saveLocalSlotsImmediate(updatedSlots);
     if (userRef.current && activeSlotId !== null) {
       const activeSlot = updatedSlots.find(s => s.id === activeSlotId);
-      if (activeSlot) saveUserSlot(userRef.current.uid, activeSlotId, activeSlot).catch(() => {});
+      if (activeSlot) saveUserSlot(userRef.current.uid, activeSlotId, activeSlot, { force: true }).catch(() => {});
       if (profileWithCharts.challengeServer?.code) {
         syncChallengePlayerStats(userRef.current.uid, profileWithCharts, { force: true }).catch(() => {});
       }
@@ -13100,7 +13135,7 @@ const App: React.FC = () => {
     if (view !== 'HOME' || !currentArtist || !serverCode || !uid) return;
     const timer = setTimeout(() => {
       syncChallengePlayerStats(uid, currentArtist).catch(() => {});
-    }, 1500);
+    }, 10000);
     return () => clearTimeout(timer);
   }, [currentArtist, user?.uid, view]);
 
@@ -13121,7 +13156,7 @@ const App: React.FC = () => {
     saveLocalSlotsImmediate(updatedSlots);
     if (userRef.current && activeSlotId !== null) {
       const currentSlot = updatedSlots.find(s => s.id === activeSlotId);
-      if (currentSlot) saveUserSlot(userRef.current.uid, activeSlotId, currentSlot).catch(() => {});
+      if (currentSlot) saveUserSlot(userRef.current.uid, activeSlotId, currentSlot, { force: true }).catch(() => {});
     }
     setView('HOME');
   };

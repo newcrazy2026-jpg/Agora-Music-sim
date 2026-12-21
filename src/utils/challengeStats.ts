@@ -21,8 +21,8 @@ const ALBUM_RELEASE_TYPES = new Set<string>([
 ]);
 
 const MAX_REMOTE_URL_LEN = 500;
-const MAX_INLINE_THUMB_LEN = 22000;
-const MAX_TOTAL_SNAPSHOT_BYTES = 350000;
+const MAX_INLINE_THUMB_LEN = 3600;
+const MAX_TOTAL_SNAPSHOT_BYTES = 65000;
 
 export function isValidChallengeCode(code: string): boolean {
   return /^[1-9][0-9]{3}$/.test(code.trim());
@@ -124,8 +124,8 @@ async function compressDataUriToThumbnail(
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const targetW = kind === 'wide' ? 208 : 128;
-        const targetH = kind === 'wide' ? 117 : 128;
+        const targetW = kind === 'wide' ? 96 : 64;
+        const targetH = kind === 'wide' ? 54 : 64;
         const canvas = document.createElement('canvas');
         canvas.width = targetW;
         canvas.height = targetH;
@@ -154,8 +154,8 @@ async function compressDataUriToThumbnail(
 
         ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-        // Try progressively lower quality until strictly under Firestore rule cap
-        const qualities = [0.68, 0.54, 0.42];
+        // Try progressively lower quality until strictly under compact quota-friendly cap
+        const qualities = [0.56, 0.44, 0.32];
         for (const q of qualities) {
           const out = canvas.toDataURL('image/jpeg', q);
           if (out.length <= MAX_INLINE_THUMB_LEN) {

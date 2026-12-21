@@ -65,10 +65,73 @@ function randomFourDigitCode(): string {
   return String(1000 + Math.floor(Math.random() * 9000));
 }
 
-// Track last successfully synced snapshot fingerprint per server+user to suppress redundant writes
+// Track last successfully synced snapshot hash per server+user to suppress redundant writes
 const lastSyncedFingerprint = new Map<string, string>();
+const lastSyncAtMs = new Map<string, number>();
+const lastNewsCheckAtMs = new Map<string, number>();
 const prevSnapshotCache = new Map<string, ChallengePlayerSnapshot>();
 const knownNewsIdsCache = new Map<string, Set<string>>();
+const cachedServerPlayers = new Map<string, { list: ChallengePlayerSnapshot[]; fetchedAtMs: number }>();
+const serverMetaCache = new Map<string, { serverName?: string; hostUid?: string }>();
+const deletedExpiredTweetIds = new Set<string>();
+
+const MIN_SYNC_INTERVAL_MS = 12_000;
+const MIN_NEWS_CHECK_INTERVAL_MS = 45_000;
+const PLAYERS_CACHE_TTL_MS = 120_000;
+
+function readLs(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLs(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {}
+}
+
+function removeLs(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {}
+}
+
+function fnvHash(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${input.length}:${(h >>> 0).toString(36)}`;
+}
+
+function getStoredSyncHash(cacheKey: string): string | undefined {
+  const mem = lastSyncedFingerprint.get(cacheKey);
+  if (mem) return mem;
+  const stored = readLs(`agora_ch_fp_${cacheKey}`);
+  if (stored) {
+    lastSyncedFingerprint.set(cacheKey, stored);
+    return stored;
+  }
+  return undefined;
+}
+
+function setStoredSyncHash(cacheKey: string, hash: string): void {
+  lastSyncedFingerprint.set(cacheKey, hash);
+  writeLs(`agora_ch_fp_${cacheKey}`, hash);
+}
+
+function clearStoredSyncHash(cacheKey: string): void {
+  lastSyncedFingerprint.delete(cacheKey);
+  lastSyncAtMs.delete(cacheKey);
+  removeLs(`agora_ch_fp_${cacheKey}`);
+}
 
 function getKnownNewsSet(serverCode: string): Set<string> {
   let set = knownNewsIdsCache.get(serverCode);
@@ -110,23 +173,39 @@ async function evaluateAndPublishNews(
   serverCode: string,
   userId: string,
   prevSelf: ChallengePlayerSnapshot | null,
-  nextSelf: ChallengePlayerSnapshot
+  nextSelf: ChallengePlayerSnapshot,
+  force?: boolean
 ): Promise<void> {
   if (!db) return;
+  const now = Date.now();
+  const lastCheck = lastNewsCheckAtMs.get(serverCode) || 0;
+  if (!force && now - lastCheck < MIN_NEWS_CHECK_INTERVAL_MS) return;
+  lastNewsCheckAtMs.set(serverCode, now);
+
   try {
-    const playersQuery = query(
-      collection(db, 'challengeServers', serverCode, 'players'),
-      where('serverCode', '==', serverCode),
-      limit(100)
-    );
-    const playersSnap = await getDocs(playersQuery);
-    const otherPlayers: ChallengePlayerSnapshot[] = [];
-    playersSnap.forEach((docSnap) => {
-      const data = docSnap.data() as ChallengePlayerSnapshot;
-      if (data && data.uid && data.uid !== userId) {
-        otherPlayers.push(data);
-      }
-    });
+    let otherPlayers: ChallengePlayerSnapshot[] = [];
+    const cached = cachedServerPlayers.get(serverCode);
+    if (cached && now - cached.fetchedAtMs < PLAYERS_CACHE_TTL_MS && cached.list.length > 0) {
+      otherPlayers = cached.list.filter((p) => p && p.uid && p.uid !== userId);
+    } else {
+      const playersQuery = query(
+        collection(db, 'challengeServers', serverCode, 'players'),
+        where('serverCode', '==', serverCode),
+        limit(100)
+      );
+      const playersSnap = await getDocs(playersQuery);
+      const fullList: ChallengePlayerSnapshot[] = [];
+      playersSnap.forEach((docSnap) => {
+        const data = docSnap.data() as ChallengePlayerSnapshot;
+        if (data && data.uid) {
+          fullList.push(data);
+          if (data.uid !== userId) {
+            otherPlayers.push(data);
+          }
+        }
+      });
+      cachedServerPlayers.set(serverCode, { list: fullList, fetchedAtMs: now });
+    }
 
     const knownIds = getKnownNewsSet(serverCode);
     const events = detectChallengeNewsEvents({
@@ -203,7 +282,7 @@ export async function createChallengeServer(
       });
 
       if (created) {
-        lastSyncedFingerprint.delete(`${candidateCode}_${user.uid}`);
+        clearStoredSyncHash(`${candidateCode}_${user.uid}`);
         return {
           code: candidateCode,
           role: 'host',
@@ -262,7 +341,7 @@ export async function joinChallengeServer(
         createPlaceholderPlayerSnapshot(code, user.uid, user.displayName, user.photoURL)
       );
     }
-    lastSyncedFingerprint.delete(`${code}_${user.uid}`);
+    clearStoredSyncHash(`${code}_${user.uid}`);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `challengeServers/${code}/players/${user.uid}`);
   }
@@ -292,9 +371,15 @@ export async function syncChallengePlayerStats(
 
   const snapshot = await buildSyncableChallengePlayerSnapshot(artist, code, userId);
   const cacheKey = `${code}_${userId}`;
-  const fingerprint = getSnapshotFingerprint(snapshot);
+  const fingerprint = fnvHash(getSnapshotFingerprint(snapshot));
 
-  if (!options?.force && lastSyncedFingerprint.get(cacheKey) === fingerprint) {
+  if (!options?.force && getStoredSyncHash(cacheKey) === fingerprint) {
+    return false;
+  }
+
+  const now = Date.now();
+  const prevSyncAt = lastSyncAtMs.get(cacheKey) || 0;
+  if (!options?.force && now - prevSyncAt < MIN_SYNC_INTERVAL_MS) {
     return false;
   }
 
@@ -302,10 +387,25 @@ export async function syncChallengePlayerStats(
   const playerRef = doc(db, 'challengeServers', code, 'players', userId);
   try {
     await setDoc(playerRef, snapshot);
-    lastSyncedFingerprint.set(cacheKey, fingerprint);
+    setStoredSyncHash(cacheKey, fingerprint);
+    lastSyncAtMs.set(cacheKey, now);
     prevSnapshotCache.set(cacheKey, snapshot);
+    // Update cached server roster in place so news evaluation avoids an extra getDocs read
+    const cached = cachedServerPlayers.get(code);
+    if (cached) {
+      let replaced = false;
+      const updated = cached.list.map((p) => {
+        if (p.uid === userId) {
+          replaced = true;
+          return snapshot;
+        }
+        return p;
+      });
+      if (!replaced) updated.push(snapshot);
+      cachedServerPlayers.set(code, { list: updated, fetchedAtMs: cached.fetchedAtMs });
+    }
     // Fire news evaluation asynchronously after successful write so UI stays snappy
-    evaluateAndPublishNews(code, userId, prevSelf, snapshot).catch(() => {});
+    evaluateAndPublishNews(code, userId, prevSelf, snapshot, options?.force).catch(() => {});
     return true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -326,7 +426,7 @@ export async function removeChallengePlayer(userId: string, serverCode: string):
   const playerRef = doc(db, 'challengeServers', code, 'players', userId);
   try {
     await deleteDoc(playerRef);
-    lastSyncedFingerprint.delete(`${code}_${userId}`);
+    clearStoredSyncHash(`${code}_${userId}`);
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
@@ -367,6 +467,7 @@ export function subscribeToChallengeServer(
           list.push(data);
         }
       });
+      cachedServerPlayers.set(code, { list, fetchedAtMs: Date.now() });
       onPlayers(list);
     },
     (error) => {
@@ -402,6 +503,7 @@ export async function fetchChallengeServerPlayersOnce(
       const data = docSnap.data() as ChallengePlayerSnapshot;
       if (data && data.uid) list.push(data);
     });
+    cachedServerPlayers.set(code, { list, fetchedAtMs: Date.now() });
     return list;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -416,10 +518,25 @@ export async function fetchChallengeServerMeta(
 ): Promise<{ serverName?: string; hostUid?: string } | null> {
   if (!db || !isValidChallengeCode(serverCode)) return null;
   const code = serverCode.trim();
+  const cached = serverMetaCache.get(code);
+  if (cached) return cached;
+  const lsRaw = readLs(`agora_ch_meta_${code}`);
+  if (lsRaw) {
+    try {
+      const parsed = JSON.parse(lsRaw) as { serverName?: string; hostUid?: string };
+      if (parsed && typeof parsed === 'object') {
+        serverMetaCache.set(code, parsed);
+        return parsed;
+      }
+    } catch {}
+  }
   try {
     const snap = await getDoc(doc(db, 'challengeServers', code));
     if (!snap.exists()) return null;
-    return snap.data() as { serverName?: string; hostUid?: string };
+    const data = snap.data() as { serverName?: string; hostUid?: string };
+    serverMetaCache.set(code, data);
+    writeLs(`agora_ch_meta_${code}`, JSON.stringify(data));
+    return data;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `challengeServers/${code}`);
   }
@@ -690,11 +807,18 @@ export async function ensureDailyTop9TweetsAndCleanup(params: {
   const code = serverCode.trim();
   const todayKey = getTodayUtcDayKey();
 
-  // 1) Clean up yesterday's (or older) tweets authored by this user
+  // 1) Clean up yesterday's (or older) tweets authored by this user (once per id per session)
   const expiredMine = existingTweets.filter(
-    (t) => t && t.id && t.authorUid === userId && t.dayKey && t.dayKey < todayKey
+    (t) =>
+      t &&
+      t.id &&
+      t.authorUid === userId &&
+      t.dayKey &&
+      t.dayKey < todayKey &&
+      !deletedExpiredTweetIds.has(t.id)
   );
   for (const oldTweet of expiredMine) {
+    deletedExpiredTweetIds.add(oldTweet.id);
     try {
       await deleteDoc(doc(db, 'challengeServers', code, 'tweets', oldTweet.id));
     } catch {
@@ -704,6 +828,12 @@ export async function ensureDailyTop9TweetsAndCleanup(params: {
 
   // 2) Publish today's two Chart Data Top 9 collage tweets if not yet posted
   const cacheKey = `${code}_${todayKey}`;
+  const lsTop9Key = `agora_ch_top9_${cacheKey}`;
+  if (publishedTop9DayCache.has(cacheKey) || readLs(lsTop9Key) === '1') {
+    publishedTop9DayCache.add(cacheKey);
+    return;
+  }
+
   const candidates = buildDailyTop9ChartTweets({
     serverCode: code,
     serverName,
@@ -716,9 +846,9 @@ export async function ensureDailyTop9TweetsAndCleanup(params: {
   const existingIds = new Set(existingTweets.map((t) => t.id));
   if (candidates.every((c) => existingIds.has(c.id))) {
     publishedTop9DayCache.add(cacheKey);
+    writeLs(lsTop9Key, '1');
     return;
   }
-  if (publishedTop9DayCache.has(cacheKey)) return;
 
   let allAccountedFor = true;
   for (const tweet of candidates) {
@@ -737,5 +867,6 @@ export async function ensureDailyTop9TweetsAndCleanup(params: {
   }
   if (allAccountedFor) {
     publishedTop9DayCache.add(cacheKey);
+    writeLs(lsTop9Key, '1');
   }
 }

@@ -477,12 +477,28 @@ export async function getUserSlots(userId: string): Promise<SaveSlotData[]> {
 
 // In-flight save tracker & last-saved ref cache to prevent redundant full-profile pruning on large saves
 const inFlightSaves = new Map<string, Promise<void>>();
-const lastCloudSavedRef = new Map<string, { isEmpty: boolean; artist: any }>();
+const lastCloudSavedRef = new Map<string, { isEmpty: boolean; artist: any; hash?: string; ts: number }>();
+const MIN_CLOUD_SAVE_INTERVAL_MS = 45_000;
+
+function computeSlotHash(serialized: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < serialized.length; i++) {
+    h ^= serialized.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${serialized.length}:${(h >>> 0).toString(36)}`;
+}
 
 /**
- * Save a single slot to Firestore cleanly and swiftly without ever crashing on oversized saves
+ * Save a single slot to Firestore cleanly and swiftly without ever crashing on oversized saves.
+ * Automatic saves are deduplicated by content hash and throttled to avoid burning daily write quota.
  */
-export async function saveUserSlot(userId: string, slotId: number, slotData: SaveSlotData) {
+export async function saveUserSlot(
+  userId: string,
+  slotId: number,
+  slotData: SaveSlotData,
+  options?: { force?: boolean }
+) {
   if (!db || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return;
   }
@@ -498,7 +514,12 @@ export async function saveUserSlot(userId: string, slotId: number, slotData: Sav
   const saveKey = `${userId}_${slotId}`;
   const isEmpty = Boolean(slotData.isEmpty || !slotData.artist);
   const prev = lastCloudSavedRef.get(saveKey);
-  if (prev && prev.isEmpty === isEmpty && prev.artist === (slotData.artist ?? null)) {
+  if (!options?.force && prev && prev.isEmpty === isEmpty && prev.artist === (slotData.artist ?? null)) {
+    return;
+  }
+
+  const now = Date.now();
+  if (!options?.force && prev && now - prev.ts < MIN_CLOUD_SAVE_INTERVAL_MS) {
     return;
   }
 
@@ -509,6 +530,7 @@ export async function saveUserSlot(userId: string, slotId: number, slotData: Sav
   }
 
   let cleanData: any;
+  let payloadHash: string;
   try {
     const prunedArtist = isEmpty ? null : pruneArtistProfile(slotData.artist);
     const serialized = JSON.stringify({
@@ -520,6 +542,17 @@ export async function saveUserSlot(userId: string, slotId: number, slotData: Sav
     if (serialized.length > 980000) {
       // Skip Firestore write if pruned payload still exceeds Firestore's 1MB document cap; full save remains safely in IndexedDB
       console.warn(`Skipping cloud sync for slot ${slotId}: pruned save (${serialized.length} bytes) exceeds 1MB Firestore limit.`);
+      return;
+    }
+    payloadHash = computeSlotHash(serialized);
+    let storedHash: string | null = prev?.hash || null;
+    if (!storedHash && typeof window !== 'undefined') {
+      try {
+        storedHash = window.localStorage.getItem(`agora_slot_hash_${saveKey}`);
+      } catch {}
+    }
+    if (!options?.force && storedHash === payloadHash) {
+      lastCloudSavedRef.set(saveKey, { isEmpty, artist: slotData.artist ?? null, hash: payloadHash, ts: now });
       return;
     }
     cleanData = JSON.parse(serialized);
@@ -540,7 +573,12 @@ export async function saveUserSlot(userId: string, slotId: number, slotData: Sav
         setTimeout(() => reject(new Error("Save timeout")), 8000)
       );
       await Promise.race([dbPromise, timeoutPromise]);
-      lastCloudSavedRef.set(saveKey, { isEmpty, artist: slotData.artist ?? null });
+      lastCloudSavedRef.set(saveKey, { isEmpty, artist: slotData.artist ?? null, hash: payloadHash, ts: Date.now() });
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(`agora_slot_hash_${saveKey}`, payloadHash);
+        } catch {}
+      }
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
