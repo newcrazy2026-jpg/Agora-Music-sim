@@ -11,6 +11,7 @@ import {
   deleteChallengeTweet,
   ensureDailyTop9TweetsAndCleanup,
   fetchChallengeServerMeta,
+  fetchChallengeServerPlayersOnce,
   fetchChallengeTweetsOnce,
   postChallengePlayerTweet,
   subscribeToChallengeServer,
@@ -18,7 +19,12 @@ import {
   syncChallengePlayerStats,
 } from '../src/services/challengeService';
 import { auth, onAuthStateChanged, signInWithGoogle } from '../src/services/firebaseService';
-import { formatCollageCompact, getTodayUtcDayKey } from '../src/utils/challengeTweets';
+import { computeChallengePlayerSnapshot } from '../src/utils/challengeStats';
+import {
+  buildDailyTop9ChartTweets,
+  formatCollageCompact,
+  getTodayUtcDayKey,
+} from '../src/utils/challengeTweets';
 
 interface Twitter2AppProps {
   artist: ArtistProfile;
@@ -261,42 +267,103 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
     };
   }, [isChallengeMode, serverCode, authReady, authUserUid]);
 
+  // Sync local artist stats to Firestore whenever the career day advances while Twitter 2.0 is open
+  useEffect(() => {
+    if (!isChallengeMode || !authUserUid) return;
+    syncChallengePlayerStats(authUserUid, artist).catch(() => {});
+  }, [isChallengeMode, authUserUid, artist.currentYear, artist.currentMonth, artist.currentDay]);
+
+  // Overlay the local player's freshest snapshot onto the live Firestore server roster
+  // so advancing a day updates daily & total streams immediately without waiting for a round-trip
+  const effectivePlayers = useMemo(() => {
+    if (!isChallengeMode || !authUserUid) return players;
+    const localSnap = computeChallengePlayerSnapshot(artist, serverCode, authUserUid, {
+      includeFullLocalArtwork: true,
+    });
+    let replaced = false;
+    const merged = players.map((p) => {
+      if (p.uid === authUserUid) {
+        replaced = true;
+        return localSnap;
+      }
+      return p;
+    });
+    if (!replaced) merged.push(localSnap);
+    return merged;
+  }, [isChallengeMode, authUserUid, artist, serverCode, players]);
+
+  const todayKey = getTodayUtcDayKey();
+
+  const liveTop9Tweets = useMemo(() => {
+    if (!isChallengeMode || effectivePlayers.length === 0) return [];
+    return buildDailyTop9ChartTweets({
+      serverCode,
+      serverName,
+      authorUid: authUserUid || 'chartdata',
+      players: effectivePlayers,
+      dayKey: todayKey,
+    });
+  }, [isChallengeMode, serverCode, serverName, authUserUid, effectivePlayers, todayKey]);
+
   // Publish today's two Chart Data Top 9 tweets & clean up yesterday's expired tweets owned by this user
   useEffect(() => {
-    if (!isChallengeMode || !authUserUid || isLoading || players.length === 0) return;
+    if (!isChallengeMode || !authUserUid || isLoading || effectivePlayers.length === 0) return;
     if (ensureRunningRef.current) return;
     ensureRunningRef.current = true;
     ensureDailyTop9TweetsAndCleanup({
       serverCode,
       userId: authUserUid,
       serverName,
-      players,
+      players: effectivePlayers,
       existingTweets: allTweets,
     })
       .catch(() => {})
       .finally(() => {
         ensureRunningRef.current = false;
       });
-  }, [isChallengeMode, authUserUid, isLoading, serverCode, serverName, players, allTweets]);
+  }, [isChallengeMode, authUserUid, isLoading, serverCode, serverName, effectivePlayers, allTweets]);
 
   const playersByUid = useMemo(() => {
     const map = new Map<string, ChallengePlayerSnapshot>();
-    for (const p of players) {
+    for (const p of effectivePlayers) {
       if (p && p.uid) map.set(p.uid, p);
     }
     return map;
-  }, [players]);
+  }, [effectivePlayers]);
 
-  const todayKey = getTodayUtcDayKey();
-
-  // Just like the first Twitter, old tweets disappear the next day
+  // Just like the first Twitter, old tweets disappear the next day.
+  // Top 9 Chart Data cards always reflect each song's latest daily streams and total streams.
   const visibleTweets = useMemo(() => {
     const todayOnly = allTweets.filter((t) => t.dayKey === todayKey);
     if (tab === 'players') {
       return todayOnly.filter((t) => t.kind === 'player');
     }
-    return todayOnly;
-  }, [allTweets, todayKey, tab]);
+
+    const liveByKind = new Map<string, ChallengeTweet>();
+    for (const lt of liveTop9Tweets) {
+      liveByKind.set(lt.kind, lt);
+    }
+
+    const seenKinds = new Set<string>();
+    const updatedToday = todayOnly.map((t) => {
+      if (t.kind === 'top9_total' || t.kind === 'top9_daily') {
+        seenKinds.add(t.kind);
+        const live = liveByKind.get(t.kind);
+        if (live) {
+          return {
+            ...t,
+            content: live.content,
+            collageHeader: live.collageHeader,
+            collageItems: live.collageItems,
+          };
+        }
+      }
+      return t;
+    });
+
+    const missingLive = liveTop9Tweets.filter((lt) => !seenKinds.has(lt.kind));
+    return missingLive.length > 0 ? [...missingLive, ...updatedToday] : updatedToday;
+  }, [allTweets, todayKey, tab, liveTop9Tweets]);
 
   const handleRefresh = async () => {
     if (!isChallengeMode || !authUserUid || isRefreshing) return;
@@ -304,8 +371,12 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
     setErrorMsg(null);
     try {
       await syncChallengePlayerStats(authUserUid, artist, { force: true });
-      const fresh = await fetchChallengeTweetsOnce(serverCode);
-      setAllTweets(fresh);
+      const [freshPlayers, freshTweets] = await Promise.all([
+        fetchChallengeServerPlayersOnce(serverCode),
+        fetchChallengeTweetsOnce(serverCode),
+      ]);
+      setPlayers(freshPlayers);
+      setAllTweets(freshTweets);
     } catch (err) {
       setErrorMsg(parseErrorMessage(err));
     } finally {

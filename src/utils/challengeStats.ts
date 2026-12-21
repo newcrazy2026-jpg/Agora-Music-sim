@@ -343,18 +343,23 @@ export function computeChallengePlayerSnapshot(
       coverUrl: getDisplayImageUrl(a.coverRaw, allowRawDataUri),
     }));
 
-  // Top 9 Songs by Spotify streams (with song cover art & latest daily stream gain)
+  // Top 9 Songs by Spotify streams (with song cover art & last recorded daily stream gain)
+  const getLatestDailyStreams = (song: ArtistProfile['songs'][number]): number => {
+    const gains = Array.isArray(song.dailyStreamGains) ? song.dailyStreamGains : [];
+    for (let i = gains.length - 1; i >= 0; i--) {
+      const val = safeNonNeg(gains[i]);
+      if (val > 0) return val;
+    }
+    return safeNonNeg(song.firstDayStreams);
+  };
+
   const topSongs: ChallengeSongStat[] = releasedSongs
-    .map((s) => {
-      const gains = Array.isArray(s.dailyStreamGains) ? s.dailyStreamGains : [];
-      const latestDaily = gains.length > 0 ? safeNonNeg(gains[gains.length - 1]) : 0;
-      return {
-        title: safeString(s.title, 100, 'Untitled Song'),
-        streams: safeNonNeg(s.streams),
-        dailyStreams: latestDaily,
-        coverUrl: getDisplayImageUrl(s.coverArt || s.originalCoverArt || artist.profilePic || null, allowRawDataUri),
-      };
-    })
+    .map((s) => ({
+      title: safeString(s.title, 100, 'Untitled Song'),
+      streams: safeNonNeg(s.streams),
+      dailyStreams: getLatestDailyStreams(s),
+      coverUrl: getDisplayImageUrl(s.coverArt || s.originalCoverArt || artist.profilePic || null, allowRawDataUri),
+    }))
     .sort((a, b) => b.streams - a.streams)
     .slice(0, 9);
 
