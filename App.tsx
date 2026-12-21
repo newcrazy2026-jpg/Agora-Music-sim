@@ -9365,13 +9365,25 @@ const App: React.FC = () => {
         Math.floor((clampedDailyStreams / 95000) * fanTierMult * rookieSocialPacing)
       );
 
-      const igTier = (artist.stats.instagramFollowers || 0) >= 25_000_000 ? 0.02 : (artist.stats.instagramFollowers || 0) >= 10_000_000 ? 0.12 : (artist.stats.instagramFollowers || 0) >= 5_000_000 ? 0.28 : 0.7;
+      const curIg = artist.stats.instagramFollowers || 0;
+      const igTier =
+        curIg >= 50_000_000 ? 0.002 :
+        curIg >= 25_000_000 ? 0.009 :
+        curIg >= 10_000_000 ? 0.035 :
+        curIg >= 5_000_000 ? 0.11 :
+        curIg >= 1_000_000 ? 0.24 :
+        0.42;
+      const igDailyCap =
+        curIg >= 50_000_000 ? 800 :
+        curIg >= 25_000_000 ? 2_500 :
+        curIg >= 10_000_000 ? 4_500 :
+        6_500;
       const twTier = (artist.stats.twitterFollowers || 0) >= 20_000_000 ? 0.02 : (artist.stats.twitterFollowers || 0) >= 10_000_000 ? 0.12 : (artist.stats.twitterFollowers || 0) >= 5_000_000 ? 0.28 : 0.7;
       const ttTier = (artist.stats.tiktokFollowers || 0) >= 25_000_000 ? 0.02 : (artist.stats.tiktokFollowers || 0) >= 10_000_000 ? 0.12 : (artist.stats.tiktokFollowers || 0) >= 5_000_000 ? 0.28 : 0.7;
       const scTier = (artist.stats.snapchatFollowers || 0) >= 15_000_000 ? 0.02 : (artist.stats.snapchatFollowers || 0) >= 5_000_000 ? 0.18 : 0.6;
 
       newFollowers += streamFollowerGain;
-      newInstagramFollowers += Math.min(20_000, Math.floor((clampedDailyStreams / 45000) * igTier * rookieSocialPacing));
+      newInstagramFollowers += Math.min(igDailyCap, Math.floor((clampedDailyStreams / 115000) * igTier * rookieSocialPacing));
       newTwitterFollowers += Math.min(10_000, Math.floor((clampedDailyStreams / 95000) * twTier * rookieSocialPacing));
       newTiktokFollowers += Math.min(15_000, Math.floor((clampedDailyStreams / 75000) * ttTier * rookieSocialPacing));
       newSnapchatFollowers += Math.min(8_000, Math.floor((clampedDailyStreams / 65000) * scTier * rookieSocialPacing));
@@ -12655,7 +12667,7 @@ const App: React.FC = () => {
           soloStreams,
           soloSingleSales,
           soloAlbumSales,
-          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.55 + Math.random() * 4),
+          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.24 + Math.random() * 2),
           twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.45)) + Math.floor(followerGain * 0.28 + Math.random() * 3),
           tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.55)) + Math.floor(followerGain * 0.42 + Math.random() * 4),
           youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.25)) + Math.floor(followerGain * 0.08 + Math.random() * 2)
@@ -12672,7 +12684,7 @@ const App: React.FC = () => {
           soloStreams,
           soloSingleSales,
           soloAlbumSales,
-          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.5 + Math.random() * 4),
+          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.20 + Math.random() * 2),
           twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.45)) + Math.floor(followerGain * 0.25 + Math.random() * 3),
           tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.55)) + Math.floor(followerGain * 0.38 + Math.random() * 4),
           youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.25)) + Math.floor(followerGain * 0.07 + Math.random() * 2)
@@ -12694,7 +12706,7 @@ const App: React.FC = () => {
           soloStreams,
           soloSingleSales,
           soloAlbumSales,
-          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.58 + Math.random() * 6),
+          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.26 + Math.random() * 2),
           twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.45)) + Math.floor(followerGain * 0.3 + Math.random() * 4),
           tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.58)) + Math.floor(followerGain * 0.46 + Math.random() * 5),
           youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.25)) + Math.floor(followerGain * 0.1 + Math.random() * 3)

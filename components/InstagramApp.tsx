@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { ArtistProfile, InstagramPost, InstagramComment } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Grid,
   Bookmark,
   Heart,
   MessageCircle,
@@ -10,19 +9,23 @@ import {
   Send,
   MoreHorizontal,
   ChevronLeft,
+  ChevronDown,
   UserPlus,
   Play,
   Plus,
+  SquarePlus,
+  Menu,
+  Home,
+  Search,
+  Lock,
   X,
   Camera,
   Image as ImageIcon,
-  Check,
   Music2,
   Volume2,
   VolumeX,
   Pin,
   Layers,
-  Sparkles
 } from 'lucide-react';
 
 interface InstagramAppProps {
@@ -298,6 +301,38 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
   const handleCreatePost = () => {
     if (!newPostImage) return;
 
+    const currentIgFollowers = Math.max(0, artist.stats.instagramFollowers || 0);
+    const engagementBase = Math.max(25, currentIgFollowers || artist.stats.followers || 100);
+    const recentJustNowCount = (artist.instagramPosts || []).filter((p) => p.time === 'Just now').length;
+    const spamPenalty = recentJustNowCount >= 3 ? 0.15 : recentJustNowCount >= 2 ? 0.35 : recentJustNowCount >= 1 ? 0.65 : 1.0;
+
+    let minGain = 5;
+    let maxGain = 22;
+    if (currentIgFollowers >= 25_000_000) {
+      minGain = 120;
+      maxGain = 520;
+    } else if (currentIgFollowers >= 10_000_000) {
+      minGain = 260;
+      maxGain = 1100;
+    } else if (currentIgFollowers >= 5_000_000) {
+      minGain = 320;
+      maxGain = 1350;
+    } else if (currentIgFollowers >= 1_000_000) {
+      minGain = 220;
+      maxGain = 900;
+    } else if (currentIgFollowers >= 100_000) {
+      minGain = 85;
+      maxGain = 360;
+    } else if (currentIgFollowers >= 10_000) {
+      minGain = 25;
+      maxGain = 95;
+    }
+    const reelBonus = newPostType === 'Reel' ? 1.25 : 1.0;
+    const followerGain = Math.max(
+      1,
+      Math.floor((minGain + Math.random() * (maxGain - minGain)) * reelBonus * spamPenalty)
+    );
+
     const newPost: InstagramPost = {
       id: `ig-post-${Date.now()}`,
       username: username,
@@ -305,7 +340,7 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
       memberId: artist.activeMemberPerspectiveId || undefined,
       avatar: instaProfilePic,
       image: newPostImage,
-      likes: Math.floor((artist.stats.instagramFollowers || artist.stats.followers || 5000) * (0.08 + Math.random() * 0.15)),
+      likes: Math.max(3, Math.floor(engagementBase * (0.04 + Math.random() * 0.065))),
       caption: newPostCaption || '✨',
       time: 'Just now',
       isVerified: true,
@@ -313,18 +348,20 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
       postType: newPostType,
       linkedProjectId: newLinkedProjectId || undefined,
       teaserType: newPostType === 'Teaser' ? newTeaserType : undefined,
-      views: newPostType === 'Reel' ? Math.floor(Math.random() * 800000 + 100000) : undefined,
+      views:
+        newPostType === 'Reel'
+          ? Math.max(80, Math.floor(engagementBase * (0.28 + Math.random() * 0.85)))
+          : undefined,
     };
 
     const updatedPosts = [newPost, ...(artist.instagramPosts || [])];
-    const followerGain = Math.floor(Math.random() * 2500) + 1200;
 
     onUpdateArtist({
       ...artist,
       instagramPosts: updatedPosts,
       stats: {
         ...artist.stats,
-        instagramFollowers: (artist.stats.instagramFollowers || 0) + followerGain,
+        instagramFollowers: currentIgFollowers + followerGain,
         followers: (artist.stats.followers || 0) + followerGain,
       },
     });
@@ -397,39 +434,77 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
   return (
     <div className="h-full w-full bg-black text-white flex flex-col font-sans overflow-hidden select-none relative max-w-[430px] mx-auto border-x border-zinc-900 shadow-2xl">
       
-      {/* Top App Header / Back Bar */}
-      <header className="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0 bg-black z-30">
-        <button 
-          onClick={selectedPostId ? () => setSelectedPostId(null) : onBack}
-          className="flex items-center text-white active:opacity-60 transition-opacity"
-        >
-          <ChevronLeft className="w-7 h-7 -ml-1 stroke-[2.2]" />
-        </button>
+      {/* Authentic Instagram Mobile Header */}
+      <header className="flex items-center justify-between px-3.5 h-[50px] shrink-0 bg-black z-30">
+        {selectedPostId ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setSelectedPostId(null)}
+              className="flex items-center text-white active:opacity-60 transition-opacity cursor-pointer"
+              aria-label="Back to profile"
+            >
+              <ChevronLeft className="w-7 h-7 -ml-1.5 stroke-[2]" />
+            </button>
+            <div className="flex flex-col items-center leading-tight">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A8A8A8]">
+                {username}
+              </span>
+              <span className="text-[15px] font-bold text-white">Posts</span>
+            </div>
+            <div className="w-7" />
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 min-w-0">
+              <button
+                type="button"
+                onClick={onBack}
+                className="flex items-center justify-center text-white active:opacity-60 transition-opacity -ml-1.5 mr-0.5 cursor-pointer"
+                aria-label="Back to Apps"
+              >
+                <ChevronLeft className="w-6 h-6 stroke-[2]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingProfile(true)}
+                className="flex items-center gap-1.5 min-w-0 active:opacity-70 transition-opacity cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5 text-white shrink-0 hidden" />
+                <span className="text-[21px] font-bold tracking-[-0.02em] text-white truncate">
+                  {username}
+                </span>
+                <VerifiedBadge size={15} />
+                <ChevronDown className="w-4 h-4 text-white shrink-0 stroke-[2.2]" />
+              </button>
+            </div>
 
-        <div className="flex items-center gap-1.5 cursor-pointer">
-          <span className="text-[17px] font-black tracking-tight text-white">{username}</span>
-          <VerifiedBadge size={16} />
-        </div>
-
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={() => setIsCreatingPost(true)}
-            className="text-white hover:text-zinc-300 active:scale-95 transition-all"
-            title="Create Post"
-          >
-            <Plus className="w-6 h-6 stroke-[2.2]" />
-          </button>
-          <button 
-            onClick={() => setIsEditingProfile(true)}
-            className="text-white hover:text-zinc-300 active:scale-95 transition-all"
-          >
-            <MoreHorizontal className="w-6 h-6" />
-          </button>
-        </div>
+            <div className="flex items-center gap-4 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsCreatingPost(true)}
+                className="text-white hover:text-zinc-300 active:scale-95 transition-all cursor-pointer"
+                title="Create Post"
+                aria-label="Create Post"
+              >
+                <SquarePlus className="w-[25px] h-[25px] stroke-[1.75]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingProfile(true)}
+                className="text-white hover:text-zinc-300 active:scale-95 transition-all cursor-pointer"
+                title="Edit Profile"
+                aria-label="Profile Menu"
+              >
+                <Menu className="w-[26px] h-[26px] stroke-[1.75]" />
+              </button>
+            </div>
+          </>
+        )}
       </header>
 
       {/* Main Scrollable View */}
-      <main className="flex-1 overflow-y-auto no-scrollbar pb-10">
+      <main className="flex-1 overflow-y-auto no-scrollbar pb-4">
         
         {/* POST DETAIL VIEW (Screenshots 3 & 5) */}
         {selectedPostId && activePostForDetail ? (
@@ -644,16 +719,17 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
             </div>
           </div>
         ) : (
-          /* PROFILE VIEW (Screenshots 1 & 4) */
+          /* AUTHENTIC INSTAGRAM MOBILE PROFILE VIEW */
           <div className="flex flex-col bg-black">
-            
-            {/* Top Profile Header Info */}
-            <div className="px-4 pt-4 pb-2">
-              <div className="flex items-center justify-between gap-6">
-                
-                {/* Left Profile Avatar */}
-                <div 
-                  className="relative cursor-pointer group"
+
+            {/* Profile Identity Row: Avatar + Name/Stats */}
+            <div className="px-4 pt-3 pb-1">
+              <div className="flex items-center gap-5">
+
+                {/* Profile Avatar with IG Story Ring */}
+                <button
+                  type="button"
+                  className="relative cursor-pointer group shrink-0"
                   onClick={() => {
                     if (artist.instagramStories && artist.instagramStories.length > 0) {
                       setViewingStoryIndex(0);
@@ -662,223 +738,292 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                     }
                   }}
                 >
-                  <div className={`w-[86px] h-[86px] rounded-full p-[2.5px] ${
-                    artist.instagramStories && artist.instagramStories.length > 0 
-                      ? 'bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600' 
-                      : 'bg-zinc-800'
-                  }`}>
-                    <div className="w-full h-full rounded-full border-2 border-black overflow-hidden bg-zinc-900">
-                      <img 
-                        src={instaProfilePic} 
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform" 
-                        alt="Profile" 
+                  <div
+                    className={`w-[86px] h-[86px] rounded-full p-[2.5px] ${
+                      artist.instagramStories && artist.instagramStories.length > 0
+                        ? 'bg-gradient-to-tr from-[#FCAF45] via-[#E1306C] to-[#833AB4]'
+                        : 'bg-[#262626]'
+                    }`}
+                  >
+                    <div className="w-full h-full rounded-full border-[3px] border-black overflow-hidden bg-[#121212]">
+                      <img
+                        src={instaProfilePic}
+                        className="w-full h-full object-cover"
+                        alt={artist.name}
                         referrerPolicy="no-referrer"
                       />
                     </div>
                   </div>
                   {(!artist.instagramStories || artist.instagramStories.length === 0) && (
-                    <div className="absolute bottom-0 right-0 bg-[#0095F6] rounded-full border-2 border-black p-0.5 text-white">
+                    <div className="absolute bottom-0.5 right-0.5 w-[24px] h-[24px] rounded-full bg-[#0095F6] border-[2.5px] border-black flex items-center justify-center text-white">
                       <Plus className="w-3.5 h-3.5 stroke-[3]" />
                     </div>
                   )}
-                </div>
+                </button>
 
-                {/* Right Stats Row: Posts | Followers | 0 Following */}
-                <div className="flex-1 flex justify-around items-center text-center">
-                  <div className="flex flex-col cursor-pointer">
-                    <span className="font-bold text-[17px] text-white tracking-tight">
-                      {allPosts.length}
-                    </span>
-                    <span className="text-[13px] text-zinc-200 font-normal">posts</span>
-                  </div>
+                {/* Right Stats Column matching real IG mobile */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between pr-2">
+                    <div className="flex flex-col leading-[1.2]">
+                      <span className="font-bold text-[17px] text-[#F5F5F5] tabular-nums tracking-[-0.01em]">
+                        {formatNumber(allPosts.length)}
+                      </span>
+                      <span className="text-[13px] text-[#F5F5F5] font-normal">posts</span>
+                    </div>
 
-                  <div className="flex flex-col cursor-pointer">
-                    <span className="font-bold text-[17px] text-white tracking-tight">
-                      {formatNumber(artist.stats.instagramFollowers ?? artist.stats.followers ?? 0)}
-                    </span>
-                    <span className="text-[13px] text-zinc-200 font-normal">followers</span>
-                  </div>
+                    <div className="flex flex-col leading-[1.2]">
+                      <span className="font-bold text-[17px] text-[#F5F5F5] tabular-nums tracking-[-0.01em]">
+                        {formatNumber(artist.stats.instagramFollowers ?? artist.stats.followers ?? 0)}
+                      </span>
+                      <span className="text-[13px] text-[#F5F5F5] font-normal">followers</span>
+                    </div>
 
-                  {/* Mandated: EXACTLY 0 FOLLOWING */}
-                  <div className="flex flex-col cursor-pointer">
-                    <span className="font-bold text-[17px] text-white tracking-tight">0</span>
-                    <span className="text-[13px] text-zinc-200 font-normal">following</span>
+                    <div className="flex flex-col leading-[1.2]">
+                      <span className="font-bold text-[17px] text-[#F5F5F5] tabular-nums tracking-[-0.01em]">
+                        0
+                      </span>
+                      <span className="text-[13px] text-[#F5F5F5] font-normal">following</span>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Bio & Details Block */}
-              <div className="mt-3.5 space-y-0.5">
-                <p className="font-black text-sm text-white tracking-tight">{artist.name}</p>
-                <p className="text-xs text-zinc-400 font-medium">Artist</p>
-                <p className="text-sm text-zinc-200 whitespace-pre-wrap leading-tight mt-1 font-normal">
+              {/* Bio Block */}
+              <div className="mt-3 space-y-0.5">
+                <p className="font-semibold text-[14px] text-[#F5F5F5] leading-[1.3]">
+                  {artist.name}
+                </p>
+                <p className="text-[13px] text-[#A8A8A8] font-normal leading-[1.3]">
+                  Artist
+                </p>
+                <p className="text-[13.5px] text-[#F5F5F5] whitespace-pre-wrap leading-[1.38] font-normal pt-0.5">
                   {instaBio}
                 </p>
               </div>
 
-              {/* Social Proof: Followed by billboard, caradelevingne and 20 others */}
-              <div className="mt-3.5 flex items-center gap-2 cursor-pointer">
+              {/* Followed By Mutuals */}
+              <div className="mt-2.5 flex items-center gap-2">
                 <div className="flex -space-x-2 overflow-hidden shrink-0">
-                  <div className="w-6 h-6 rounded-full bg-zinc-900 border-2 border-black overflow-hidden flex items-center justify-center text-[10px] font-black bg-white text-black">
+                  <div className="w-[22px] h-[22px] rounded-full border-2 border-black bg-white text-black flex items-center justify-center text-[10px] font-black leading-none">
                     b
                   </div>
-                  <img className="inline-block h-6 w-6 rounded-full border-2 border-black object-cover" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=50&auto=format&fit=crop&q=80" alt="cara" />
-                  <img className="inline-block h-6 w-6 rounded-full border-2 border-black object-cover" src="https://images.unsplash.com/photo-1517841905240-472988babdf9?w=50&auto=format&fit=crop&q=80" alt="mutual" />
+                  <img
+                    className="inline-block h-[22px] w-[22px] rounded-full border-2 border-black object-cover"
+                    src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=50&auto=format&fit=crop&q=80"
+                    alt="cara"
+                    referrerPolicy="no-referrer"
+                  />
+                  <img
+                    className="inline-block h-[22px] w-[22px] rounded-full border-2 border-black object-cover"
+                    src="https://images.unsplash.com/photo-1517841905240-472988babdf9?w=50&auto=format&fit=crop&q=80"
+                    alt="mutual"
+                    referrerPolicy="no-referrer"
+                  />
                 </div>
-                <p className="text-xs text-zinc-300 leading-tight">
-                  Followed by <span className="font-bold text-white">billboard</span>, <span className="font-bold text-white">caradelevingne</span> and <span className="font-bold text-white">20 others</span>
+                <p className="text-[12.5px] text-[#F5F5F5] leading-tight">
+                  Followed by <span className="font-semibold">billboard</span>,{' '}
+                  <span className="font-semibold">caradelevingne</span> and{' '}
+                  <span className="font-semibold">20 others</span>
                 </p>
               </div>
 
-              {/* Action Buttons (Follow | Message | +) */}
-              <div className="mt-4 flex items-center gap-2">
-                <button 
+              {/* Authentic IG Mobile Action Buttons Row */}
+              <div className="mt-3.5 flex items-center gap-1.5">
+                <button
+                  type="button"
                   onClick={() => setIsFollowing(!isFollowing)}
-                  className={`flex-1 h-9 rounded-lg font-bold text-sm transition-all flex items-center justify-center ${
-                    isFollowing 
-                      ? 'bg-[#0095F6] hover:bg-[#1877F2] text-white shadow-md' 
-                      : 'bg-[#262626] hover:bg-[#333] text-white'
+                  className={`flex-1 h-[34px] rounded-[8px] font-semibold text-[13.5px] transition-colors flex items-center justify-center cursor-pointer active:opacity-80 ${
+                    isFollowing
+                      ? 'bg-[#262626] hover:bg-[#363636] text-[#F5F5F5]'
+                      : 'bg-[#0095F6] hover:bg-[#1877F2] text-white'
                   }`}
                 >
-                  {isFollowing ? 'Follow' : 'Following'}
+                  {isFollowing ? 'Following' : 'Follow'}
                 </button>
 
-                <button 
+                <button
+                  type="button"
                   onClick={() => {
                     setCommentsPostId(allPosts[0]?.id || null);
                     setShowCommentsModal(true);
                   }}
-                  className="flex-1 h-9 bg-[#262626] hover:bg-[#333] text-white rounded-lg font-bold text-sm transition-colors flex items-center justify-center"
+                  className="flex-1 h-[34px] bg-[#262626] hover:bg-[#363636] text-[#F5F5F5] rounded-[8px] font-semibold text-[13.5px] transition-colors flex items-center justify-center cursor-pointer active:opacity-80"
                 >
                   Message
                 </button>
 
-                <button 
+                <button
+                  type="button"
                   onClick={() => setIsEditingProfile(true)}
-                  className="w-10 h-9 bg-[#262626] hover:bg-[#333] text-white rounded-lg flex items-center justify-center transition-colors shrink-0"
+                  className="w-[34px] h-[34px] bg-[#262626] hover:bg-[#363636] text-[#F5F5F5] rounded-[8px] flex items-center justify-center transition-colors shrink-0 cursor-pointer active:opacity-80"
                   title="Edit Profile"
+                  aria-label="Edit Profile"
                 >
-                  <UserPlus className="w-4 h-4" />
+                  <UserPlus className="w-[16px] h-[16px] stroke-[2]" />
                 </button>
               </div>
             </div>
 
-            {/* Story Highlights (kr, deu, ch, usa, gha) */}
-            <div className="mt-4 px-4 flex gap-4 overflow-x-auto no-scrollbar pb-3 border-b border-white/5">
+            {/* Story Highlights Row (authentic IG spacing + New ring) */}
+            <div className="mt-4 px-4 flex gap-3.5 overflow-x-auto no-scrollbar pb-2">
               {highlights.map((item, idx) => (
-                <div 
+                <button
+                  type="button"
                   key={idx}
                   onClick={() => setSelectedHighlight(item)}
                   className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
                 >
-                  <div className="w-[62px] h-[62px] rounded-full p-[2px] border border-zinc-700/80 group-hover:border-white transition-colors bg-black">
-                    <div className="w-full h-full rounded-full overflow-hidden bg-zinc-900">
-                      <img 
-                        src={item.img} 
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300" 
-                        alt={item.name} 
+                  <div className="w-[64px] h-[64px] rounded-full p-[2px] border border-[#363636] group-active:opacity-75 transition-opacity bg-black">
+                    <div className="w-full h-full rounded-full border-[2px] border-black overflow-hidden bg-[#121212]">
+                      <img
+                        src={item.img}
+                        className="w-full h-full object-cover"
+                        alt={item.name}
+                        referrerPolicy="no-referrer"
                       />
                     </div>
                   </div>
-                  <span className="text-xs text-zinc-300 font-medium tracking-widest">{item.name}</span>
-                </div>
+                  <span className="text-[11.5px] text-[#F5F5F5] font-normal tracking-wide max-w-[68px] truncate">
+                    {item.name}
+                  </span>
+                </button>
               ))}
+
+              <button
+                type="button"
+                onClick={() => setIsCreatingStory(true)}
+                className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer active:opacity-75 transition-opacity"
+              >
+                <div className="w-[64px] h-[64px] rounded-full border border-[#555555] flex items-center justify-center bg-black text-[#F5F5F5]">
+                  <Plus className="w-6 h-6 stroke-[1.5]" />
+                </div>
+                <span className="text-[11.5px] text-[#F5F5F5] font-normal">New</span>
+              </button>
             </div>
 
-            {/* Grid Tabs: Grid | Reels | Tagged */}
-            <div className="flex items-center border-b border-white/10">
-              <button 
+            {/* Authentic Instagram Mobile Profile Tabs: Grid | Reels | Tagged */}
+            <div className="mt-2 flex items-center">
+              <button
+                type="button"
                 onClick={() => setProfileTab('grid')}
-                className={`flex-1 py-3 flex justify-center relative transition-colors ${
-                  profileTab === 'grid' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                aria-label="Posts grid"
+                className={`flex-1 h-[44px] flex items-center justify-center relative transition-colors cursor-pointer ${
+                  profileTab === 'grid' ? 'text-white' : 'text-[#8E8E8E]'
                 }`}
               >
-                <Grid className="w-6 h-6 stroke-[1.8]" />
+                <svg viewBox="0 0 24 24" className="w-[23px] h-[23px]" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <rect x="3" y="3" width="18" height="18" rx="1" />
+                  <line x1="9" y1="3" x2="9" y2="21" />
+                  <line x1="15" y1="3" x2="15" y2="21" />
+                  <line x1="3" y1="9" x2="21" y2="9" />
+                  <line x1="3" y1="15" x2="21" y2="15" />
+                </svg>
                 {profileTab === 'grid' && (
-                  <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-white" />
+                  <div className="absolute bottom-0 w-14 h-[1.5px] bg-white" />
                 )}
               </button>
 
-              <button 
+              <button
+                type="button"
                 onClick={() => setProfileTab('reels')}
-                className={`flex-1 py-3 flex justify-center relative transition-colors ${
-                  profileTab === 'reels' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                aria-label="Reels"
+                className={`flex-1 h-[44px] flex items-center justify-center relative transition-colors cursor-pointer ${
+                  profileTab === 'reels' ? 'text-white' : 'text-[#8E8E8E]'
                 }`}
               >
-                {/* Reels Icon */}
-                <div className="w-6 h-6 border-2 border-current rounded-md flex items-center justify-center p-0.5">
-                  <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                </div>
+                <svg viewBox="0 0 24 24" className="w-[23px] h-[23px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="4.5" />
+                  <line x1="3" y1="8.5" x2="21" y2="8.5" />
+                  <line x1="9.2" y1="3" x2="6.8" y2="8.5" />
+                  <line x1="15.8" y1="3" x2="13.4" y2="8.5" />
+                  <polygon points="10.2 12 10.2 17.5 15.2 14.75" fill="currentColor" stroke="none" />
+                </svg>
                 {profileTab === 'reels' && (
-                  <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-white" />
+                  <div className="absolute bottom-0 w-14 h-[1.5px] bg-white" />
                 )}
               </button>
 
-              <button 
+              <button
+                type="button"
                 onClick={() => setProfileTab('tagged')}
-                className={`flex-1 py-3 flex justify-center relative transition-colors ${
-                  profileTab === 'tagged' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                aria-label="Tagged"
+                className={`flex-1 h-[44px] flex items-center justify-center relative transition-colors cursor-pointer ${
+                  profileTab === 'tagged' ? 'text-white' : 'text-[#8E8E8E]'
                 }`}
               >
-                <div className="w-6 h-6 border-2 border-current rounded-md flex flex-col items-center justify-center p-0.5">
-                  <div className="w-2 h-2 rounded-full border border-current mb-0.5" />
-                  <div className="w-3.5 h-1.5 rounded-t-full border border-current" />
-                </div>
+                <svg viewBox="0 0 24 24" className="w-[23px] h-[23px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 7h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
+                  <path d="M9.5 7 12 4l2.5 3" />
+                  <circle cx="12" cy="12.5" r="2.5" />
+                  <path d="M7.5 21a4.8 4.8 0 0 1 9 0" />
+                </svg>
                 {profileTab === 'tagged' && (
-                  <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-white" />
+                  <div className="absolute bottom-0 w-14 h-[1.5px] bg-white" />
                 )}
               </button>
             </div>
 
-            {/* Grid Items Display */}
+            {/* 3:4 Portrait Post Grid (Modern Real Instagram Mobile Grid) */}
             {profileTab === 'grid' && (
               allPosts.length === 0 ? (
-                <div className="py-20 text-center space-y-3 px-4">
-                  <div className="w-14 h-14 rounded-full border-2 border-zinc-700 flex items-center justify-center mx-auto text-zinc-400">
-                    <Camera className="w-7 h-7" />
+                <div className="py-20 text-center space-y-2.5 px-6 border-t border-white/10">
+                  <div className="w-16 h-16 rounded-full border-2 border-[#F5F5F5] flex items-center justify-center mx-auto text-[#F5F5F5]">
+                    <Camera className="w-8 h-8 stroke-[1.5]" />
                   </div>
-                  <p className="text-base font-bold text-white">No Posts Yet</p>
-                  <p className="text-xs text-zinc-500 max-w-xs mx-auto">
-                    When you share photos or teasers, they will appear here on your profile.
+                  <p className="text-[20px] font-bold text-[#F5F5F5]">No Posts Yet</p>
+                  <p className="text-[13px] text-[#A8A8A8] max-w-[260px] mx-auto">
+                    When you share photos or reels, they will appear on your profile.
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-0.5 bg-black">
+                <div className="grid grid-cols-3 gap-[1.5px] bg-black pt-[1.5px]">
                   {allPosts.map((post, idx) => (
-                    <div 
+                    <div
                       key={post.id}
                       onClick={() => setSelectedPostId(post.id)}
-                      className="relative aspect-square bg-zinc-900 cursor-pointer overflow-hidden group select-none"
+                      className="relative aspect-[3/4] bg-[#121212] cursor-pointer overflow-hidden group select-none"
                     >
                       {isVideoMedia(post.image) ? (
-                        <video 
-                          src={post.image} 
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                          muted 
-                          playsInline 
+                        <video
+                          src={post.image}
+                          className="w-full h-full object-cover"
+                          muted
+                          playsInline
                         />
                       ) : (
-                        <img 
-                          src={post.image} 
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                          alt="Thumbnail" 
+                        <img
+                          src={post.image}
+                          className="w-full h-full object-cover"
+                          alt={post.caption || 'Post'}
                           referrerPolicy="no-referrer"
                         />
                       )}
 
-                      {/* Top right icon: Pin for 1st post, Layers/Carousel for others */}
+                      {/* Top right indicator: Pin / Carousel / Reel */}
                       {idx === 0 ? (
-                        <div className="absolute top-2 right-2 text-white drop-shadow-md">
+                        <div className="absolute top-2 right-2 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
                           <Pin className="w-4 h-4 fill-white -rotate-45" />
                         </div>
+                      ) : post.postType === 'Reel' ? (
+                        <div className="absolute top-2 right-2 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                          <Play className="w-4 h-4 fill-white" />
+                        </div>
                       ) : idx % 2 === 1 ? (
-                        <div className="absolute top-2 right-2 text-white drop-shadow-md">
-                          <Layers className="w-4 h-4 fill-white/80" />
+                        <div className="absolute top-2 right-2 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                          <Layers className="w-4 h-4 fill-white/90" />
+                        </div>
+                      ) : null}
+
+                      {/* Reel view count on bottom-left */}
+                      {post.postType === 'Reel' && post.views ? (
+                        <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-white text-[11px] font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] tabular-nums">
+                          <Play className="w-3 h-3 fill-white" />
+                          <span>{formatNumber(post.views)}</span>
                         </div>
                       ) : null}
 
                       {/* Hover Engagement Overlay */}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 text-white font-bold text-xs">
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 text-white font-bold text-xs tabular-nums">
                         <div className="flex items-center gap-1">
                           <Heart className="w-4 h-4 fill-white" />
                           <span>{formatNumber(post.likes)}</span>
@@ -894,46 +1039,46 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
               )
             )}
 
-            {/* Reels Tab Display (Screenshot 1) */}
+            {/* Reels Tab Display */}
             {profileTab === 'reels' && (
               allPosts.length === 0 ? (
-                <div className="py-20 text-center space-y-3 px-4">
-                  <div className="w-14 h-14 rounded-full border-2 border-zinc-700 flex items-center justify-center mx-auto text-zinc-400">
-                    <Play className="w-7 h-7 ml-0.5" />
+                <div className="py-20 text-center space-y-2.5 px-6 border-t border-white/10">
+                  <div className="w-16 h-16 rounded-full border-2 border-[#F5F5F5] flex items-center justify-center mx-auto text-[#F5F5F5]">
+                    <Play className="w-7 h-7 ml-0.5 stroke-[1.5]" />
                   </div>
-                  <p className="text-base font-bold text-white">No Reels Yet</p>
-                  <p className="text-xs text-zinc-500 max-w-xs mx-auto">
+                  <p className="text-[20px] font-bold text-[#F5F5F5]">No Reels Yet</p>
+                  <p className="text-[13px] text-[#A8A8A8] max-w-[260px] mx-auto">
                     Reels you create will appear here.
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-0.5 bg-black">
+                <div className="grid grid-cols-3 gap-[1.5px] bg-black pt-[1.5px]">
                   {allPosts.map((post, idx) => (
-                    <div 
+                    <div
                       key={post.id}
                       onClick={() => setSelectedPostId(post.id)}
-                      className="relative aspect-[9/16] bg-zinc-900 cursor-pointer overflow-hidden group select-none"
+                      className="relative aspect-[9/16] bg-[#121212] cursor-pointer overflow-hidden group select-none"
                     >
                       {isVideoMedia(post.image) ? (
-                        <video 
-                          src={post.image} 
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                          muted 
-                          playsInline 
+                        <video
+                          src={post.image}
+                          className="w-full h-full object-cover"
+                          muted
+                          playsInline
                         />
                       ) : (
-                        <img 
-                          src={post.image} 
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                          alt="Reel Thumbnail" 
+                        <img
+                          src={post.image}
+                          className="w-full h-full object-cover"
+                          alt="Reel Thumbnail"
                           referrerPolicy="no-referrer"
                         />
                       )}
-                      
-                      {/* View count in bottom left */}
-                      <div className="absolute bottom-2 left-2 flex items-center gap-1 text-white text-[12px] font-black drop-shadow-md">
-                        <Play className="w-3.5 h-3.5 fill-white" />
-                        <span>{formatNumber(post.views || (idx === 0 ? 23900000 : idx === 1 ? 830000 : 1400000))}</span>
+
+                      <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/65 to-transparent pointer-events-none" />
+                      <div className="absolute bottom-2 left-2 flex items-center gap-1 text-white text-[12px] font-semibold drop-shadow tabular-nums">
+                        <Play className="w-3 h-3 fill-white" />
+                        <span>{formatNumber(post.views || (idx === 0 ? Math.max(1200, Math.floor((artist.stats.instagramFollowers || 1000) * 0.45)) : Math.max(500, Math.floor((artist.stats.instagramFollowers || 1000) * 0.25))))}</span>
                       </div>
                     </div>
                   ))}
@@ -943,13 +1088,13 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
 
             {/* Tagged Tab */}
             {profileTab === 'tagged' && (
-              <div className="py-20 text-center text-zinc-500 space-y-2">
-                <div className="w-16 h-16 rounded-full border-2 border-zinc-700 mx-auto flex items-center justify-center text-zinc-400">
-                  <UserPlus className="w-8 h-8" />
+              <div className="py-20 text-center text-[#A8A8A8] space-y-2.5 border-t border-white/10 px-6">
+                <div className="w-16 h-16 rounded-full border-2 border-[#F5F5F5] mx-auto flex items-center justify-center text-[#F5F5F5]">
+                  <UserPlus className="w-7 h-7 stroke-[1.5]" />
                 </div>
-                <p className="text-base font-bold text-white">Photos and videos of you</p>
-                <p className="text-xs text-zinc-400 max-w-xs mx-auto">
-                  When people tag you in photos and videos, they'll appear here.
+                <p className="text-[20px] font-bold text-[#F5F5F5]">Photos and videos of you</p>
+                <p className="text-[13px] text-[#A8A8A8] max-w-[260px] mx-auto">
+                  When people tag you in photos and videos, they&apos;ll appear here.
                 </p>
               </div>
             )}
@@ -957,6 +1102,81 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
           </div>
         )}
       </main>
+
+      {/* Authentic Instagram Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Instagram navigation"
+        className="shrink-0 h-[50px] bg-black border-t border-white/10 flex items-center justify-around px-2 z-30"
+      >
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Home"
+          className="flex-1 h-full flex items-center justify-center text-[#F5F5F5] active:opacity-60 transition-opacity cursor-pointer"
+        >
+          <Home className="w-[24px] h-[24px] stroke-[1.8]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedPostId(null);
+            setProfileTab('grid');
+          }}
+          aria-label="Explore"
+          className="flex-1 h-full flex items-center justify-center text-[#F5F5F5] active:opacity-60 transition-opacity cursor-pointer"
+        >
+          <Search className="w-[24px] h-[24px] stroke-[1.8]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsCreatingPost(true)}
+          aria-label="Create"
+          className="flex-1 h-full flex items-center justify-center text-[#F5F5F5] active:opacity-60 transition-opacity cursor-pointer"
+        >
+          <SquarePlus className="w-[24px] h-[24px] stroke-[1.8]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedPostId(null);
+            setProfileTab('reels');
+          }}
+          aria-label="Reels"
+          className={`flex-1 h-full flex items-center justify-center active:opacity-60 transition-opacity cursor-pointer ${
+            profileTab === 'reels' && !selectedPostId ? 'text-white' : 'text-[#F5F5F5]'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" className="w-[24px] h-[24px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="4.5" />
+            <line x1="3" y1="8.5" x2="21" y2="8.5" />
+            <line x1="9.2" y1="3" x2="6.8" y2="8.5" />
+            <line x1="15.8" y1="3" x2="13.4" y2="8.5" />
+            <polygon points="10.2 12 10.2 17.5 15.2 14.75" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedPostId(null);
+            setProfileTab('grid');
+          }}
+          aria-label="Profile"
+          className="flex-1 h-full flex items-center justify-center active:opacity-60 transition-opacity cursor-pointer"
+        >
+          <div className="w-[26px] h-[26px] rounded-full p-[1.5px] ring-[1.5px] ring-white">
+            <img
+              src={instaProfilePic}
+              alt={artist.name}
+              referrerPolicy="no-referrer"
+              className="w-full h-full rounded-full object-cover"
+            />
+          </div>
+        </button>
+      </nav>
 
       {/* COMMENTS MODAL DRAWER (Screenshot 2) */}
       <AnimatePresence>
