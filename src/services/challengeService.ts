@@ -15,7 +15,7 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { db, auth } from './firebaseService';
 import { ArtistProfile, ChallengePlayerSnapshot, ChallengeServerInfo } from '../../types';
 import {
-  computeChallengePlayerSnapshot,
+  buildSyncableChallengePlayerSnapshot,
   createPlaceholderPlayerSnapshot,
   getSnapshotFingerprint,
   isValidChallengeCode,
@@ -187,7 +187,7 @@ export async function syncChallengePlayerStats(
   const code = artist.challengeServer.code.trim();
   if (!isValidChallengeCode(code)) return false;
 
-  const snapshot = computeChallengePlayerSnapshot(artist, code, userId);
+  const snapshot = await buildSyncableChallengePlayerSnapshot(artist, code, userId);
   const cacheKey = `${code}_${userId}`;
   const fingerprint = getSnapshotFingerprint(snapshot);
 

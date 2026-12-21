@@ -66,14 +66,21 @@ service cloud.firestore {
         && data.createdAt.size() <= 40;
     }
 
-    function isValidOptionalAvatarUrl(data) {
-      return !('avatarUrl' in data)
-        || data.avatarUrl == null
+    function isValidImageRef(val) {
+      return val == null
         || (
-          data.avatarUrl is string
-          && data.avatarUrl.size() <= 500
-          && (data.avatarUrl.size() == 0 || data.avatarUrl.matches('^https?://.*'))
+          val is string
+          && val.size() <= 25000
+          && (
+            val.size() == 0
+            || val.matches('^https?://.*')
+            || val.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+          )
         );
+    }
+
+    function isValidOptionalAvatarUrl(data) {
+      return !('avatarUrl' in data) || isValidImageRef(data.avatarUrl);
     }
 
     function isValidOptionalTopVideo(data) {
@@ -82,13 +89,14 @@ service cloud.firestore {
         || (
           data.topMusicVideo is map
           && data.topMusicVideo.keys().hasAll(['title', 'views', 'videoType'])
-          && data.topMusicVideo.keys().hasOnly(['title', 'views', 'videoType'])
+          && data.topMusicVideo.keys().hasOnly(['title', 'views', 'videoType', 'thumbnailUrl'])
           && data.topMusicVideo.title is string
           && data.topMusicVideo.title.size() <= 140
           && data.topMusicVideo.views is number
           && data.topMusicVideo.views >= 0
           && data.topMusicVideo.videoType is string
           && data.topMusicVideo.videoType.size() <= 60
+          && (!('thumbnailUrl' in data.topMusicVideo) || isValidImageRef(data.topMusicVideo.thumbnailUrl))
         );
     }
 
@@ -129,6 +137,8 @@ service cloud.firestore {
           'totalAlbumSales',
           'totalSingleSales',
           'totalSpotifyStreams',
+          'hot100Entries',
+          'topHot100Songs',
           'topAlbums',
           'topSongs',
           'topMusicVideo',
@@ -160,6 +170,8 @@ service cloud.firestore {
         && data.totalSingleSales >= 0
         && data.totalSpotifyStreams is number
         && data.totalSpotifyStreams >= 0
+        && (!('hot100Entries' in data) || (data.hot100Entries is number && data.hot100Entries >= 0))
+        && (!('topHot100Songs' in data) || isValidBoundedStatList(data.topHot100Songs, 5))
         && isValidBoundedStatList(data.topAlbums, 10)
         && isValidBoundedStatList(data.topSongs, 10)
         && isValidOptionalTopVideo(data)
@@ -242,6 +254,8 @@ service cloud.firestore {
             'totalAlbumSales',
             'totalSingleSales',
             'totalSpotifyStreams',
+            'hot100Entries',
+            'topHot100Songs',
             'topAlbums',
             'topSongs',
             'topMusicVideo',

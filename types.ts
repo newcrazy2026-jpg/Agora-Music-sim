@@ -1850,17 +1850,27 @@ export interface ChallengeAlbumStat {
   title: string;
   streams: number;
   releaseType: string;
+  coverUrl?: string | null;
 }
 
 export interface ChallengeSongStat {
   title: string;
   streams: number;
+  coverUrl?: string | null;
 }
 
 export interface ChallengeVideoStat {
   title: string;
   views: number;
   videoType: string;
+  thumbnailUrl?: string | null;
+}
+
+export interface ChallengeHot100SongStat {
+  title: string;
+  weeks: number;
+  peak: number;
+  coverUrl?: string | null;
 }
 
 export interface ChallengePlayerSnapshot {
@@ -1875,6 +1885,8 @@ export interface ChallengePlayerSnapshot {
   totalAlbumSales: number;
   totalSingleSales: number;
   totalSpotifyStreams: number;
+  hot100Entries?: number;
+  topHot100Songs?: ChallengeHot100SongStat[];
   topAlbums: ChallengeAlbumStat[];
   topSongs: ChallengeSongStat[];
   topMusicVideo: ChallengeVideoStat | null;
