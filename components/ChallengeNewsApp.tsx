@@ -35,37 +35,46 @@ interface ChallengeNewsAppProps {
 }
 
 const FILTER_TABS: { id: NewsFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'Top Stories' },
   { id: 'overtake', label: 'Overtakes' },
   { id: 'milestone', label: 'Milestones' },
   { id: 'chart', label: 'Charts' },
 ];
 
-function getTagStyle(tag: ChallengeNewsTag): { pill: string; bar: string; icon: React.ComponentType<{ className?: string }> } {
+function getTagStyle(tag: ChallengeNewsTag): {
+  badge: string;
+  kicker: string;
+  accentBar: string;
+  icon: React.ComponentType<{ className?: string }>;
+} {
   if (tag === 'OVERTAKE') {
     return {
-      pill: 'bg-red-500/20 text-red-200 border-red-400/50',
-      bar: 'from-red-600/35 via-rose-600/10 to-transparent',
+      badge: 'bg-red-600 text-white',
+      kicker: 'text-red-700',
+      accentBar: 'bg-red-600',
       icon: Zap,
     };
   }
   if (tag === 'RECORD') {
     return {
-      pill: 'bg-amber-500/20 text-amber-200 border-amber-400/50',
-      bar: 'from-amber-500/35 via-yellow-600/10 to-transparent',
+      badge: 'bg-amber-500 text-zinc-950',
+      kicker: 'text-amber-700',
+      accentBar: 'bg-amber-500',
       icon: Trophy,
     };
   }
   if (tag === 'CHART DEBUT') {
     return {
-      pill: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
-      bar: 'from-pink-600/35 via-fuchsia-600/10 to-transparent',
+      badge: 'bg-rose-600 text-white',
+      kicker: 'text-rose-700',
+      accentBar: 'bg-rose-600',
       icon: Flame,
     };
   }
   return {
-    pill: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50',
-    bar: 'from-emerald-600/35 via-teal-600/10 to-transparent',
+    badge: 'bg-emerald-600 text-white',
+    kicker: 'text-emerald-700',
+    accentBar: 'bg-emerald-600',
     icon: TrendingUp,
   };
 }
@@ -98,50 +107,40 @@ const NewsArtwork: React.FC<{
   alt: string;
   artistName: string;
   shape: ChallengeNewsMediaShape;
-  size: 'sm' | 'md' | 'hero';
+  size: 'card' | 'lead';
 }> = ({ url, alt, artistName, shape, size }) => {
   const dim =
-    size === 'hero'
+    size === 'lead'
       ? shape === 'video'
-        ? 'w-full aspect-video rounded-2xl'
+        ? 'w-full aspect-video rounded-xl'
         : shape === 'artist'
         ? 'w-20 h-20 rounded-full'
-        : 'w-20 h-20 rounded-2xl'
-      : size === 'md'
-      ? shape === 'video'
-        ? 'w-full aspect-video rounded-2xl'
-        : shape === 'artist'
-        ? 'w-14 h-14 rounded-full'
-        : 'w-14 h-14 rounded-xl'
+        : 'w-20 h-20 rounded-xl'
       : shape === 'video'
-      ? 'w-24 aspect-video rounded-xl'
+      ? 'w-full aspect-video rounded-xl'
       : shape === 'artist'
-      ? 'w-12 h-12 rounded-full'
-      : 'w-12 h-12 rounded-xl';
+      ? 'w-[72px] h-[72px] rounded-full'
+      : 'w-[72px] h-[72px] rounded-xl';
 
   const FallbackIcon = shape === 'album' ? Disc3 : shape === 'song' ? Music : shape === 'video' ? Play : null;
 
   return (
     <div
-      className={`${dim} overflow-hidden bg-zinc-900 border border-white/15 flex items-center justify-center shrink-0 relative shadow-xl`}
+      className={`${dim} overflow-hidden bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 relative`}
     >
       {url ? (
         <img src={url} alt={alt} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
       ) : FallbackIcon ? (
-        <FallbackIcon className={size === 'hero' ? 'w-7 h-7 text-white/35' : 'w-4 h-4 text-white/35'} />
+        <FallbackIcon className={size === 'lead' ? 'w-7 h-7 text-zinc-400' : 'w-5 h-5 text-zinc-400'} />
       ) : (
-        <span className={size === 'hero' ? 'text-xl font-black text-zinc-200' : 'text-xs font-black text-zinc-300'}>
+        <span className={size === 'lead' ? 'text-xl font-black text-zinc-500' : 'text-sm font-black text-zinc-500'}>
           {getInitials(artistName)}
         </span>
       )}
       {shape === 'video' && (
-        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent flex items-center justify-center">
-          <span
-            className={`${
-              size === 'sm' ? 'w-7 h-7' : 'w-11 h-11'
-            } rounded-full bg-red-600/90 border border-white/30 flex items-center justify-center shadow-xl`}
-          >
-            <Play className={`${size === 'sm' ? 'w-3 h-3' : 'w-4 h-4'} text-white fill-white ml-0.5`} />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent flex items-center justify-center">
+          <span className="w-11 h-11 rounded-full bg-red-600 text-white shadow-lg flex items-center justify-center border-2 border-white">
+            <Play className="w-4 h-4 fill-white ml-0.5" />
           </span>
         </div>
       )}
@@ -149,37 +148,37 @@ const NewsArtwork: React.FC<{
   );
 };
 
-const VsSplitGraphic: React.FC<{ item: ChallengeNewsItem; hero?: boolean }> = ({ item, hero = false }) => {
+const VsMatchupBox: React.FC<{ item: ChallengeNewsItem; lead?: boolean }> = ({ item, lead = false }) => {
   const isArtist = item.mediaShape === 'artist';
   const isVideo = item.mediaShape === 'video';
-  const sizeClass = isVideo
-    ? hero
-      ? 'w-[122px] aspect-video rounded-xl'
-      : 'w-[104px] aspect-video rounded-xl'
+  const mediaCls = isVideo
+    ? lead
+      ? 'w-[126px] aspect-video rounded-lg'
+      : 'w-[106px] aspect-video rounded-lg'
     : isArtist
-    ? hero
-      ? 'w-16 h-16 rounded-full'
-      : 'w-12 h-12 rounded-full'
-    : hero
-    ? 'w-16 h-16 rounded-2xl'
-    : 'w-12 h-12 rounded-xl';
+    ? lead
+      ? 'w-14 h-14 rounded-full'
+      : 'w-11 h-11 rounded-full'
+    : lead
+    ? 'w-14 h-14 rounded-xl'
+    : 'w-11 h-11 rounded-lg';
 
   return (
-    <div className="rounded-2xl bg-black/40 border border-white/[0.09] px-3 py-2.5 flex items-center justify-between gap-2">
-      {/* New #1 */}
+    <div className="rounded-xl bg-zinc-50 border border-zinc-200 px-3 py-2.5 flex items-center justify-between gap-2">
+      {/* Winner */}
       <div className="flex items-center gap-2 min-w-0 flex-1">
-        <div className={`${sizeClass} overflow-hidden bg-zinc-900 border-2 border-red-400/70 shadow-lg shrink-0 flex items-center justify-center`}>
+        <div className={`${mediaCls} overflow-hidden bg-white border-2 border-red-600 shadow-sm shrink-0 flex items-center justify-center`}>
           {item.mediaUrl ? (
             <img src={item.mediaUrl} alt={item.artistName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-xs font-black text-white">{getInitials(item.artistName)}</span>
+            <span className="text-[11px] font-black text-zinc-700">{getInitials(item.artistName)}</span>
           )}
         </div>
         {!isVideo && (
           <div className="min-w-0">
-            <p className="text-[11px] font-extrabold text-white truncate">{item.artistName}</p>
+            <p className="text-[11px] font-extrabold text-zinc-950 truncate">{item.artistName}</p>
             {item.primaryValue && (
-              <p className="text-[11px] font-mono font-black text-emerald-300 tabular-nums truncate">
+              <p className="text-[11px] font-mono font-black text-red-700 tabular-nums truncate">
                 {item.primaryValue}
               </p>
             )}
@@ -187,28 +186,27 @@ const VsSplitGraphic: React.FC<{ item: ChallengeNewsItem; hero?: boolean }> = ({
         )}
       </div>
 
-      {/* VS Badge */}
-      <div className="shrink-0 px-2 py-1 rounded-full bg-gradient-to-tr from-red-600 to-rose-500 border border-white/25 text-[9px] font-black tracking-widest text-white shadow-lg">
+      <span className="shrink-0 px-2 py-0.5 rounded bg-zinc-950 text-white text-[9px] font-black tracking-widest uppercase">
         VS
-      </div>
+      </span>
 
-      {/* Previous #1 */}
+      {/* Passed */}
       <div className="flex items-center justify-end gap-2 min-w-0 flex-1 text-right">
         {!isVideo && (
           <div className="min-w-0">
-            <p className="text-[11px] font-bold text-zinc-300 truncate">{item.otherArtistName || 'Prev #1'}</p>
+            <p className="text-[11px] font-bold text-zinc-600 truncate">{item.otherArtistName || 'Rival'}</p>
             {item.secondaryValue && (
-              <p className="text-[11px] font-mono font-bold text-zinc-400 tabular-nums truncate">
+              <p className="text-[11px] font-mono font-semibold text-zinc-500 tabular-nums truncate">
                 {item.secondaryValue}
               </p>
             )}
           </div>
         )}
-        <div className={`${sizeClass} overflow-hidden bg-zinc-900 border border-white/20 opacity-85 shrink-0 flex items-center justify-center`}>
+        <div className={`${mediaCls} overflow-hidden bg-white border border-zinc-300 opacity-85 shrink-0 flex items-center justify-center`}>
           {item.secondaryMediaUrl ? (
-            <img src={item.secondaryMediaUrl} alt={item.otherArtistName || 'Previous #1'} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+            <img src={item.secondaryMediaUrl} alt={item.otherArtistName || 'Rival'} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-xs font-black text-zinc-400">{getInitials(item.otherArtistName || '?')}</span>
+            <span className="text-[11px] font-black text-zinc-400">{getInitials(item.otherArtistName || '?')}</span>
           )}
         </div>
       </div>
@@ -251,7 +249,6 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
     setErrorMsg(null);
     markNewsRead(serverCode, Date.now());
 
-    // Push latest snapshot once so milestones/debuts evaluate for the current artist right away
     syncChallengePlayerStats(authUserUid, artist, { force: true }).catch(() => {});
 
     fetchChallengeServerMeta(serverCode)
@@ -292,8 +289,7 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
     return c;
   }, [items]);
 
-  // Breaking News hero: biggest recent overtake or priority 5 record/milestone
-  const breakingHero = useMemo(() => {
+  const leadStory = useMemo(() => {
     if (filter !== 'all' || items.length === 0) return null;
     const recentPool = items.slice(0, 12);
     return (
@@ -304,13 +300,13 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
     );
   }, [items, filter]);
 
-  const visibleItems = useMemo(() => {
+  const feedItems = useMemo(() => {
     const base = filter === 'all' ? items : items.filter((it) => it.category === filter);
-    if (breakingHero && filter === 'all') {
-      return base.filter((it) => it.id !== breakingHero.id);
+    if (leadStory && filter === 'all') {
+      return base.filter((it) => it.id !== leadStory.id);
     }
     return base;
-  }, [items, filter, breakingHero]);
+  }, [items, filter, leadStory]);
 
   const handleRefresh = async () => {
     if (!isChallengeMode || !authUserUid || isRefreshing) return;
@@ -339,39 +335,40 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
   };
 
   return (
-    <div className="h-full w-full bg-[#050508] text-white flex flex-col overflow-hidden">
-      <div className="flex-1 w-full max-w-[430px] mx-auto bg-[#07070c] flex flex-col relative overflow-hidden border-x border-white/[0.08]">
-        {/* Atmospheric glow */}
-        <div
-          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[420px] h-[280px] rounded-full blur-[95px] opacity-55"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(239,68,68,0.42) 0%, rgba(217,70,239,0.16) 45%, rgba(0,0,0,0) 75%)',
-          }}
-        />
+    <div className="h-full w-full bg-[#EFEFEF] text-zinc-950 flex flex-col overflow-hidden">
+      <div className="flex-1 w-full max-w-[430px] mx-auto bg-white flex flex-col relative overflow-hidden border-x border-zinc-200 shadow-sm">
+        {/* Top Breaking Red Bar */}
+        <div className="h-1 w-full bg-red-600 shrink-0" />
 
-        {/* Header */}
-        <header className="relative z-20 shrink-0 px-3 pt-3 pb-3 bg-black/55 backdrop-blur-2xl border-b border-white/[0.1] space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        {/* Classic Editorial Masthead */}
+        <header className="shrink-0 bg-white border-b border-zinc-200">
+          <div className="px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={onBack}
-              className="min-h-[40px] px-2.5 -ml-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center gap-1 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              className="min-h-[36px] px-2.5 -ml-1 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center gap-1 text-zinc-900 text-xs font-bold transition cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Back</span>
             </button>
 
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="relative flex h-2 w-2 shrink-0">
-                {isChallengeMode && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                )}
-                <span className={`relative inline-flex rounded-full h-2 w-2 ${isChallengeMode ? 'bg-red-500' : 'bg-zinc-500'}`} />
-              </span>
-              <h1 className="text-base font-black tracking-tight text-white uppercase italic truncate">
-                Server Wire
-              </h1>
+            <div className="text-center min-w-0">
+              <div className="flex items-center justify-center gap-1.5">
+                <span className="relative flex h-2 w-2 shrink-0">
+                  {isChallengeMode && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
+                  )}
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${isChallengeMode ? 'bg-red-600' : 'bg-zinc-400'}`} />
+                </span>
+                <h1 className="text-[20px] font-black tracking-tight text-zinc-950 leading-none font-['Playfair_Display',Georgia,serif]">
+                  Server Wire
+                </h1>
+              </div>
+              {isChallengeMode && (
+                <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500 mt-0.5 truncate">
+                  {serverName} · #{serverCode}
+                </p>
+              )}
             </div>
 
             {isChallengeMode ? (
@@ -379,20 +376,20 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
                 type="button"
                 onClick={handleRefresh}
                 disabled={isRefreshing || !authUserUid}
-                className="min-h-[38px] w-[38px] rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 flex items-center justify-center text-zinc-200 transition cursor-pointer disabled:opacity-50 shrink-0"
-                title="Refresh Wire"
-                aria-label="Refresh Wire"
+                className="min-h-[36px] w-[36px] rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 transition cursor-pointer disabled:opacity-50 shrink-0"
+                title="Refresh Headlines"
+                aria-label="Refresh Headlines"
               >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-red-400' : ''}`} />
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-red-600' : ''}`} />
               </button>
             ) : (
-              <div className="w-[38px] shrink-0" />
+              <div className="w-[36px] shrink-0" />
             )}
           </div>
 
-          {/* Filter Pills */}
+          {/* Crisp Editorial Section Tabs */}
           {isChallengeMode && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <nav className="px-3.5 flex items-center gap-4 overflow-x-auto no-scrollbar border-t border-zinc-100">
               {FILTER_TABS.map((tab) => {
                 const active = filter === tab.id;
                 const cnt = counts[tab.id];
@@ -401,49 +398,50 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
                     key={tab.id}
                     type="button"
                     onClick={() => setFilter(tab.id)}
-                    className={`min-h-[34px] px-3 rounded-full text-[11px] font-extrabold tracking-wide whitespace-nowrap transition-all flex items-center gap-1.5 border cursor-pointer shrink-0 ${
-                      active
-                        ? 'bg-white text-black border-white shadow-md'
-                        : 'bg-white/[0.06] text-zinc-300 border-white/10 hover:bg-white/[0.11]'
+                    className={`relative py-2.5 text-[11px] font-extrabold tracking-wide whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                      active ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-800'
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
-                      className={`text-[10px] font-mono tabular-nums ${
-                        active ? 'text-black/60' : 'text-zinc-500'
+                      className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded-full ${
+                        active ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-500'
                       }`}
                     >
                       {cnt}
                     </span>
+                    {active && <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-red-600 rounded-t" />}
                   </button>
                 );
               })}
-            </div>
+            </nav>
           )}
         </header>
 
-        {/* Feed Body */}
-        <div className="relative z-10 flex-1 overflow-y-auto px-3.5 pt-4 pb-8 space-y-3.5">
+        {/* Bright White Editorial Feed */}
+        <div className="flex-1 overflow-y-auto bg-white">
           {!isChallengeMode ? (
-            <div className="rounded-3xl bg-zinc-900/80 border border-white/10 p-6 text-center space-y-3 mt-6">
-              <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-tr from-red-500 to-rose-700 flex items-center justify-center shadow-lg">
-                <Newspaper className="w-6 h-6 text-white" />
+            <div className="m-4 rounded-2xl bg-zinc-50 border border-zinc-200 p-7 text-center space-y-3 mt-10">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-red-600 text-white flex items-center justify-center shadow-sm">
+                <Newspaper className="w-6 h-6" />
               </div>
-              <h2 className="text-base font-black text-white">Challenge Mode Only</h2>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                Start a new career in <strong className="text-white">Challenge Mode</strong> to unlock live breaking news, #1 overtakes, and major chart records with real players.
+              <h2 className="text-lg font-black text-zinc-950 font-['Playfair_Display',Georgia,serif]">
+                Challenge Mode Only
+              </h2>
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Join or create a <strong className="text-zinc-950">Challenge Mode</strong> server to read live breaking news about player overtakes, chart debuts, rivalries, and career milestones.
               </p>
             </div>
           ) : authReady && !authUserUid ? (
-            <div className="rounded-3xl bg-zinc-900/80 border border-white/10 p-6 text-center space-y-4 mt-4">
-              <h2 className="text-base font-bold text-white">Sign in to read Server Wire</h2>
-              <p className="text-xs text-zinc-400 leading-relaxed">
+            <div className="m-4 rounded-2xl bg-zinc-50 border border-zinc-200 p-6 text-center space-y-4 mt-8">
+              <h2 className="text-base font-black text-zinc-950">Sign in to read Server Wire</h2>
+              <p className="text-xs text-zinc-600 leading-relaxed">
                 Sign in with the Google account linked to server #{serverCode}.
               </p>
               <button
                 type="button"
                 onClick={handleSignIn}
-                className="w-full min-h-[48px] rounded-2xl bg-white hover:bg-zinc-100 text-black font-bold text-sm transition cursor-pointer"
+                className="w-full min-h-[46px] rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-sm transition cursor-pointer"
               >
                 Sign in with Google
               </button>
@@ -451,164 +449,161 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
           ) : (
             <>
               {errorMsg && (
-                <div className="px-3.5 py-3 rounded-2xl bg-red-950/70 border border-red-500/40 text-red-100 text-xs">
+                <div className="m-3.5 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-medium">
                   {errorMsg}
                 </div>
               )}
 
-              {/* Server Strip */}
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 truncate">
-                  {serverName}
+              {/* Subtle Dateline Strip */}
+              <div className="px-4 py-2 bg-[#F8F8F9] border-b border-zinc-200 flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-[0.16em] text-red-600">
+                  Live Edition
                 </span>
-                <span className="text-[10px] font-mono font-bold text-red-300 shrink-0">
-                  #{serverCode} · Live Feed
+                <span className="text-[10px] font-semibold text-zinc-500">
+                  {items.length} {items.length === 1 ? 'report' : 'reports'}
                 </span>
               </div>
 
               {isLoading ? (
-                <div className="rounded-3xl bg-white/[0.04] border border-white/10 py-16 flex flex-col items-center gap-3">
-                  <div className="w-7 h-7 border-2 border-red-400 border-t-transparent rounded-full animate-spin" />
-                  <p className="text-xs text-zinc-400 font-semibold">Loading breaking stories...</p>
+                <div className="py-20 flex flex-col items-center gap-3">
+                  <div className="w-7 h-7 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                  <p className="text-xs text-zinc-500 font-semibold">Updating the front page...</p>
                 </div>
               ) : items.length === 0 ? (
-                <div className="rounded-3xl bg-white/[0.04] border border-white/10 py-14 px-6 text-center space-y-2">
-                  <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-tr from-red-500/80 to-rose-700/80 flex items-center justify-center mb-1">
-                    <Newspaper className="w-6 h-6 text-white" />
+                <div className="m-4 rounded-2xl bg-zinc-50 border border-zinc-200 py-14 px-6 text-center space-y-2">
+                  <div className="w-12 h-12 mx-auto rounded-2xl bg-zinc-950 text-white flex items-center justify-center mb-1">
+                    <Newspaper className="w-6 h-6" />
                   </div>
-                  <p className="text-sm font-black text-white">No Headlines Yet</p>
-                  <p className="text-xs text-zinc-400 leading-relaxed">
-                    Server Wire only reports real big moments — #1 overtakes, 50M–1B+ milestones, first Hot 100 entries, and server records.
+                  <p className="text-base font-black text-zinc-950 font-['Playfair_Display',Georgia,serif]">
+                    Quiet on the Wire
+                  </p>
+                  <p className="text-xs text-zinc-600 leading-relaxed">
+                    Every time a player passes another artist, hits a major milestone, or debuts on the Hot 100, a story breaks right here.
                   </p>
                 </div>
               ) : (
                 <>
-                  {/* BREAKING NEWS HERO BANNER */}
-                  {breakingHero && (() => {
-                    const style = getTagStyle(breakingHero.tag);
+                  {/* LEAD BREAKING STORY */}
+                  {leadStory && (() => {
+                    const style = getTagStyle(leadStory.tag);
                     const TagIcon = style.icon;
+                    const isOvertake = leadStory.category === 'overtake' && Boolean(leadStory.otherArtistName);
                     return (
-                      <article className="relative rounded-3xl overflow-hidden border border-white/20 bg-zinc-950 shadow-2xl">
-                        {breakingHero.mediaUrl && (
-                          <img
-                            src={breakingHero.mediaUrl}
-                            alt=""
-                            aria-hidden="true"
-                            referrerPolicy="no-referrer"
-                            className="absolute inset-0 w-full h-full object-cover opacity-28 blur-2xl scale-125 pointer-events-none"
+                      <article className="px-4 pt-4 pb-5 border-b-4 border-zinc-100 bg-white space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-widest">
+                            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                            <span>Breaking</span>
+                          </span>
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider ${style.kicker}`}>
+                            <TagIcon className="w-3 h-3" />
+                            <span>{leadStory.tag}</span>
+                          </span>
+                        </div>
+
+                        {isOvertake ? (
+                          <VsMatchupBox item={leadStory} lead />
+                        ) : leadStory.mediaShape === 'video' ? (
+                          <NewsArtwork
+                            url={leadStory.mediaUrl}
+                            alt={leadStory.headline}
+                            artistName={leadStory.artistName}
+                            shape="video"
+                            size="lead"
                           />
-                        )}
-                        <div className={`absolute inset-0 bg-gradient-to-br ${style.bar} pointer-events-none`} />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/35 pointer-events-none" />
-
-                        <div className="relative z-10 p-4 space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 text-white text-[9px] font-black uppercase tracking-widest shadow-lg">
-                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                              <span>Breaking News</span>
-                            </span>
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-wider ${style.pill}`}>
-                              <TagIcon className="w-2.5 h-2.5" />
-                              <span>{breakingHero.tag}</span>
-                            </span>
-                          </div>
-
-                          {breakingHero.category === 'overtake' && breakingHero.otherArtistName ? (
-                            <VsSplitGraphic item={breakingHero} hero />
-                          ) : breakingHero.mediaShape === 'video' ? (
+                        ) : (
+                          <div className="flex items-center gap-3.5 pt-0.5">
                             <NewsArtwork
-                              url={breakingHero.mediaUrl}
-                              alt={breakingHero.headline}
-                              artistName={breakingHero.artistName}
-                              shape="video"
-                              size="hero"
+                              url={leadStory.mediaUrl}
+                              alt={leadStory.headline}
+                              artistName={leadStory.artistName}
+                              shape={leadStory.mediaShape}
+                              size="lead"
                             />
-                          ) : (
-                            <div className="flex items-center gap-3.5">
-                              <NewsArtwork
-                                url={breakingHero.mediaUrl}
-                                alt={breakingHero.headline}
-                                artistName={breakingHero.artistName}
-                                shape={breakingHero.mediaShape}
-                                size="hero"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <p className="text-[11px] font-bold uppercase tracking-wider text-white/70 truncate">
-                                  {breakingHero.artistName}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-zinc-500 truncate">
+                                {leadStory.artistName}
+                              </p>
+                              {leadStory.primaryValue && (
+                                <p className="text-[30px] font-black font-mono text-zinc-950 leading-none tabular-nums mt-1">
+                                  {leadStory.primaryValue}
                                 </p>
-                                {breakingHero.primaryValue && (
-                                  <p className="text-3xl font-black font-mono text-white leading-none tabular-nums mt-1">
-                                    {breakingHero.primaryValue}
-                                  </p>
-                                )}
-                              </div>
+                              )}
                             </div>
-                          )}
-
-                          <div className="space-y-1">
-                            <h2 className="text-lg font-black text-white leading-snug tracking-tight">
-                              {breakingHero.headline}
-                            </h2>
-                            <p className="text-xs text-zinc-300 leading-relaxed">
-                              {breakingHero.subtext}
-                            </p>
                           </div>
+                        )}
 
-                          <div className="flex items-center justify-between text-[10px] font-semibold text-zinc-400 pt-1 border-t border-white/10">
-                            <span>{breakingHero.careerDate}</span>
-                            <span>{formatTimeAgo(breakingHero.createdAtMs)}</span>
-                          </div>
+                        <div className="space-y-1.5">
+                          <h2 className="text-[22px] font-black text-zinc-950 leading-[1.18] tracking-tight font-['Playfair_Display',Georgia,serif]">
+                            {leadStory.headline}
+                          </h2>
+                          <p className="text-[13px] text-zinc-600 leading-relaxed">
+                            {leadStory.subtext}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-500 pt-2 border-t border-zinc-200">
+                          <span className="font-bold text-zinc-800">{leadStory.careerDate}</span>
+                          <span className="tabular-nums">{formatTimeAgo(leadStory.createdAtMs)}</span>
                         </div>
                       </article>
                     );
                   })()}
 
-                  {/* Story Cards */}
-                  {visibleItems.length === 0 ? (
-                    <div className="rounded-3xl bg-white/[0.04] border border-white/10 py-10 px-4 text-center text-xs text-zinc-400 font-semibold">
-                      No stories in this category yet.
+                  {/* Section Subheader */}
+                  {feedItems.length > 0 && (
+                    <div className="px-4 pt-4 pb-1 flex items-center gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-900">
+                        {filter === 'all' ? 'Latest Headlines' : FILTER_TABS.find((t) => t.id === filter)?.label}
+                      </span>
+                      <div className="h-px flex-1 bg-zinc-200" />
+                    </div>
+                  )}
+
+                  {/* Feed List */}
+                  {feedItems.length === 0 ? (
+                    <div className="py-14 px-6 text-center text-xs text-zinc-500 font-semibold">
+                      No stories in this section yet.
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
-                      {visibleItems.map((item) => {
+                    <div className="divide-y divide-zinc-200 pb-10">
+                      {feedItems.map((item) => {
                         const style = getTagStyle(item.tag);
                         const TagIcon = style.icon;
                         const isOvertake = item.category === 'overtake' && Boolean(item.otherArtistName);
                         return (
-                          <article
-                            key={item.id}
-                            className={`rounded-3xl p-3.5 bg-gradient-to-br ${style.bar} bg-zinc-900/75 backdrop-blur-xl border border-white/[0.1] shadow-xl space-y-2.5`}
-                          >
+                          <article key={item.id} className="px-4 py-4 bg-white space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-wider ${style.pill}`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${style.badge}`}
                               >
                                 <TagIcon className="w-2.5 h-2.5" />
                                 <span>{item.tag}</span>
                               </span>
-                              <span className="text-[10px] font-semibold text-zinc-400 tabular-nums shrink-0">
+                              <span className="text-[11px] font-medium text-zinc-500 tabular-nums shrink-0">
                                 {formatTimeAgo(item.createdAtMs)}
                               </span>
                             </div>
 
                             {isOvertake ? (
-                              <>
-                                <VsSplitGraphic item={item} />
+                              <div className="space-y-2.5">
+                                <VsMatchupBox item={item} />
                                 {item.mediaShape === 'video' && item.primaryValue && item.secondaryValue && (
-                                  <p className="text-[11px] font-mono font-black text-emerald-300 text-center tabular-nums">
-                                    {item.primaryValue} <span className="text-zinc-500 font-sans">vs</span>{' '}
-                                    <span className="text-zinc-300">{item.secondaryValue}</span>
+                                  <p className="text-[11px] font-mono font-bold text-red-700 text-center tabular-nums">
+                                    {item.primaryValue}{' '}
+                                    <span className="text-zinc-400 font-sans font-semibold">vs</span>{' '}
+                                    <span className="text-zinc-600">{item.secondaryValue}</span>
                                   </p>
                                 )}
                                 <div>
-                                  <h3 className="text-[14px] font-extrabold text-white leading-snug">
+                                  <h3 className="text-[16px] font-black text-zinc-950 leading-snug font-['Playfair_Display',Georgia,serif]">
                                     {item.headline}
                                   </h3>
-                                  <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">
+                                  <p className="text-[12px] text-zinc-600 leading-relaxed mt-1">
                                     {item.subtext}
                                   </p>
                                 </div>
-                              </>
+                              </div>
                             ) : item.mediaShape === 'video' ? (
                               <div className="space-y-2.5">
                                 <NewsArtwork
@@ -616,39 +611,39 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
                                   alt={item.headline}
                                   artistName={item.artistName}
                                   shape="video"
-                                  size="md"
+                                  size="card"
                                 />
                                 <div>
-                                  <h3 className="text-[14px] font-extrabold text-white leading-snug">
+                                  <h3 className="text-[16px] font-black text-zinc-950 leading-snug font-['Playfair_Display',Georgia,serif]">
                                     {item.headline}
                                   </h3>
-                                  <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">
+                                  <p className="text-[12px] text-zinc-600 leading-relaxed mt-1">
                                     {item.subtext}
                                   </p>
                                 </div>
                               </div>
                             ) : (
-                              <div className="flex items-start gap-3">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <h3 className="text-[15px] font-black text-zinc-950 leading-snug font-['Playfair_Display',Georgia,serif]">
+                                    {item.headline}
+                                  </h3>
+                                  <p className="text-[12px] text-zinc-600 leading-snug mt-1">
+                                    {item.subtext}
+                                  </p>
+                                </div>
                                 <NewsArtwork
                                   url={item.mediaUrl}
                                   alt={item.headline}
                                   artistName={item.artistName}
                                   shape={item.mediaShape}
-                                  size="md"
+                                  size="card"
                                 />
-                                <div className="min-w-0 flex-1">
-                                  <h3 className="text-[13px] font-extrabold text-white leading-snug">
-                                    {item.headline}
-                                  </h3>
-                                  <p className="text-[11px] text-zinc-400 leading-snug mt-1">
-                                    {item.subtext}
-                                  </p>
-                                </div>
                               </div>
                             )}
 
-                            <div className="flex items-center justify-between text-[10px] font-semibold text-zinc-500 pt-1 border-t border-white/[0.06]">
-                              <span className="truncate">{item.artistName}</span>
+                            <div className="flex items-center justify-between text-[10px] font-semibold text-zinc-500 pt-0.5">
+                              <span className="truncate font-bold text-zinc-700">{item.artistName}</span>
                               <span className="shrink-0">{item.careerDate}</span>
                             </div>
                           </article>

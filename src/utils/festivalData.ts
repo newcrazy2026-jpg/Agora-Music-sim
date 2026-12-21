@@ -749,24 +749,48 @@ export interface FestivalStandingEvaluation {
   nextTierTip: string;
 }
 
+const ALBUM_TYPES_FEST = new Set(['Album', 'EP', 'Deluxe', 'Mixtape', 'Live Album']);
+
+const getFestivalCatalogStats = (artist: ArtistProfile) => {
+  const releasedSongs = (artist.songs || []).filter((s) => s && s.status === 'Released');
+  const releasedSongsCount = releasedSongs.length;
+  const albumTitles = new Set<string>();
+  let totalStreams = 0;
+
+  for (const s of releasedSongs) {
+    totalStreams += Math.max(0, Number(s.streams) || 0) + Math.max(0, Number(s.appleMusicStreams) || 0) + Math.max(0, Number(s.youtubeMusicStreams) || 0);
+    if (ALBUM_TYPES_FEST.has(String(s.releaseType)) && s.projectTitle) {
+      albumTitles.add(String(s.projectTitle).trim().toLowerCase());
+    }
+  }
+
+  return {
+    releasedSongsCount,
+    releasedAlbumsCount: albumTitles.size,
+    totalStreams,
+  };
+};
+
 export const computeArtistFestivalFameScore = (artist: ArtistProfile, festival: RealFestivalDefinition): { fameScore: number; regionalPop: number } => {
-  const followers = artist.stats?.followers || 0;
-  const monthlyListeners = artist.stats?.monthlyListeners || 0;
-  const prestige = artist.stats?.prestige || 10;
-  const regionalPop = artist.countryPopularity?.[festival.countryCode]?.popularity ?? 25;
+  const followers = Math.max(0, artist.stats?.followers || 0);
+  const monthlyListeners = Math.max(0, artist.stats?.monthlyListeners || 0);
+  const prestige = Math.max(0, artist.stats?.prestige || 10);
+  const regionalPop = artist.countryPopularity?.[festival.countryCode]?.popularity ?? 20;
+  const { releasedSongsCount, releasedAlbumsCount, totalStreams } = getFestivalCatalogStats(artist);
 
-  // Logarithmic scale so progression feels authentic from 1K -> 100K -> 1M -> 15M -> 80M+
-  const followerPoints = followers > 0 ? Math.min(48, Math.max(0, (Math.log10(followers + 100) - 2) * 8.0)) : 0;
-  const listenerPoints = monthlyListeners > 0 ? Math.min(28, Math.max(0, (Math.log10(monthlyListeners + 100) - 2) * 4.7)) : 0;
-  const prestigePoints = Math.min(16, (prestige / 100) * 16);
-  const regionPoints = Math.min(10, (regionalPop / 100) * 10);
+  // Realistic logarithmic scale calibrated so 1 song / 20M streams lands around ~22-30, NOT 65+
+  const followerPoints = followers > 0 ? Math.min(34, Math.max(0, (Math.log10(followers + 100) - 2.3) * 6.8)) : 0;
+  const listenerPoints = monthlyListeners > 0 ? Math.min(20, Math.max(0, (Math.log10(monthlyListeners + 100) - 2.5) * 4.2)) : 0;
+  const streamPoints = totalStreams > 0 ? Math.min(18, Math.max(0, (Math.log10(totalStreams + 1000) - 4.5) * 3.8)) : 0;
+  const catalogPoints = Math.min(10, releasedSongsCount * 0.65 + releasedAlbumsCount * 1.8);
+  const prestigePoints = Math.min(12, (prestige / 100) * 12);
+  const regionPoints = Math.min(6, (regionalPop / 100) * 6);
 
-  // Subtle genre synergy (+4 points if artist genre matches festival specialty)
   const artistGenre = String(artist.mainGenre || '').toLowerCase();
   const genreMatch = festival.genres.some(g => artistGenre.includes(g.toLowerCase()) || g.toLowerCase().includes(artistGenre));
-  const genreBonus = genreMatch ? 4 : 0;
+  const genreBonus = genreMatch ? 2 : 0;
 
-  const rawScore = followerPoints + listenerPoints + prestigePoints + regionPoints + genreBonus;
+  const rawScore = followerPoints + listenerPoints + streamPoints + catalogPoints + prestigePoints + regionPoints + genreBonus;
   return {
     fameScore: Math.round(Math.min(100, Math.max(1, rawScore))),
     regionalPop,
@@ -778,58 +802,174 @@ export const evaluateArtistForFestival = (
   festival: RealFestivalDefinition
 ): FestivalStandingEvaluation => {
   const { fameScore, regionalPop } = computeArtistFestivalFameScore(artist, festival);
-  const releasedSongsCount = (artist.songs || []).filter(s => s.status === 'Released').length;
+  const { releasedSongsCount, releasedAlbumsCount, totalStreams } = getFestivalCatalogStats(artist);
+  const followers = Math.max(0, artist.stats?.followers || 0);
+  const prestige = Math.max(0, artist.stats?.prestige || 0);
 
-  const tierOffsets: Record<RealFestivalDefinition['tier'], number> = {
-    Indie: 0,
-    'Mid-Tier': 16,
-    Major: 30,
-    Legendary: 40,
+  const tierReq: Record<RealFestivalDefinition['tier'], {
+    minSongs: number;
+    minStreams: number;
+    minFollowers: number;
+    midCard: { songs: number; streams: number; followers: number; fame: number };
+    subHead: { songs: number; streams: number; followers: number; fame: number };
+    headliner: { songs: number; albums: number; streams: number; followers: number; fame: number };
+    closer: { songs: number; albums: number; streams: number; followers: number; fame: number; prestige: number };
+    openerFee: number;
+    midFee: number;
+    subFee: number;
+    headFee: number;
+    closerFee: number;
+  }> = {
+    Indie: {
+      minSongs: 1,
+      minStreams: 50_000,
+      minFollowers: 5_000,
+      midCard: { songs: 3, streams: 5_000_000, followers: 100_000, fame: 28 },
+      subHead: { songs: 6, streams: 35_000_000, followers: 450_000, fame: 42 },
+      headliner: { songs: 9, albums: 1, streams: 120_000_000, followers: 1_200_000, fame: 56 },
+      closer: { songs: 12, albums: 1, streams: 250_000_000, followers: 2_500_000, fame: 66, prestige: 60 },
+      openerFee: 0.35,
+      midFee: 0.65,
+      subFee: 1.0,
+      headFee: 1.5,
+      closerFee: 2.0,
+    },
+    'Mid-Tier': {
+      minSongs: 3,
+      minStreams: 12_000_000,
+      minFollowers: 150_000,
+      midCard: { songs: 5, streams: 45_000_000, followers: 500_000, fame: 42 },
+      subHead: { songs: 8, streams: 150_000_000, followers: 1_500_000, fame: 56 },
+      headliner: { songs: 12, albums: 1, streams: 400_000_000, followers: 3_500_000, fame: 68 },
+      closer: { songs: 16, albums: 2, streams: 800_000_000, followers: 6_500_000, fame: 78, prestige: 68 },
+      openerFee: 0.25,
+      midFee: 0.5,
+      subFee: 0.85,
+      headFee: 1.35,
+      closerFee: 1.8,
+    },
+    Major: {
+      minSongs: 6,
+      minStreams: 65_000_000,
+      minFollowers: 750_000,
+      midCard: { songs: 8, streams: 180_000_000, followers: 2_000_000, fame: 56 },
+      subHead: { songs: 11, streams: 450_000_000, followers: 4_500_000, fame: 68 },
+      headliner: { songs: 15, albums: 1, streams: 950_000_000, followers: 8_500_000, fame: 79 },
+      closer: { songs: 20, albums: 2, streams: 1_800_000_000, followers: 14_000_000, fame: 87, prestige: 75 },
+      openerFee: 0.18,
+      midFee: 0.38,
+      subFee: 0.72,
+      headFee: 1.25,
+      closerFee: 1.75,
+    },
+    Legendary: {
+      minSongs: 8,
+      minStreams: 150_000_000,
+      minFollowers: 1_500_000,
+      midCard: { songs: 10, streams: 350_000_000, followers: 3_500_000, fame: 64 },
+      subHead: { songs: 14, streams: 800_000_000, followers: 7_500_000, fame: 74 },
+      headliner: { songs: 18, albums: 2, streams: 1_600_000_000, followers: 13_000_000, fame: 84 },
+      closer: { songs: 24, albums: 3, streams: 3_000_000_000, followers: 20_000_000, fame: 92, prestige: 80 },
+      openerFee: 0.12,
+      midFee: 0.28,
+      subFee: 0.6,
+      headFee: 1.15,
+      closerFee: 1.65,
+    },
   };
-  const offset = tierOffsets[festival.tier];
-  const relative = fameScore - offset;
 
-  const eligible = releasedSongsCount >= 1 && fameScore >= festival.minFameScore;
+  const r = tierReq[festival.tier];
+  const eligible =
+    releasedSongsCount >= r.minSongs &&
+    totalStreams >= r.minStreams &&
+    followers >= r.minFollowers &&
+    fameScore >= festival.minFameScore;
 
   let billingTier: FestivalBillingTier = 'Tent Opener';
   let maxSongs = 4;
-  let feeMultiplier = 0.7;
-  let nextTierTip = 'Grow your followers & prestige to move up to Mid-Card.';
+  let feeMultiplier = r.openerFee;
+  let nextTierTip = `Release ${r.midCard.songs}+ songs & reach ${Math.round(r.midCard.streams / 1_000_000)}M+ streams for Mid-Card.`;
 
-  if (relative >= 52 && (artist.stats?.prestige || 0) >= 68) {
+  if (
+    releasedSongsCount >= r.closer.songs &&
+    releasedAlbumsCount >= r.closer.albums &&
+    totalStreams >= r.closer.streams &&
+    followers >= r.closer.followers &&
+    fameScore >= r.closer.fame &&
+    prestige >= r.closer.prestige
+  ) {
     billingTier = 'Festival Closer';
     maxSongs = 14;
-    feeMultiplier = 4.2;
+    feeMultiplier = r.closerFee;
     nextTierTip = 'Top possible billing — Festival Closer legend slot.';
-  } else if (relative >= 42) {
+  } else if (
+    releasedSongsCount >= r.headliner.songs &&
+    releasedAlbumsCount >= r.headliner.albums &&
+    totalStreams >= r.headliner.streams &&
+    followers >= r.headliner.followers &&
+    fameScore >= r.headliner.fame
+  ) {
     billingTier = 'Headliner';
     maxSongs = 12;
-    feeMultiplier = 3.0;
-    nextTierTip = 'Reach 68+ Prestige & peak global fame to earn the Sunday Festival Closer slot.';
-  } else if (relative >= 28) {
+    feeMultiplier = r.headFee;
+    nextTierTip = `Build to ${r.closer.songs}+ songs, ${r.closer.albums}+ albums, and ${r.closer.prestige}+ prestige for Festival Closer.`;
+  } else if (
+    releasedSongsCount >= r.subHead.songs &&
+    totalStreams >= r.subHead.streams &&
+    followers >= r.subHead.followers &&
+    fameScore >= r.subHead.fame
+  ) {
     billingTier = 'Sub-Headliner';
     maxSongs = 8;
-    feeMultiplier = 1.85;
-    nextTierTip = 'Grow monthly listeners & regional popularity to unlock Main Stage Headliner.';
-  } else if (relative >= 14) {
+    feeMultiplier = r.subFee;
+    nextTierTip = `Headliner requires ${r.headliner.songs}+ songs, ${r.headliner.albums}+ album(s), and ${Math.round(r.headliner.streams / 1_000_000)}M+ total streams.`;
+  } else if (
+    releasedSongsCount >= r.midCard.songs &&
+    totalStreams >= r.midCard.streams &&
+    followers >= r.midCard.followers &&
+    fameScore >= r.midCard.fame
+  ) {
     billingTier = 'Mid-Card';
     maxSongs = 6;
-    feeMultiplier = 1.15;
-    nextTierTip = 'Climb charts and build regional demand for Sub-Headliner billing.';
+    feeMultiplier = r.midFee;
+    nextTierTip = `Sub-Headliner requires ${r.subHead.songs}+ songs and ${Math.round(r.subHead.streams / 1_000_000)}M+ total streams.`;
   } else {
     billingTier = 'Tent Opener';
-    maxSongs = 4;
-    feeMultiplier = 0.65;
-    nextTierTip = 'Release hits & build fanbase to upgrade from Tent Opener to Mid-Card.';
+    maxSongs = Math.min(4, Math.max(1, releasedSongsCount));
+    feeMultiplier = r.openerFee;
+    nextTierTip = `Grow your catalog (${r.midCard.songs}+ songs) and streams (${Math.round(r.midCard.streams / 1_000_000)}M+) to reach Mid-Card.`;
   }
 
   const slotInfo = festival.stages[billingTier];
-  const followerBonus = Math.floor(Math.min(2500000, (artist.stats?.followers || 0) * 0.015));
-  const computedFee = Math.round((festival.baseFee * feeMultiplier + followerBonus * (festival.tier === 'Indie' ? 0.15 : festival.tier === 'Mid-Tier' ? 0.35 : 0.75)) / 500) * 500;
+  // Grounded festival pay: no more $500k payouts for early-career artists
+  const baseScaledFee = festival.baseFee * feeMultiplier;
+  const smallFollowerBonus =
+    billingTier === 'Tent Opener'
+      ? Math.min(4_000, followers * 0.002)
+      : billingTier === 'Mid-Card'
+      ? Math.min(20_000, followers * 0.004)
+      : Math.min(180_000, followers * 0.008);
+  const rawFee = Math.round((baseScaledFee + smallFollowerBonus) / 500) * 500;
+  const maxTierFee =
+    festival.tier === 'Indie'
+      ? 95_000
+      : festival.tier === 'Mid-Tier'
+      ? 240_000
+      : festival.tier === 'Major'
+      ? 520_000
+      : 950_000;
+  const finalFee = Math.min(maxTierFee, Math.max(1_500, rawFee));
 
-  let reason = `Your fame index (${fameScore}/100) and ${regionalPop}% ${festival.countryCode} popularity qualify you for a ${billingTier} slot on the ${slotInfo.stage}.`;
+  let reason = `Catalog (${releasedSongsCount} songs, ${(totalStreams / 1_000_000).toFixed(1)}M streams) & fame index (${fameScore}/100) qualify you for a ${billingTier} slot on ${slotInfo.stage}.`;
   if (releasedSongsCount === 0) {
     reason = 'Release at least 1 song before festival promoters can book your set.';
+  } else if (releasedSongsCount < r.minSongs) {
+    reason = `${festival.name} requires at least ${r.minSongs} released songs (you have ${releasedSongsCount}).`;
+  } else if (totalStreams < r.minStreams) {
+    const reqLabel = r.minStreams >= 1_000_000 ? `${Math.round(r.minStreams / 1_000_000)}M` : `${Math.round(r.minStreams / 1_000)}K`;
+    reason = `${festival.name} requires ${reqLabel}+ career streams (yours: ${(totalStreams / 1_000_000).toFixed(1)}M).`;
+  } else if (followers < r.minFollowers) {
+    reason = `${festival.name} requires ${r.minFollowers.toLocaleString()}+ fans (yours: ${followers.toLocaleString()}).`;
   } else if (!eligible) {
     reason = `Promoters currently require a ${festival.minFameScore}+ fame index (yours: ${fameScore}) for ${festival.name}.`;
   }
@@ -840,7 +980,7 @@ export const evaluateArtistForFestival = (
     billingTier,
     stageName: slotInfo.stage,
     setTime: slotInfo.time,
-    fee: Math.max(2500, computedFee),
+    fee: finalFee,
     maxSongs,
     regionalPopularity: regionalPop,
     reason,
@@ -1239,7 +1379,7 @@ export const executeBookedFestivalDay = (
   };
   const streamBoostPct = Math.round(tierSurgeBase[festDef.tier] * billingSurgeMult[billing] + prodInfo.surgeBonus + (booked.surpriseGuest ? 15 : 0));
 
-  const followerGain = Math.floor(attendance * (0.12 + (rating / 100) * 0.22) * (festDef.tier === 'Legendary' ? 2.1 : festDef.tier === 'Major' ? 1.5 : 1.0));
+  const followerGain = Math.floor(attendance * (0.025 + (rating / 100) * 0.045) * (festDef.tier === 'Legendary' ? 1.35 : festDef.tier === 'Major' ? 1.15 : 0.85));
   const prestigeGain =
     (festDef.tier === 'Legendary' ? 8 : festDef.tier === 'Major' ? 5 : festDef.tier === 'Mid-Tier' ? 3 : 2) +
     (billing === 'Headliner' || billing === 'Festival Closer' ? 4 : billing === 'Sub-Headliner' ? 2 : 0);
@@ -1265,7 +1405,10 @@ export const executeBookedFestivalDay = (
       : `Solid festival appearance at ${booked.name} introducing ${artist.name} to thousands of new listeners.${guestNote}`;
 
   const youtubeVideoTitle = `[LIVE] ${artist.name} - Full Set at ${booked.name} ${booked.year}`;
-  const videoViews = Math.floor(attendance * (festDef.tier === 'Legendary' ? 14 : 6) + (artist.stats?.followers || 50000) * 0.25);
+  const videoViews = Math.floor(
+    attendance * (festDef.tier === 'Legendary' ? 3.2 : festDef.tier === 'Major' ? 2.2 : 1.4) +
+    Math.min(1_200_000, (artist.stats?.followers || 0) * 0.03)
+  );
 
   const youtubeVideo: YouTubeVideo = {
     id: `yt-fest-${festDef.id}-${booked.year}-${Date.now()}`,
@@ -1274,9 +1417,10 @@ export const executeBookedFestivalDay = (
     songId: setlistSongs[0]?.id || '',
     uploadDate: { day: nextDay, month: nextMonth, year: nextYear },
     views: videoViews,
-    likes: Math.floor(videoViews * 0.085),
+    initialViews: videoViews,
+    likes: Math.floor(videoViews * 0.055),
     dislikes: Math.floor(videoViews * 0.002),
-    commentsCount: Math.floor(videoViews * 0.016),
+    commentsCount: Math.floor(videoViews * 0.008),
     thumbnail: setlistSongs[0]?.coverArt || artist.headerPic || artist.profilePic || null,
   };
 

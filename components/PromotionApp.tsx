@@ -74,7 +74,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Capital Buzz',
     requirement: 50000,
     prestige: 78,
-    baseViews: 1200000,
+    baseViews: 140000,
     country: 'United Kingdom',
     flag: '🇬🇧'
   },
@@ -85,7 +85,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Hits Radio UK',
     requirement: 85000,
     prestige: 82,
-    baseViews: 1600000,
+    baseViews: 185000,
     country: 'United Kingdom',
     flag: '🇬🇧'
   },
@@ -96,7 +96,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Music Box Sessions',
     requirement: 8000,
     prestige: 60,
-    baseViews: 150000,
+    baseViews: 32000,
     country: 'United Kingdom',
     flag: '🇬🇧',
     onlyPerformance: true
@@ -108,7 +108,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'The Cast',
     requirement: 2500000,
     prestige: 98,
-    baseViews: 8000000,
+    baseViews: 950000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -119,7 +119,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Channel 4 UK',
     requirement: 200000,
     prestige: 86,
-    baseViews: 2200000,
+    baseViews: 240000,
     country: 'United Kingdom',
     flag: '🇬🇧'
   },
@@ -130,7 +130,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Alex Cooper',
     requirement: 1500000,
     prestige: 92,
-    baseViews: 4500000,
+    baseViews: 620000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -141,7 +141,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Jimmy Fallon',
     requirement: 1000000,
     prestige: 95,
-    baseViews: 2500000,
+    baseViews: 480000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -152,7 +152,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Zane Lowe',
     requirement: 750000,
     prestige: 90,
-    baseViews: 1500000,
+    baseViews: 290000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -163,7 +163,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'COLORSxSTUDIOS',
     requirement: 250000,
     prestige: 85,
-    baseViews: 3000000,
+    baseViews: 420000,
     country: 'Germany',
     flag: '🇩🇪',
     onlyPerformance: true
@@ -175,7 +175,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Vevo USA',
     requirement: 400000,
     prestige: 88,
-    baseViews: 4000000,
+    baseViews: 520000,
     country: 'United States',
     flag: '🇺🇸',
     onlyPerformance: true
@@ -187,7 +187,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Vevo UK',
     requirement: 400000,
     prestige: 88,
-    baseViews: 4000000,
+    baseViews: 460000,
     country: 'United Kingdom',
     flag: '🇬🇧',
     onlyPerformance: true
@@ -199,7 +199,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Ellen DeGeneres',
     requirement: 500000,
     prestige: 85,
-    baseViews: 1800000,
+    baseViews: 320000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -210,7 +210,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Amelia Dimoldenberg',
     requirement: 350000,
     prestige: 88,
-    baseViews: 2800000,
+    baseViews: 580000,
     country: 'United Kingdom',
     flag: '🇬🇧'
   },
@@ -221,7 +221,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Jimmy Kimmel',
     requirement: 250000,
     prestige: 80,
-    baseViews: 1200000,
+    baseViews: 260000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -232,7 +232,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'GMA Anchors',
     requirement: 200000,
     prestige: 72,
-    baseViews: 4000000,
+    baseViews: 340000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -243,7 +243,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Genius Staff',
     requirement: 150000,
     prestige: 70,
-    baseViews: 2000000,
+    baseViews: 310000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -254,7 +254,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'James Corden',
     requirement: 100000,
     prestige: 75,
-    baseViews: 900000,
+    baseViews: 220000,
     country: 'United States / UK',
     flag: '🇬🇧'
   },
@@ -265,7 +265,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Raina Douris',
     requirement: 15000,
     prestige: 60,
-    baseViews: 150000,
+    baseViews: 38000,
     country: 'United States',
     flag: '🇺🇸',
     onlyPerformance: true
@@ -277,7 +277,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Dick Cavett',
     requirement: 250000,
     prestige: 85,
-    baseViews: 2500000,
+    baseViews: 190000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -288,7 +288,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Johnny Carson',
     requirement: 1500000,
     prestige: 97,
-    baseViews: 6000000,
+    baseViews: 580000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -299,7 +299,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Merv Griffin',
     requirement: 300000,
     prestige: 82,
-    baseViews: 1500000,
+    baseViews: 145000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -310,7 +310,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Mike Douglas',
     requirement: 250000,
     prestige: 80,
-    baseViews: 1200000,
+    baseViews: 120000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -321,7 +321,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Joey Bishop',
     requirement: 150000,
     prestige: 78,
-    baseViews: 1000000,
+    baseViews: 95000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -332,7 +332,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Woody Woodbury',
     requirement: 50000,
     prestige: 70,
-    baseViews: 600000,
+    baseViews: 65000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -343,7 +343,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Steve Allen',
     requirement: 100000,
     prestige: 75,
-    baseViews: 800000,
+    baseViews: 85000,
     country: 'United States',
     flag: '🇺🇸'
   },
@@ -354,7 +354,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'KBS Music Bank',
     requirement: 80000,
     prestige: 88,
-    baseViews: 2500000,
+    baseViews: 320000,
     country: 'South Korea',
     flag: '🇰🇷',
     onlyPerformance: true
@@ -366,7 +366,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'MBC Music Core',
     requirement: 90000,
     prestige: 87,
-    baseViews: 2200000,
+    baseViews: 290000,
     country: 'South Korea',
     flag: '🇰🇷',
     onlyPerformance: true
@@ -378,7 +378,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Mnet Studio CHOOM',
     requirement: 150000,
     prestige: 92,
-    baseViews: 4500000,
+    baseViews: 540000,
     country: 'South Korea',
     flag: '🇰🇷',
     onlyPerformance: true
@@ -390,7 +390,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Arirang TV ASC',
     requirement: 35000,
     prestige: 75,
-    baseViews: 850000,
+    baseViews: 95000,
     country: 'South Korea',
     flag: '🇰🇷'
   },
@@ -401,7 +401,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Mnet Media',
     requirement: 200000,
     prestige: 94,
-    baseViews: 5000000,
+    baseViews: 510000,
     country: 'South Korea',
     flag: '🇰🇷',
     onlyPerformance: true
@@ -413,7 +413,7 @@ const TALK_SHOWS: TalkShow[] = [
     host: 'Mnet M2',
     requirement: 120000,
     prestige: 89,
-    baseViews: 3200000,
+    baseViews: 380000,
     country: 'South Korea',
     flag: '🇰🇷',
     onlyPerformance: true
@@ -521,32 +521,38 @@ const generateGigs = (artistFollowers: number, mainGenre: Genre): Gig[] => {
     
     let type: Gig['type'] = 'Underground';
     let capacity = 50 + Math.floor(Math.random() * 100);
-    let pay = 100 + Math.floor(Math.random() * 200);
+    let pay = 120 + Math.floor(Math.random() * 180);
+    let typeCap = 1800;
     let requirement = 0;
     let perks: string[] = [];
 
     if (typeRoll > 0.92) {
       type = 'Festival';
-      capacity = 5000 + Math.floor(Math.random() * 15000);
-      pay = 5000 + Math.floor(Math.random() * 10000);
-      requirement = 50000;
+      capacity = 5000 + Math.floor(Math.random() * 12000);
+      pay = 1400 + Math.floor(Math.random() * 1400);
+      typeCap = 10000;
+      requirement = 500000;
       perks = ['Viral Potential', 'Major Exposure'];
     } else if (typeRoll > 0.75) {
       type = 'Club';
-      capacity = 500 + Math.floor(Math.random() * 1500);
-      pay = 800 + Math.floor(Math.random() * 2000);
-      requirement = 5000;
+      capacity = 400 + Math.floor(Math.random() * 1200);
+      pay = 350 + Math.floor(Math.random() * 550);
+      typeCap = 4500;
+      requirement = 25000;
       perks = ['Networking Boost'];
     } else if (typeRoll > 0.55) {
       type = 'Corporate';
       capacity = 200;
-      pay = 2000 + Math.floor(Math.random() * 3000);
-      requirement = 1000;
+      pay = 650 + Math.floor(Math.random() * 950);
+      typeCap = 7500;
+      requirement = 100000;
       perks = ['High Pay'];
     }
 
-    const scaleFactor = 1 + (artistFollowers / 100000);
-    pay = Math.min(Math.floor(pay * scaleFactor), 10000000);
+    // Logarithmic scaling so reaching the strict $10,000 Promo Gig cap requires major fame
+    const safeFans = Math.max(100, artistFollowers || 0);
+    const scaleFactor = Math.min(3.4, 1 + Math.max(0, Math.log10(safeFans) - 2) * 0.52);
+    pay = Math.min(10000, typeCap, Math.floor(pay * scaleFactor));
 
     const genres: Genre[] = [mainGenre];
     if (Math.random() > 0.5) genres.push(Object.values(Genre)[Math.floor(Math.random() * Object.values(Genre).length)]);
@@ -957,8 +963,8 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
       const viewsToArtistVideo = Math.floor(reactionViews * (0.45 + Math.random() * 0.30));
       const likesToArtistVideo = Math.floor(viewsToArtistVideo * (0.05 + Math.random() * 0.03));
       const commentsToArtistVideo = Math.floor(viewsToArtistVideo * (0.002 + Math.random() * 0.001));
-      const subsGained = Math.floor(reactionViews * (0.012 + Math.random() * 0.008));
-      const followersGained = Math.floor(reactionViews * (0.018 + Math.random() * 0.012));
+      const subsGained = Math.floor(reactionViews * (0.0018 + Math.random() * 0.0018));
+      const followersGained = Math.floor(reactionViews * (0.0028 + Math.random() * 0.0022));
 
       // Choose quote and tweet based on target (Album vs Music Video)
       const isAlbum = currentSelectedReactionVideo.isAlbum;
@@ -1205,10 +1211,11 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
       let bonusFollowers = 0;
       
       if (success) {
-        bonusMoney = Math.min(selectedGig.pay, 10000000);
-        bonusFollowers = Math.floor(selectedGig.capacity * (0.05 + Math.random() * 0.15));
-        if (selectedGig.perks.includes('Viral Potential')) bonusFollowers *= 3;
-        if (selectedGig.perks.includes('High Pay')) bonusMoney = Math.min(Math.floor(bonusMoney * 1.5), 10000000);
+        // Promo gigs are strictly capped at $10,000 max
+        bonusMoney = Math.min(selectedGig.pay, 10000);
+        bonusFollowers = Math.floor(selectedGig.capacity * (0.01 + Math.random() * 0.02));
+        if (selectedGig.perks.includes('Viral Potential')) bonusFollowers = Math.floor(bonusFollowers * 1.6);
+        if (selectedGig.perks.includes('High Pay')) bonusMoney = Math.min(Math.floor(bonusMoney * 1.25), 10000);
         
         const gigCountry = getCountryFromLocation(selectedGig.location);
 
@@ -1617,10 +1624,10 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
       if (success) {
         const videoTitle = `${artist.name}: ${appearanceType === 'Performance' ? `${title} (Live on ${selectedShow.name})` : `Interview on ${selectedShow.name}`}`;
         const isInterview = appearanceType === 'Sit Down';
-        const typeModifier = isInterview ? 0.4 : 1.0;
-        const followerViews = Math.min(10000000, Math.floor(artist.stats.followers * 0.015));
+        const typeModifier = isInterview ? 0.42 : 1.0;
+        const followerViews = Math.min(650000, Math.floor((artist.stats.followers || 0) * 0.0035));
         const baseViewsContribution = selectedShow.baseViews * typeModifier;
-        const finalViews = Math.floor(baseViewsContribution * (0.7 + Math.random() * 0.5) + (followerViews * typeModifier));
+        const finalViews = Math.max(2500, Math.floor(baseViewsContribution * (0.65 + Math.random() * 0.5) + (followerViews * typeModifier)));
         
         const song = targetSongs[0];
         let finalThumbnail = appearanceThumbnail || selectedShow.logo;
@@ -1635,15 +1642,16 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
           title: videoTitle, 
           type: appearanceType === 'Performance' ? 'Live Performance' : 'Interview', 
           views: finalViews, 
-          likes: Math.floor(finalViews * 0.05),
+          initialViews: finalViews,
+          likes: Math.floor(finalViews * 0.045),
           dislikes: Math.floor(finalViews * 0.001),
-          commentsCount: Math.floor(finalViews * 0.005),
+          commentsCount: Math.floor(finalViews * 0.004),
           thumbnail: finalThumbnail, 
           uploadDate: appearanceDate,
           isVevo: selectedShow.id === 'vevo_live' || selectedShow.id === 'vevo_uk'
         };
         
-        const followerGain = Math.floor(finalViews * (appearanceType === 'Sit Down' ? 0.025 : 0.01));
+        const followerGain = Math.floor(finalViews * (appearanceType === 'Sit Down' ? 0.004 : 0.0025));
         
         const dateString = `${MONTHS[appearanceDate.month]} ${appearanceDate.day}`;
         let popBaseContent = '';

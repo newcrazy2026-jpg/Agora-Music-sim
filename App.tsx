@@ -9335,24 +9335,46 @@ const App: React.FC = () => {
     newMoney += dailyRevenue;
     if (dailyStreamsTotal > 0 || dailyAppleMusicStreamsTotal > 0 || dailyAmazonMusicStreamsTotal > 0) { 
       const totalDailyActiveStreams = dailyStreamsTotal + dailyAppleMusicStreamsTotal + dailyAmazonMusicStreamsTotal + dailyYoutubeMusicStreamsTotal;
-      let streamFollowerGain = Math.floor(totalDailyActiveStreams / 25000); // Harder: 25k denom (was 8k)
-      
-      // GAIN CEILING: Harder to gain after 500M
-      if (artist.stats.followers > 500000000) {
-        streamFollowerGain = Math.floor(streamFollowerGain * 0.15); // 85% reduction in growth speed
-      }
-      
-      // Realistically distribute new core & social followers
-      // Pacing for independent/rookie artists: grassroots conversion without corporate PR
-      const isIndieRookieArtist = (!artist.contract || artist.contract.labelName === 'Independent') && (artist.stats.followers || 0) < 150000;
+      const curTotalFans = Math.max(0, Number(artist.stats.followers) || 0);
+      // Steep real-life diminishing returns so reaching 25M fans in all is genuinely hard
+      const fanTierMult =
+        curTotalFans < 50_000
+          ? 0.85
+          : curTotalFans < 250_000
+          ? 0.65
+          : curTotalFans < 1_000_000
+          ? 0.45
+          : curTotalFans < 5_000_000
+          ? 0.28
+          : curTotalFans < 10_000_000
+          ? 0.14
+          : curTotalFans < 20_000_000
+          ? 0.06
+          : curTotalFans < 25_000_000
+          ? 0.025
+          : curTotalFans < 40_000_000
+          ? 0.008
+          : 0.002;
+
+      const clampedDailyStreams = Math.min(totalDailyActiveStreams, 120_000_000);
+      const isIndieRookieArtist = (!artist.contract || artist.contract.labelName === 'Independent') && curTotalFans < 150000;
       const rookieSocialPacing = isIndieRookieArtist ? 0.55 : 1.0;
 
-      newFollowers += Math.floor(streamFollowerGain * rookieSocialPacing); 
-      newInstagramFollowers += Math.floor((totalDailyActiveStreams / 12000) * rookieSocialPacing);
-      newTwitterFollowers += Math.floor((totalDailyActiveStreams / 30000) * rookieSocialPacing); // Core stans
-      newTiktokFollowers += Math.floor((totalDailyActiveStreams / 36000) * rookieSocialPacing); // Viral discovery
-      // Growth for snapchat too from general fame
-      newSnapchatFollowers += Math.floor((totalDailyActiveStreams / 15000) * rookieSocialPacing);
+      const streamFollowerGain = Math.min(
+        curTotalFans < 1_000_000 ? 12_000 : curTotalFans < 10_000_000 ? 18_000 : 12_000,
+        Math.floor((clampedDailyStreams / 95000) * fanTierMult * rookieSocialPacing)
+      );
+
+      const igTier = (artist.stats.instagramFollowers || 0) >= 25_000_000 ? 0.02 : (artist.stats.instagramFollowers || 0) >= 10_000_000 ? 0.12 : (artist.stats.instagramFollowers || 0) >= 5_000_000 ? 0.28 : 0.7;
+      const twTier = (artist.stats.twitterFollowers || 0) >= 20_000_000 ? 0.02 : (artist.stats.twitterFollowers || 0) >= 10_000_000 ? 0.12 : (artist.stats.twitterFollowers || 0) >= 5_000_000 ? 0.28 : 0.7;
+      const ttTier = (artist.stats.tiktokFollowers || 0) >= 25_000_000 ? 0.02 : (artist.stats.tiktokFollowers || 0) >= 10_000_000 ? 0.12 : (artist.stats.tiktokFollowers || 0) >= 5_000_000 ? 0.28 : 0.7;
+      const scTier = (artist.stats.snapchatFollowers || 0) >= 15_000_000 ? 0.02 : (artist.stats.snapchatFollowers || 0) >= 5_000_000 ? 0.18 : 0.6;
+
+      newFollowers += streamFollowerGain;
+      newInstagramFollowers += Math.min(20_000, Math.floor((clampedDailyStreams / 45000) * igTier * rookieSocialPacing));
+      newTwitterFollowers += Math.min(10_000, Math.floor((clampedDailyStreams / 95000) * twTier * rookieSocialPacing));
+      newTiktokFollowers += Math.min(15_000, Math.floor((clampedDailyStreams / 75000) * ttTier * rookieSocialPacing));
+      newSnapchatFollowers += Math.min(8_000, Math.floor((clampedDailyStreams / 65000) * scTier * rookieSocialPacing));
     }
 
     // 4. Tour Simulation
@@ -11083,6 +11105,15 @@ const App: React.FC = () => {
 
       // Compute current views using the shared realistic YouTube formula
       const prevViews = Math.max(0, video.views || 0);
+      const lockedInitialViews =
+        video.type === 'Live Performance' || video.type === 'Interview'
+          ? (video.initialViews !== undefined ? video.initialViews : prevViews)
+          : video.initialViews;
+      const videoForCalc =
+        video.type === 'Live Performance' || video.type === 'Interview'
+          ? { ...video, initialViews: lockedInitialViews }
+          : video;
+
       const mvForSong = (artist.youtubeVideos || []).find(v => v.songId === video.songId && v.type === "Official Music Video");
       const effectiveMvForChild = mvForSong
         ? {
@@ -11095,7 +11126,7 @@ const App: React.FC = () => {
         : undefined;
 
       const currentViews = computeYouTubeVideoViews(
-        video,
+        videoForCalc,
         artist,
         song,
         effectiveMvForChild,
@@ -11291,6 +11322,7 @@ const App: React.FC = () => {
       return {
         ...video,
         views: updatedViews,
+        initialViews: lockedInitialViews,
         debutViews: fullDayDebutViews || video.debutViews
       };
     });
@@ -12611,8 +12643,8 @@ const App: React.FC = () => {
       const soloActivityFactor = hasSoloReleases ? Math.min(3.8, 1.2 + (memberSoloDailyStreams / 400000)) : 1.0;
 
       if (m.status === 'Left') {
-        const stanGain = Math.floor((Math.random() * 65 + 20) * stanFactor * soloActivityFactor * viralBonus);
-        const followerGain = Math.floor(stanGain * (1.7 + Math.random() * 0.5));
+        const stanGain = Math.floor((Math.random() * 25 + 8) * stanFactor * soloActivityFactor * viralBonus);
+        const followerGain = Math.floor(stanGain * (0.9 + Math.random() * 0.3));
         const soloDailyEarnings = Math.floor(memberSoloDailyStreams * 0.0035 + memberSoloDailySales * 7);
         return {
           ...m,
@@ -12623,14 +12655,14 @@ const App: React.FC = () => {
           soloStreams,
           soloSingleSales,
           soloAlbumSales,
-          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.72 + Math.random() * 8),
-          twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.55)) + Math.floor(followerGain * 0.42 + Math.random() * 5),
-          tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.75)) + Math.floor(followerGain * 0.62 + Math.random() * 7),
-          youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.38)) + Math.floor(followerGain * 0.25 + Math.random() * 4)
+          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.55 + Math.random() * 4),
+          twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.45)) + Math.floor(followerGain * 0.28 + Math.random() * 3),
+          tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.55)) + Math.floor(followerGain * 0.42 + Math.random() * 4),
+          youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.25)) + Math.floor(followerGain * 0.08 + Math.random() * 2)
         };
       } else if (m.status === 'Hiatus') {
-        const stanGain = Math.floor((Math.random() * 120 + 40) * stanFactor * viralBonus);
-        const followerGain = Math.floor(stanGain * (1.6 + Math.random() * 0.5));
+        const stanGain = Math.floor((Math.random() * 45 + 15) * stanFactor * viralBonus);
+        const followerGain = Math.floor(stanGain * (0.85 + Math.random() * 0.3));
         return {
           ...m,
           soloStansCount: (m.soloStansCount || 0) + stanGain,
@@ -12640,15 +12672,15 @@ const App: React.FC = () => {
           soloStreams,
           soloSingleSales,
           soloAlbumSales,
-          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.65 + Math.random() * 8),
-          twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.55)) + Math.floor(followerGain * 0.38 + Math.random() * 5),
-          tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.75)) + Math.floor(followerGain * 0.55 + Math.random() * 7),
-          youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.38)) + Math.floor(followerGain * 0.22 + Math.random() * 4)
+          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.5 + Math.random() * 4),
+          twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.45)) + Math.floor(followerGain * 0.25 + Math.random() * 3),
+          tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.55)) + Math.floor(followerGain * 0.38 + Math.random() * 4),
+          youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.25)) + Math.floor(followerGain * 0.07 + Math.random() * 2)
         };
       } else {
-        const groupPerformanceFactor = Math.min(3.2, 1.0 + (dailyStreamsTotal / 4500000));
-        const stanGain = Math.floor((Math.random() * 240 + 85) * stanFactor * groupPerformanceFactor * soloActivityFactor * viralBonus);
-        const followerGain = Math.floor(stanGain * (2.1 + (mIdx * 0.12 % 0.5) + Math.random() * 0.4));
+        const groupPerformanceFactor = Math.min(2.2, 1.0 + (dailyStreamsTotal / 9_000_000));
+        const stanGain = Math.floor((Math.random() * 90 + 30) * stanFactor * groupPerformanceFactor * soloActivityFactor * viralBonus);
+        const followerGain = Math.floor(stanGain * (1.1 + (mIdx * 0.08 % 0.3) + Math.random() * 0.25));
         const activeCount = Math.max(1, artist.groupMembers?.filter(x => x.status === 'Active').length || 4);
         const memberGroupDailyCut = Math.floor((dailyStreamsTotal * 0.003 + dailySalesTotal * 6) / activeCount);
         const soloDailyEarnings = Math.floor(memberSoloDailyStreams * 0.0035 + memberSoloDailySales * 7);
@@ -12662,10 +12694,10 @@ const App: React.FC = () => {
           soloStreams,
           soloSingleSales,
           soloAlbumSales,
-          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.76 + Math.random() * 15),
-          twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.58)) + Math.floor(followerGain * 0.44 + Math.random() * 10),
-          tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.78)) + Math.floor(followerGain * 0.66 + Math.random() * 12),
-          youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.38)) + Math.floor(followerGain * 0.28 + Math.random() * 6)
+          instagramFollowers: (m.instagramFollowers || m.soloFollowers || 0) + Math.floor(followerGain * 0.58 + Math.random() * 6),
+          twitterFollowers: (m.twitterFollowers || Math.floor((m.soloFollowers || 0) * 0.45)) + Math.floor(followerGain * 0.3 + Math.random() * 4),
+          tiktokFollowers: (m.tiktokFollowers || Math.floor((m.soloFollowers || 0) * 0.58)) + Math.floor(followerGain * 0.46 + Math.random() * 5),
+          youtubeSubscribers: (m.youtubeSubscribers || Math.floor((m.soloFollowers || 0) * 0.25)) + Math.floor(followerGain * 0.1 + Math.random() * 3)
         };
       }
     });

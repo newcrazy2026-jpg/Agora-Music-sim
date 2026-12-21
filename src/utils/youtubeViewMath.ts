@@ -295,11 +295,13 @@ export const computeYouTubeVideoViews = (
   const daysSinceUpload = Math.max(0, curTotal - upTotal);
 
   if (video.type === 'Live Performance' || video.type === 'Interview') {
-    const baseViews = video.views || 0;
+    // Always grow from the locked initialViews baseline so daily ticks never compound exponentially
+    const rawBase = Number(video.initialViews ?? video.views) || 0;
+    const baseViews = Math.max(0, rawBase);
     let growthFactor = 1.0;
     if (daysSinceUpload <= 1) growthFactor = 1.0;
-    else if (daysSinceUpload <= 7) growthFactor = 1.0 + (daysSinceUpload - 1) * 0.02;
-    else growthFactor = 1.12 + Math.min(0.15, (daysSinceUpload - 7) * 0.00015);
+    else if (daysSinceUpload <= 7) growthFactor = 1.0 + (daysSinceUpload - 1) * 0.015;
+    else growthFactor = 1.09 + Math.min(0.18, Math.log10(1 + (daysSinceUpload - 7) / 14) * 0.12);
     return Math.max(0, Math.floor(baseViews * growthFactor));
   }
 
@@ -416,21 +418,25 @@ export const computeYouTubeVideoViews = (
 };
 
 /**
- * Diminishing conversion multiplier so huge channels don't gain runaway daily subs forever.
+ * Steep diminishing conversion multiplier so hitting 10M YouTube subs is super hard
+ * and 50M+ subs is practically impossible even for global icons.
  */
 export const getYoutubeSubConversionTier = (currentSubs: number): number => {
   const subs = Math.max(0, currentSubs);
-  if (subs < 10_000) return 1.0;
-  if (subs < 100_000) return 0.80;
-  if (subs < 1_000_000) return 0.60;
-  if (subs < 10_000_000) return 0.40;
-  if (subs < 50_000_000) return 0.25;
-  return 0.15;
+  if (subs < 10_000) return 0.72;
+  if (subs < 100_000) return 0.44;
+  if (subs < 500_000) return 0.24;
+  if (subs < 1_000_000) return 0.14;
+  if (subs < 5_000_000) return 0.065;
+  if (subs < 10_000_000) return 0.024;
+  if (subs < 25_000_000) return 0.0075;
+  if (subs < 50_000_000) return 0.0018;
+  return 0.00025;
 };
 
 /**
- * Realistic daily YouTube subscriber gain tied to actual new video views
- * and a modest discovery trickle from streaming platforms.
+ * Realistic daily YouTube subscriber gain tied strictly to genuine new video views
+ * with steep real-life diminishing returns and daily sanity caps.
  */
 export const computeDailyYoutubeSubGain = (params: {
   dailyNewVideoViews: number;
@@ -449,15 +455,39 @@ export const computeDailyYoutubeSubGain = (params: {
     randomRoll = Math.random(),
   } = params;
 
-  const tier = getYoutubeSubConversionTier(currentSubs);
-  const viewVariance = 0.85 + Math.max(0, Math.min(1, randomRoll)) * 0.30; // 0.85 - 1.15
+  const safeSubs = Math.max(0, Number(currentSubs) || 0);
+  const tier = getYoutubeSubConversionTier(safeSubs);
+  const viewVariance = 0.85 + Math.max(0, Math.min(1, randomRoll)) * 0.28; // 0.85 - 1.13
 
-  const fromVideoViews = Math.max(0, dailyNewVideoViews) * 0.0022 * tier * viewVariance;
-  const fromYtMusic = (Math.max(0, dailyYoutubeMusicStreams) / 15000) * tier;
+  // Guard against any legacy save spikes feeding absurd daily view deltas
+  const clampedNewViews = Math.min(Math.max(0, Number(dailyNewVideoViews) || 0), 25_000_000);
+  const clampedYtMusic = Math.min(Math.max(0, Number(dailyYoutubeMusicStreams) || 0), 40_000_000);
+  const clampedAllStreams = Math.min(Math.max(0, Number(totalDailyActiveStreams) || 0), 120_000_000);
+
+  const fromVideoViews = clampedNewViews * 0.00042 * tier * viewVariance;
+  const fromYtMusic = (clampedYtMusic / 75_000) * tier;
   const fromOtherPlatforms =
-    (Math.max(0, totalDailyActiveStreams) / 120000) * tier * rookieSocialPacing;
+    (clampedAllStreams / 550_000) * tier * rookieSocialPacing;
 
-  return Math.max(0, Math.floor(fromVideoViews + fromYtMusic + fromOtherPlatforms));
+  const rawGain = Math.floor(fromVideoViews + fromYtMusic + fromOtherPlatforms);
+
+  // Hard daily ceiling scales by channel size so runaway gains can never happen
+  const dailyCap =
+    safeSubs < 10_000
+      ? 600
+      : safeSubs < 100_000
+      ? 2_200
+      : safeSubs < 1_000_000
+      ? 6_500
+      : safeSubs < 10_000_000
+      ? 14_000
+      : safeSubs < 25_000_000
+      ? 9_000
+      : safeSubs < 50_000_000
+      ? 3_500
+      : 800;
+
+  return Math.max(0, Math.min(dailyCap, rawGain));
 };
 
 /**
@@ -470,25 +500,24 @@ export const computeRealisticShortStats = (params: {
 }): { views: number; likes: number; commentsCount: number; subGained: number } => {
   const subs = Math.max(0, params.currentSubs);
   const followers = Math.max(0, params.followers);
-  const audience = Math.max(100, subs + followers * 0.45);
+  const audience = Math.max(100, subs + followers * 0.35);
   const tier = getYoutubeSubConversionTier(subs);
 
   if (params.isViral) {
-    // Scales realistically with audience while still letting smaller artists catch a breakout spike
-    const baseMin = Math.max(35000, Math.min(4500000, audience * 1.4));
-    const baseMax = Math.max(250000, Math.min(22000000, audience * 4.5));
+    const baseMin = Math.max(18_000, Math.min(900_000, audience * 0.65));
+    const baseMax = Math.max(85_000, Math.min(4_500_000, audience * 2.1));
     const views = Math.floor(baseMin + Math.random() * Math.max(1, baseMax - baseMin));
-    const likes = Math.floor(views * (0.07 + Math.random() * 0.04));
-    const commentsCount = Math.floor(views * (0.001 + Math.random() * 0.001));
-    const subGained = Math.max(15, Math.floor(views * (0.0012 + Math.random() * 0.0010) * Math.max(0.35, tier)));
+    const likes = Math.floor(views * (0.06 + Math.random() * 0.035));
+    const commentsCount = Math.floor(views * (0.0009 + Math.random() * 0.0009));
+    const subGained = Math.max(5, Math.min(6_000, Math.floor(views * (0.00045 + Math.random() * 0.00045) * Math.max(0.18, tier))));
     return { views, likes, commentsCount, subGained };
   }
 
-  const baseMin = Math.max(250, Math.min(180000, audience * 0.08));
-  const baseMax = Math.max(1800, Math.min(650000, audience * 0.32));
+  const baseMin = Math.max(150, Math.min(80_000, audience * 0.04));
+  const baseMax = Math.max(950, Math.min(280_000, audience * 0.16));
   const views = Math.floor(baseMin + Math.random() * Math.max(1, baseMax - baseMin));
-  const likes = Math.floor(views * (0.05 + Math.random() * 0.03));
-  const commentsCount = Math.floor(views * (0.0008 + Math.random() * 0.0008));
-  const subGained = Math.max(1, Math.floor(views * (0.0008 + Math.random() * 0.0012) * Math.max(0.4, tier)));
+  const likes = Math.floor(views * (0.045 + Math.random() * 0.025));
+  const commentsCount = Math.floor(views * (0.0007 + Math.random() * 0.0007));
+  const subGained = Math.max(1, Math.min(1_200, Math.floor(views * (0.0003 + Math.random() * 0.0004) * Math.max(0.18, tier))));
   return { views, likes, commentsCount, subGained };
 };

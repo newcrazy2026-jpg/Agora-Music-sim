@@ -509,6 +509,7 @@ export interface YouTubeVideo {
   title: string;
   type: VideoType;
   views: number;
+  initialViews?: number;
   likes: number;
   dislikes: number;
   commentsCount: number;

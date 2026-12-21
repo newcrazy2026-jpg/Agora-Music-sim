@@ -248,11 +248,16 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
   const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | null>(null);
   const [hasUnreadServerNews, setHasUnreadServerNews] = useState<boolean>(false);
+  const [showBlindNewsAlert, setShowBlindNewsAlert] = useState<boolean>(false);
+  const lastSeenNewsMsRef = useRef<number | null>(null);
+  const newsAlertTimerRef = useRef<number | null>(null);
   const challengeServerCode = artist.challengeServer?.code || '';
 
   useEffect(() => {
     if (!challengeServerCode) {
       setHasUnreadServerNews(false);
+      setShowBlindNewsAlert(false);
+      lastSeenNewsMsRef.current = null;
       return;
     }
     let unsubNews: (() => void) | null = null;
@@ -263,6 +268,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       }
       if (!u?.uid) {
         setHasUnreadServerNews(false);
+        setShowBlindNewsAlert(false);
         return;
       }
       unsubNews = subscribeToChallengeNews(
@@ -270,9 +276,31 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
         (list) => {
           const lastRead = getNewsLastReadMs(challengeServerCode);
           const unread = list.some(
-            (item) => (Number(item.createdAtMs) || 0) > lastRead && item.actorUid !== u.uid
+            (item) => (Number(item.createdAtMs) || 0) > lastRead
           );
           setHasUnreadServerNews(unread);
+
+          const newestMs = list.reduce(
+            (max, item) => Math.max(max, Number(item.createdAtMs) || 0),
+            0
+          );
+
+          // Seed baseline on first snapshot so old stories don't spam alerts on load
+          if (lastSeenNewsMsRef.current === null) {
+            lastSeenNewsMsRef.current = newestMs;
+            return;
+          }
+
+          if (newestMs > lastSeenNewsMsRef.current) {
+            lastSeenNewsMsRef.current = newestMs;
+            setShowBlindNewsAlert(true);
+            if (newsAlertTimerRef.current !== null) {
+              window.clearTimeout(newsAlertTimerRef.current);
+            }
+            newsAlertTimerRef.current = window.setTimeout(() => {
+              setShowBlindNewsAlert(false);
+            }, 6500);
+          }
         },
         () => {}
       );
@@ -280,6 +308,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     return () => {
       unsubAuth();
       if (unsubNews) unsubNews();
+      if (newsAlertTimerRef.current !== null) {
+        window.clearTimeout(newsAlertTimerRef.current);
+        newsAlertTimerRef.current = null;
+      }
     };
   }, [challengeServerCode]);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
@@ -2233,7 +2265,46 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     activeTab === 'distribution';
 
   return (
-    <div className="h-full w-full flex flex-col mesh-bg text-white overflow-hidden">
+    <div className="h-full w-full flex flex-col mesh-bg text-white overflow-hidden relative">
+      {/* Blind Breaking News Alert (never spoils the headline or story contents) */}
+      {showBlindNewsAlert && challengeServerCode && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-24px)] max-w-[404px] animate-in slide-in-from-top-3 duration-300">
+          <div className="bg-white text-zinc-950 rounded-2xl border border-zinc-200 shadow-2xl px-3.5 py-2.5 flex items-center gap-3">
+            <div className="relative w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0">
+              <Newspaper className="w-4 h-4" />
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white animate-ping" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-red-600 leading-none">
+                News Alert
+              </p>
+              <p className="text-xs font-extrabold text-zinc-950 truncate mt-1">
+                New story posted on Server Wire
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (challengeServerCode) markNewsRead(challengeServerCode, Date.now());
+                setHasUnreadServerNews(false);
+                setShowBlindNewsAlert(false);
+                setOpenApp('server_news');
+              }}
+              className="px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white text-[11px] font-bold shrink-0 cursor-pointer transition"
+            >
+              Read
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBlindNewsAlert(false)}
+              aria-label="Dismiss news alert"
+              className="w-7 h-7 rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center shrink-0 cursor-pointer text-sm font-bold"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
       {isCoreHomeTab && (
         <header className="w-full max-w-[430px] mx-auto px-3 py-2.5 border-b border-white/10 bg-black/55 backdrop-blur-xl shrink-0 z-40">
           <div className="flex items-center justify-between gap-2">
@@ -5590,6 +5661,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                         onClick={() => {
                           if (challengeServerCode) markNewsRead(challengeServerCode, Date.now());
                           setHasUnreadServerNews(false);
+                          setShowBlindNewsAlert(false);
                           setOpenApp('server_news');
                         }}
                         className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-red-500/25 hover:border-red-400/60 cursor-pointer relative"
