@@ -1406,6 +1406,7 @@ export interface ArtistProfile {
   taxHistory?: import('./src/utils/taxSystem').TaxStatement[];
   pendingTaxStatement?: import('./src/utils/taxSystem').TaxStatement | null;
   lastTaxYearFiled?: number;
+  challengeServer?: ChallengeServerInfo;
   grammyHistory?: GrammyNomination[];
   grammySubmissions?: GrammySubmission[];
   grammyAllNominationsByYear?: Record<number, GrammyNomination[]>;
@@ -1838,7 +1839,52 @@ export interface RealArtist {
   albums?: string[];
 }
 
-export type AppState = 'SAVES' | 'CREATION' | 'CONTRACT' | 'HOME' | 'BBMAS';
+export interface ChallengeServerInfo {
+  code: string;
+  role: 'host' | 'member';
+  serverName?: string;
+  joinedAt?: string;
+}
+
+export interface ChallengeAlbumStat {
+  title: string;
+  streams: number;
+  releaseType: string;
+}
+
+export interface ChallengeSongStat {
+  title: string;
+  streams: number;
+}
+
+export interface ChallengeVideoStat {
+  title: string;
+  views: number;
+  videoType: string;
+}
+
+export interface ChallengePlayerSnapshot {
+  uid: string;
+  serverCode: string;
+  artistName: string;
+  genre: string;
+  groupType: string;
+  avatarUrl: string | null;
+  netWorth: number;
+  totalFollowers: number;
+  totalAlbumSales: number;
+  totalSingleSales: number;
+  totalSpotifyStreams: number;
+  topAlbums: ChallengeAlbumStat[];
+  topSongs: ChallengeSongStat[];
+  topMusicVideo: ChallengeVideoStat | null;
+  careerYear: number;
+  careerMonth: number;
+  careerDay: number;
+  updatedAt: string;
+}
+
+export type AppState = 'SAVES' | 'MODE_SELECT' | 'CREATION' | 'CONTRACT' | 'HOME' | 'BBMAS';
 
 export interface Email {
   id: string;

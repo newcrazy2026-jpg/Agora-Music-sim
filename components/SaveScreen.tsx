@@ -66,11 +66,14 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
       showToast('Packaging save file...');
       const result = await downloadSaveFile(profile, { compress });
       if (result.success) {
+        const soloSuffix = profile.challengeServer?.code
+          ? ' (exported as a Solo save without server)'
+          : '';
         if (result.copiedToClipboard) {
-          showToast(`Save file "${result.filename}" copied to clipboard!`);
+          showToast(`Save file "${result.filename}" copied to clipboard!${soloSuffix}`);
         } else {
           const typeLabel = result.isCompressed ? 'Compressed (.json.gz)' : 'JSON (.json)';
-          showToast(`Saved ${typeLabel} file "${result.filename}" downloaded!`);
+          showToast(`Saved ${typeLabel} file "${result.filename}" downloaded!${soloSuffix}`);
         }
       } else {
         showToast(`Error saving file: ${result.error || 'Unknown error'}`, 'error');
@@ -88,6 +91,15 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
       try {
         inputEl.value = '';
       } catch {}
+      return;
+    }
+
+    const targetSlot = slots.find((s) => s.id === slotNum);
+    if (targetSlot?.artist?.challengeServer?.code) {
+      try {
+        inputEl.value = '';
+      } catch {}
+      showToast('Importing save files is disabled in Challenge Mode.', 'error');
       return;
     }
 
@@ -361,6 +373,14 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                           <span>Slot 0{slot.id + 1}</span>
                           <span aria-hidden="true">·</span>
                           <span className="tabular-nums">Year {slot.artist.currentYear}</span>
+                          {slot.artist.challengeServer?.code && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/35 text-[9px] font-black font-mono text-indigo-300 tracking-wide">
+                                #{slot.artist.challengeServer.code}
+                              </span>
+                            </>
+                          )}
                         </div>
                         <h3 className="text-lg font-bold text-white truncate mt-0.5">
                           {slot.artist.name}
@@ -394,25 +414,42 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
                         <Icons.Download size={14} />
                         <span>Save File</span>
                       </button>
-                      <input
-                        id={`import-filled-slot-${slot.id}`}
-                        type="file"
-                        className="sr-only"
-                        disabled={isImporting}
-                        onChange={(e) => handleFileChange(e, slot.id)}
-                      />
-                      <label
-                        htmlFor={`import-filled-slot-${slot.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isImporting) e.preventDefault();
-                        }}
-                        className={`flex-1 min-h-[44px] px-3 rounded-xl bg-white/5 hover:bg-emerald-500/20 text-zinc-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}
-                        title="Import Save File (.json / .json.gz)"
-                      >
-                        <Icons.Upload size={14} />
-                        <span>Import</span>
-                      </label>
+                      {slot.artist.challengeServer?.code ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            showToast('Importing save files is disabled in Challenge Mode.', 'error');
+                          }}
+                          className="flex-1 min-h-[44px] px-3 rounded-xl bg-white/[0.03] border border-white/5 text-zinc-500 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-not-allowed select-none"
+                          title="Importing is disabled in Challenge Mode"
+                        >
+                          <Icons.Lock size={13} />
+                          <span>No Import</span>
+                        </button>
+                      ) : (
+                        <>
+                          <input
+                            id={`import-filled-slot-${slot.id}`}
+                            type="file"
+                            className="sr-only"
+                            disabled={isImporting}
+                            onChange={(e) => handleFileChange(e, slot.id)}
+                          />
+                          <label
+                            htmlFor={`import-filled-slot-${slot.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isImporting) e.preventDefault();
+                            }}
+                            className={`flex-1 min-h-[44px] px-3 rounded-xl bg-white/5 hover:bg-emerald-500/20 text-zinc-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}
+                            title="Import Save File (.json / .json.gz)"
+                          >
+                            <Icons.Upload size={14} />
+                            <span>Import</span>
+                          </label>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {

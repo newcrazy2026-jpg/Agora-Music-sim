@@ -91,14 +91,17 @@ export function sanitizeProfileForExport(
     };
 
     if (mutateInPlace) {
+      delete (profile as any).challengeServer;
       return Object.assign(profile, normalizedFields);
     }
 
-    // Return the complete, unpruned profile with 100% of data preserved
-    return {
+    // Return the complete, unpruned profile with 100% of data preserved (always strip Challenge Mode server membership)
+    const cleanProfile: any = {
       ...profile,
       ...normalizedFields,
     };
+    delete cleanProfile.challengeServer;
+    return cleanProfile;
   } catch (err) {
     console.warn("sanitizeProfileForExport encountered error, returning profile as-is:", err);
     return profile;
@@ -978,6 +981,9 @@ export function parseSaveTextToCandidate(rawJsonText: string): any {
   if (outerMediaMap && !candidate._mediaMap && !candidate.__mediaMap) {
     candidate._mediaMap = outerMediaMap;
   }
+
+  // Imported save files must never remain linked to a Challenge Mode server
+  delete candidate.challengeServer;
 
   return candidate;
 }

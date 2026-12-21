@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AppState, SaveSlotData, ArtistProfile, Song, ActiveAirplay, RadioRotation, BillboardHistory, BillboardEntry, Billboard200History, Billboard200Entry, ReleaseType, Tweet, PlaylistPlacement, MerchItem, ActiveBoost, Genre, Gender, BrandDeal, Email, LicensedSong, CompletedFilm, ConcertFilm, deduplicateTweets, MostAddedReportItem, WeeklyMostAddedReport, CorporateRadioDeal, DaypartBreakdown, BillboardChartBreakdown, Billboard200ChartBreakdown, SyncPlacement, SyncOffer, SyncMediaType, YouTubeVideo } from './types';
+import { AppState, SaveSlotData, ArtistProfile, Song, ActiveAirplay, RadioRotation, BillboardHistory, BillboardEntry, Billboard200History, Billboard200Entry, ReleaseType, Tweet, PlaylistPlacement, MerchItem, ActiveBoost, Genre, Gender, BrandDeal, Email, LicensedSong, CompletedFilm, ConcertFilm, deduplicateTweets, MostAddedReportItem, WeeklyMostAddedReport, CorporateRadioDeal, DaypartBreakdown, BillboardChartBreakdown, Billboard200ChartBreakdown, SyncPlacement, SyncOffer, SyncMediaType, YouTubeVideo, ChallengeServerInfo } from './types';
 import { computeDailyFilmBoxOffice, buildConcertFilmOpeningTweet, buildConcertFilmMilestoneTweet, buildConcertFilmTheatricalWrapTweet, generateFilmReviewsAndScore, computeDailyPvodRevenue, buildStreamingRankWeek, evaluateFilmAwardOutcome, buildFilmAwardTweet } from './components/touring/concertFilmUtils';
 import SaveScreen from './components/SaveScreen';
 import HomeScreen from './components/HomeScreen';
+const ModeSelectScreen = React.lazy(() => import('./components/ModeSelectScreen'));
 const ArtistCreation = React.lazy(() => import('./components/ArtistCreation'));
 const ContractScreen = React.lazy(() => import('./components/ContractScreen'));
 
@@ -21,6 +22,10 @@ import {
   saveUserSlot,
   auth
 } from './src/services/firebaseService';
+import {
+  syncChallengePlayerStats,
+  removeChallengePlayer,
+} from './src/services/challengeService';
 import { sanitizeProfileForExport, safeJsonStringify, mergeArtistProfiles, restoreDeduplicatedImages, downloadSaveFile } from './src/utils/saveUtils';
 import { isAlbumReleased } from './src/utils/albumUtils';
 import { matchesGenreFilter } from './src/utils/chartFilterUtils';
@@ -1445,6 +1450,7 @@ const App: React.FC = () => {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
   const [isStorageReady, setIsStorageReady] = useState<boolean>(false);
+  const [pendingChallengeServer, setPendingChallengeServer] = useState<ChallengeServerInfo | null>(null);
 
   const currentArtist = activeSlotId !== null ? slots.find(s => s.id === activeSlotId)?.artist : null;
 
@@ -1980,6 +1986,8 @@ const App: React.FC = () => {
     userModifiedSlotsRef.current.add(slotId);
     clearPersistedRefForSlot(slotId);
     const baseSlots = slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots;
+    const deletedSlot = baseSlots.find(s => s.id === slotId);
+    const deletedServerCode = deletedSlot?.artist?.challengeServer?.code;
     const updatedSlots = baseSlots.map(slot => 
       slot.id === slotId ? { id: slotId, isEmpty: true } : slot
     );
@@ -1993,6 +2001,9 @@ const App: React.FC = () => {
     }
 
     if (userRef.current) {
+      if (deletedServerCode) {
+        removeChallengePlayer(userRef.current.uid, deletedServerCode).catch(() => {});
+      }
       try {
         await saveUserSlot(userRef.current.uid, slotId, { id: slotId, isEmpty: true });
       } catch (err) {
@@ -3480,7 +3491,8 @@ const App: React.FC = () => {
     setActiveSlotId(id);
     activeSlotIdRef.current = id;
     if (slot?.isEmpty) {
-      setView('CREATION');
+      setPendingChallengeServer(null);
+      setView('MODE_SELECT');
     } else {
       try {
         if (slot?.artist) {
@@ -3623,6 +3635,11 @@ const App: React.FC = () => {
     rawProfile: ArtistProfile
   ): Promise<{ success: boolean; error?: string; artistName?: string; storageWarning?: string }> => {
     try {
+      const existingSlot = (slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots).find(s => s.id === id);
+      if (existingSlot?.artist?.challengeServer?.code) {
+        return { success: false, error: 'Importing save files is disabled in Challenge Mode slots.' };
+      }
+
       userModifiedSlotsRef.current.add(id);
       if (storageInitPromiseRef.current) {
         await Promise.race([
@@ -3758,6 +3775,8 @@ const App: React.FC = () => {
         achievedMilestones: profile.achievedMilestones || [],
         activeBoosts: profile.activeBoosts || []
       };
+      // Imported save files must never remain inside a Challenge Mode server
+      delete (cleanedProfile as any).challengeServer;
       clearPersistedRefForSlot(id);
       const baseSlots = (slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots);
       const updatedSlots = baseSlots.map(slot => slot.id === id ? { id, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
@@ -3910,6 +3929,7 @@ const App: React.FC = () => {
       groupType: profile.groupType || 'Solo',
       members: profile.members || [],
       recordLabel: profile.recordLabel || 'Independent',
+      ...(pendingChallengeServer ? { challengeServer: pendingChallengeServer } : {}),
     };
     const updatedSlots = slots.map(slot => slot.id === activeSlotId ? { ...slot, isEmpty: false, artist: profileWithCharts, lastPlayed: new Date().toLocaleDateString() } : slot);
     slotsRef.current = updatedSlots;
@@ -3918,7 +3938,11 @@ const App: React.FC = () => {
     if (userRef.current && activeSlotId !== null) {
       const activeSlot = updatedSlots.find(s => s.id === activeSlotId);
       if (activeSlot) saveUserSlot(userRef.current.uid, activeSlotId, activeSlot).catch(() => {});
+      if (profileWithCharts.challengeServer?.code) {
+        syncChallengePlayerStats(userRef.current.uid, profileWithCharts, { force: true }).catch(() => {});
+      }
     }
+    setPendingChallengeServer(null);
     setView('HOME');
   };
 
@@ -13025,7 +13049,22 @@ const App: React.FC = () => {
     // Festival trigger removed
   };
 
-  const handleBack = () => { setView('SAVES'); setActiveSlotId(null); };
+  // Automatically sync Challenge Mode player stats as the player progresses (debounced & no-op suppressed)
+  useEffect(() => {
+    const serverCode = currentArtist?.challengeServer?.code;
+    const uid = user?.uid;
+    if (view !== 'HOME' || !currentArtist || !serverCode || !uid) return;
+    const timer = setTimeout(() => {
+      syncChallengePlayerStats(uid, currentArtist).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [currentArtist, user?.uid, view]);
+
+  const handleBack = () => {
+    setPendingChallengeServer(null);
+    setView('SAVES');
+    setActiveSlotId(null);
+  };
   const handleSignContract = (updatedProfile: ArtistProfile) => {
     if (activeSlotId === null) return;
     const syncedProfile = {
@@ -13061,11 +13100,34 @@ const App: React.FC = () => {
             </ScreenErrorBoundary>
           </div>
         )}
+        {view === 'MODE_SELECT' && (
+          <div className="h-full overflow-y-auto custom-scroll">
+            <ScreenErrorBoundary onReset={handleBack}>
+              <React.Suspense fallback={<ScreenLoader />}>
+                <ModeSelectScreen
+                  user={user}
+                  onBack={handleBack}
+                  onSelectSolo={() => {
+                    setPendingChallengeServer(null);
+                    setView('CREATION');
+                  }}
+                  onChallengeReady={(serverInfo) => {
+                    setPendingChallengeServer(serverInfo);
+                    setView('CREATION');
+                  }}
+                />
+              </React.Suspense>
+            </ScreenErrorBoundary>
+          </div>
+        )}
         {view === 'CREATION' && (
           <div className="h-full overflow-y-auto custom-scroll">
             <ScreenErrorBoundary onReset={handleBack}>
               <React.Suspense fallback={<ScreenLoader />}>
-                <ArtistCreation onBack={handleBack} onSave={handleCreateArtist} />
+                <ArtistCreation
+                  onBack={() => setView('MODE_SELECT')}
+                  onSave={handleCreateArtist}
+                />
               </React.Suspense>
             </ScreenErrorBoundary>
           </div>
@@ -13093,7 +13155,7 @@ const App: React.FC = () => {
           </div>
         )}
         
-        {view !== 'SAVES' && view !== 'CREATION' && !(view === 'CONTRACT' && currentArtist) && !(view === 'HOME' && currentArtist) && (
+        {view !== 'SAVES' && view !== 'MODE_SELECT' && view !== 'CREATION' && !(view === 'CONTRACT' && currentArtist) && !(view === 'HOME' && currentArtist) && (
           <div className="h-full overflow-y-auto custom-scroll">
             <ScreenErrorBoundary onReset={() => window.location.reload()}>
               <SaveScreen 
