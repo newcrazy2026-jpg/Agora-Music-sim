@@ -16,6 +16,7 @@ import {
   Calendar,
   Crown,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 import { ArtistProfile, ChallengePlayerSnapshot } from '../types';
 import { MONTHS } from '../constants';
@@ -49,9 +50,11 @@ interface CategoryConfig {
   subtitle: string;
   mediaShape: MediaShape;
   accentGradient: string;
+  borderGlow: string;
   glowColor: string;
   badgeClass: string;
   iconBg: string;
+  barColor: string;
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -62,10 +65,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Top Albums',
     subtitle: 'Spotify album streams',
     mediaShape: 'album',
-    accentGradient: 'from-violet-600/30 via-fuchsia-600/15 to-transparent',
-    glowColor: 'rgba(139,92,246,0.42)',
+    accentGradient: 'from-violet-600/30 via-fuchsia-600/12 to-transparent',
+    borderGlow: 'hover:border-violet-400/50',
+    glowColor: 'rgba(139,92,246,0.48)',
     badgeClass: 'bg-violet-500/20 text-violet-200 border-violet-400/40',
     iconBg: 'from-violet-500 to-fuchsia-600',
+    barColor: 'from-violet-500 to-fuchsia-400',
     icon: Disc3,
   },
   {
@@ -74,34 +79,40 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Top Songs',
     subtitle: 'Spotify song streams',
     mediaShape: 'song',
-    accentGradient: 'from-emerald-600/30 via-teal-600/15 to-transparent',
-    glowColor: 'rgba(16,185,129,0.4)',
+    accentGradient: 'from-emerald-600/30 via-teal-600/12 to-transparent',
+    borderGlow: 'hover:border-emerald-400/50',
+    glowColor: 'rgba(16,185,129,0.45)',
     badgeClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
     iconBg: 'from-emerald-500 to-teal-600',
+    barColor: 'from-emerald-500 to-teal-400',
     icon: Music,
   },
   {
     id: 'hot100Entries',
     title: 'Most Hot 100 Entries',
     shortTitle: 'Hot 100 Entries',
-    subtitle: 'Unique Billboard Hot 100 hits',
+    subtitle: 'Unique Hot 100 hits',
     mediaShape: 'artist',
-    accentGradient: 'from-rose-600/30 via-orange-500/15 to-transparent',
-    glowColor: 'rgba(244,63,94,0.42)',
+    accentGradient: 'from-rose-600/30 via-orange-500/12 to-transparent',
+    borderGlow: 'hover:border-rose-400/50',
+    glowColor: 'rgba(244,63,94,0.48)',
     badgeClass: 'bg-rose-500/20 text-rose-200 border-rose-400/40',
     iconBg: 'from-rose-500 to-orange-500',
+    barColor: 'from-rose-500 to-orange-400',
     icon: Flame,
   },
   {
     id: 'longestHot100',
     title: 'Longest on Hot 100',
     shortTitle: 'Longest Hot 100',
-    subtitle: 'Most weeks charting on Hot 100',
+    subtitle: 'Most weeks charting',
     mediaShape: 'song',
-    accentGradient: 'from-amber-500/30 via-red-500/15 to-transparent',
-    glowColor: 'rgba(245,158,11,0.42)',
+    accentGradient: 'from-amber-500/30 via-red-500/12 to-transparent',
+    borderGlow: 'hover:border-amber-400/50',
+    glowColor: 'rgba(245,158,11,0.48)',
     badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
     iconBg: 'from-amber-500 to-rose-600',
+    barColor: 'from-amber-400 to-rose-500',
     icon: Calendar,
   },
   {
@@ -110,10 +121,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Top Music Video',
     subtitle: 'Highest YouTube MV views',
     mediaShape: 'video',
-    accentGradient: 'from-red-600/30 via-rose-700/15 to-transparent',
-    glowColor: 'rgba(239,68,68,0.42)',
+    accentGradient: 'from-red-600/35 via-rose-700/15 to-transparent',
+    borderGlow: 'hover:border-red-400/55',
+    glowColor: 'rgba(239,68,68,0.5)',
     badgeClass: 'bg-red-500/20 text-red-200 border-red-400/40',
     iconBg: 'from-red-500 to-rose-700',
+    barColor: 'from-red-500 to-rose-400',
     icon: Play,
   },
   {
@@ -122,10 +135,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Spotify Streams',
     subtitle: 'Lifetime catalog streams',
     mediaShape: 'artist',
-    accentGradient: 'from-green-600/30 via-emerald-600/15 to-transparent',
-    glowColor: 'rgba(29,185,84,0.4)',
+    accentGradient: 'from-green-600/30 via-emerald-600/12 to-transparent',
+    borderGlow: 'hover:border-green-400/50',
+    glowColor: 'rgba(29,185,84,0.46)',
     badgeClass: 'bg-green-500/20 text-green-200 border-green-400/40',
     iconBg: 'from-[#1DB954] to-emerald-700',
+    barColor: 'from-[#1DB954] to-emerald-400',
     icon: TrendingUp,
   },
   {
@@ -134,34 +149,40 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Net Worth',
     subtitle: 'Career earnings & balance',
     mediaShape: 'artist',
-    accentGradient: 'from-yellow-500/28 via-amber-600/15 to-transparent',
-    glowColor: 'rgba(234,179,8,0.4)',
+    accentGradient: 'from-yellow-500/28 via-amber-600/12 to-transparent',
+    borderGlow: 'hover:border-yellow-400/50',
+    glowColor: 'rgba(234,179,8,0.46)',
     badgeClass: 'bg-yellow-500/20 text-yellow-200 border-yellow-400/40',
     iconBg: 'from-amber-400 to-yellow-600',
+    barColor: 'from-yellow-400 to-amber-500',
     icon: DollarSign,
   },
   {
     id: 'followers',
     title: 'Total Followers',
     shortTitle: 'Followers',
-    subtitle: 'Combined fanbase across apps',
+    subtitle: 'Combined fanbase',
     mediaShape: 'artist',
-    accentGradient: 'from-pink-600/30 via-purple-600/15 to-transparent',
-    glowColor: 'rgba(236,72,153,0.42)',
+    accentGradient: 'from-pink-600/30 via-purple-600/12 to-transparent',
+    borderGlow: 'hover:border-pink-400/50',
+    glowColor: 'rgba(236,72,153,0.46)',
     badgeClass: 'bg-pink-500/20 text-pink-200 border-pink-400/40',
     iconBg: 'from-pink-500 to-purple-600',
+    barColor: 'from-pink-500 to-purple-400',
     icon: Users,
   },
   {
     id: 'albumSales',
     title: 'Total Album Sales',
     shortTitle: 'Album Sales',
-    subtitle: 'Albums, EPs & mixtapes sold',
+    subtitle: 'Albums, EPs & mixtapes',
     mediaShape: 'artist',
-    accentGradient: 'from-indigo-600/30 via-blue-600/15 to-transparent',
-    glowColor: 'rgba(99,102,241,0.42)',
+    accentGradient: 'from-indigo-600/30 via-blue-600/12 to-transparent',
+    borderGlow: 'hover:border-indigo-400/50',
+    glowColor: 'rgba(99,102,241,0.46)',
     badgeClass: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40',
     iconBg: 'from-indigo-500 to-blue-600',
+    barColor: 'from-indigo-400 to-blue-400',
     icon: Disc3,
   },
   {
@@ -170,10 +191,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Single Sales',
     subtitle: 'All released singles sold',
     mediaShape: 'artist',
-    accentGradient: 'from-cyan-600/30 via-sky-600/15 to-transparent',
-    glowColor: 'rgba(6,182,212,0.4)',
+    accentGradient: 'from-cyan-600/30 via-sky-600/12 to-transparent',
+    borderGlow: 'hover:border-cyan-400/50',
+    glowColor: 'rgba(6,182,212,0.46)',
     badgeClass: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40',
     iconBg: 'from-cyan-500 to-sky-600',
+    barColor: 'from-cyan-400 to-sky-400',
     icon: Tag,
   },
 ];
@@ -193,6 +216,13 @@ function formatCompact(num: number): string {
 
 function formatCurrency(num: number): string {
   return `$${formatCompact(num)}`;
+}
+
+function formatGapValue(category: LeaderboardCategory, gap: number): string {
+  if (category === 'netWorth') return formatCurrency(gap);
+  if (category === 'longestHot100') return `${Math.round(gap)} ${Math.round(gap) === 1 ? 'wk' : 'wks'}`;
+  if (category === 'hot100Entries') return `${Math.round(gap)} ${Math.round(gap) === 1 ? 'entry' : 'entries'}`;
+  return formatCompact(gap);
 }
 
 function formatCareerDate(player: ChallengePlayerSnapshot): string {
@@ -358,7 +388,7 @@ const ArtworkThumb: React.FC<{
   alt: string;
   artistName: string;
   shape: MediaShape;
-  size: 'tile' | 'wideTile' | 'row' | 'hero';
+  size: 'mini' | 'tile' | 'wideTile' | 'row' | 'hero';
 }> = ({ url, alt, artistName, shape, size }) => {
   const dimClass =
     size === 'hero'
@@ -369,9 +399,13 @@ const ArtworkThumb: React.FC<{
         : 'w-24 h-24 rounded-2xl'
       : size === 'wideTile'
       ? 'w-[116px] aspect-video rounded-xl'
+      : size === 'mini'
+      ? shape === 'artist'
+        ? 'w-5 h-5 rounded-full'
+        : 'w-5 h-5 rounded-md'
       : size === 'row'
       ? shape === 'video'
-        ? 'w-[76px] aspect-video rounded-lg'
+        ? 'w-[78px] aspect-video rounded-lg'
         : shape === 'artist'
         ? 'w-11 h-11 rounded-full'
         : 'w-11 h-11 rounded-xl'
@@ -395,22 +429,22 @@ const ArtworkThumb: React.FC<{
           className="w-full h-full object-cover"
         />
       ) : FallbackIcon ? (
-        <FallbackIcon className={size === 'hero' ? 'w-8 h-8 text-white/35' : 'w-4 h-4 text-white/35'} />
+        <FallbackIcon className={size === 'hero' ? 'w-8 h-8 text-white/35' : size === 'mini' ? 'w-2.5 h-2.5 text-white/40' : 'w-4 h-4 text-white/35'} />
       ) : (
-        <span className={size === 'hero' ? 'text-2xl font-black text-zinc-200' : 'text-xs font-black text-zinc-300'}>
+        <span className={size === 'hero' ? 'text-2xl font-black text-zinc-200' : size === 'mini' ? 'text-[7px] font-black text-zinc-300' : 'text-xs font-black text-zinc-300'}>
           {getInitials(artistName)}
         </span>
       )}
-      {shape === 'video' && (
+      {shape === 'video' && size !== 'mini' && (
         <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent flex items-center justify-center">
           <span
             className={`${
-              size === 'hero' ? 'w-12 h-12' : 'w-6 h-6'
-            } rounded-full bg-black/60 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-xl`}
+              size === 'hero' ? 'w-12 h-12' : 'w-7 h-7'
+            } rounded-full bg-red-600/90 border border-white/30 flex items-center justify-center shadow-xl`}
           >
             <Play
               className={`${
-                size === 'hero' ? 'w-5 h-5' : 'w-2.5 h-2.5'
+                size === 'hero' ? 'w-5 h-5' : 'w-3 h-3'
               } text-white fill-white ml-0.5`}
             />
           </span>
@@ -424,7 +458,6 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
   const serverCode = artist.challengeServer?.code || '';
   const isChallengeMode = Boolean(serverCode);
 
-  // null = Stats Apps Hub; non-null = opened dedicated stat app
   const [selectedApp, setSelectedApp] = useState<LeaderboardCategory | null>(null);
   const [authUserUid, setAuthUserUid] = useState<string | null>(() => auth?.currentUser?.uid || null);
   const [authReady, setAuthReady] = useState<boolean>(false);
@@ -484,7 +517,6 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
     };
   }, [isChallengeMode, serverCode, authReady, authUserUid]);
 
-  // Show full-resolution local artwork immediately for the current artist
   const mergedPlayers = useMemo(() => {
     const localUid = isChallengeMode ? authUserUid || 'local' : 'local';
     const localSnap = computeChallengePlayerSnapshot(artist, serverCode || '0000', localUid, {
@@ -497,7 +529,6 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
 
   const myUid = isChallengeMode ? authUserUid || 'local' : 'local';
 
-  // Precompute all 10 leaderboards once so hub tiles always display live #1 artwork & values
   const allBoards = useMemo(() => {
     const map = {} as Record<LeaderboardCategory, RankedRow[]>;
     for (const cat of CATEGORIES) {
@@ -505,6 +536,27 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
     }
     return map;
   }, [mergedPlayers, myUid]);
+
+  const myCrowns = useMemo(() => {
+    let count = 0;
+    for (const cat of CATEGORIES) {
+      const leader = allBoards[cat.id]?.[0];
+      if (leader && leader.isMe && leader.value > 0) count++;
+    }
+    return count;
+  }, [allBoards]);
+
+  const spotlightRecords = useMemo(() => {
+    const keys: LeaderboardCategory[] = ['songs', 'albums', 'longestHot100', 'musicVideo'];
+    return keys
+      .map((k) => {
+        const cfg = CATEGORIES.find((c) => c.id === k)!;
+        const leader = allBoards[k]?.[0];
+        if (!leader || leader.value <= 0) return null;
+        return { cfg, leader };
+      })
+      .filter(Boolean) as { cfg: CategoryConfig; leader: RankedRow }[];
+  }, [allBoards]);
 
   const handleCopyCode = async () => {
     if (!serverCode) return;
@@ -548,13 +600,20 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
     const rows = allBoards[selectedApp] || [];
     const leader = rows[0] || null;
     const rest = rows.slice(1);
+    const myIndex = rows.findIndex((r) => r.isMe);
+    const myRow = myIndex >= 0 ? rows[myIndex] : null;
+    const runnerUp = rows[1] || null;
+    const gapPct =
+      leader && myRow && leader.value > 0
+        ? Math.max(4, Math.min(100, (myRow.value / leader.value) * 100))
+        : 0;
 
     return (
       <div className="h-full w-full bg-[#050508] text-white flex flex-col overflow-hidden">
         <div className="flex-1 w-full max-w-[430px] mx-auto bg-[#07070c] flex flex-col relative overflow-hidden border-x border-white/[0.08]">
-          {/* Dynamic ambient glow matching category */}
+          {/* Dynamic ambient glow */}
           <div
-            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[380px] h-[300px] rounded-full blur-[90px] opacity-60"
+            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[380px] h-[300px] rounded-full blur-[95px] opacity-65"
             style={{ background: `radial-gradient(circle, ${cfg.glowColor} 0%, rgba(0,0,0,0) 72%)` }}
           />
           {leader?.mediaUrl && (
@@ -563,16 +622,16 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
-              className="pointer-events-none absolute top-0 inset-x-0 w-full h-64 object-cover opacity-[0.16] blur-3xl scale-125"
+              className="pointer-events-none absolute top-0 inset-x-0 w-full h-72 object-cover opacity-[0.2] blur-3xl scale-125"
             />
           )}
 
           {/* Header */}
-          <header className="relative z-20 shrink-0 px-3 pt-3 pb-3 bg-black/45 backdrop-blur-2xl border-b border-white/[0.1] flex items-center justify-between gap-2">
+          <header className="relative z-20 shrink-0 px-3 pt-3 pb-3 bg-black/50 backdrop-blur-2xl border-b border-white/[0.1] flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setSelectedApp(null)}
-              className="min-h-[40px] px-2.5 -ml-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center gap-1 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              className="min-h-[40px] px-2.5 -ml-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center gap-1 text-white text-xs font-semibold transition cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Stats</span>
@@ -633,7 +692,7 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
               </div>
             ) : !leader ? (
               <div className="rounded-3xl bg-white/[0.04] border border-white/10 py-16 px-6 text-center space-y-1.5">
-                <div className={`w-12 h-12 mx-auto rounded-2xl bg-gradient-to-tr ${cfg.iconBg} flex items-center justify-center opacity-80 mb-2`}>
+                <div className={`w-12 h-12 mx-auto rounded-2xl bg-gradient-to-tr ${cfg.iconBg} flex items-center justify-center opacity-85 mb-2`}>
                   <Icon className="w-6 h-6 text-white" />
                 </div>
                 <p className="text-sm font-bold text-white">No Entries Yet</p>
@@ -653,7 +712,7 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
               <>
                 {/* #1 Champion Hero Card */}
                 <div
-                  className={`rounded-3xl p-4 bg-gradient-to-br ${cfg.accentGradient} bg-zinc-900/75 backdrop-blur-2xl border border-white/15 shadow-2xl relative overflow-hidden`}
+                  className={`rounded-3xl p-4 bg-gradient-to-br ${cfg.accentGradient} bg-zinc-900/75 backdrop-blur-2xl border border-white/20 shadow-2xl relative overflow-hidden`}
                 >
                   <div className="flex items-center justify-between mb-3">
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${cfg.badgeClass}`}>
@@ -661,8 +720,8 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
                       <span>#1 Leader</span>
                     </span>
                     {leader.isMe && isChallengeMode && (
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-500 text-[9px] font-black uppercase tracking-wider text-white">
-                        You
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400 text-[9px] font-black uppercase tracking-wider text-black shadow">
+                        Your Crown
                       </span>
                     )}
                   </div>
@@ -732,6 +791,39 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
                       </div>
                     </div>
                   )}
+
+                  {/* Gap-to-#1 / Lead Margin Meter (Challenge Mode with multiple players) */}
+                  {isChallengeMode && mergedPlayers.length > 1 && myRow && (
+                    <div className="mt-4 pt-3 border-t border-white/10 space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-bold">
+                        {leader.isMe ? (
+                          <>
+                            <span className="text-emerald-300 uppercase tracking-wider">You Hold #1</span>
+                            <span className="font-mono text-zinc-200 tabular-nums">
+                              {runnerUp
+                                ? `+${formatGapValue(selectedApp, leader.value - runnerUp.value)} lead`
+                                : 'Unchallenged'}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-zinc-300 uppercase tracking-wider">
+                              Your Rank: #{myIndex + 1}
+                            </span>
+                            <span className="font-mono text-amber-300 tabular-nums">
+                              {formatGapValue(selectedApp, Math.max(0, leader.value - myRow.value))} behind #1
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${cfg.barColor} transition-all duration-500`}
+                          style={{ width: `${leader.isMe ? 100 : gapPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Ranked List (#2+) */}
@@ -739,20 +831,22 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
                   <div className="rounded-3xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.09] overflow-hidden divide-y divide-white/[0.07]">
                     {rest.map((row, idx) => {
                       const rank = idx + 2;
-                      const rankColor =
+                      const rankBadge =
                         rank === 2
-                          ? 'text-zinc-200'
+                          ? 'text-zinc-100 bg-zinc-400/20 border border-zinc-300/30'
                           : rank === 3
-                          ? 'text-amber-500'
-                          : 'text-zinc-500';
+                          ? 'text-amber-300 bg-amber-500/15 border border-amber-400/30'
+                          : 'text-zinc-400';
                       return (
                         <div
                           key={row.key}
                           className={`px-3.5 py-3 flex items-center gap-3 ${
-                            row.isMe && isChallengeMode ? 'bg-indigo-500/[0.12]' : ''
+                            row.isMe && isChallengeMode ? 'bg-indigo-500/[0.14]' : ''
                           }`}
                         >
-                          <span className={`w-6 text-center text-sm font-black tabular-nums shrink-0 ${rankColor}`}>
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black tabular-nums shrink-0 ${rankBadge}`}
+                          >
                             {rank}
                           </span>
 
@@ -805,24 +899,27 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
   }
 
   // =========================================================================
-  // STATS APPS HUB (each stat has its own dedicated app tile with real art)
+  // STATS APPS HUB
   // =========================================================================
   return (
     <div className="h-full w-full bg-[#050508] text-white flex flex-col overflow-hidden">
       <div className="flex-1 w-full max-w-[430px] mx-auto bg-[#07070c] flex flex-col relative overflow-hidden border-x border-white/[0.08]">
-        {/* Ambient glow */}
+        {/* Ambient top glow */}
         <div
-          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[420px] h-[300px] rounded-full blur-[95px] opacity-50"
-          style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.45) 0%, rgba(168,85,247,0.18) 45%, rgba(0,0,0,0) 75%)' }}
+          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[440px] h-[310px] rounded-full blur-[95px] opacity-60"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(99,102,241,0.5) 0%, rgba(168,85,247,0.22) 45%, rgba(0,0,0,0) 75%)',
+          }}
         />
 
         {/* Header */}
-        <header className="relative z-20 shrink-0 px-3 pt-3 pb-3 bg-black/50 backdrop-blur-2xl border-b border-white/[0.1] space-y-3">
+        <header className="relative z-20 shrink-0 px-3 pt-3 pb-3 bg-black/55 backdrop-blur-2xl border-b border-white/[0.1] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={onBack}
-              className="min-h-[40px] px-2.5 -ml-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center gap-1 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              className="min-h-[40px] px-2.5 -ml-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center gap-1 text-white text-xs font-semibold transition cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Back</span>
@@ -830,7 +927,9 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
 
             <div className="flex items-center gap-1.5 min-w-0">
               <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
-              <h1 className="text-base font-black tracking-tight text-white truncate">Stats</h1>
+              <h1 className="text-base font-black tracking-tight text-white uppercase italic truncate">
+                Stats Hub
+              </h1>
             </div>
 
             {isChallengeMode ? (
@@ -850,20 +949,31 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
           </div>
 
           {isChallengeMode ? (
-            <div className="rounded-2xl bg-gradient-to-r from-indigo-950/90 via-zinc-900/90 to-purple-950/75 border border-indigo-400/35 px-3.5 py-2.5 flex items-center justify-between gap-3">
-              <div className="min-w-0">
+            <div className="rounded-2xl bg-gradient-to-r from-indigo-950/90 via-zinc-900/90 to-purple-950/80 border border-indigo-400/35 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xl">
+              <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-black uppercase tracking-wider text-indigo-300 truncate">
                   {serverName}
                 </p>
-                <p className="text-xs text-zinc-200 flex items-center gap-1.5 mt-0.5 tabular-nums">
-                  <Users className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                  <span>{mergedPlayers.length} {mergedPlayers.length === 1 ? 'player' : 'players'} live</span>
-                </p>
+                <div className="flex items-center gap-2.5 mt-0.5 text-[11px] font-semibold text-zinc-200 tabular-nums">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>
+                      {mergedPlayers.length} {mergedPlayers.length === 1 ? 'player' : 'players'}
+                    </span>
+                  </span>
+                  <span className="text-white/20">·</span>
+                  <span className="flex items-center gap-1 text-amber-300">
+                    <Crown className="w-3 h-3" />
+                    <span>
+                      {myCrowns} {myCrowns === 1 ? 'Crown' : 'Crowns'}
+                    </span>
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="min-h-[38px] px-3 rounded-xl bg-black/55 hover:bg-black/75 border border-white/15 flex items-center gap-1.5 text-xs font-mono font-black tracking-widest text-white transition cursor-pointer shrink-0"
+                className="min-h-[36px] px-2.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/15 flex items-center gap-1.5 text-xs font-mono font-black tracking-widest text-white transition cursor-pointer shrink-0"
                 title="Copy server code"
               >
                 <span>#{serverCode}</span>
@@ -875,17 +985,22 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
               </button>
             </div>
           ) : (
-            <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-3.5 py-2.5">
-              <p className="text-xs font-bold text-white">Solo Career Stats</p>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
-                Start a new career in Challenge Mode to compete live with friends.
-              </p>
+            <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white">Solo Career Stats</p>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  Start a Challenge Mode career to race friends live.
+                </p>
+              </div>
+              <span className="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-[10px] font-black text-amber-300 shrink-0">
+                {CATEGORIES.length} Apps
+              </span>
             </div>
           )}
         </header>
 
-        {/* Scrollable Grid of Dedicated Stat Apps */}
-        <div className="relative z-10 flex-1 overflow-y-auto px-3.5 pt-4 pb-8 space-y-3">
+        {/* Scrollable Body */}
+        <div className="relative z-10 flex-1 overflow-y-auto px-3.5 pt-4 pb-8 space-y-4">
           {isChallengeMode && authReady && !authUserUid ? (
             <div className="rounded-3xl bg-zinc-900/80 border border-white/10 p-6 text-center space-y-4 mt-4">
               <h2 className="text-base font-bold text-white">Sign in to view server rankings</h2>
@@ -908,104 +1023,219 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
                 </div>
               )}
 
-              <div className="flex items-center justify-between px-1">
-                <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400">
-                  Leaderboards
-                </p>
-                <span className="text-[11px] text-zinc-500 font-semibold">
-                  {CATEGORIES.length} Apps
-                </span>
-              </div>
-
               {isLoading ? (
                 <div className="rounded-3xl bg-white/[0.04] border border-white/10 py-16 flex flex-col items-center gap-3">
                   <div className="w-7 h-7 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
                   <p className="text-xs text-zinc-400 font-semibold">Syncing live server stats...</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2.5">
-                  {CATEGORIES.map((cfg) => {
-                    const Icon = cfg.icon;
-                    const leader = allBoards[cfg.id]?.[0] || null;
-                    const isWide = cfg.id === 'musicVideo';
-
-                    return (
-                      <button
-                        key={cfg.id}
-                        type="button"
-                        onClick={() => setSelectedApp(cfg.id)}
-                        className={`${
-                          isWide ? 'col-span-2' : 'col-span-1'
-                        } text-left rounded-3xl p-3.5 bg-gradient-to-br ${cfg.accentGradient} bg-zinc-900/75 hover:bg-zinc-800/80 border border-white/[0.11] hover:border-white/25 backdrop-blur-xl transition-all active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-3 shadow-xl`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${cfg.iconBg} flex items-center justify-center shadow-md shrink-0`}>
-                            <Icon className="w-4 h-4 text-white" />
-                          </span>
-                          <ChevronRight className="w-4 h-4 text-white/35 shrink-0" />
-                        </div>
-
-                        {leader && isWide ? (
-                          <div className="flex items-center gap-3">
-                            <ArtworkThumb
-                              url={leader.mediaUrl}
-                              alt={leader.primaryText}
-                              artistName={leader.artistName}
-                              shape="video"
-                              size="wideTile"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[11px] font-bold text-zinc-300 truncate">
+                <>
+                  {/* Server Records Spotlight Strip */}
+                  {spotlightRecords.length > 0 && (
+                    <section className="space-y-2">
+                      <div className="flex items-center gap-1.5 px-1">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+                          Server Records
+                        </p>
+                      </div>
+                      <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+                        {spotlightRecords.map(({ cfg, leader }) => (
+                          <button
+                            key={`rec-${cfg.id}`}
+                            type="button"
+                            onClick={() => setSelectedApp(cfg.id)}
+                            className="relative w-[170px] shrink-0 h-[108px] rounded-2xl overflow-hidden border border-white/15 bg-zinc-900 text-left p-3 flex flex-col justify-between cursor-pointer active:scale-[0.98] transition shadow-xl"
+                          >
+                            {leader.mediaUrl && (
+                              <img
+                                src={leader.mediaUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                className="absolute inset-0 w-full h-full object-cover opacity-50 scale-105"
+                              />
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/30" />
+                            <div className="relative z-10 flex items-center justify-between gap-1">
+                              <span className="text-[9px] font-black uppercase tracking-wider text-white/85 truncate">
                                 {cfg.shortTitle}
+                              </span>
+                              <Crown className="w-3 h-3 text-amber-400 shrink-0" />
+                            </div>
+                            <div className="relative z-10 min-w-0">
+                              <p className="text-lg font-black font-mono text-white leading-none tabular-nums truncate">
+                                {leader.valueDisplay}
                               </p>
-                              <p className="text-sm font-black text-white truncate mt-0.5 leading-tight">
+                              <p className="text-[11px] font-bold text-zinc-200 truncate mt-1">
                                 {leader.primaryText}
                               </p>
-                              <p className="text-[11px] font-mono font-bold text-red-300 mt-0.5 tabular-nums">
-                                {leader.valueDisplay} {leader.valueUnit || ''}
-                              </p>
                             </div>
-                          </div>
-                        ) : (
-                          <div className="space-y-2.5">
-                            {leader ? (
-                              <div className="flex items-center gap-2.5">
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Individual Stat Apps Grid */}
+                  <section className="space-y-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+                        All Stat Apps
+                      </p>
+                      <span className="text-[10px] font-semibold text-zinc-500">
+                        Tap any stat to open
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {CATEGORIES.map((cfg) => {
+                        const Icon = cfg.icon;
+                        const board = allBoards[cfg.id] || [];
+                        const leader = board[0] || null;
+                        const top3 = board.slice(0, 3);
+                        const myRankIdx = board.findIndex((r) => r.isMe);
+                        const myRank = myRankIdx >= 0 ? myRankIdx + 1 : null;
+                        const isWide = cfg.id === 'musicVideo';
+
+                        return (
+                          <button
+                            key={cfg.id}
+                            type="button"
+                            onClick={() => setSelectedApp(cfg.id)}
+                            className={`${
+                              isWide ? 'col-span-2' : 'col-span-1'
+                            } relative overflow-hidden text-left rounded-3xl p-3.5 bg-gradient-to-br ${cfg.accentGradient} bg-zinc-900/75 hover:bg-zinc-800/80 border border-white/[0.11] ${cfg.borderGlow} backdrop-blur-xl transition-all active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-3 shadow-xl`}
+                          >
+                            {/* Subtle blurred cover glow behind card */}
+                            {leader?.mediaUrl && (
+                              <img
+                                src={leader.mediaUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                className="pointer-events-none absolute -right-4 -bottom-4 w-24 h-24 object-cover opacity-[0.12] blur-2xl rounded-full"
+                              />
+                            )}
+
+                            {/* Top Icon + My Rank Pill */}
+                            <div className="relative z-10 flex items-center justify-between gap-1.5">
+                              <span
+                                className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${cfg.iconBg} flex items-center justify-center shadow-lg shrink-0`}
+                              >
+                                <Icon className="w-4 h-4 text-white" />
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {isChallengeMode && myRank !== null && leader && leader.value > 0 && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black tabular-nums ${
+                                      myRank === 1
+                                        ? 'bg-amber-400/25 text-amber-200 border border-amber-400/50'
+                                        : 'bg-white/10 text-zinc-200 border border-white/15'
+                                    }`}
+                                  >
+                                    #{myRank}
+                                  </span>
+                                )}
+                                <ChevronRight className="w-3.5 h-3.5 text-white/35" />
+                              </div>
+                            </div>
+
+                            {leader && isWide ? (
+                              <div className="relative z-10 flex items-center gap-3">
                                 <ArtworkThumb
                                   url={leader.mediaUrl}
                                   alt={leader.primaryText}
                                   artistName={leader.artistName}
-                                  shape={cfg.mediaShape}
-                                  size="tile"
+                                  shape="video"
+                                  size="wideTile"
                                 />
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-[13px] font-black font-mono text-white leading-tight tabular-nums truncate">
-                                    {leader.valueDisplay}
+                                  <p className="text-[10px] font-bold uppercase tracking-wider text-red-300 truncate">
+                                    {cfg.shortTitle}
                                   </p>
-                                  <p className="text-[10px] text-zinc-300 truncate mt-0.5">
+                                  <p className="text-sm font-black text-white truncate mt-0.5 leading-tight">
                                     {leader.primaryText}
                                   </p>
+                                  <div className="flex items-center justify-between gap-2 mt-1">
+                                    <p className="text-xs font-mono font-black text-white tabular-nums">
+                                      {leader.valueDisplay} {leader.valueUnit || ''}
+                                    </p>
+                                    {top3.length > 1 && (
+                                      <div className="flex -space-x-1.5 shrink-0">
+                                        {top3.map((r) => (
+                                          <ArtworkThumb
+                                            key={`st-${r.key}`}
+                                            url={r.mediaUrl}
+                                            alt={r.artistName}
+                                            artistName={r.artistName}
+                                            shape="artist"
+                                            size="mini"
+                                          />
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
                             ) : (
-                              <div className="h-12 flex items-center text-[11px] text-zinc-500 font-semibold">
-                                No leader yet
+                              <div className="relative z-10 space-y-2.5">
+                                {leader ? (
+                                  <div className="flex items-center gap-2.5">
+                                    <ArtworkThumb
+                                      url={leader.mediaUrl}
+                                      alt={leader.primaryText}
+                                      artistName={leader.artistName}
+                                      shape={cfg.mediaShape}
+                                      size="tile"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-[14px] font-black font-mono text-white leading-tight tabular-nums truncate">
+                                        {leader.valueDisplay}
+                                      </p>
+                                      <p className="text-[10px] font-semibold text-zinc-300 truncate mt-0.5">
+                                        {leader.primaryText}
+                                      </p>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="h-12 flex items-center text-[11px] text-zinc-500 font-semibold">
+                                    No leader yet
+                                  </div>
+                                )}
+
+                                <div className="flex items-end justify-between gap-1.5">
+                                  <div className="min-w-0">
+                                    <h3 className="text-[13px] font-extrabold text-white leading-tight truncate">
+                                      {cfg.shortTitle}
+                                    </h3>
+                                    <p className="text-[10px] text-zinc-400 truncate mt-0.5">
+                                      {cfg.subtitle}
+                                    </p>
+                                  </div>
+                                  {top3.length > 1 && (
+                                    <div className="flex -space-x-1.5 shrink-0 pb-0.5">
+                                      {top3.map((r) => (
+                                        <ArtworkThumb
+                                          key={`st-${r.key}`}
+                                          url={r.mediaUrl}
+                                          alt={r.artistName}
+                                          artistName={r.artistName}
+                                          shape={cfg.mediaShape}
+                                          size="mini"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
                             )}
-
-                            <div>
-                              <h3 className="text-[13px] font-extrabold text-white leading-tight truncate">
-                                {cfg.shortTitle}
-                              </h3>
-                              <p className="text-[10px] text-zinc-400 truncate mt-0.5">
-                                {cfg.subtitle}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </>
               )}
             </>
           )}

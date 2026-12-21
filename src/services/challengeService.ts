@@ -13,13 +13,14 @@ import {
 } from 'firebase/firestore';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { db, auth } from './firebaseService';
-import { ArtistProfile, ChallengePlayerSnapshot, ChallengeServerInfo } from '../../types';
+import { ArtistProfile, ChallengeNewsItem, ChallengePlayerSnapshot, ChallengeServerInfo } from '../../types';
 import {
   buildSyncableChallengePlayerSnapshot,
   createPlaceholderPlayerSnapshot,
   getSnapshotFingerprint,
   isValidChallengeCode,
 } from '../utils/challengeStats';
+import { detectChallengeNewsEvents } from '../utils/challengeNews';
 
 enum OperationType {
   CREATE = 'create',
@@ -59,6 +60,101 @@ function randomFourDigitCode(): string {
 
 // Track last successfully synced snapshot fingerprint per server+user to suppress redundant writes
 const lastSyncedFingerprint = new Map<string, string>();
+const prevSnapshotCache = new Map<string, ChallengePlayerSnapshot>();
+const knownNewsIdsCache = new Map<string, Set<string>>();
+
+function getKnownNewsSet(serverCode: string): Set<string> {
+  let set = knownNewsIdsCache.get(serverCode);
+  if (!set) {
+    set = new Set<string>();
+    knownNewsIdsCache.set(serverCode, set);
+  }
+  return set;
+}
+
+function getLocalStorageReadKey(serverCode: string): string {
+  return `agora_wire_last_read_${serverCode}`;
+}
+
+export function getNewsLastReadMs(serverCode: string): number {
+  if (typeof window === 'undefined' || !serverCode) return 0;
+  try {
+    const raw = window.localStorage.getItem(getLocalStorageReadKey(serverCode));
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function markNewsRead(serverCode: string, timestampMs?: number): void {
+  if (typeof window === 'undefined' || !serverCode) return;
+  try {
+    const val = Math.max(timestampMs || Date.now(), getNewsLastReadMs(serverCode));
+    window.localStorage.setItem(getLocalStorageReadKey(serverCode), String(val));
+  } catch {}
+}
+
+/**
+ * Checks whether the synced snapshot crossed any high-signal milestone, chart debut,
+ * or #1 overtake vs. other players in the server, and publishes immutable deduplicated docs.
+ */
+async function evaluateAndPublishNews(
+  serverCode: string,
+  userId: string,
+  prevSelf: ChallengePlayerSnapshot | null,
+  nextSelf: ChallengePlayerSnapshot
+): Promise<void> {
+  if (!db) return;
+  try {
+    const playersQuery = query(
+      collection(db, 'challengeServers', serverCode, 'players'),
+      where('serverCode', '==', serverCode),
+      limit(100)
+    );
+    const playersSnap = await getDocs(playersQuery);
+    const otherPlayers: ChallengePlayerSnapshot[] = [];
+    playersSnap.forEach((docSnap) => {
+      const data = docSnap.data() as ChallengePlayerSnapshot;
+      if (data && data.uid && data.uid !== userId) {
+        otherPlayers.push(data);
+      }
+    });
+
+    const knownIds = getKnownNewsSet(serverCode);
+    const events = detectChallengeNewsEvents({
+      serverCode,
+      nextSelf,
+      prevSelf,
+      otherPlayers,
+      existingIds: knownIds,
+    });
+
+    if (events.length === 0) return;
+
+    for (const item of events) {
+      const newsRef = doc(db, 'challengeServers', serverCode, 'news', item.id);
+      try {
+        const existing = await getDoc(newsRef);
+        if (existing.exists()) {
+          knownIds.add(item.id);
+          continue;
+        }
+        await setDoc(newsRef, item);
+        knownIds.add(item.id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+          knownIds.add(item.id); // avoid hammering immutable doc errors
+        } else {
+          console.warn('News publish skipped:', err);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Challenge news evaluation skipped:', err);
+  }
+}
 
 /**
  * Creates a brand-new Challenge Mode server with a guaranteed unique unused 4-digit code.
@@ -195,10 +291,14 @@ export async function syncChallengePlayerStats(
     return false;
   }
 
+  const prevSelf = prevSnapshotCache.get(cacheKey) || null;
   const playerRef = doc(db, 'challengeServers', code, 'players', userId);
   try {
     await setDoc(playerRef, snapshot);
     lastSyncedFingerprint.set(cacheKey, fingerprint);
+    prevSnapshotCache.set(cacheKey, snapshot);
+    // Fire news evaluation asynchronously after successful write so UI stays snappy
+    evaluateAndPublishNews(code, userId, prevSelf, snapshot).catch(() => {});
     return true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -315,5 +415,85 @@ export async function fetchChallengeServerMeta(
     return snap.data() as { serverName?: string; hostUid?: string };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `challengeServers/${code}`);
+  }
+}
+
+/**
+ * Subscribes to live Server Wire breaking news items for a Challenge server.
+ * Uses only single-field equality filter (no composite index required) and sorts newest-first client-side.
+ */
+export function subscribeToChallengeNews(
+  serverCode: string,
+  onNews: (items: ChallengeNewsItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  if (!db || !isValidChallengeCode(serverCode)) {
+    onNews([]);
+    return () => {};
+  }
+  const code = serverCode.trim();
+  const path = `challengeServers/${code}/news`;
+  const newsQuery = query(
+    collection(db, 'challengeServers', code, 'news'),
+    where('serverCode', '==', code),
+    limit(60)
+  );
+
+  return onSnapshot(
+    newsQuery,
+    (snapshot) => {
+      const known = getKnownNewsSet(code);
+      const list: ChallengeNewsItem[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as ChallengeNewsItem;
+        if (data && data.id) {
+          known.add(data.id);
+          list.push(data);
+        }
+      });
+      list.sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+      onNews(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrappedErr) {
+        if (onError && wrappedErr instanceof Error) {
+          onError(wrappedErr);
+        }
+      }
+    }
+  );
+}
+
+/**
+ * One-time manual refresh of Server Wire headlines.
+ */
+export async function fetchChallengeNewsOnce(
+  serverCode: string
+): Promise<ChallengeNewsItem[]> {
+  if (!db || !isValidChallengeCode(serverCode)) return [];
+  const code = serverCode.trim();
+  const path = `challengeServers/${code}/news`;
+  try {
+    const newsQuery = query(
+      collection(db, 'challengeServers', code, 'news'),
+      where('serverCode', '==', code),
+      limit(60)
+    );
+    const snapshot = await getDocs(newsQuery);
+    const known = getKnownNewsSet(code);
+    const list: ChallengeNewsItem[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ChallengeNewsItem;
+      if (data && data.id) {
+        known.add(data.id);
+        list.push(data);
+      }
+    });
+    list.sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
   }
 }

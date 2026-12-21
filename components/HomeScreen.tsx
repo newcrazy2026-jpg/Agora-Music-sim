@@ -1,5 +1,5 @@
 
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { ArtistProfile, Song, Genre, ReleaseType, VideoType, Tweet, GrammyNomination, StudioTier, LyricDepth, ProductionTier, SongRemixVersion, RemixVersionType, deduplicateTweets } from '../types';
 import { Icons, GENRES, MONTHS, COLLAB_ARTISTS, POP_BASE_AVATAR, MORGAN_WALLEN_TOUR_POSTER, DEMI_LOVATO_TOUR_POSTER, GRAMMY_LOGO, VMA_LOGO, BBMA_LOGO, BRIT_LOGO, AMA_LOGO, MAMA_LOGO, GOLDEN_DISC_LOGO } from '../constants';
 import { compressImageFile } from '../src/utils/imageUtils';
@@ -26,7 +26,7 @@ const InstagramApp = React.lazy(() => import('./InstagramApp'));
 const GrammyCeremony = React.lazy(() => import('./GrammyCeremony'));
 const BillboardMusicAwardsCeremony = React.lazy(() => import('./BillboardMusicAwardsCeremony'));
 const StationheadApp = React.lazy(() => import('./StationheadApp'));
-import { Film, Trophy } from 'lucide-react';
+import { Film, Trophy, Newspaper } from 'lucide-react';
 const TouringApp = React.lazy(() => import('./TouringApp'));
 const ConcertFilmsApp = React.lazy(() => import('./ConcertFilmsApp'));
 const FestivalsApp = React.lazy(() => import('./FestivalsApp'));
@@ -39,6 +39,9 @@ const BritAwardsApp = React.lazy(() => import('./BritAwardsApp'));
 const AMAsApp = React.lazy(() => import('./AMAsApp'));
 const CountryPopularityApp = React.lazy(() => import('./CountryPopularityApp'));
 const ChallengeStatsApp = React.lazy(() => import('./ChallengeStatsApp'));
+const ChallengeNewsApp = React.lazy(() => import('./ChallengeNewsApp'));
+import { auth, onAuthStateChanged } from '../src/services/firebaseService';
+import { getNewsLastReadMs, markNewsRead, subscribeToChallengeNews } from '../src/services/challengeService';
 
 const EmailApp = React.lazy(() => import('./EmailApp').then(m => ({ default: m.EmailApp })));
 const MamaAwardsApp = React.lazy(() => import('./MamaAwardsApp').then(m => ({ default: m.MamaAwardsApp })));
@@ -243,7 +246,42 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
-  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | null>(null);
+  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | null>(null);
+  const [hasUnreadServerNews, setHasUnreadServerNews] = useState<boolean>(false);
+  const challengeServerCode = artist.challengeServer?.code || '';
+
+  useEffect(() => {
+    if (!challengeServerCode) {
+      setHasUnreadServerNews(false);
+      return;
+    }
+    let unsubNews: (() => void) | null = null;
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
+      if (unsubNews) {
+        unsubNews();
+        unsubNews = null;
+      }
+      if (!u?.uid) {
+        setHasUnreadServerNews(false);
+        return;
+      }
+      unsubNews = subscribeToChallengeNews(
+        challengeServerCode,
+        (list) => {
+          const lastRead = getNewsLastReadMs(challengeServerCode);
+          const unread = list.some(
+            (item) => (Number(item.createdAtMs) || 0) > lastRead && item.actorUid !== u.uid
+          );
+          setHasUnreadServerNews(unread);
+        },
+        () => {}
+      );
+    });
+    return () => {
+      unsubAuth();
+      if (unsubNews) unsubNews();
+    };
+  }, [challengeServerCode]);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
   const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'other'>('hub');
   const [awardReturnTab, setAwardReturnTab] = useState<'dashboard' | 'distribution'>('dashboard');
@@ -2185,6 +2223,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   if (openApp === 'apple_music_charts') return <LazySubApp label="Apple Music Charts" onBack={() => setOpenApp(null)}><AppleMusicChartsApp artist={effectiveArtist} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'wikipedia') return <LazySubApp label="Wikipedia" onBack={() => setOpenApp(null)}><WikipediaApp artist={artist} initialSubjectId={artist.activeMemberPerspectiveId || 'main'} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'stats') return <LazySubApp label="Stats" onBack={() => setOpenApp(null)}><ChallengeStatsApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'server_news') return <LazySubApp label="Server Wire" onBack={() => setOpenApp(null)}><ChallengeNewsApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
 
 
   const isCoreHomeTab =
@@ -5126,11 +5165,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                       >
                         <div className="space-y-2.5 relative z-10">
                           <div className="flex items-center justify-between gap-1">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-md">
+                            <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-md">
                               <Icons.Grid size={18} />
+                              {hasUnreadServerNews && (
+                                <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-500 border-2 border-[#0e0c1f] animate-pulse" aria-label="Unread server news" />
+                              )}
                             </div>
                             <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
-                              10 Apps
+                              11 Apps
                             </span>
                           </div>
                           <div>
@@ -5540,6 +5582,39 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                           </div>
                           <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
                             {artist.challengeServer?.code ? 'Live Server Leaderboards' : 'Career Stats & Leaderboards'}
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          if (challengeServerCode) markNewsRead(challengeServerCode, Date.now());
+                          setHasUnreadServerNews(false);
+                          setOpenApp('server_news');
+                        }}
+                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-red-500/25 hover:border-red-400/60 cursor-pointer relative"
+                      >
+                        <div className="relative w-12 h-12 rounded-xl bg-gradient-to-tr from-red-600 to-rose-700 flex items-center justify-center shadow-lg text-white shrink-0">
+                          <Newspaper size={22} />
+                          {hasUnreadServerNews && (
+                            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 border-2 border-zinc-950 shadow-lg animate-pulse" aria-label="New breaking news" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <h3 className="text-sm font-black text-white/90 group-hover:text-red-300 truncate">Server Wire</h3>
+                            {hasUnreadServerNews ? (
+                              <span className="px-1.5 py-0.5 rounded bg-red-500 text-[8px] font-black uppercase tracking-wider text-white shrink-0">
+                                New
+                              </span>
+                            ) : artist.challengeServer?.code ? (
+                              <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-400/40 text-[9px] font-black font-mono text-red-200 shrink-0">
+                                #{artist.challengeServer.code}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                            {artist.challengeServer?.code ? 'Overtakes, Milestones & Chart News' : 'Challenge Mode Breaking News'}
                           </p>
                         </div>
                       </button>

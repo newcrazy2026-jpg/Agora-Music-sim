@@ -1896,6 +1896,33 @@ export interface ChallengePlayerSnapshot {
   updatedAt: string;
 }
 
+export type ChallengeNewsCategory = 'overtake' | 'milestone' | 'chart';
+export type ChallengeNewsTag = 'OVERTAKE' | 'RECORD' | 'MILESTONE' | 'CHART DEBUT';
+export type ChallengeNewsMediaShape = 'artist' | 'song' | 'album' | 'video';
+
+export interface ChallengeNewsItem {
+  id: string;
+  serverCode: string;
+  actorUid: string;
+  category: ChallengeNewsCategory;
+  tag: ChallengeNewsTag;
+  statKey: string;
+  headline: string;
+  subtext: string;
+  artistName: string;
+  otherArtistName?: string | null;
+  subjectTitle?: string | null;
+  primaryValue?: string | null;
+  secondaryValue?: string | null;
+  mediaUrl: string | null;
+  secondaryMediaUrl?: string | null;
+  mediaShape: ChallengeNewsMediaShape;
+  priority: number;
+  careerDate: string;
+  createdAt: string;
+  createdAtMs: number;
+}
+
 export type AppState = 'SAVES' | 'MODE_SELECT' | 'CREATION' | 'CONTRACT' | 'HOME' | 'BBMAS';
 
 export interface Email {

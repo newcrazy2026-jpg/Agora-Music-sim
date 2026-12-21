@@ -189,6 +189,90 @@ service cloud.firestore {
         && data.updatedAt.size() <= 40;
     }
 
+    function isValidOptionalStr(data, field, maxLen) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidChallengeNews(data, serverCode, newsId) {
+      return data.keys().hasAll([
+          'id',
+          'serverCode',
+          'actorUid',
+          'category',
+          'tag',
+          'statKey',
+          'headline',
+          'subtext',
+          'artistName',
+          'mediaShape',
+          'priority',
+          'careerDate',
+          'createdAt',
+          'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'serverCode',
+          'actorUid',
+          'category',
+          'tag',
+          'statKey',
+          'headline',
+          'subtext',
+          'artistName',
+          'otherArtistName',
+          'subjectTitle',
+          'primaryValue',
+          'secondaryValue',
+          'mediaUrl',
+          'secondaryMediaUrl',
+          'mediaShape',
+          'priority',
+          'careerDate',
+          'createdAt',
+          'createdAtMs'
+        ])
+        && data.id is string
+        && data.id == newsId
+        && isValidId(data.id)
+        && data.serverCode is string
+        && data.serverCode == serverCode
+        && data.actorUid is string
+        && data.actorUid == request.auth.uid
+        && data.category in ['overtake', 'milestone', 'chart']
+        && data.tag in ['OVERTAKE', 'RECORD', 'MILESTONE', 'CHART DEBUT']
+        && data.statKey is string
+        && data.statKey.size() >= 1
+        && data.statKey.size() <= 48
+        && data.headline is string
+        && data.headline.size() >= 1
+        && data.headline.size() <= 240
+        && data.subtext is string
+        && data.subtext.size() <= 260
+        && data.artistName is string
+        && data.artistName.size() >= 1
+        && data.artistName.size() <= 80
+        && isValidOptionalStr(data, 'otherArtistName', 80)
+        && isValidOptionalStr(data, 'subjectTitle', 140)
+        && isValidOptionalStr(data, 'primaryValue', 40)
+        && isValidOptionalStr(data, 'secondaryValue', 40)
+        && (!('mediaUrl' in data) || isValidImageRef(data.mediaUrl))
+        && (!('secondaryMediaUrl' in data) || isValidImageRef(data.secondaryMediaUrl))
+        && data.mediaShape in ['artist', 'song', 'album', 'video']
+        && data.priority is int
+        && data.priority >= 1
+        && data.priority <= 5
+        && data.careerDate is string
+        && data.careerDate.size() <= 40
+        && data.createdAt is string
+        && data.createdAt.size() > 0
+        && data.createdAt.size() <= 40
+        && data.createdAtMs is int
+        && data.createdAtMs > 0;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow create: if isOwner(userId) && isValidUser(incoming());
@@ -269,6 +353,30 @@ service cloud.firestore {
           && isValidServerCode(serverCode)
           && isValidId(userId)
           && request.auth.uid == userId;
+      }
+
+      match /news/{newsId} {
+        allow get: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && isValidId(newsId)
+          && exists(/databases/$(database)/documents/challengeServers/$(serverCode)/players/$(request.auth.uid));
+
+        allow list: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && resource.data.serverCode == serverCode
+          && exists(/databases/$(database)/documents/challengeServers/$(serverCode)/players/$(request.auth.uid));
+
+        allow create: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && isValidId(newsId)
+          && isValidChallengeNews(incoming(), serverCode, newsId)
+          && exists(/databases/$(database)/documents/challengeServers/$(serverCode)/players/$(request.auth.uid));
+
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidServerCode(serverCode)
+          && isValidId(newsId)
+          && existing().actorUid == request.auth.uid;
       }
     }
   }
