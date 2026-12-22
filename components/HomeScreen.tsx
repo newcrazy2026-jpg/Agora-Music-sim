@@ -50,7 +50,6 @@ const MamaAwardsApp = React.lazy(() => import('./MamaAwardsApp').then(m => ({ de
 const GoldenDiscAwardsApp = React.lazy(() => import('./GoldenDiscAwardsApp').then(m => ({ default: m.GoldenDiscAwardsApp })));
 const GroupMemberManager = React.lazy(() => import('./GroupMemberManager').then(m => ({ default: m.GroupMemberManager })));
 const SpotifyAlbumImporter = React.lazy(() => import('./SpotifyAlbumImporter').then(m => ({ default: m.SpotifyAlbumImporter })));
-const GeniusAlbumImporter = React.lazy(() => import('./GeniusAlbumImporter').then(m => ({ default: m.GeniusAlbumImporter })));
 
 const WikipediaApp = React.lazy(() => import('./WikipediaApp'));
 const AOTYApp = React.lazy(() => import('./AOTYApp'));
@@ -323,7 +322,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const [evergreenInitialTab, setEvergreenInitialTab] = useState<'catalog' | 'hiatus'>('catalog');
   
   const [isRecording, setIsRecording] = useState(false);
-  const [studioSection, setStudioSection] = useState<'booth' | 'spotify_import' | 'genius_import'>('booth');
+  const [studioSection, setStudioSection] = useState<'booth' | 'spotify_import'>('booth');
   const [isGeneratingSuggestions, setIsGeneratingSuggestions] = useState(false);
   const [isAdvancingDay, setIsAdvancingDay] = useState(false);
   const [saveFileToast, setSaveFileToast] = useState<string | null>(null);
@@ -2143,7 +2142,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           <div className="w-full max-w-[430px] mx-auto px-3 py-4 pb-16 animate-in zoom-in-95 duration-500">
             {/* Studio Section Switcher Tabs */}
             <div className="mb-5">
-              <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl shadow-2xl w-full">
+              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl shadow-2xl w-full">
                 <button
                   onClick={() => setStudioSection('booth')}
                   className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
@@ -2166,46 +2165,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   <Icons.Spotify size={13} />
                   <span className="truncate">Spotify</span>
                 </button>
-                <button
-                  onClick={() => setStudioSection('genius_import')}
-                  className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                    studioSection === 'genius_import'
-                      ? 'bg-[#FFFF64] text-black shadow-[0_0_20px_rgba(255,255,100,0.5)]'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  <span className="px-1 py-0.5 rounded bg-black text-[#FFFF64] font-black text-[9px] shrink-0">G</span>
-                  <span className="truncate">Genius</span>
-                </button>
               </div>
             </div>
 
             {studioSection === 'spotify_import' ? (
               <LazySubApp label="Spotify Importer" onBack={() => setStudioSection('booth')}>
                 <SpotifyAlbumImporter
-                  artist={effectiveArtist}
-                  activeMember={activeMember}
-                  onUpdateArtist={handleUpdateArtistEffective}
-                  onGoToRelease={(importedSongs?: Song[], albumTitle?: string, coverArt?: string) => {
-                    setActiveTab('release');
-                    if (importedSongs && importedSongs.length > 0) {
-                      const isSingle = importedSongs.length === 1;
-                      const isAlbum = importedSongs.length >= 8;
-                      setReleaseConfig(prev => ({
-                        ...prev,
-                        type: isSingle ? ReleaseType.SINGLE : (isAlbum ? ReleaseType.ALBUM : ReleaseType.EP),
-                        selectedSongIds: importedSongs.map(s => s.id),
-                        projectTitle: isSingle ? '' : (albumTitle || prev.projectTitle),
-                        projectCover: coverArt || prev.projectCover
-                      }));
-                    }
-                  }}
-                  onGoToDashboard={() => setActiveTab('dashboard')}
-                />
-              </LazySubApp>
-            ) : studioSection === 'genius_import' ? (
-              <LazySubApp label="Genius Importer" onBack={() => setStudioSection('booth')}>
-                <GeniusAlbumImporter
                   artist={effectiveArtist}
                   activeMember={activeMember}
                   onUpdateArtist={handleUpdateArtistEffective}
