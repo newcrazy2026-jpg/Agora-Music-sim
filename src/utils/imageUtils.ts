@@ -66,9 +66,9 @@ export function compressImageFile(file: File, maxDim = 600, quality = 0.82): Pro
   });
 }
 
-export function compressDataUrl(dataUrl: string, maxDim = 600, quality = 0.82): Promise<string> {
+export function compressDataUrl(dataUrl: string, maxDim = 600, quality = 0.82, minLength = 150000): Promise<string> {
   return new Promise((resolve) => {
-    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.length < 150000) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.length < minLength) {
       resolve(dataUrl);
       return;
     }

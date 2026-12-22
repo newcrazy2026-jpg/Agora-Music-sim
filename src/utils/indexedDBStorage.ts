@@ -1,5 +1,5 @@
 import { SaveSlotData } from '../../types';
-import { deduplicateProfileImages, restoreDeduplicatedImages } from './mediaDeduplication';
+import { deduplicateProfileImages, restoreDeduplicatedImages, compactProfileMedia } from './mediaDeduplication';
 import { createChunkedJsonChunks } from './chunkedBlobWriter';
 import { compressChunksToBuffers, gunzipBytesWithNativeFallback } from './compressionUtils';
 
@@ -9,9 +9,9 @@ const STORE_SLOTS = 'slots';
 const STORE_META = 'metadata';
 const STORE_SLOT_CHUNKS = 'slot_chunks';
 
-// Keep direct STORE_SLOTS records compact (<=1.5MB) so WebKit/Chromium IPC never stalls or aborts on big saves
-const DIRECT_PUT_MAX_BYTES = 1536 * 1024;
-const IDB_CHUNK_SIZE = 1024 * 1024; // 1MB per chunk for reliable mobile Safari / Chrome / WebView persistence
+// Keep direct STORE_SLOTS records compact (<=1MB) so WebKit/Chromium IPC never stalls or aborts on big saves
+const DIRECT_PUT_MAX_BYTES = 1024 * 1024;
+const IDB_CHUNK_SIZE = 512 * 1024; // 512KB per chunk for reliable mobile Safari / Chrome / WebView persistence
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 let persistenceRequested = false;
@@ -268,8 +268,14 @@ async function putDirectSlot(db: IDBDatabase, record: any, allowJsonFallback = t
       }
     }
     tx.oncomplete = () => resolve(true);
-    tx.onerror = () => resolve(false);
-    tx.onabort = () => resolve(false);
+    tx.onerror = () => {
+      console.warn('putDirectSlot transaction error:', tx.error);
+      resolve(false);
+    };
+    tx.onabort = () => {
+      console.warn('putDirectSlot transaction aborted:', tx.error);
+      resolve(false);
+    };
   });
 }
 
@@ -278,39 +284,51 @@ async function putChunkedSlot(db: IDBDatabase, compactSlot: SaveSlotData): Promi
     return putDirectSlot(db, compactSlot, false);
   }
 
-  let jsonChunks: Uint8Array[] | null = createChunkedJsonChunks(compactSlot);
+  let jsonChunks: Uint8Array[] | null = null;
+  try {
+    jsonChunks = createChunkedJsonChunks(compactSlot);
+  } catch (serializeErr) {
+    console.warn(`Failed to serialize slot ${compactSlot.id} for chunked storage:`, serializeErr);
+    return false;
+  }
+
   let pieces: Uint8Array[] | null = null;
   let compressed = false;
 
-  const compressedBuffers = await compressChunksToBuffers(jsonChunks, { releaseInput: true });
-  jsonChunks = null;
+  // Do NOT release input until we know compression succeeded, avoiding a second full serialize spike
+  const compressedBuffers = await compressChunksToBuffers(jsonChunks, { releaseInput: false }).catch(() => null);
 
   if (compressedBuffers && compressedBuffers.length > 0) {
+    jsonChunks = null;
     pieces = packSegmentsIntoChunks(compressedBuffers, IDB_CHUNK_SIZE);
     compressed = true;
   } else {
-    // Re-serialize only on the rare path where CompressionStream is unavailable or failed
-    const fallbackChunks = createChunkedJsonChunks(compactSlot);
-    pieces = packSegmentsIntoChunks(fallbackChunks, IDB_CHUNK_SIZE);
+    pieces = packSegmentsIntoChunks(jsonChunks, IDB_CHUNK_SIZE);
+    jsonChunks = null;
   }
 
   const chunkCount = pieces.length;
   const gen = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
-  const writeBatch = (start: number, end: number): Promise<boolean> =>
-    new Promise<boolean>((resolve) => {
+  const writeBatch = (start: number, end: number): Promise<{ ok: boolean; quotaError: boolean }> =>
+    new Promise((resolve) => {
       let tx: IDBTransaction;
       try {
         tx = db.transaction([STORE_SLOT_CHUNKS], 'readwrite');
-      } catch {
-        resolve(false);
+      } catch (txErr) {
+        console.warn(`Chunk tx open failed for slot ${compactSlot.id}:`, txErr);
+        resolve({ ok: false, quotaError: false });
         return;
       }
       const store = tx.objectStore(STORE_SLOT_CHUNKS);
       try {
         for (let i = start; i < end; i++) {
-          const data = pieces![i];
-          if (!data) continue;
+          const raw = pieces![i];
+          if (!raw) continue;
+          const data =
+            raw.buffer instanceof ArrayBuffer && raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
+              ? raw
+              : raw.slice();
           store.put({
             chunkKey: `slot_${compactSlot.id}_${gen}_${String(i).padStart(5, '0')}`,
             slotId: compactSlot.id,
@@ -319,29 +337,56 @@ async function putChunkedSlot(db: IDBDatabase, compactSlot: SaveSlotData): Promi
             data,
           });
         }
-      } catch {
-        resolve(false);
+      } catch (putErr: any) {
+        const isQuota = putErr?.name === 'QuotaExceededError';
+        console.warn(`Chunk put failed for slot ${compactSlot.id}:`, putErr);
+        resolve({ ok: false, quotaError: isQuota });
         return;
       }
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
+      tx.oncomplete = () => resolve({ ok: true, quotaError: false });
+      tx.onerror = () => {
+        const err = tx.error;
+        console.warn(`Chunk tx error for slot ${compactSlot.id}:`, err);
+        resolve({ ok: false, quotaError: err?.name === 'QuotaExceededError' });
+      };
+      tx.onabort = () => {
+        const err = tx.error;
+        console.warn(`Chunk tx aborted for slot ${compactSlot.id}:`, err);
+        resolve({ ok: false, quotaError: err?.name === 'QuotaExceededError' });
+      };
     });
 
+  let purgedOrphans = false;
   // Write new generation chunks in small batches WITHOUT touching the previous committed save
   for (let i = 0; i < chunkCount; i += 2) {
     const end = Math.min(chunkCount, i + 2);
-    let ok = await writeBatch(i, end);
-    if (!ok && end - i > 1) {
-      ok = true;
+    let res = await writeBatch(i, end);
+    if (!res.ok) {
+      // If we hit quota or an abort, purge orphaned non-active chunks from earlier failed writes first
+      if (!purgedOrphans) {
+        purgedOrphans = true;
+        try {
+          const existingManifest = await getSingleSlotRecord(db, compactSlot.id);
+          if (existingManifest?._chunked && existingManifest.gen) {
+            await deleteChunksForSlot(db, compactSlot.id, existingManifest.gen);
+          } else if (!existingManifest || existingManifest.isEmpty) {
+            await deleteChunksForSlot(db, compactSlot.id);
+          }
+        } catch {}
+      }
+      await new Promise((r) => setTimeout(r, 80));
+      // Retry one chunk at a time
+      let singleOk = true;
       for (let j = i; j < end; j++) {
-        if (!(await writeBatch(j, j + 1))) {
-          ok = false;
+        const retryRes = await writeBatch(j, j + 1);
+        if (!retryRes.ok) {
+          singleOk = false;
           break;
         }
       }
+      res = { ok: singleOk, quotaError: res.quotaError };
     }
-    if (!ok) {
+    if (!res.ok) {
       // CRITICAL: Roll back ONLY the failed incomplete generation; previous committed save stays 100% intact
       await deleteGenerationChunks(db, compactSlot.id, gen).catch(() => {});
       return false;
@@ -375,7 +420,11 @@ async function putChunkedSlot(db: IDBDatabase, compactSlot: SaveSlotData): Promi
   return true;
 }
 
-async function saveSingleSlotToIDB(db: IDBDatabase, slot: SaveSlotData): Promise<boolean> {
+async function saveSingleSlotToIDB(
+  db: IDBDatabase,
+  slot: SaveSlotData,
+  purgeBeforeWrite = false
+): Promise<boolean> {
   // Never overwrite or erase an existing IndexedDB slot whose startup load failed transiently
   if ((slot as any)._idbLoadFailed) {
     return false;
@@ -389,6 +438,12 @@ async function saveSingleSlotToIDB(db: IDBDatabase, slot: SaveSlotData): Promise
   // Never overwrite a full save with a stripped localStorage preview stub
   if ((slot.artist as any)._isMinimalFallback) {
     return false;
+  }
+
+  // When explicitly re-importing over a slot whose previous IDB chunks failed to load,
+  // clear those dead chunks first so browser storage quota isn't consumed twice during import.
+  if (purgeBeforeWrite) {
+    await deleteChunksForSlot(db, slot.id).catch(() => {});
   }
 
   // Low-memory copy-on-write deduplication: never structuredClone huge profiles on the main thread
@@ -415,8 +470,35 @@ async function saveSingleSlotToIDB(db: IDBDatabase, slot: SaveSlotData): Promise
     }
   }
 
-  // Store medium/large saves as compressed 1MB chunks with atomic generation flipping
-  return putChunkedSlot(db, compactSlot);
+  // Store medium/large saves as compressed 512KB chunks with atomic generation flipping
+  const chunkedOk = await putChunkedSlot(db, compactSlot);
+  if (chunkedOk) return true;
+
+  // If the first chunked write failed (usually oversized embedded raw photos hitting quota/IPC limits),
+  // automatically downscale only oversized unique static base64 images and retry without dropping career data.
+  for (const preset of [
+    { maxDim: 600, quality: 0.76, minLength: 150000 },
+    { maxDim: 420, quality: 0.62, minLength: 80000 },
+  ]) {
+    try {
+      const { profile: shrunkArtist, imagesCompressed } = await compactProfileMedia(slot.artist, preset);
+      if (imagesCompressed === 0) continue;
+      const dedupedShrunk = deduplicateProfileImages(shrunkArtist, { copyOnWrite: true }).profile;
+      const shrunkSlot: SaveSlotData = {
+        id: slot.id,
+        isEmpty: false,
+        artist: dedupedShrunk,
+        lastPlayed: slot.lastPlayed || undefined,
+      };
+      if (await putChunkedSlot(db, shrunkSlot)) {
+        return true;
+      }
+    } catch (compactErr) {
+      console.warn('Image compaction retry failed:', compactErr);
+    }
+  }
+
+  return false;
 }
 
 const lastSavedArtistRef = new Map<number, { isEmpty: boolean; artist: any; lastPlayed?: string | null }>();
@@ -447,7 +529,14 @@ export function clearPersistedRefForSlot(slotId: number): void {
  * Saves save slots to IndexedDB per-slot in isolated transactions.
  * Serializes concurrent writes to prevent chunk-write races and skips slots whose artist reference is unchanged.
  */
-export function saveSlotsToIDB(slots: SaveSlotData[], force = false): Promise<boolean> {
+export function saveSlotsToIDB(
+  slots: SaveSlotData[],
+  force = false,
+  options?: { purgeSlotIdsBeforeWrite?: number[] }
+): Promise<boolean> {
+  const purgeSet = options?.purgeSlotIdsBeforeWrite?.length
+    ? new Set(options.purgeSlotIdsBeforeWrite)
+    : null;
   const run = async (): Promise<boolean> => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -468,7 +557,7 @@ export function saveSlotsToIDB(slots: SaveSlotData[], force = false): Promise<bo
           ) {
             continue;
           }
-          const ok = await saveSingleSlotToIDB(db, slot);
+          const ok = await saveSingleSlotToIDB(db, slot, Boolean(attempt === 0 && purgeSet?.has(slot.id)));
           if (ok) {
             lastSavedArtistRef.set(slot.id, {
               isEmpty,

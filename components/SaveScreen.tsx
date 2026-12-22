@@ -25,13 +25,13 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
 }) => {
   const [slotToDelete, setSlotToDelete] = useState<SaveSlotData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [toastType, setToastType] = useState<'info' | 'error'>('info');
+  const [toastType, setToastType] = useState<'info' | 'warning' | 'error'>('info');
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [openingSlotId, setOpeningSlotId] = useState<number | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (msg: string, type: 'info' | 'error' = 'info', durationMs?: number) => {
+  const showToast = (msg: string, type: 'info' | 'warning' | 'error' = 'info', durationMs?: number) => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
@@ -40,7 +40,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
     if (type === 'error') {
       setBannerError(msg);
     }
-    const delay = durationMs ?? (type === 'error' ? 7500 : 4500);
+    const delay = durationMs ?? (type === 'error' ? 7500 : type === 'warning' ? 8500 : 4500);
     toastTimerRef.current = setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, delay);
@@ -149,7 +149,7 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
             (profile as any).stageName ||
             'Artist';
           if (importResult && typeof importResult === 'object' && importResult.storageWarning) {
-            showToast(`Imported "${displayName}", ${importResult.storageWarning}`, 'error', 9000);
+            showToast(`Imported "${displayName}" — ${importResult.storageWarning}`, 'warning', 9000);
           } else {
             showToast(`Imported save file for "${displayName}" into Slot 0${slotNum + 1}!`);
           }
@@ -532,7 +532,9 @@ const SaveScreen: React.FC<SaveScreenProps> = ({
           className={`fixed bottom-5 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-sm z-50 px-4 py-3.5 rounded-2xl text-white font-semibold text-xs shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-bottom duration-300 border ${
             toastType === 'error'
               ? 'bg-red-600 border-red-400/40'
-              : 'bg-indigo-600 border-indigo-400/40'
+              : toastType === 'warning'
+                ? 'bg-amber-600 border-amber-400/40'
+                : 'bg-indigo-600 border-indigo-400/40'
           }`}
         >
           <Icons.Check size={16} className="shrink-0" />

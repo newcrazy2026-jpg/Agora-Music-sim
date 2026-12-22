@@ -3882,24 +3882,58 @@ const App: React.FC = () => {
       };
       // Imported save files must never remain inside a Challenge Mode server
       delete (cleanedProfile as any).challengeServer;
+      const wasBrokenSlot = Boolean((existingSlot as any)?._idbLoadFailed);
       clearPersistedRefForSlot(id);
+      const newSlot: SaveSlotData = {
+        id,
+        isEmpty: false,
+        artist: cleanedProfile,
+        lastPlayed: new Date().toLocaleDateString()
+      };
       const baseSlots = (slotsRef.current && slotsRef.current.length > 0 ? slotsRef.current : slots);
-      const updatedSlots = baseSlots.map(slot => slot.id === id ? { id, isEmpty: false, artist: cleanedProfile, lastPlayed: new Date().toLocaleDateString() } : slot);
+      const updatedSlots = baseSlots.map(slot => slot.id === id ? newSlot : slot);
       slotsRef.current = updatedSlots;
       setSlots(updatedSlots);
       let storageWarning: string | undefined;
       try {
-        // Persist ONLY the newly imported slot (other unchanged slots are skipped via lastSavedArtistRef)
-        const savedToIdb = await saveLocalSlotsImmediate(updatedSlots, false);
+        // Persist specifically the newly imported slot directly so unrelated slots can never trigger a false failure
+        const savedToIdb = await saveSlotsToIDB(
+          [newSlot],
+          true,
+          wasBrokenSlot ? { purgeSlotIdsBeforeWrite: [id] } : undefined
+        );
+        saveMetaToIDB('agora_view', viewRef.current).catch(() => {});
+        // Keep localStorage mirrored safely using the same quota-aware fallback logic (non-fatal)
+        try {
+          if (estimateApproxJsonSize(updatedSlots) <= 4000000) {
+            localStorage.setItem('agora_slots', safeJsonStringify(sanitizeSlotsForStorage(updatedSlots)));
+          } else {
+            let runningBudget = 3400000;
+            const selective = updatedSlots.map(s => {
+              if (s.isEmpty || !s.artist) return { id: s.id, isEmpty: true };
+              const approx = estimateApproxJsonSize(s);
+              if (approx <= 1200000 && runningBudget - approx > 0) {
+                runningBudget -= approx;
+                return { ...s, artist: sanitizeProfileForExport(s.artist) };
+              }
+              return toMinimalSlotFallback(s);
+            });
+            localStorage.setItem('agora_slots', safeJsonStringify(selective));
+          }
+        } catch {
+          try {
+            localStorage.setItem('agora_slots', safeJsonStringify(updatedSlots.map(toMinimalSlotFallback)));
+          } catch {}
+        }
         if (!savedToIdb) {
-          storageWarning = 'but browser storage failed to persist this large save. Export a backup copy before closing.';
+          storageWarning = 'your save is loaded and ready to play, though this browser could not permanently store it. Export a backup copy before closing.';
         }
       } catch (storageErr) {
         console.warn('Local storage persistence skipped during import:', storageErr);
-        storageWarning = 'but browser storage quota blocked permanent saving. Export a backup copy before closing.';
+        storageWarning = 'your save is loaded and ready to play, though browser storage quota blocked permanent saving. Export a backup copy before closing.';
       }
       if (userRef.current) {
-        saveUserSlot(userRef.current.uid, id, updatedSlots.find(s => s.id === id)!).catch(() => {});
+        saveUserSlot(userRef.current.uid, id, newSlot).catch(() => {});
       }
       return { success: true, artistName: cleanedProfile.name, storageWarning };
     } catch (err: any) {

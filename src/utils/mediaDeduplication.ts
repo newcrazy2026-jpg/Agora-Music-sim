@@ -10,6 +10,8 @@
  * original image data across every song, chart week, and tweet with bit-for-bit fidelity.
  */
 
+import { compressDataUrl } from './imageUtils';
+
 export interface DeduplicationStats {
   uniqueImages: number;
   replacedPointers: number;
@@ -396,3 +398,73 @@ export function restoreDeduplicatedImages<T = any>(data: T): T {
 
   return target;
 }
+
+/**
+ * Deduplicates and compresses oversized static embedded base64 images (JPEG/PNG/WebP)
+ * inside a profile so huge legacy saves fit comfortably in IndexedDB without losing
+ * any songs, chart history, tweets, tours, or images. Each unique image is resized at most once.
+ */
+export async function compactProfileMedia<T = any>(
+  profile: T,
+  options?: { maxDim?: number; quality?: number; minLength?: number }
+): Promise<{ profile: T; bytesSaved: number; imagesCompressed: number }> {
+  if (!profile || typeof profile !== 'object') {
+    return { profile, bytesSaved: 0, imagesCompressed: 0 };
+  }
+
+  const maxDim = options?.maxDim ?? 600;
+  const quality = options?.quality ?? 0.78;
+  const minLength = options?.minLength ?? 120000;
+
+  let deduped: any;
+  try {
+    deduped = deduplicateProfileImages(profile, { copyOnWrite: true }).profile;
+  } catch {
+    return { profile, bytesSaved: 0, imagesCompressed: 0 };
+  }
+
+  const mediaMap: Record<string, string> | undefined = deduped?._mediaMap;
+  if (!mediaMap || typeof mediaMap !== 'object') {
+    return { profile, bytesSaved: 0, imagesCompressed: 0 };
+  }
+
+  const nextMap: Record<string, string> = { ...mediaMap };
+  let bytesSaved = 0;
+  let imagesCompressed = 0;
+
+  for (const key of Object.keys(nextMap)) {
+    const val = nextMap[key];
+    if (
+      typeof val !== 'string' ||
+      val.length < minLength ||
+      !val.startsWith('data:image/') ||
+      val.startsWith('data:image/gif') ||
+      val.startsWith('data:image/svg')
+    ) {
+      continue;
+    }
+
+    try {
+      const compressed = await compressDataUrl(val, maxDim, quality, minLength);
+      if (compressed && compressed.startsWith('data:image/') && compressed.length < val.length) {
+        bytesSaved += val.length - compressed.length;
+        imagesCompressed++;
+        nextMap[key] = compressed;
+      }
+    } catch {
+      // Leave original image untouched on any decode error
+    }
+  }
+
+  if (imagesCompressed === 0) {
+    return { profile, bytesSaved: 0, imagesCompressed: 0 };
+  }
+
+  const compacted = { ...deduped, _mediaMap: nextMap };
+  return {
+    profile: restoreDeduplicatedImages(compacted) as T,
+    bytesSaved,
+    imagesCompressed,
+  };
+}
+
