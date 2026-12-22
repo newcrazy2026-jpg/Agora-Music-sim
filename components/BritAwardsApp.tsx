@@ -4,6 +4,7 @@ import { ArtistProfile, BritNomination, BritSubmission, ReleaseType, Genre, Song
 import { Icons, BRIT_CATEGORIES, MONTHS, BRIT_LOGO, POP_BASE_AVATAR } from '../constants';
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, generateAwardWinsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
+import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
 
 interface BritAwardsAppProps {
   artist: ArtistProfile;
@@ -165,24 +166,37 @@ const BritAwardsApp: React.FC<BritAwardsAppProps> = ({ artist, onUpdateArtist, o
       let workStreams = 0;
       let workCover: string | null = null;
       let workTitle = sub.workId;
+      let workSongs: Song[] = [];
       const song = (artist.songs || []).find(s => s.id === sub.workId);
 
       if (cat.type === 'Album') {
-        const songs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
-        workStreams = songs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0), 0);
-        workCover = songs[0]?.coverArt;
+        workSongs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
+        workStreams = workSongs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0), 0);
+        workCover = workSongs[0]?.coverArt;
       } else {
+        if (song) workSongs = [song];
         workStreams = (song?.streams || 0) + (song?.appleMusicStreams || 0);
         workCover = song?.coverArt || null;
         workTitle = song?.title || sub.workId;
       }
 
-      // UK Voting Academy criteria: streams + UK relevance + critical buzz
-      const streamFactor = Math.min(1.0, workStreams / cat.minStreams);
-      const ukPopularity = ((artist.countryPopularity?.['UK'] || artist.countryPopularity?.['United Kingdom'])?.popularity || 40) / 100;
-      const winChance = 0.15 + (streamFactor * 0.4) + (ukPopularity * 0.35);
+      // Realistic BRITs scoring: UK regional presence + streams + peak chart rank + acclaim + sales (hard flops blocked)
+      const ukPopularity = (artist.countryPopularity?.['UK'] || artist.countryPopularity?.['United Kingdom'])?.popularity ?? (artist.originCountry === 'UK' || artist.originCountry === 'United Kingdom' ? 75 : 20);
+      const metrics = computeAwardMetrics({
+        artist,
+        songs: workSongs,
+        workStreams,
+        workTitle,
+        minStreams: cat.minStreams,
+      });
+      const nominationChance = computeAwardNominationChance('brit', metrics, {
+        minStreams: cat.minStreams,
+        artistFollowers: artist.stats.followers || 0,
+        artistLoyalty: artist.stats.loyalty || 55,
+        ukPopularity,
+      });
 
-      if (workStreams >= (cat.minStreams * 0.6) && Math.random() < winChance) {
+      if (!metrics.isFlop && nominationChance > 0 && Math.random() < nominationChance) {
         newNoms.push({
           id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
           year: activeBritYear,
@@ -236,8 +250,25 @@ const BritAwardsApp: React.FC<BritAwardsAppProps> = ({ artist, onUpdateArtist, o
     const activeNom = currentYearNoms[ceremonyIndex];
     if (!activeNom) return;
 
-    const ukPopularity = ((artist.countryPopularity?.['UK'] || artist.countryPopularity?.['United Kingdom'])?.popularity || 40) / 100;
-    const winProbability = 0.35 + (ukPopularity * 0.35);
+    const ukPopularity = (artist.countryPopularity?.['UK'] || artist.countryPopularity?.['United Kingdom'])?.popularity ?? (artist.originCountry === 'UK' || artist.originCountry === 'United Kingdom' ? 75 : 20);
+    const matchedSong = (artist.songs || []).find(s => (s.title || '').toLowerCase() === (activeNom.workTitle || '').toLowerCase());
+    const matchedAlbumSongs = (artist.songs || []).filter(s => (s.projectTitle || '').toLowerCase() === (activeNom.workTitle || '').toLowerCase());
+    const workSongs = matchedAlbumSongs.length > 0 ? matchedAlbumSongs : matchedSong ? [matchedSong] : [];
+    const workStreams = workSongs.reduce((sum, s) => sum + (s.streams || 0) + (s.appleMusicStreams || 0), 0);
+    const metrics = computeAwardMetrics({
+      artist,
+      songs: workSongs,
+      workStreams,
+      workTitle: activeNom.workTitle,
+      minStreams: 500_000,
+    });
+    const baseScore = computeAwardNominationChance('brit', metrics, {
+      minStreams: 500_000,
+      artistFollowers: artist.stats.followers || 0,
+      artistLoyalty: artist.stats.loyalty || 55,
+      ukPopularity,
+    });
+    const winProbability = Math.max(0.08, Math.min(0.75, baseScore * 0.72 + (ukPopularity / 100) * 0.16));
     const isWinner = Math.random() < winProbability;
 
     if (isWinner) {

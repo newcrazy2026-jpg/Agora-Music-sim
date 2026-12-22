@@ -931,6 +931,98 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
               return sum + (crewItem?.salary || 0);
             }, 0);
 
+            // Real touring expenses: venue rental/floor, promoter cut, staging/production, and routing travel
+            const cap = Math.max(100, show.capacity || 1000);
+            const grossTicketRev = show.ticketGross ?? show.revenue ?? 0;
+            const venueFloor =
+              cap >= 20000 ? Math.round(cap * 6.5) : cap >= 2500 ? Math.round(cap * 5.0) : Math.round(cap * 3.5);
+            const venuePct = cap >= 20000 ? 0.28 : cap >= 2500 ? 0.26 : 0.22;
+            const venueRentalCost = Math.max(venueFloor, Math.round(grossTicketRev * venuePct));
+            const promoterCut = Math.round(grossTicketRev * 0.15);
+            const stagingCost = Math.round(cap * (cap >= 20000 ? 4.2 : cap >= 2500 ? 2.6 : 1.5));
+            const travelCost =
+              show.travelFatigueRating === 'Severe'
+                ? Math.round(12000 + cap * 0.45)
+                : show.travelFatigueRating === 'High'
+                ? Math.round(6500 + cap * 0.25)
+                : show.travelFatigueRating === 'Mild'
+                ? Math.round(2800 + cap * 0.12)
+                : Math.round(1200 + cap * 0.05);
+            const totalProductionCosts = stagingCost + travelCost;
+            const totalShowExpenses = crewSalaries + venueRentalCost + promoterCut + totalProductionCosts;
+            const netShowPayout = grossTicketRev - totalShowExpenses;
+
+            // Check for vocal strain / burnout cancellation before show completes
+            const currentVocalHealth = artist.vocalHealth ?? 100;
+            const cancelChance =
+              currentVocalHealth < 22
+                ? 0.45
+                : currentVocalHealth < 32 && show.travelFatigueRating === 'Severe'
+                ? 0.25
+                : 0;
+
+            if (cancelChance > 0 && Math.random() < cancelChance) {
+              const killFeeExpenses = crewSalaries + Math.round(venueFloor * 0.20) + travelCost;
+              const recoveredVocalHealth = Math.min(100, currentVocalHealth + 18);
+
+              const cancelledShows = tour.shows.map(s => s.id === show.id ? {
+                ...s,
+                status: 'Cancelled' as const,
+                reportPosted: true,
+                revenue: 0,
+                ticketGross: grossTicketRev,
+                promoterCut: 0,
+                productionCosts: totalProductionCosts,
+                venueMerchCut: Math.round(venueFloor * 0.20),
+                vocalHealthOnShow: currentVocalHealth,
+                energyOnShow: 100
+              } : s);
+
+              const finishedCount = cancelledShows.filter(s => s.status === 'Completed' || s.status === 'Cancelled').length;
+              const completedOnly = cancelledShows.filter(s => s.status === 'Completed');
+              const avgAtt = completedOnly.length > 0
+                ? Math.floor(completedOnly.reduce((acc, s) => acc + (s.attendance / s.capacity) * 100, 0) / completedOnly.length)
+                : 0;
+              const isFinishedAfterCancel = finishedCount === cancelledShows.length;
+
+              const cancelledTour = {
+                ...tour,
+                shows: cancelledShows,
+                attendancePct: avgAtt,
+                status: isFinishedAfterCancel ? 'Completed' as const : tour.status
+              };
+
+              const cancelTweet: any = {
+                id: `tour-data-cancel-${Date.now()}`,
+                authorHandle: 'touringdata',
+                authorName: 'Touring Data',
+                authorAvatar: TOURING_DATA_AVATAR,
+                content: `${artist.name} has cancelled tonight’s “${tour.name}” show at ${show.venueName}, ${show.city} due to vocal strain and doctor’s orders.\n\nRefunds & rescheduling notices have been issued to ticket holders.`,
+                timestamp: 'Just now',
+                likes: Math.floor(artist.stats.followers / 150 + 1200),
+                retweets: Math.floor(artist.stats.followers / 600 + 350),
+                views: artist.stats.followers,
+                isVerified: true,
+                media: tour.poster || artist.profilePic,
+                headerMedia: artist.headerPic || "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1500&auto=format&fit=crop&q=80"
+              };
+
+              onUpdateArtist({
+                ...artist,
+                energy: 100,
+                vocalHealth: recoveredVocalHealth,
+                tours: artist.tours.map(t => t.id === tour.id ? cancelledTour : t),
+                tweets: [cancelTweet, ...(artist.tweets || [])],
+                stats: {
+                  ...artist.stats,
+                  money: artist.stats.money - killFeeExpenses,
+                  satisfaction: Math.max(0, (artist.stats.satisfaction || 50) - 4)
+                }
+              });
+              setActiveConsoleTour(cancelledTour as Tour);
+              return;
+            }
+
             // Rider Vocal health effects
             let vocalGain = 0;
             if (tour.riderTier === 'organic_catering') {
@@ -970,31 +1062,37 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
             const netVocalChange = -baseVocalDecay + vocalGain + Math.floor(recoveryBonus * 0.3);
 
             const finalEnergy = 100;
-            const finalVocalHealth = Math.max(0, Math.min(100, (artist.vocalHealth ?? 100) + netVocalChange));
+            const finalVocalHealth = Math.max(0, Math.min(100, currentVocalHealth + netVocalChange));
 
             const finalPerformanceRating = Math.max(35, Math.min(100, (show.performanceRating || 80) - performancePenalty));
 
-            // Mark show as completed and update artist stats
+            // Mark show as completed and record real gross vs expenses breakdown
             const updatedShows = tour.shows.map(s => s.id === show.id ? { 
               ...s, 
               status: 'Completed' as const, 
               reportPosted: true,
+              ticketGross: grossTicketRev,
+              revenue: netShowPayout,
+              venueMerchCut: venueRentalCost,
+              promoterCut,
+              productionCosts: totalProductionCosts,
               performanceRating: finalPerformanceRating,
               vocalHealthOnShow: finalVocalHealth,
               energyOnShow: finalEnergy
             } : s);
 
             const completedShows = updatedShows.filter(s => s.status === 'Completed');
+            const settledShows = updatedShows.filter(s => s.status === 'Completed' || s.status === 'Cancelled');
             const avgAttendance = completedShows.length > 0 
               ? Math.floor(completedShows.reduce((acc, s) => acc + (s.attendance / s.capacity) * 100, 0) / completedShows.length)
               : 0;
             
-            const isTourFinished = completedShows.length === updatedShows.length;
+            const isTourFinished = settledShows.length === updatedShows.length;
 
             const updatedTour = { 
               ...tour, 
               shows: updatedShows, 
-              actualRevenue: (tour.actualRevenue || 0) + show.revenue,
+              actualRevenue: (tour.actualRevenue || 0) + grossTicketRev,
               attendancePct: avgAttendance,
               status: isTourFinished ? 'Completed' as const : tour.status
             };
@@ -1004,7 +1102,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
               authorHandle: 'touringdata',
               authorName: 'Touring Data',
               authorAvatar: TOURING_DATA_AVATAR,
-              content: `${artist.name}, “${tour.name}”\n${show.venueName}, ${show.city}: ${formatCurrency(show.revenue)} (${(show.attendance || 0).toLocaleString()} / ${(show.capacity || 0).toLocaleString()})\n\nTotal Gross: ${formatCurrency(updatedTour.actualRevenue)} (${completedShows.length} shows)`,
+              content: `${artist.name}, “${tour.name}”\n${show.venueName}, ${show.city}: ${formatCurrency(grossTicketRev)} (${(show.attendance || 0).toLocaleString()} / ${(show.capacity || 0).toLocaleString()})\n\nNet After Costs: ${netShowPayout < 0 ? '-' : ''}${formatCurrency(Math.abs(netShowPayout))}\nTotal Gross: ${formatCurrency(updatedTour.actualRevenue)} (${completedShows.length} shows)`,
               timestamp: 'Just now',
               likes: Math.floor(artist.stats.followers / 200 + 800),
               retweets: Math.floor(artist.stats.followers / 800 + 200),
@@ -1022,7 +1120,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
                 authorHandle: 'touringdata',
                 authorName: 'Touring Data',
                 authorAvatar: TOURING_DATA_AVATAR,
-                content: `${artist.name}’s “${tour.name}” has concluded. The tour grossed a total of ${formatCurrency(updatedTour.actualRevenue)} from ${updatedTour.shows.length} shows.`,
+                content: `${artist.name}’s “${tour.name}” has concluded. The tour grossed a total of ${formatCurrency(updatedTour.actualRevenue)} from ${completedShows.length} completed shows.`,
                 timestamp: 'Just now',
                 likes: Math.floor(artist.stats.followers / 50 + 5000),
                 retweets: Math.floor(artist.stats.followers / 200 + 1500),
@@ -1042,7 +1140,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
               tweets: [...newTweets, ...(artist.tweets || [])],
               stats: {
                 ...artist.stats,
-                money: artist.stats.money + show.revenue - crewSalaries,
+                money: artist.stats.money + netShowPayout,
                 followers: artist.stats.followers + Math.floor(show.attendance * 0.05),
                 loyalty: Math.min(100, (artist.stats.loyalty || 0) + (show.loyaltyGain || 0)),
                 satisfaction: Math.min(100, (artist.stats.satisfaction || 0) + (show.satisfactionGain || 0))

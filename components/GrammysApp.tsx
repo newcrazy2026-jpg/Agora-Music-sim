@@ -4,6 +4,7 @@ import { ArtistProfile, GrammyNomination, GrammySubmission, ReleaseType, Genre, 
 import { Icons, GRAMMY_CATEGORIES, MONTHS, GRAMMY_LOGO, POP_BASE_AVATAR } from '../constants';
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
+import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
 import { GrammyNomineeVideoPlayer } from './GrammyNomineeVideoPlayer';
 import {
   buildAllCategoryNominationsForYear,
@@ -493,15 +494,20 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
       let workStreams = 0;
       let workCover: string | null = null;
       let workTitle = sub.workId;
+      let workSongs: Song[] = [];
+      let isVideoCategory = false;
+      let videoViews = 0;
+      let isAListDirector = false;
 
       if (cat.id === 'bna' || cat.type === 'Artist') {
         workTitle = artist.name;
         workCover = artist.profilePic || null;
-        workStreams = (artist.songs || []).reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
+        workSongs = artist.songs || [];
+        workStreams = workSongs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
       } else if (cat.type === 'Album') {
-        const songs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
-        workStreams = songs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
-        workCover = songs[0]?.coverArt;
+        workSongs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
+        workStreams = workSongs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
+        workCover = workSongs[0]?.coverArt;
       } else {
         let song = artist.songs.find(s => s.id === sub.workId);
         let video = artist.youtubeVideos?.find(v => v.id === sub.workId || (v.songId === sub.workId && v.type === 'Official Music Video'));
@@ -509,9 +515,13 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
         if (!song && video) {
           song = artist.songs.find(s => s.id === video.songId);
         }
+        if (song) workSongs = [song];
+        isAListDirector = video?.directorType === 'A-List';
 
         if (cat.id === 'music_video') {
-          workStreams = video?.views || 0;
+          isVideoCategory = true;
+          videoViews = video?.views || 0;
+          workStreams = videoViews;
           workCover = video?.thumbnail || song?.originalCoverArt || song?.coverArt || null;
           workTitle = video?.title || song?.title || sub.workId;
         } else {
@@ -521,24 +531,33 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
         }
       }
 
-      // Stable seed for critical acclaim (Metacritic style)
+      // Base critical reception score (boosted for hi-res/engineered album craft)
       const seedVal = (workTitle || sub.workId).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-      let acclaimScore = Math.floor((4.0 + (seedVal % 56) / 10) * 10.5); // 42 to 99 Metacritic rating
-
+      let baseAcclaim = Math.floor((4.2 + (seedVal % 54) / 10) * 10);
       if (cat.id === 'engineered_album') {
-        const albumSongs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
-        const avgQuality = albumSongs.length > 0 ? (albumSongs.reduce((acc, s) => acc + (s.quality || 50), 0) / albumSongs.length) : 50;
-        const hasHiRes = albumSongs.some(s => s.spatialAudioDolbyAtmos || s.appleDigitalMaster || s.losslessTier === 'Hi-Res Lossless');
-        acclaimScore = Math.min(99, Math.round(acclaimScore * 0.6 + avgQuality * 0.3 + (hasHiRes ? 10 : 0)));
+        const hasHiRes = workSongs.some(s => s.spatialAudioDolbyAtmos || s.appleDigitalMaster || s.losslessTier === 'Hi-Res Lossless');
+        baseAcclaim = Math.min(99, baseAcclaim + (hasHiRes ? 10 : 0));
       }
 
-      // Nomination chance is based on both Streams and Critical Acclaim!
-      // Base chance of 10% + up to 35% chance based on acclaim (40 to 100 rating)
-      const acclaimFactor = Math.max(0, (acclaimScore - 40) / 60); // 0 to 1
-      const streamFactor = Math.min(1.0, workStreams / (cat.minStreams * 5)); // 0 to 1
-      const nominationChance = 0.10 + (acclaimFactor * 0.35) + (streamFactor * 0.15);
+      // Real Award Politics: streams, pure sales, critical reception, promo/radio, label push, and peak chart rank (flops blocked)
+      const metrics = computeAwardMetrics({
+        artist,
+        songs: workSongs,
+        workStreams,
+        workTitle,
+        baseAcclaim,
+        isVideoCategory,
+        minStreams: cat.minStreams,
+        videoViews,
+        isAListDirector,
+      });
+      const nominationChance = computeAwardNominationChance('grammy', metrics, {
+        minStreams: cat.minStreams,
+        artistFollowers: artist.stats.followers || 0,
+        artistLoyalty: artist.stats.loyalty || 55,
+      });
 
-      if (workStreams >= cat.minStreams && Math.random() < nominationChance) {
+      if (!metrics.isFlop && nominationChance > 0 && Math.random() < nominationChance) {
         newNoms.push({
           id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
           year: activeGrammyYear,

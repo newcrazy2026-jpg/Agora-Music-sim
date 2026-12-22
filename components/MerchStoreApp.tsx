@@ -1,28 +1,17 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { ArtistProfile, MerchItem, ReleaseType, Song } from '../types';
-import { 
-  ShoppingBag, 
-  Sparkles, 
-  ArrowLeft, 
-  Filter, 
-  Plus, 
-  Package, 
-  TrendingUp, 
-  Flame, 
-  Lock, 
-  Unlock, 
-  Truck, 
-  ShieldCheck, 
-  Award, 
-  Disc, 
-  Upload, 
-  RefreshCw, 
-  Layers, 
-  ChevronRight,
-  Radio,
-  CheckCircle2,
-  DollarSign
+import {
+  ShoppingBag,
+  ArrowLeft,
+  Package,
+  Lock,
+  Unlock,
+  Clock,
+  Upload,
+  Plus,
+  Truck,
+  Sparkles,
 } from 'lucide-react';
 import { MerchMockup } from './merch/MerchMockup';
 import { CartDrawer, CartLineItem } from './merch/CartDrawer';
@@ -38,6 +27,24 @@ interface MerchStoreAppProps {
   addNotification?: (title: string, message: string, type: string) => void;
 }
 
+const getLeadTimeDays = (type: string, isBundle?: boolean): number => {
+  if (type === 'Vinyl') return 42;
+  if (isBundle) return 35;
+  if (type === 'CD') return 21;
+  if (type === 'Cassingle') return 14;
+  if (type === 'Hoodie' || type === 'Outerwear') return 10;
+  if (type === 'Tee' || type === 'Apparel') return 7;
+  return 5;
+};
+
+const formatLeadTime = (days: number): string => {
+  if (days >= 14) {
+    const weeks = Math.round(days / 7);
+    return `${weeks} wk${weeks === 1 ? '' : 's'}`;
+  }
+  return `${days}d`;
+};
+
 export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
   artist,
   onUpdateArtist,
@@ -46,7 +53,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'Shop' | 'Studio' | 'Inventory'>('Shop');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  
+
   // Modals and Drawer State
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cart, setCart] = useState<CartLineItem[]>([]);
@@ -58,7 +65,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
   const [selectedTemplate, setSelectedTemplate] = useState<MerchTemplatePreset>(MERCH_STORE_TEMPLATES[0]);
   const [customName, setCustomName] = useState<string>('');
   const [customRetailPrice, setCustomRetailPrice] = useState<number>(48);
-  const [selectedColor, setSelectedColor] = useState(COLORWAY_PRESETS[0]);
+  const [selectedColor] = useState(COLORWAY_PRESETS[0]);
   const [initialStockOrder, setInitialStockOrder] = useState<number>(500);
   const [linkedProjectId, setLinkedProjectId] = useState<string>('');
   const [targetRegion, setTargetRegion] = useState<'Global' | 'USA' | 'UK'>('Global');
@@ -83,14 +90,14 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     return Array.from(map.entries()).map(([title, songs]) => ({
       title,
       songs,
-      isAlbum: songs.some(s => 
-        s.releaseType === ReleaseType.ALBUM || 
-        s.releaseType === ReleaseType.EP || 
-        s.releaseType === ReleaseType.DELUXE || 
-        s.releaseType === ReleaseType.RE_UP || 
-        s.releaseType === ReleaseType.MIXTAPE || 
-        s.releaseType === ReleaseType.LIVE_ALBUM || 
-        s.releaseType === ReleaseType.COMPILATION || 
+      isAlbum: songs.some(s =>
+        s.releaseType === ReleaseType.ALBUM ||
+        s.releaseType === ReleaseType.EP ||
+        s.releaseType === ReleaseType.DELUXE ||
+        s.releaseType === ReleaseType.RE_UP ||
+        s.releaseType === ReleaseType.MIXTAPE ||
+        s.releaseType === ReleaseType.LIVE_ALBUM ||
+        s.releaseType === ReleaseType.COMPILATION ||
         s.releaseType === ReleaseType.COLLAB_ALBUM
       )
     }));
@@ -98,9 +105,9 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
   // Derive latest album or song for default hero era
   const currentProject = useMemo(() => {
-    const albums = (artist.songs || []).filter(s => 
-      s.releaseType === ReleaseType.ALBUM || 
-      s.releaseType === ReleaseType.EP || 
+    const albums = (artist.songs || []).filter(s =>
+      s.releaseType === ReleaseType.ALBUM ||
+      s.releaseType === ReleaseType.EP ||
       s.releaseType === ReleaseType.DELUXE
     );
     if (albums.length > 0) {
@@ -109,41 +116,50 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     return artist.songs && artist.songs.length > 0 ? artist.songs[artist.songs.length - 1] : null;
   }, [artist.songs]);
 
-  // Merge default templates with user artist.merch if empty so storefront is immediately populated
+  // Seed storefront with initial era items if player hasn't created custom drops yet
   const displayItems = useMemo(() => {
-    let items = [...(artist.merch || [])];
-    
-    // If player hasn't created merch yet, seed store with authentic initial era drops
+    const items = [...(artist.merch || [])];
+
     if (items.length === 0 && currentProject) {
-      const defaultSeedItems: MerchItem[] = MERCH_STORE_TEMPLATES.slice(0, 8).map((tpl, idx) => ({
-        id: `seed-merch-${idx}-${Date.now()}`,
-        name: `${currentProject.projectTitle || currentProject.title} — ${tpl.name}`,
-        type: tpl.type,
-        category: tpl.category,
-        projectId: currentProject.projectTitle || currentProject.id,
-        price: tpl.retailPrice,
-        costPerUnit: tpl.baseCost,
-        color: tpl.vinylVariantColor || '#18181b',
-        status: 'Active',
-        stock: 350 + (idx * 150),
-        totalStockPurchased: 500 + (idx * 200),
-        unitsSold: 120 + (idx * 65),
-        totalRevenue: (120 + (idx * 65)) * tpl.retailPrice,
-        productImage: currentProject.coverArt || tpl.image,
-        backProductImage: tpl.backImage || null,
-        releaseDate: { day: artist.currentDay, month: artist.currentMonth, year: artist.currentYear },
-        targetRegion: tpl.isUkExclusivePreset ? 'UK' : 'Global',
-        formatVariant: tpl.name.includes('Vinyl') ? 'Collector Edition' : tpl.name.includes('CD') ? 'Maxi-Single' : 'Tour Exclusive',
-        editionNumbering: tpl.isNumberedDefault || false,
-        totalNumberedCap: tpl.isNumberedDefault ? 3000 : undefined,
-        flashSaleHoursLeft: tpl.isFlashSaleDefault ? 48 : undefined,
-        description: tpl.description,
-        fabricDetails: tpl.fabricDetails,
-        vinylVariantColor: tpl.vinylVariantColor,
-        isBundle: tpl.isBundle,
-        bundleIncludesAlbum: tpl.bundleIncludesAlbum,
-        isVipLocked: tpl.isVipLocked
-      }));
+      const defaultSeedItems: MerchItem[] = MERCH_STORE_TEMPLATES.slice(0, 8).map((tpl, idx) => {
+        const leadDays = getLeadTimeDays(tpl.type, tpl.isBundle);
+        const unitsSold = 120 + (idx * 65);
+        return {
+          id: `seed-merch-${idx}-${Date.now()}`,
+          name: `${currentProject.projectTitle || currentProject.title} — ${tpl.name}`,
+          type: tpl.type,
+          category: tpl.category,
+          projectId: currentProject.projectTitle || currentProject.id,
+          price: tpl.retailPrice,
+          costPerUnit: tpl.baseCost,
+          color: tpl.vinylVariantColor || '#18181b',
+          status: 'Active',
+          stock: 350 + (idx * 150),
+          totalStockPurchased: 500 + (idx * 200),
+          unitsSold,
+          totalRevenue: unitsSold * tpl.retailPrice,
+          productImage: currentProject.coverArt || tpl.image,
+          backProductImage: tpl.backImage || null,
+          releaseDate: { day: artist.currentDay, month: artist.currentMonth, year: artist.currentYear },
+          targetRegion: tpl.isUkExclusivePreset ? 'UK' : 'Global',
+          formatVariant: tpl.name.includes('Vinyl') ? 'Collector Edition' : tpl.name.includes('CD') ? 'Maxi-Single' : 'Tour Exclusive',
+          editionNumbering: tpl.isNumberedDefault || false,
+          totalNumberedCap: tpl.isNumberedDefault ? 3000 : undefined,
+          flashSaleHoursLeft: tpl.isFlashSaleDefault ? 48 : undefined,
+          description: tpl.description,
+          fabricDetails: tpl.fabricDetails,
+          vinylVariantColor: tpl.vinylVariantColor,
+          isBundle: tpl.isBundle,
+          bundleIncludesAlbum: tpl.bundleIncludesAlbum,
+          isVipLocked: tpl.isVipLocked,
+          leadTimeDays: leadDays,
+          manufacturingDaysLeft: 0,
+          pendingUnits: 0,
+          pendingUsaUnits: 0,
+          pendingUkUnits: 0,
+          shippedUnits: unitsSold,
+        };
+      });
       return defaultSeedItems;
     }
 
@@ -157,11 +173,25 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
       if (selectedCategory === 'Music') return item.type === 'Vinyl' || item.type === 'CD' || item.type === 'Cassingle';
       if (selectedCategory === 'Apparel') return item.type === 'Tee' || item.type === 'Hoodie' || item.type === 'Outerwear' || item.type === 'Apparel';
       if (selectedCategory === 'Accessories') return item.type === 'Hat' || item.type === 'Poster' || item.type === 'Accessory';
-      if (selectedCategory === 'Limited Drops') return item.isVipLocked || (item.flashSaleHoursLeft && item.flashSaleHoursLeft > 0) || item.editionNumbering;
+      if (selectedCategory === 'Limited') return item.isVipLocked || (item.flashSaleHoursLeft && item.flashSaleHoursLeft > 0) || item.editionNumbering;
       if (selectedCategory === 'Bundles') return item.isBundle || item.category === 'Bundles';
       return true;
     });
   }, [displayItems, selectedCategory]);
+
+  // Store-level aggregate stats
+  const totalShipped = useMemo(
+    () => (artist.merch || []).reduce((sum, i) => sum + (i.shippedUnits ?? i.unitsSold ?? 0), 0),
+    [artist.merch]
+  );
+  const totalPending = useMemo(
+    () => (artist.merch || []).reduce((sum, i) => sum + (i.pendingUnits || 0), 0),
+    [artist.merch]
+  );
+  const totalRevenue = useMemo(
+    () => (artist.merch || []).reduce((sum, i) => sum + (i.totalRevenue || 0), 0),
+    [artist.merch]
+  );
 
   // Cart operations
   const handleAddToCart = (item: MerchItem, quantity: number, size?: string, variant?: string) => {
@@ -216,7 +246,14 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     }
   };
 
-  // Create Product in Studio
+  const selectedLeadDays = getLeadTimeDays(selectedTemplate.type, selectedTemplate.isBundle);
+  const selectedProdCost = initialStockOrder * selectedTemplate.baseCost;
+  const selectedGrossRev = initialStockOrder * customRetailPrice;
+  const selectedMarginPct = customRetailPrice > 0
+    ? Math.round(((customRetailPrice - selectedTemplate.baseCost) / customRetailPrice) * 100)
+    : 0;
+
+  // Create Product in Studio with realistic manufacturing lead time
   const handleCreateProduct = () => {
     const totalCost = initialStockOrder * selectedTemplate.baseCost;
     if ((artist.stats.money || 0) < totalCost) {
@@ -239,7 +276,15 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
       }
 
       const newItemName = customName.trim() || defaultName;
-      const targetCoverArt = designGraphic || selectedSong?.originalCoverArt || selectedSong?.coverArt || (selectedProjectTitle ? (artist.songs || []).find(s => s.projectTitle === selectedProjectTitle)?.coverArt : null) || currentProject?.coverArt || selectedTemplate.image;
+      const targetCoverArt =
+        designGraphic ||
+        selectedSong?.originalCoverArt ||
+        selectedSong?.coverArt ||
+        (selectedProjectTitle ? (artist.songs || []).find(s => s.projectTitle === selectedProjectTitle)?.coverArt : null) ||
+        currentProject?.coverArt ||
+        selectedTemplate.image;
+
+      const leadDays = getLeadTimeDays(selectedTemplate.type, selectedTemplate.isBundle);
 
       const newItem: MerchItem = {
         id: `merch-${Date.now()}`,
@@ -268,11 +313,17 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
         vinylVariantColor: selectedTemplate.vinylVariantColor,
         isBundle: selectedTemplate.isBundle,
         bundleIncludesAlbum: selectedTemplate.bundleIncludesAlbum,
-        isVipLocked: isVipLockedItem
+        isVipLocked: isVipLockedItem,
+        leadTimeDays: leadDays,
+        manufacturingDaysLeft: leadDays,
+        pendingUnits: 0,
+        pendingUsaUnits: 0,
+        pendingUkUnits: 0,
+        shippedUnits: 0,
       };
 
       const updatedMerch = [newItem, ...(artist.merch || [])];
-      
+
       const pbLikes = Math.floor((artist.stats?.followers || 50000) / 40 + 10000);
       const merchProjectName = selectedSong ? selectedSong.title : (selectedProjectTitle || currentProject?.title || newItem.name);
 
@@ -292,7 +343,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
         authorHandle: 'PopBase',
         authorName: 'Pop Base',
         authorAvatar: POP_BASE_AVATAR,
-        content: `JUST IN: ${artist.name} has officially dropped brand new limited edition ${newItem.type} merchandise for “${newItem.name}”! 🛍️✨\n\nOrder now before it sells out. merch.${artist.name.toLowerCase().replace(/\s+/g, '')}.com 🔗`,
+        content: `JUST IN: ${artist.name} has launched pre-orders for the new ${newItem.type} edition “${newItem.name}” — ships in ${formatLeadTime(leadDays)}.\n\nmerch.${artist.name.toLowerCase().replace(/\s+/g, '')}.com`,
         timestamp: 'Just now',
         likes: pbLikes,
         retweets: Math.floor(pbLikes / 6),
@@ -302,7 +353,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
         media: [artist.profilePic || '', merchDataUrl].filter(Boolean)
       };
 
-      const updatedArtist: ArtistProfile = {
+      onUpdateArtist({
         ...artist,
         merch: updatedMerch,
         tweets: [merchDropTweet, ...(artist.tweets || [])],
@@ -310,23 +361,22 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
           ...artist.stats,
           money: (artist.stats.money || 0) - totalCost
         }
-      };
+      });
 
-      onUpdateArtist(updatedArtist);
       setIsCreating(false);
       setActiveTab('Shop');
 
       if (addNotification) {
         addNotification(
-          'Drop Launched! 🚀',
-          `"${newItem.name}" is now live in your official webstore with ${initialStockOrder.toLocaleString()} units.`,
+          'Pre-Order Live',
+          `"${newItem.name}" is open for ${initialStockOrder.toLocaleString()} pre-orders. Manufacturing takes ${formatLeadTime(leadDays)} before units ship and count for charts.`,
           'Success'
         );
       }
-    }, 800);
+    }, 650);
   };
 
-  // Restock handler in Inventory Tab
+  // Restock handler in Inventory Tab (re-enters realistic manufacturing queue)
   const handleRestock = (itemId: string, qty: number) => {
     const item = (artist.merch || []).find(m => m.id === itemId);
     if (!item) return;
@@ -334,17 +384,21 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     const cost = qty * item.costPerUnit;
     if ((artist.stats.money || 0) < cost) {
       if (addNotification) {
-        addNotification('Insufficient Treasury Funds', `Restocking ${qty.toLocaleString()} units costs $${cost.toLocaleString()}.`, 'Error');
+        addNotification('Insufficient Funds', `Restocking ${qty.toLocaleString()} units costs $${cost.toLocaleString()}.`, 'Error');
       }
       return;
     }
+
+    const leadDays = item.leadTimeDays || getLeadTimeDays(item.type, item.isBundle);
 
     const updatedMerch = (artist.merch || []).map(m => {
       if (m.id === itemId) {
         return {
           ...m,
           stock: m.stock + qty,
-          totalStockPurchased: m.totalStockPurchased + qty
+          totalStockPurchased: m.totalStockPurchased + qty,
+          leadTimeDays: leadDays,
+          manufacturingDaysLeft: Math.max(m.manufacturingDaysLeft || 0, leadDays),
         };
       }
       return m;
@@ -360,149 +414,137 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     });
 
     if (addNotification) {
-      addNotification('Inventory Replenished! 📦', `Added +${qty.toLocaleString()} units to "${item.name}".`, 'Success');
+      addNotification(
+        'Production Batch Ordered',
+        `+${qty.toLocaleString()} units queued for "${item.name}". Estimated ship window: ${formatLeadTime(leadDays)}.`,
+        'Success'
+      );
     }
   };
 
-  const categories = ['All', 'Music', 'Apparel', 'Accessories', 'Limited Drops', 'Bundles'];
+  const categories = ['All', 'Music', 'Apparel', 'Accessories', 'Limited', 'Bundles'];
 
   return (
-    <div className="h-full w-full bg-[#050507] text-white flex flex-col overflow-hidden font-sans select-none">
-      <div className="flex-1 w-full max-w-[430px] mx-auto bg-neutral-950 border-x border-white/10 shadow-2xl flex flex-col overflow-hidden">
-      
-      {/* 🚀 TOP NAVIGATION HEADER */}
-      <header className="px-3.5 py-2.5 border-b border-white/10 bg-neutral-950/90 backdrop-blur-xl z-40 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1 text-white/70 hover:text-white transition-colors text-[11px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 px-2.5 py-1.5 rounded-xl border border-white/10 shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back</span>
-          </button>
+    <div className="h-full w-full bg-[#09090b] text-zinc-100 flex flex-col overflow-hidden font-sans select-none">
+      <div className="flex-1 w-full max-w-[430px] mx-auto bg-[#0b0b0e] border-x border-white/[0.06] flex flex-col overflow-hidden">
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[9px] font-mono font-black uppercase text-amber-400 tracking-widest truncate">
-                D2C WEBSTORE
-              </span>
-              <span className="bg-emerald-500/10 text-emerald-400 text-[9px] font-bold px-1.5 py-0.5 rounded border border-emerald-500/20 shrink-0">
-                Verified
+        {/* TOP HEADER */}
+        <header className="px-4 py-3 border-b border-white/[0.07] bg-[#0b0b0e]/95 backdrop-blur-xl z-40 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              onClick={onBack}
+              aria-label="Back"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+
+            <div className="min-w-0">
+              <h1 className="text-[14px] font-semibold tracking-tight text-white truncate leading-tight">
+                {artist.name}
+              </h1>
+              <p className="text-[11px] text-zinc-500 leading-tight truncate">
+                Official Store
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="text-right">
+              <span className="block text-[10px] text-zinc-500 leading-none">Balance</span>
+              <span className="block text-[12px] font-medium tabular-nums text-zinc-100 mt-1 leading-none">
+                ${(artist.stats.money || 0).toLocaleString()}
               </span>
             </div>
-            <h1 className="text-sm font-black tracking-tight text-white leading-tight truncate mt-0.5">
-              {artist.name} <span className="text-white/40 font-light">Official Store</span>
-            </h1>
+
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-black hover:bg-zinc-200 transition-colors text-[12px] font-medium"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span className="tabular-nums">{cart.reduce((a, b) => a + b.quantity, 0)}</span>
+            </button>
           </div>
-        </div>
+        </header>
 
-        {/* Right Action: Treasury & Cart Button */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex flex-col items-end text-right">
-            <span className="text-[9px] text-white/40 font-mono uppercase leading-none">Treasury</span>
-            <span className="text-xs font-black font-mono text-emerald-400 mt-0.5">
-              ${(artist.stats.money || 0).toLocaleString()}
-            </span>
-          </div>
+        {/* UNDERLINE TAB NAVIGATION */}
+        <nav className="flex border-b border-white/[0.07] bg-[#0b0b0e] px-4 gap-6 shrink-0">
+          {([
+            { id: 'Shop', label: 'Storefront' },
+            { id: 'Studio', label: 'Studio' },
+            { id: 'Inventory', label: 'Inventory' },
+          ] as const).map(tab => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative py-2.5 text-[12px] font-medium transition-colors ${
+                  active ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+              >
+                {tab.label}
+                {tab.id === 'Inventory' && totalPending > 0 && (
+                  <span className="ml-1.5 text-[10px] tabular-nums text-zinc-400">
+                    ({totalPending.toLocaleString()})
+                  </span>
+                )}
+                {active && (
+                  <motion.div
+                    layoutId="merch-tab-indicator"
+                    className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-white"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-          <button
-            onClick={() => setIsCartOpen(true)}
-            className="relative flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white text-black hover:bg-neutral-200 transition-colors font-bold text-xs shadow-lg"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Bag</span>
-            {cart.length > 0 && (
-              <span className="w-4 h-4 rounded-full bg-amber-500 text-black font-mono font-black text-[9px] flex items-center justify-center">
-                {cart.reduce((a, b) => a + b.quantity, 0)}
-              </span>
-            )}
-          </button>
-        </div>
-      </header>
+        {/* SCROLLABLE BODY */}
+        <div className="flex-1 overflow-y-auto">
 
-      {/* Mobile Tab Bar */}
-      <div className="grid grid-cols-3 gap-1 border-b border-white/10 bg-neutral-900/90 px-3 py-2 text-[11px] font-black uppercase tracking-wider shrink-0">
-        {(['Shop', 'Studio', 'Inventory'] as const).map(tab => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`py-1.5 px-2 rounded-lg transition-all truncate ${
-              activeTab === tab ? 'bg-amber-400 text-black shadow-sm' : 'text-white/60 hover:text-white'
-            }`}
-          >
-            {tab === 'Shop' && 'Storefront'}
-            {tab === 'Studio' && 'Creator Studio'}
-            {tab === 'Inventory' && 'Supply Chain'}
-          </button>
-        ))}
-      </div>
+          {/* ======================= STOREFRONT ======================= */}
+          {activeTab === 'Shop' && (
+            <div className="pb-16">
 
-      {/* 📦 MAIN CONTENT CONTAINER */}
-      <div className="flex-1 overflow-y-auto">
-        
-        {/* ======================= 🛍️ TAB 1: STOREFRONT ======================= */}
-        {activeTab === 'Shop' && (
-          <div className="space-y-5 pb-16">
-            
-            {/* 1. DYNAMIC ERA-THEMED HERO BANNER */}
-            <div className="relative w-full min-h-[240px] bg-neutral-900 flex flex-col justify-between overflow-hidden border-b border-white/10">
-              {/* Background Cover / Artwork */}
-              <div className="absolute inset-0 z-0">
+              {/* Editorial Hero Banner */}
+              <div className="relative w-full h-[212px] bg-zinc-950 overflow-hidden">
                 <img
                   src={artist.storeBanner || currentProject?.coverArt || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&q=80&w=1600'}
-                  alt="Era Banner"
-                  className="w-full h-full object-cover opacity-35 filter brightness-75 scale-105"
+                  alt="Collection Banner"
+                  className="w-full h-full object-cover opacity-50"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/75 to-neutral-950/45" />
-              </div>
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0e] via-[#0b0b0e]/55 to-black/25" />
 
-              {/* Top Banner Ticker / Marquee */}
-              <div className="relative z-10 w-full bg-amber-400/90 text-black py-1.5 px-3 overflow-hidden border-b border-amber-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center">
-                <div className="flex whitespace-nowrap animate-marquee gap-6 items-center">
-                  <span>⚡ WORLDWIDE EXPRESS SHIPPING AVAILABLE</span>
-                  <span>•</span>
-                  <span>🔥 ALL PHYSICAL PURCHASES COUNT TOWARDS BILLBOARD 200 & OCC CHARTS</span>
-                  <span>•</span>
-                  <span>📦 FREE DOMESTIC SHIPPING ON ORDERS OVER $75</span>
-                  <span>•</span>
-                  <span>LIMITED SIGNED VINYL EDITIONS LIVE NOW</span>
-                </div>
-              </div>
-
-              {/* Hero Main Copy & Branding */}
-              <div className="relative z-10 px-4 py-5 flex flex-col items-center text-center gap-4 w-full">
-                <div className="space-y-2.5 w-full">
-                  <div className="inline-flex items-center gap-1.5 bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 text-amber-400 text-[10px] font-mono font-bold uppercase tracking-wider max-w-full">
-                    <Sparkles className="w-3 h-3 shrink-0" />
-                    <span className="truncate">ERA: {currentProject?.projectTitle || currentProject?.title || 'EXCLUSIVE DROP'}</span>
+                <div className="absolute inset-x-0 bottom-0 p-4 flex flex-col gap-3">
+                  <div className="space-y-1">
+                    <p className="text-[11px] text-zinc-300/90">
+                      {currentProject?.projectTitle || currentProject?.title || 'Current Era'}
+                    </p>
+                    <h2 className="text-[22px] font-semibold tracking-tight text-white leading-tight">
+                      Official Editions &amp; Merch
+                    </h2>
+                    <p className="text-[11px] text-zinc-400 tabular-nums">
+                      {displayItems.length} items · {totalShipped.toLocaleString()} shipped
+                      {totalPending > 0 ? ` · ${totalPending.toLocaleString()} pre-ordered` : ''}
+                    </p>
                   </div>
 
-                  <h2 className="text-2xl font-black uppercase tracking-tight text-white leading-tight">
-                    THE OFFICIAL STORE <br />
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-200 to-white">
-                      OF {artist.name}
-                    </span>
-                  </h2>
-
-                  <p className="text-[11px] text-white/70 leading-relaxed">
-                    Collector vinyl wax pressings, heavyweight apparel, limited box sets, and chart-battle singles from {artist.name}’s archive.
-                  </p>
-
-                  <div className="flex flex-wrap gap-2 pt-1 justify-center">
+                  <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
                         const el = document.getElementById('merch-grid');
                         el?.scrollIntoView({ behavior: 'smooth' });
                       }}
-                      className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-black uppercase tracking-wider text-[11px] shadow-xl transition-all"
+                      className="px-4 py-1.5 rounded-full bg-white text-black text-[12px] font-medium hover:bg-zinc-200 transition-colors"
                     >
-                      Shop Collection
+                      Shop all
                     </button>
                     <button
                       onClick={() => bannerInputRef.current?.click()}
-                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider border border-white/15 backdrop-blur-md transition-colors"
+                      className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-zinc-100 text-[12px] font-medium backdrop-blur-md border border-white/10 transition-colors"
                     >
-                      Custom Banner
+                      Edit banner
                     </button>
                     <input
                       type="file"
@@ -513,153 +555,134 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                     />
                   </div>
                 </div>
-
-                {/* Hero Featured Vinyl Preview Box */}
-                {displayItems.length > 0 && (
-                  <div 
-                    onClick={() => setSelectedProduct(displayItems[0])}
-                    className="cursor-pointer group relative bg-neutral-900/85 backdrop-blur-xl border border-white/15 rounded-2xl p-3.5 shadow-2xl flex items-center gap-3.5 hover:border-amber-400/50 transition-all w-full text-left"
-                  >
-                    <div className="absolute -top-2.5 right-3 bg-amber-400 text-black text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow">
-                      FEATURED DROP
-                    </div>
-                    <div className="w-20 h-20 shrink-0 rounded-xl overflow-hidden bg-neutral-950 border border-white/10">
-                      <MerchMockup item={displayItems[0]} size="sm" className="!w-full !h-full !p-1.5 group-hover:scale-105 transition-transform duration-500" />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <span className="text-[9px] font-mono uppercase text-white/50 block">{displayItems[0].category || displayItems[0].type}</span>
-                      <h4 className="font-bold text-xs text-white line-clamp-2">{displayItems[0].name}</h4>
-                      <p className="text-amber-400 font-mono font-bold text-sm">${displayItems[0].price.toFixed(2)}</p>
-                    </div>
-                  </div>
-                )}
               </div>
 
-              {/* Bottom stats ribbon */}
-              <div className="relative z-10 w-full bg-neutral-950/85 border-t border-white/10 py-2.5 px-3.5 flex flex-col gap-1 text-[11px] text-white/60">
-                <div className="flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="truncate">100% Luminate / SoundScan Chart Eligible</span>
-                </div>
-                <div className="flex items-center justify-between font-mono text-[10px]">
-                  <span>{displayItems.length} Products Active</span>
-                  <span className="text-emerald-400">
-                    {displayItems.reduce((sum, item) => sum + item.unitsSold, 0).toLocaleString()} Units Shipped
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 2. CAPSULE & CATEGORY FILTER BAR */}
-            <div id="merch-grid" className="px-3.5 pt-2 space-y-4">
-              <div className="flex flex-col items-stretch gap-2.5 border-b border-white/10 pb-3.5">
-                
-                <div className="flex items-center gap-1.5 overflow-x-auto w-full pb-1 scrollbar-none">
-                  <Filter className="w-3.5 h-3.5 text-white/40 shrink-0 mr-0.5" />
-                  {categories.map((cat) => (
+              {/* Featured Release Card */}
+              {displayItems.length > 0 && (() => {
+                const feat = displayItems[0];
+                const leadLeft = feat.manufacturingDaysLeft || 0;
+                const leadBase = feat.leadTimeDays || getLeadTimeDays(feat.type, feat.isBundle);
+                return (
+                  <div className="px-4 pt-4">
                     <button
-                      key={cat}
-                      onClick={() => setSelectedCategory(cat)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider whitespace-nowrap transition-all ${
-                        selectedCategory === cat
-                          ? 'bg-amber-400 text-black shadow-md font-black'
-                          : 'bg-neutral-900 hover:bg-neutral-800 text-white/70 border border-white/10'
-                      }`}
+                      type="button"
+                      onClick={() => setSelectedProduct(feat)}
+                      className="w-full text-left flex items-center gap-3.5 p-3 rounded-2xl bg-[#121216] hover:bg-[#17171c] border border-white/[0.06] transition-colors"
                     >
-                      {cat}
+                      <div className="w-[72px] h-[72px] shrink-0 rounded-xl overflow-hidden bg-zinc-950 border border-white/[0.05] flex items-center justify-center">
+                        <MerchMockup item={feat} size="sm" className="!w-full !h-full !p-1" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-[11px] text-zinc-400">
+                          Featured · {leadLeft > 0 ? `Ships in ${formatLeadTime(leadLeft)}` : `Ships in ${formatLeadTime(leadBase)}`}
+                        </p>
+                        <h3 className="text-[13px] font-medium text-white line-clamp-1">
+                          {feat.name}
+                        </h3>
+                        <p className="text-[13px] font-medium tabular-nums text-zinc-200">
+                          ${feat.price.toFixed(2)}
+                        </p>
+                      </div>
                     </button>
-                  ))}
+                  </div>
+                );
+              })()}
+
+              {/* Category Filter Row */}
+              <div id="merch-grid" className="px-4 pt-5 pb-3 space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-white/[0.07]">
+                  <div className="flex items-center gap-4 overflow-x-auto scrollbar-none pb-2.5">
+                    {categories.map((cat) => {
+                      const active = selectedCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          onClick={() => setSelectedCategory(cat)}
+                          className={`text-[12px] whitespace-nowrap transition-colors ${
+                            active ? 'text-white font-medium' : 'text-zinc-500 hover:text-zinc-300'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (isVipUnlocked) setSelectedCategory('Limited');
+                      else setIsVipModalOpen(true);
+                    }}
+                    className="flex items-center gap-1 pb-2.5 text-[11px] text-zinc-400 hover:text-white transition-colors shrink-0"
+                  >
+                    {isVipUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                    <span>VIP</span>
+                  </button>
                 </div>
 
-                {/* VIP Vault Quick Unlock Button */}
-                <button
-                  onClick={() => {
-                    if (isVipUnlocked) {
-                      setSelectedCategory('Limited Drops');
-                    } else {
-                      setIsVipModalOpen(true);
-                    }
-                  }}
-                  className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all border w-full ${
-                    isVipUnlocked
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                      : 'bg-neutral-900 hover:bg-amber-400 hover:text-black text-amber-400 border-amber-500/30'
-                  }`}
-                >
-                  {isVipUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                  <span>{isVipUnlocked ? 'VIP Vault Unlocked' : 'VIP Fan Club Vault'}</span>
-                </button>
+                {/* Note about physical chart eligibility */}
+                <p className="text-[11px] text-zinc-500 flex items-center gap-1.5">
+                  <Truck className="w-3 h-3 shrink-0" />
+                  <span>Physical pre-orders count toward charts in the week they ship.</span>
+                </p>
               </div>
 
-              {/* 3. PRODUCT CATALOG GRID */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* 2-Column Product Grid */}
+              <div className="px-4 grid grid-cols-2 gap-x-3 gap-y-5">
                 {filteredItems.map((item) => {
                   const isLocked = item.isVipLocked && !isVipUnlocked;
+                  const daysLeft = item.manufacturingDaysLeft || 0;
+                  const isPreorder = daysLeft > 0;
+                  const leadText = isPreorder
+                    ? `Pre-order · ${formatLeadTime(daysLeft)}`
+                    : item.stock <= 0
+                    ? 'Sold out'
+                    : item.type;
 
                   return (
                     <motion.div
                       key={item.id}
                       layout
                       onClick={() => {
-                        if (isLocked) {
-                          setIsVipModalOpen(true);
-                        } else {
-                          setSelectedProduct(item);
-                        }
+                        if (isLocked) setIsVipModalOpen(true);
+                        else setSelectedProduct(item);
                       }}
-                      className="group cursor-pointer bg-neutral-900/60 hover:bg-neutral-900 border border-white/10 hover:border-amber-400/40 rounded-2xl overflow-hidden transition-all duration-300 flex flex-col justify-between p-2.5 shadow-lg relative"
+                      className="group cursor-pointer flex flex-col"
                     >
-                      {/* Top Badges */}
-                      <div className="absolute top-2.5 left-2.5 z-20 flex flex-col gap-1 pointer-events-none">
-                        {item.flashSaleHoursLeft && item.flashSaleHoursLeft > 0 && (
-                          <span className="bg-red-500 text-white text-[8px] font-black uppercase px-1.5 py-0.5 rounded shadow-lg flex items-center gap-0.5 animate-pulse">
-                            <Flame className="w-2.5 h-2.5" /> {item.flashSaleHoursLeft}H
-                          </span>
-                        )}
-                        {item.editionNumbering && (
-                          <span className="bg-amber-400 text-black text-[8px] font-mono font-black uppercase px-1.5 py-0.5 rounded shadow">
-                            #{item.unitsSold + 1}
-                          </span>
-                        )}
-                        {item.targetRegion === 'UK' && (
-                          <span className="bg-blue-600 text-white text-[8px] font-bold uppercase px-1.5 py-0.5 rounded shadow">
-                            🇬🇧 OCC
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Mockup Card */}
-                      <div className="w-full relative">
+                      {/* Clean square image frame */}
+                      <div className="relative w-full aspect-square rounded-2xl bg-[#121216] border border-white/[0.06] overflow-hidden flex items-center justify-center p-2.5 group-hover:border-white/[0.16] transition-colors">
                         <MerchMockup
                           item={item}
                           size="md"
-                          className="w-full !min-h-[120px] aspect-square group-hover:scale-105 transition-transform duration-500"
+                          className="w-full h-full group-hover:scale-[1.03] transition-transform duration-300"
                         />
 
+                        {(isPreorder || item.targetRegion === 'UK') && !isLocked && (
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-sm text-[10px] font-medium text-zinc-200 border border-white/10">
+                            {isPreorder ? 'Pre-order' : 'UK only'}
+                          </span>
+                        )}
+
                         {isLocked && (
-                          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center text-center p-2.5 z-30">
-                            <Lock className="w-6 h-6 text-amber-400 mb-1.5" />
-                            <span className="text-[10px] font-bold uppercase text-white">VIP Vault</span>
-                            <span className="text-[9px] text-white/50 mt-0.5">Tap to unlock</span>
+                          <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-1 text-center">
+                            <Lock className="w-4 h-4 text-zinc-300" />
+                            <span className="text-[11px] font-medium text-white">VIP Vault</span>
                           </div>
                         )}
                       </div>
 
-                      {/* Details & Price */}
-                      <div className="mt-2.5 space-y-1.5">
-                        <div className="flex items-center justify-between text-[10px] text-white/50 gap-1">
-                          <span className="uppercase font-mono tracking-wider truncate">{item.category || item.type}</span>
-                          <span className="text-emerald-400 font-mono font-bold shrink-0">
-                            {item.stock > 0 ? `${item.stock}` : 'Out'}
-                          </span>
+                      {/* Quiet product metadata */}
+                      <div className="pt-2.5 space-y-1 flex-1 flex flex-col justify-between">
+                        <div className="space-y-0.5">
+                          <p className="text-[11px] text-zinc-500 truncate">
+                            {leadText}
+                          </p>
+                          <h3 className="text-[12.5px] font-medium text-zinc-100 line-clamp-2 leading-snug">
+                            {item.name}
+                          </h3>
                         </div>
 
-                        <h3 className="font-bold text-xs text-white line-clamp-2 leading-snug min-h-[2rem] group-hover:text-amber-300 transition-colors">
-                          {item.name}
-                        </h3>
-
-                        <div className="pt-1.5 border-t border-white/10 flex items-center justify-between gap-1">
-                          <span className="text-sm font-black font-mono text-amber-400">
+                        <div className="pt-1 flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-medium tabular-nums text-white">
                             ${item.price.toFixed(2)}
                           </span>
 
@@ -667,16 +690,14 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (isLocked) {
-                                setIsVipModalOpen(true);
-                              } else {
-                                handleAddToCart(item, 1, item.type.includes('Tee') || item.type.includes('Hoodie') ? 'L' : undefined);
-                              }
+                              if (isLocked) setIsVipModalOpen(true);
+                              else handleAddToCart(item, 1, item.type.includes('Tee') || item.type.includes('Hoodie') ? 'L' : undefined);
                             }}
                             disabled={item.stock <= 0}
-                            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-black text-white text-[11px] font-bold transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                            aria-label={`Add ${item.name} to bag`}
+                            className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white hover:text-black text-white flex items-center justify-center transition-colors disabled:opacity-30 disabled:pointer-events-none shrink-0"
                           >
-                            {item.stock > 0 ? '+ Add' : 'Wait'}
+                            <Plus className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -685,35 +706,105 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                 })}
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ======================= 🎨 TAB 2: CREATOR STUDIO ======================= */}
-        {activeTab === 'Studio' && (
-          <div className="px-3.5 py-5 space-y-5 pb-16">
-            <div className="border-b border-white/10 pb-4">
-              <div className="inline-flex items-center gap-1.5 text-amber-400 text-[10px] font-mono font-bold uppercase tracking-widest mb-1">
-                <Sparkles className="w-3 h-3" />
-                <span>MANUFACTURING SUITE</span>
+          {/* ======================= CREATOR STUDIO ======================= */}
+          {activeTab === 'Studio' && (
+            <div className="px-4 py-5 space-y-6 pb-16">
+              <div className="space-y-1">
+                <h2 className="text-[18px] font-semibold tracking-tight text-white">
+                  New Merch Drop
+                </h2>
+                <p className="text-[12px] text-zinc-400 leading-relaxed">
+                  Physical formats press to order. Vinyls take 6 weeks, CDs 3 weeks, and apparel 7–10 days before shipping and charting.
+                </p>
               </div>
-              <h2 className="text-xl font-black tracking-tight text-white">
-                Launch New Merchandise Drop
-              </h2>
-              <p className="text-[11px] text-white/60 mt-1">
-                Design custom vinyl colorways, cassette singles, box sets, and tour hoodies. Configure chart eligibility and margins.
-              </p>
-            </div>
 
-            <div className="grid grid-cols-1 gap-5">
-              
-              {/* Templates Selection & Configuration */}
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-white/80 mb-2">
-                    1. Select Product Archetype Preset
-                  </label>
-                  <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
-                    {MERCH_STORE_TEMPLATES.map((tpl) => (
+              {/* Preview Card */}
+              <div className="p-4 rounded-2xl bg-[#121216] border border-white/[0.07] space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-medium text-zinc-300">Preview</span>
+                  <button
+                    onClick={() => designInputRef.current?.click()}
+                    className="px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-zinc-100 text-[11px] font-medium flex items-center gap-1.5 transition-colors"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>Upload art</span>
+                  </button>
+                  <input
+                    type="file"
+                    ref={designInputRef}
+                    className="hidden"
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, 'design')}
+                  />
+                </div>
+
+                <div className="flex items-center justify-center py-4 bg-zinc-950/70 rounded-xl border border-white/[0.05]">
+                  <MerchMockup
+                    item={{
+                      id: 'preview',
+                      name: customName || selectedTemplate.name,
+                      type: selectedTemplate.type,
+                      projectId: linkedProjectId || null,
+                      price: customRetailPrice,
+                      costPerUnit: selectedTemplate.baseCost,
+                      color: selectedTemplate.vinylVariantColor || selectedColor.hex,
+                      status: 'Active',
+                      stock: initialStockOrder,
+                      totalStockPurchased: initialStockOrder,
+                      unitsSold: 0,
+                      totalRevenue: 0,
+                      productImage: designGraphic || currentProject?.coverArt || selectedTemplate.image,
+                      releaseDate: { day: 1, month: 1, year: 2026 },
+                      editionNumbering: isNumbered,
+                      flashSaleHoursLeft: isFlashSale ? 48 : undefined,
+                      targetRegion,
+                      vinylVariantColor: selectedTemplate.vinylVariantColor
+                    }}
+                    size="md"
+                  />
+                </div>
+
+                {/* Clean 4-metric economics strip */}
+                <div className="grid grid-cols-4 gap-2 pt-1 text-center">
+                  <div>
+                    <span className="block text-[10px] text-zinc-500">Cost</span>
+                    <span className="block text-[12px] font-medium tabular-nums text-white mt-0.5">
+                      ${selectedProdCost.toLocaleString()}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-zinc-500">Gross</span>
+                    <span className="block text-[12px] font-medium tabular-nums text-zinc-200 mt-0.5">
+                      ${selectedGrossRev.toLocaleString()}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-zinc-500">Margin</span>
+                    <span className="block text-[12px] font-medium tabular-nums text-emerald-400 mt-0.5">
+                      {selectedMarginPct}%
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-zinc-500">Lead time</span>
+                    <span className="block text-[12px] font-medium tabular-nums text-zinc-200 mt-0.5">
+                      {formatLeadTime(selectedLeadDays)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Format Presets */}
+              <div className="space-y-2">
+                <label className="block text-[12px] font-medium text-zinc-300">
+                  Format
+                </label>
+                <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
+                  {MERCH_STORE_TEMPLATES.map((tpl) => {
+                    const isActive = selectedTemplate.id === tpl.id;
+                    const tplLead = getLeadTimeDays(tpl.type, tpl.isBundle);
+                    return (
                       <button
                         key={tpl.id}
                         type="button"
@@ -725,48 +816,45 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                           setIsNumbered(tpl.isNumberedDefault || false);
                           setTargetRegion(tpl.isUkExclusivePreset ? 'UK' : 'Global');
                         }}
-                        className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
-                          selectedTemplate.id === tpl.id
-                            ? 'bg-amber-400 text-black border-amber-300 font-bold shadow-lg'
-                            : 'bg-neutral-900/80 hover:bg-neutral-900 border-white/10 text-white/80'
+                        className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between transition-colors ${
+                          isActive
+                            ? 'bg-white/[0.09] border-white/30 text-white'
+                            : 'bg-[#121216] hover:bg-[#17171c] border-white/[0.06] text-zinc-300'
                         }`}
                       >
                         <div className="min-w-0 pr-2">
-                          <div className="text-xs font-bold truncate">{tpl.name}</div>
-                          <div className="text-[10px] opacity-70 mt-0.5">{tpl.category} • Cost: ${tpl.baseCost}</div>
+                          <div className="text-[12.5px] font-medium truncate">{tpl.name}</div>
+                          <div className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
+                            Cost ${tpl.baseCost} · {formatLeadTime(tplLead)} lead
+                          </div>
                         </div>
-                        <span className="font-mono text-xs font-black shrink-0">${tpl.retailPrice}</span>
+                        <span className="text-[12.5px] font-medium tabular-nums text-zinc-100 shrink-0">
+                          ${tpl.retailPrice}
+                        </span>
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
+              </div>
 
-                {/* Merch Item Custom Name */}
+              {/* Name & Linked Release */}
+              <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase text-white/80">
-                    2. Merch Item Name
+                  <label className="block text-[12px] font-medium text-zinc-300">
+                    Product name
                   </label>
                   <input
                     type="text"
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
-                    placeholder={
-                      (() => {
-                        const selSong = (artist.songs || []).find(s => s.id === linkedProjectId);
-                        if (selSong) return `${selSong.title} — ${selectedTemplate.name}`;
-                        if (linkedProjectId) return `${linkedProjectId} — ${selectedTemplate.name}`;
-                        return selectedTemplate.name;
-                      })()
-                    }
-                    className="w-full bg-neutral-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-amber-400 focus:outline-none font-medium"
+                    placeholder={selectedTemplate.name}
+                    className="w-full bg-[#121216] border border-white/[0.09] rounded-xl px-3 py-2.5 text-[13px] text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
                   />
-                  <p className="text-[10px] text-white/50">Custom title or leave blank for default.</p>
                 </div>
 
-                {/* Link to Song / Album Project */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase text-white/80">
-                    3. Link to Music Project (Chart Attribution)
+                  <label className="block text-[12px] font-medium text-zinc-300">
+                    Link release (chart credit)
                   </label>
                   <select
                     value={linkedProjectId}
@@ -774,381 +862,323 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                       const newId = e.target.value;
                       setLinkedProjectId(newId);
                       const s = (artist.songs || []).find(song => song.id === newId);
-                      if (s) {
-                        setCustomName(`${s.title} — ${selectedTemplate.name}`);
-                      } else if (newId) {
-                        setCustomName(`${newId} — ${selectedTemplate.name}`);
-                      } else {
-                        setCustomName(selectedTemplate.name);
-                      }
+                      if (s) setCustomName(`${s.title} — ${selectedTemplate.name}`);
+                      else if (newId) setCustomName(`${newId} — ${selectedTemplate.name}`);
+                      else setCustomName(selectedTemplate.name);
                     }}
-                    className="w-full bg-neutral-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                    className="w-full bg-[#121216] border border-white/[0.09] rounded-xl px-3 py-2.5 text-[13px] text-white focus:border-white/30 focus:outline-none"
                   >
-                    <option value="">General Merch (No Direct Song Tied)</option>
-                    
+                    <option value="">General merch (unlinked)</option>
                     {uniqueAlbumProjects.filter(p => p.isAlbum).length > 0 && (
                       <optgroup label="Albums & Projects">
                         {uniqueAlbumProjects.filter(p => p.isAlbum).map(p => (
                           <option key={`proj-${p.title}`} value={p.title}>
-                            💿 [Album] {p.title}
+                            Album: {p.title}
                           </option>
                         ))}
                       </optgroup>
                     )}
-
-                    <optgroup label="Singles & Pre-Singles">
-                      {(artist.songs || []).map((s) => {
-                        const isPreSingle = s.projectTitle && s.wasSingle;
-                        const isAlbumTrack = s.projectTitle && !s.wasSingle;
-                        let tag = '🎵 [Single]';
-                        if (isPreSingle) tag = '✨ [Pre-Single]';
-                        else if (isAlbumTrack) tag = '🎶 [Track]';
-
-                        const context = s.projectTitle ? ` (from ${s.projectTitle})` : '';
-                        return (
-                          <option key={s.id} value={s.id}>
-                            {tag} {s.title}{context}
-                          </option>
-                        );
-                      })}
+                    <optgroup label="Singles & Tracks">
+                      {(artist.songs || []).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}{s.projectTitle ? ` (${s.projectTitle})` : ''}
+                        </option>
+                      ))}
                     </optgroup>
                   </select>
                 </div>
 
-                {/* Target Region for Chart Mechanics */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-zinc-300">Retail price</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={customRetailPrice}
+                      onChange={(e) => setCustomRetailPrice(Math.max(1, parseInt(e.target.value) || 1))}
+                      className="w-full bg-[#121216] border border-white/[0.09] rounded-xl px-3 py-2.5 text-white text-[13px] tabular-nums focus:border-white/30 focus:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-zinc-300">Batch size</label>
+                    <select
+                      value={initialStockOrder}
+                      onChange={(e) => setInitialStockOrder(parseInt(e.target.value))}
+                      className="w-full bg-[#121216] border border-white/[0.09] rounded-xl px-2.5 py-2.5 text-white text-[13px] tabular-nums focus:border-white/30 focus:outline-none"
+                    >
+                      {[100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 75000, 100000].map((qty) => (
+                        <option key={qty} value={qty}>
+                          {qty.toLocaleString()} units
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Target Market */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase text-white/80">
-                    4. Target Region & Chart Eligibility
-                  </label>
+                  <label className="block text-[12px] font-medium text-zinc-300">Target store</label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(['Global', 'USA', 'UK'] as const).map((r) => (
                       <button
                         key={r}
                         type="button"
                         onClick={() => setTargetRegion(r)}
-                        className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all border truncate ${
+                        className={`py-2 rounded-xl text-[12px] font-medium border transition-colors ${
                           targetRegion === r
-                            ? 'bg-amber-400 text-black border-amber-300 shadow'
-                            : 'bg-neutral-900 text-white/70 border-white/10 hover:border-white/30'
+                            ? 'bg-white text-black border-white'
+                            : 'bg-[#121216] text-zinc-400 border-white/[0.07] hover:text-white'
                         }`}
                       >
-                        {r === 'Global' && '🌍 Global'}
-                        {r === 'USA' && '🇺🇸 USA 100'}
-                        {r === 'UK' && '🇬🇧 UK OCC'}
+                        {r}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Scarcity Toggles */}
-                <div className="space-y-1.5 pt-2 border-t border-white/10">
-                  <label className="block text-[11px] font-bold uppercase text-white/80 mb-1">
-                    5. Scarcity & VIP Mechanics
-                  </label>
-                  <div className="space-y-1.5 text-xs">
-                    <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-neutral-900 border border-white/10 cursor-pointer">
+                {/* Edition options */}
+                <div className="space-y-2 pt-1">
+                  <label className="block text-[12px] font-medium text-zinc-300">Edition options</label>
+                  <div className="space-y-1.5 text-[12.5px] text-zinc-200">
+                    <label className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#121216] border border-white/[0.06] cursor-pointer">
+                      <span>48-hour flash drop window</span>
                       <input
                         type="checkbox"
                         checked={isFlashSale}
                         onChange={(e) => setIsFlashSale(e.target.checked)}
-                        className="rounded bg-neutral-950 border-white/20 text-amber-400 focus:ring-0"
+                        className="accent-white"
                       />
-                      <span>⚡ 48-Hour Midweek Flash Drop Timer</span>
                     </label>
-
-                    <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-neutral-900 border border-white/10 cursor-pointer">
+                    <label className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#121216] border border-white/[0.06] cursor-pointer">
+                      <span>Numbered collector edition</span>
                       <input
                         type="checkbox"
                         checked={isNumbered}
                         onChange={(e) => setIsNumbered(e.target.checked)}
-                        className="rounded bg-neutral-950 border-white/20 text-amber-400 focus:ring-0"
+                        className="accent-white"
                       />
-                      <span>🎖️ Numbered Collector Foil Stamping</span>
                     </label>
-
-                    <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-neutral-900 border border-white/10 cursor-pointer">
+                    <label className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#121216] border border-white/[0.06] cursor-pointer">
+                      <span>VIP Vault password gate</span>
                       <input
                         type="checkbox"
                         checked={isVipLockedItem}
                         onChange={(e) => setIsVipLockedItem(e.target.checked)}
-                        className="rounded bg-neutral-950 border-white/20 text-amber-400 focus:ring-0"
+                        className="accent-white"
                       />
-                      <span>🔒 VIP Fan Club Password Vault Locked</span>
                     </label>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleCreateProduct}
+                  disabled={isCreating || (artist.stats.money || 0) < selectedProdCost}
+                  className="w-full py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-medium text-[13px] transition-colors disabled:opacity-35"
+                >
+                  {isCreating
+                    ? 'Submitting press order…'
+                    : `Launch pre-order · $${selectedProdCost.toLocaleString()}`}
+                </button>
+                <p className="text-[11px] text-zinc-500 text-center">
+                  Units ship automatically after {formatLeadTime(selectedLeadDays)} in production.
+                </p>
               </div>
-
-              {/* Live Mockup Preview & Manufacturing Order */}
-              <div className="space-y-4">
-                
-                <div className="bg-neutral-900/60 border border-white/15 rounded-2xl p-4 space-y-4">
-                  <div className="flex justify-between items-center gap-2">
-                    <span className="text-[11px] font-mono font-bold text-amber-400 uppercase">Drop Preview</span>
-                    <button
-                      onClick={() => designInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
-                    >
-                      <Upload className="w-3 h-3" />
-                      <span>Custom Art</span>
-                    </button>
-                    <input
-                      type="file"
-                      ref={designInputRef}
-                      className="hidden"
-                      accept="image/*"
-                      onChange={(e) => handleImageUpload(e, 'design')}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-center p-3 bg-neutral-950 rounded-2xl border border-white/10">
-                    <MerchMockup
-                      item={{
-                        id: 'preview',
-                        name: customName || selectedTemplate.name,
-                        type: selectedTemplate.type,
-                        projectId: linkedProjectId || null,
-                        price: customRetailPrice,
-                        costPerUnit: selectedTemplate.baseCost,
-                        color: selectedTemplate.vinylVariantColor || selectedColor.hex,
-                        status: 'Active',
-                        stock: initialStockOrder,
-                        totalStockPurchased: initialStockOrder,
-                        unitsSold: 0,
-                        totalRevenue: 0,
-                        productImage: designGraphic || currentProject?.coverArt || selectedTemplate.image,
-                        releaseDate: { day: 1, month: 1, year: 2026 },
-                        editionNumbering: isNumbered,
-                        flashSaleHoursLeft: isFlashSale ? 48 : undefined,
-                        targetRegion,
-                        vinylVariantColor: selectedTemplate.vinylVariantColor
-                      }}
-                      size="md"
-                    />
-                  </div>
-
-                  {/* Pricing and Manufacturing Economics Calculator */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-white/80">Retail Price ($)</label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={customRetailPrice}
-                        onChange={(e) => setCustomRetailPrice(Math.max(1, parseInt(e.target.value) || 1))}
-                        className="w-full bg-neutral-950 border border-white/15 rounded-xl px-3 py-2 text-white text-xs font-mono font-bold focus:border-amber-400 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-white/80">Batch Units</label>
-                      <select
-                        value={initialStockOrder}
-                        onChange={(e) => setInitialStockOrder(parseInt(e.target.value))}
-                        className="w-full bg-neutral-950 border border-white/15 rounded-xl px-2.5 py-2 text-white text-xs font-mono font-bold focus:border-amber-400 focus:outline-none"
-                      >
-                        {[100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 75000, 100000].map((qty) => (
-                          <option key={qty} value={qty}>
-                            {qty >= 1000 ? `${qty.toLocaleString()} (${qty / 1000}k)` : `${qty} Units`}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Financial Overview Card */}
-                  <div className="p-3 rounded-2xl bg-neutral-950 border border-white/10 grid grid-cols-3 gap-2 text-center">
-                    <div>
-                      <span className="text-[9px] text-white/50 block">Prod. Cost</span>
-                      <span className="text-xs font-mono font-bold text-white">
-                        ${(initialStockOrder * selectedTemplate.baseCost).toLocaleString()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] text-white/50 block">Gross Rev</span>
-                      <span className="text-xs font-mono font-bold text-emerald-400">
-                        ${(initialStockOrder * customRetailPrice).toLocaleString()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] text-white/50 block">Margin</span>
-                      <span className="text-xs font-mono font-bold text-amber-400">
-                        {Math.round(((customRetailPrice - selectedTemplate.baseCost) / customRetailPrice) * 100)}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Launch Button */}
-                  <button
-                    type="button"
-                    onClick={handleCreateProduct}
-                    disabled={isCreating || (artist.stats.money || 0) < (initialStockOrder * selectedTemplate.baseCost)}
-                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-black uppercase tracking-wider text-xs shadow-xl shadow-amber-400/20 flex items-center justify-center gap-2 transition-all disabled:opacity-40"
-                  >
-                    {isCreating ? (
-                      <span>Manufacturing Drop...</span>
-                    ) : (
-                      <>
-                        <Package className="w-4 h-4" />
-                        <span>Launch Drop (${(initialStockOrder * selectedTemplate.baseCost).toLocaleString()})</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ======================= 📊 TAB 3: INVENTORY & SUPPLY CHAIN ======================= */}
-        {activeTab === 'Inventory' && (
-          <div className="px-3.5 py-5 space-y-5 pb-16">
-            <div className="flex flex-col items-stretch gap-3 border-b border-white/10 pb-4">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-amber-400 text-[10px] font-mono font-bold uppercase tracking-widest mb-1">
-                  <Package className="w-3 h-3" />
-                  <span>SUPPLY CHAIN & FULFILLMENT</span>
-                </div>
-                <h2 className="text-xl font-black tracking-tight text-white">
-                  Inventory & Logistics Archive
+          {/* ======================= INVENTORY & FULFILLMENT ======================= */}
+          {activeTab === 'Inventory' && (
+            <div className="px-4 py-5 space-y-5 pb-16">
+              <div className="space-y-1">
+                <h2 className="text-[18px] font-semibold tracking-tight text-white">
+                  Inventory &amp; Fulfillment
                 </h2>
-                <p className="text-[11px] text-white/60 mt-1">
-                  Manage active SKUs, restock sold-out editions, and review geographic sales breakdown.
+                <p className="text-[12px] text-zinc-400">
+                  Track manufacturing queues, queued pre-orders, and shipped chart-eligible sales.
                 </p>
               </div>
 
-              <div className="flex items-center justify-between bg-neutral-900 p-3.5 rounded-2xl border border-white/10">
-                <span className="text-[10px] text-white/50 uppercase font-mono">Total Store Revenue</span>
-                <span className="text-lg font-mono font-black text-emerald-400">
-                  ${(artist.merch || []).reduce((sum, item) => sum + (item.totalRevenue || 0), 0).toLocaleString()}
-                </span>
+              {/* Clean summary strip */}
+              <div className="grid grid-cols-3 gap-2 p-3.5 rounded-2xl bg-[#121216] border border-white/[0.07]">
+                <div>
+                  <span className="block text-[10.5px] text-zinc-500">Revenue</span>
+                  <span className="block text-[14px] font-semibold tabular-nums text-white mt-0.5">
+                    ${totalRevenue.toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10.5px] text-zinc-500">Pre-ordered</span>
+                  <span className="block text-[14px] font-semibold tabular-nums text-zinc-200 mt-0.5">
+                    {totalPending.toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10.5px] text-zinc-500">Shipped</span>
+                  <span className="block text-[14px] font-semibold tabular-nums text-emerald-400 mt-0.5">
+                    {totalShipped.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {/* SKU list */}
+              <div className="space-y-3">
+                {(artist.merch || []).length === 0 ? (
+                  <div className="text-center py-14 px-5 bg-[#121216] rounded-2xl border border-dashed border-white/[0.1] space-y-3">
+                    <Package className="w-8 h-8 text-zinc-600 mx-auto" />
+                    <p className="text-[12.5px] text-zinc-400">No custom drops launched yet.</p>
+                    <button
+                      onClick={() => setActiveTab('Studio')}
+                      className="px-4 py-1.5 rounded-full bg-white text-black font-medium text-[12px]"
+                    >
+                      Open Studio
+                    </button>
+                  </div>
+                ) : (
+                  (artist.merch || []).map((item) => {
+                    const leadBase = item.leadTimeDays || getLeadTimeDays(item.type, item.isBundle);
+                    const daysLeft = item.manufacturingDaysLeft || 0;
+                    const isManufacturing = daysLeft > 0;
+                    const progressPct = isManufacturing
+                      ? Math.max(8, Math.min(98, Math.round(((leadBase - daysLeft) / Math.max(1, leadBase)) * 100)))
+                      : 100;
+                    const shipped = item.shippedUnits ?? item.unitsSold ?? 0;
+                    const pending = item.pendingUnits || 0;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="bg-[#121216] border border-white/[0.07] rounded-2xl p-4 space-y-3.5"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-14 h-14 shrink-0 rounded-xl overflow-hidden bg-zinc-950 border border-white/[0.05] flex items-center justify-center">
+                            <MerchMockup item={item} size="sm" className="!w-full !h-full !p-1" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="text-[11px] text-zinc-500">
+                              {item.type} · {item.targetRegion || 'Global'} · ${item.price.toFixed(2)}
+                            </p>
+                            <h4 className="text-[13px] font-medium text-white line-clamp-1">
+                              {item.name}
+                            </h4>
+                            <p className="text-[11px] flex items-center gap-1.5 pt-0.5 text-zinc-300">
+                              {isManufacturing ? (
+                                <>
+                                  <Clock className="w-3 h-3 text-zinc-400 shrink-0" />
+                                  <span>In production · {daysLeft}d until ship</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="w-3 h-3 text-emerald-400 shrink-0" />
+                                  <span className="text-emerald-400">Shipping active</span>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        {isManufacturing && (
+                          <div className="w-full h-1 rounded-full bg-white/[0.07] overflow-hidden">
+                            <div
+                              className="h-full bg-white rounded-full transition-all duration-500"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-4 gap-2 text-center border-y border-white/[0.06] py-2.5">
+                          <div>
+                            <span className="block text-[10px] text-zinc-500">Left</span>
+                            <span className={`block text-[12.5px] font-medium tabular-nums mt-0.5 ${item.stock < 50 ? 'text-rose-400' : 'text-white'}`}>
+                              {item.stock.toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-zinc-500">Pre-order</span>
+                            <span className="block text-[12.5px] font-medium tabular-nums text-zinc-200 mt-0.5">
+                              {pending.toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-zinc-500">Shipped</span>
+                            <span className="block text-[12.5px] font-medium tabular-nums text-emerald-400 mt-0.5">
+                              {shipped.toLocaleString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-zinc-500">Rev</span>
+                            <span className="block text-[12.5px] font-medium tabular-nums text-white mt-0.5">
+                              ${(item.totalRevenue || 0).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        {(item.usaUnitsSold || 0) + (item.ukUnitsSold || 0) > 0 && (
+                          <p className="text-[11px] text-zinc-500 tabular-nums">
+                            Shipped split · US {(item.usaUnitsSold || 0).toLocaleString()} · UK {(item.ukUnitsSold || 0).toLocaleString()}
+                          </p>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] text-zinc-500 block">
+                            Restock batch ({formatLeadTime(leadBase)} lead)
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[250, 500, 1000, 5000, 10000, 25000, 50000].map((qty) => (
+                              <button
+                                key={qty}
+                                onClick={() => handleRestock(item.id, qty)}
+                                disabled={(artist.stats.money || 0) < (qty * item.costPerUnit)}
+                                className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white hover:text-black text-zinc-200 text-[11px] font-medium tabular-nums transition-colors disabled:opacity-25"
+                              >
+                                +{qty >= 1000 ? `${qty / 1000}k` : qty}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
+          )}
 
-            {/* Inventory Table List */}
-            <div className="space-y-3.5">
-              {(artist.merch || []).length === 0 ? (
-                <div className="text-center py-14 px-4 bg-neutral-900/40 rounded-3xl border border-dashed border-white/15 space-y-3">
-                  <Package className="w-10 h-10 text-white/20 mx-auto" />
-                  <p className="text-xs text-white/60">No custom merchandise items have been created yet.</p>
-                  <button
-                    onClick={() => setActiveTab('Studio')}
-                    className="px-4 py-2 rounded-xl bg-amber-400 text-black font-bold text-xs uppercase"
-                  >
-                    Open Creator Studio
-                  </button>
-                </div>
-              ) : (
-                (artist.merch || []).map((item) => (
-                  <div
-                    key={item.id}
-                    className="bg-neutral-900 border border-white/10 rounded-2xl p-4 flex flex-col gap-3.5"
-                  >
-                    <div className="flex items-center gap-3 w-full">
-                      <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-neutral-950 border border-white/10 flex items-center justify-center">
-                        <MerchMockup item={item} size="sm" className="!w-full !h-full !p-1.5" />
-                      </div>
-                      <div className="space-y-0.5 min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-mono font-bold text-amber-400">{item.type}</span>
-                          {item.targetRegion && (
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-white/70">
-                              {item.targetRegion}
-                            </span>
-                          )}
-                        </div>
-                        <h4 className="text-sm font-bold text-white line-clamp-1">{item.name}</h4>
-                        <span className="text-[11px] text-white/50 font-mono">${item.price.toFixed(2)} retail</span>
-                      </div>
-                    </div>
+        </div>
 
-                    {/* Stats Metrics */}
-                    <div className="grid grid-cols-2 gap-3 text-center w-full border-y border-white/10 py-3">
-                      <div>
-                        <span className="text-[9px] text-white/40 block uppercase">Stock Left</span>
-                        <span className={`text-sm font-mono font-black ${item.stock < 50 ? 'text-red-400 animate-pulse' : 'text-white'}`}>
-                          {item.stock.toLocaleString()}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-white/40 block uppercase">Units Sold</span>
-                        <span className="text-sm font-mono font-black text-emerald-400">
-                          {item.unitsSold.toLocaleString()}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-white/40 block uppercase">US Pure Sales</span>
-                        <span className="text-sm font-mono font-black text-blue-400">
-                          {(item.usaUnitsSold || 0).toLocaleString()}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-white/40 block uppercase">Total Revenue</span>
-                        <span className="text-sm font-mono font-black text-white">
-                          ${(item.totalRevenue || 0).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
+        {/* SLIDE-OUT CART DRAWER */}
+        <CartDrawer
+          isOpen={isCartOpen}
+          onClose={() => setIsCartOpen(false)}
+          cart={cart}
+          onUpdateQuantity={handleUpdateQuantity}
+          onRemoveItem={handleRemoveCartItem}
+          onClearCart={handleClearCart}
+          artist={artist}
+          onUpdateArtist={onUpdateArtist}
+          addNotification={addNotification}
+        />
 
-                    {/* Restock Actions */}
-                    <div className="flex flex-col gap-1.5 w-full">
-                      <span className="text-[10px] text-white/40 uppercase font-mono">Restock Units:</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {[250, 500, 1000, 5000, 10000, 25000, 50000, 75000, 100000].map((qty) => (
-                          <button
-                            key={qty}
-                            onClick={() => handleRestock(item.id, qty)}
-                            disabled={(artist.stats.money || 0) < (qty * item.costPerUnit)}
-                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-400 hover:text-black text-white text-[11px] font-mono font-bold transition-colors disabled:opacity-30"
-                          >
-                            +{qty >= 1000 ? `${qty / 1000}k` : qty}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
+        {/* PRODUCT DETAIL MODAL */}
+        <ProductDetailModal
+          item={selectedProduct}
+          onClose={() => setSelectedProduct(null)}
+          onAddToCart={handleAddToCart}
+          artist={artist}
+          addNotification={addNotification}
+        />
 
-      </div>
-
-      {/* 🛍️ STICKY SLIDE-OUT CART DRAWER */}
-      <CartDrawer
-        isOpen={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
-        cart={cart}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveCartItem}
-        onClearCart={handleClearCart}
-        artist={artist}
-        onUpdateArtist={onUpdateArtist}
-        addNotification={addNotification}
-      />
-
-      {/* 🔍 PRODUCT DETAIL MODAL (PDP) */}
-      <ProductDetailModal
-        item={selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-        onAddToCart={handleAddToCart}
-        artist={artist}
-        addNotification={addNotification}
-      />
-
-      {/* 🔑 VIP VAULT MODAL */}
-      <VipVaultModal
-        isOpen={isVipModalOpen}
-        onClose={() => setIsVipModalOpen(false)}
-        onUnlock={() => {
-          setIsVipUnlocked(true);
-          setSelectedCategory('Limited Drops');
-        }}
-        artist={artist}
-        addNotification={addNotification}
-      />
+        {/* VIP VAULT MODAL */}
+        <VipVaultModal
+          isOpen={isVipModalOpen}
+          onClose={() => setIsVipModalOpen(false)}
+          onUnlock={() => {
+            setIsVipUnlocked(true);
+            setSelectedCategory('Limited');
+          }}
+          artist={artist}
+          addNotification={addNotification}
+        />
 
       </div>
     </div>

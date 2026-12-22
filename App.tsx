@@ -4341,26 +4341,40 @@ const App: React.FC = () => {
       const nextNeg = Math.min(100, currentNeg + (Math.random() < 0.1 ? 1 : 0));
       const nextPos = Math.max(0, currentPos - (nextBurn > 45 ? (nextBurn - 45) * 0.2 : 0));
 
-      const spinsMap: Record<RadioRotation, number> = { 
-        'Power': Math.floor(45 + Math.random() * 15), 
-        'Heavy': Math.floor(25 + Math.random() * 10), 
-        'Medium': Math.floor(15 + Math.random() * 10), 
-        'Light': Math.floor(5 + Math.random() * 5), 
-        'Recurrent': Math.floor(2 + Math.random() * 3) 
+      // Format-specific radio climb speeds (weeks to reach peak rotation, just like real life)
+      const stationFormat = String(station.format || 'CHR/Pop');
+      const daysToPeak =
+        stationFormat === 'Country' ? 49 :
+        stationFormat === 'AC' || stationFormat === 'Hot AC' ? 40 :
+        stationFormat === 'Urban' || stationFormat === 'Rhythmic' ? 32 :
+        stationFormat === 'Alternative' ? 30 :
+        24; // CHR/Pop climbs fastest (~3.5 weeks)
+
+      const hasMajorLabel = Boolean(artist.contract?.labelName && artist.contract.labelName !== 'Independent');
+      const labelClimbMult = hasMajorLabel ? 1.0 : 0.68;
+
+      const spinsMap: Record<RadioRotation, number> = {
+        'Power': Math.floor(42 + Math.random() * 14),
+        'Heavy': Math.floor(24 + Math.random() * 9),
+        'Medium': Math.floor(13 + Math.random() * 8),
+        'Light': Math.floor(4 + Math.random() * 4),
+        'Recurrent': Math.floor(2 + Math.random() * 3)
       };
-      
-      // Song grows over time on radio, takes 14 days to reach full potential
-      const growthFactor = (isCampaignActive || isPremiereActive || isCorporateActive) ? 1.0 : Math.min(1, (air.consecutiveDays + 1) / 14);
-      let spinsToday = Math.floor((spinsMap[effectiveRotation] || 5) * growthFactor);
-      
-      // Impact campaign or Exclusive gives a huge 2.0x boost to daily spins!
+
+      // Songs ramp slowly over weeks instead of jumping straight to #1 on day 1
+      const rawRamp = Math.min(1, (air.consecutiveDays + 1) / daysToPeak);
+      const campaignRampBoost = (isCampaignActive || isPremiereActive || isCorporateActive) ? 0.35 : 0;
+      const growthFactor = Math.min(1, (rawRamp + campaignRampBoost) * labelClimbMult);
+      let spinsToday = Math.max(1, Math.floor((spinsMap[effectiveRotation] || 4) * growthFactor));
+
+      // Paid campaigns accelerate growth moderately instead of instant max peak
       if (isCampaignActive || isPremiereActive) {
-        spinsToday = Math.floor(spinsToday * 2.0);
+        spinsToday = Math.floor(spinsToday * 1.45);
       }
 
-      // Corporate Syndication Multiplier (e.g. 2.5x for On The Verge, 1.8x for Pick of the Week)
+      // Corporate Syndication Multiplier (capped realistically)
       if (isCorporateActive && activeCorporateDeal) {
-        spinsToday = Math.floor(spinsToday * activeCorporateDeal.spinsBoostMultiplier);
+        spinsToday = Math.floor(spinsToday * Math.min(1.9, activeCorporateDeal.spinsBoostMultiplier));
       }
 
       // Reaching #1 on an Apple Music City chart unlocks local radio stations (+30% spins boost)
@@ -4516,48 +4530,53 @@ const App: React.FC = () => {
     });
 
     const updatedMerch = (artist.merch || []).map(item => {
-      if (item.status === 'Archived' || item.stock <= 0) return item;
-      
-      // Calculate days since release
-      const releaseDay = toRealCalendarDays(item.releaseDate);
-      const currentDay = toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay });
-      const daysSinceRelease = Math.max(0, currentDay - releaseDay);
-      
-      // Hype decay factor: starts at 1.0, decays over time. 
-      // High initial hype for the first 7 days, then drops.
-      let hypeDecay = 1.0;
-      if (daysSinceRelease === 0) hypeDecay = 2.5;
-      else if (daysSinceRelease <= 3) hypeDecay = 1.5;
-      else if (daysSinceRelease <= 7) hypeDecay = 1.0;
-      else {
-        hypeDecay = Math.max(0.02, Math.pow(0.94, daysSinceRelease - 7));
+      if (item.status === 'Archived') return item;
+
+      const prevMfgDays = Math.max(0, Number(item.manufacturingDaysLeft) || 0);
+      const nextMfgDays = prevMfgDays > 0 ? prevMfgDays - 1 : 0;
+      const justFinishedManufacturing = prevMfgDays > 0 && nextMfgDays === 0;
+
+      let units = 0;
+      let remainingStock = item.stock;
+      if (item.stock > 0) {
+        const releaseDay = toRealCalendarDays(item.releaseDate);
+        const currentDay = toRealCalendarDays({ year: artist.currentYear, month: artist.currentMonth, day: artist.currentDay });
+        const daysSinceRelease = Math.max(0, currentDay - releaseDay);
+
+        // Realistic hype decay curve (no instant sell-out on massive vinyl/box set drops)
+        let hypeDecay = 1.0;
+        if (daysSinceRelease === 0) hypeDecay = 1.6;
+        else if (daysSinceRelease <= 3) hypeDecay = 1.25;
+        else if (daysSinceRelease <= 7) hypeDecay = 0.95;
+        else hypeDecay = Math.max(0.02, Math.pow(0.94, daysSinceRelease - 7));
+
+        const priceFactor = Math.max(0.1, 1 - (item.price / 260));
+        const isPhysicalPressing = item.type === 'Vinyl' || item.type === 'CD' || item.type === 'Cassingle' || Boolean(item.isBundle);
+        const baseConversion = isPhysicalPressing
+          ? (0.000014 + Math.random() * 0.000038)
+          : (0.000022 + Math.random() * 0.000055);
+        const conversionRate = baseConversion * priceFactor * hypeDecay;
+
+        const artistHype = (artist.stats.followers * 0.4) + (artist.stats.monthlyListeners * 0.6);
+        units = Math.floor(artistHype * conversionRate);
+
+        let merchMultiplier = 1.0;
+        (artist.activeBoosts || []).forEach(boost => {
+          if (boost.type === 'Merch') merchMultiplier *= boost.multiplier;
+        });
+        units = Math.floor(units * merchMultiplier);
+
+        if (item.unitsSold > 5000) units = Math.floor(units * 1.15);
+
+        // Cap daily sell-through for realism so drops don't vanish in 1 day unless hype is huge
+        const dailyCap = Math.max(40, Math.floor((item.totalStockPurchased || item.stock) * (daysSinceRelease === 0 ? 0.22 : 0.14)));
+        units = Math.min(units, dailyCap, item.stock);
+        remainingStock = item.stock - units;
       }
-      
-      const priceFactor = Math.max(0.1, 1 - (item.price / 250)); 
-      const baseConversion = (0.00003 + Math.random() * 0.00009); 
-      const conversionRate = baseConversion * priceFactor * hypeDecay;
-      
-      const artistHype = (artist.stats.followers * 0.4) + (artist.stats.monthlyListeners * 0.6);
-      let units = Math.floor(artistHype * conversionRate);
-      
-      // Apply Merch boosts
-      let merchMultiplier = 1.0;
-      (artist.activeBoosts || []).forEach(boost => {
-        if (boost.type === 'Merch') {
-          merchMultiplier *= boost.multiplier;
-        }
-      });
-      units = Math.floor(units * merchMultiplier);
-      
-      // Boost sales if it's a "Best Seller" (already sold a lot)
-      if (item.unitsSold > 5000) units = Math.floor(units * 1.2);
-      
-      units = Math.min(units, item.stock); 
-      const remainingStock = item.stock - units;
 
       if (units > 0 && remainingStock === 0) {
         addNotification('Merch Sold Out', `"${item.name}" has completely sold out!`, 'System');
-        
+
         const pbLikes = Math.floor(artist.stats.followers / 30 + 10000);
         const merchDataUrl = `merch-data:${encodeURIComponent(JSON.stringify({
           name: item.name,
@@ -4570,7 +4589,6 @@ const App: React.FC = () => {
           projectName: item.name
         }))}`;
 
-        // Pop Base Fan Hype Tweet (with artist profile pic and merch mockup pic)
         soldOutTweets.push({
            id: `popbase-soldout-${item.id}-${totalDaysElapsed}`,
            authorHandle: 'PopBase',
@@ -4587,52 +4605,96 @@ const App: React.FC = () => {
         });
       }
 
-      // Geographic breakdown: Strict separation between USA and UK
+      // Geographic breakdown weighted by artist home market & regional popularity
       let usaMerchUnits = 0;
       let ukMerchUnits = 0;
       if (item.targetRegion === 'USA') {
         usaMerchUnits = units;
-        ukMerchUnits = 0;
       } else if (item.targetRegion === 'UK') {
-        usaMerchUnits = 0;
         ukMerchUnits = units;
       } else {
-        // Global store: ~38% US market, ~16% UK market, rest of world ~46%
-        // Country music artists sell predominantly to the US market (~80%)
         const isCountryArtist = artist.mainGenre === Genre.COUNTRY || (artist as any).genre === Genre.COUNTRY;
-        const usShare = isCountryArtist ? 0.80 : (0.35 + Math.random() * 0.08);
-        const ukShare = isCountryArtist ? 0.04 : (0.14 + Math.random() * 0.04);
+        const homeCountry = normalizeCountryName(artist.originCountry || (artist as any).country || 'USA');
+        const usPop = Number((artist.countryPopularity?.['USA'] || artist.countryPopularity?.['US'])?.popularity ?? 30);
+        const ukPop = Number((artist.countryPopularity?.['UK'] || artist.countryPopularity?.['GB'])?.popularity ?? 20);
+        let usShare = isCountryArtist ? 0.78 : (homeCountry === 'USA' ? 0.56 : 0.22 + (usPop / 100) * 0.26);
+        let ukShare = isCountryArtist ? 0.04 : (homeCountry === 'UK' ? 0.52 : 0.08 + (ukPop / 100) * 0.20);
+        const totalShare = usShare + ukShare;
+        if (totalShare > 0.92) {
+          usShare = (usShare / totalShare) * 0.92;
+          ukShare = (ukShare / totalShare) * 0.92;
+        }
         usaMerchUnits = Math.floor(units * usShare);
         ukMerchUnits = Math.floor(units * ukShare);
       }
 
-      if (units > 0 && item.projectId) { 
-        merchSalesByProject[item.projectId] = (merchSalesByProject[item.projectId] || 0) + units; 
-        merchUsaSalesByProject[item.projectId] = (merchUsaSalesByProject[item.projectId] || 0) + usaMerchUnits;
-        merchUkSalesByProject[item.projectId] = (merchUkSalesByProject[item.projectId] || 0) + ukMerchUnits;
+      // Physical Vinyl / Box Set / CD Lead-Time Rule:
+      // Orders placed during manufacturing queue as pre-orders and ONLY count toward charts on the week they ship!
+      let nextPending = Number(item.pendingUnits) || 0;
+      let nextPendingUsa = Number(item.pendingUsaUnits) || 0;
+      let nextPendingUk = Number(item.pendingUkUnits) || 0;
+      let nextShipped = Number(item.shippedUnits) || 0;
 
-        // Physical single sales (Vinyls & CDs specifically count for the 1 single track)
+      let chartCountedUnits = 0;
+      let chartCountedUsa = 0;
+      let chartCountedUk = 0;
+
+      if (nextMfgDays > 0) {
+        nextPending += units;
+        nextPendingUsa += usaMerchUnits;
+        nextPendingUk += ukMerchUnits;
+      } else if (justFinishedManufacturing) {
+        chartCountedUnits = nextPending + units;
+        chartCountedUsa = nextPendingUsa + usaMerchUnits;
+        chartCountedUk = nextPendingUk + ukMerchUnits;
+        nextShipped += chartCountedUnits;
+        nextPending = 0;
+        nextPendingUsa = 0;
+        nextPendingUk = 0;
+        if (chartCountedUnits > 0) {
+          addNotification(
+            'Orders Shipped!',
+            `${chartCountedUnits.toLocaleString()} pre-ordered units of "${item.name}" shipped today and now count toward this chart week.`,
+            'Chart'
+          );
+        }
+      } else {
+        chartCountedUnits = units;
+        chartCountedUsa = usaMerchUnits;
+        chartCountedUk = ukMerchUnits;
+        nextShipped += units;
+      }
+
+      if (chartCountedUnits > 0 && item.projectId) {
+        merchSalesByProject[item.projectId] = (merchSalesByProject[item.projectId] || 0) + chartCountedUnits;
+        merchUsaSalesByProject[item.projectId] = (merchUsaSalesByProject[item.projectId] || 0) + chartCountedUsa;
+        merchUkSalesByProject[item.projectId] = (merchUkSalesByProject[item.projectId] || 0) + chartCountedUk;
+
         const isPhysicalSingle = item.type === 'Vinyl' || item.type === 'CD' || item.type === 'Cassingle';
         if (isPhysicalSingle) {
           const prevSingle = merchSinglePhysicalSalesBySong[item.projectId] || { total: 0, usa: 0, uk: 0 };
           merchSinglePhysicalSalesBySong[item.projectId] = {
-            total: prevSingle.total + units,
-            usa: prevSingle.usa + usaMerchUnits,
-            uk: prevSingle.uk + ukMerchUnits
+            total: prevSingle.total + chartCountedUnits,
+            usa: prevSingle.usa + chartCountedUsa,
+            uk: prevSingle.uk + chartCountedUk
           };
         }
       }
-      
-      // Apply Brand Deal Merch Price Multiplier
+
       const revenue = units * (item.price * merchPriceMultiplier);
       dailyMerchRevenue += revenue;
-      return { 
-        ...item, 
-        stock: remainingStock, 
-        unitsSold: item.unitsSold + units, 
+      return {
+        ...item,
+        stock: remainingStock,
+        unitsSold: item.unitsSold + units,
         usaUnitsSold: (item.usaUnitsSold || 0) + usaMerchUnits,
         ukUnitsSold: (item.ukUnitsSold || 0) + ukMerchUnits,
-        totalRevenue: item.totalRevenue + revenue 
+        totalRevenue: item.totalRevenue + revenue,
+        manufacturingDaysLeft: nextMfgDays,
+        pendingUnits: nextPending,
+        pendingUsaUnits: nextPendingUsa,
+        pendingUkUnits: nextPendingUk,
+        shippedUnits: nextShipped,
       };
     });
 
@@ -9293,7 +9355,13 @@ const App: React.FC = () => {
       const ytGain = song.dailyYoutubeMusicStreamGains?.[song.dailyYoutubeMusicStreamGains.length - 1] || 0;
       const scGain = song.dailySoundCloudStreamGains?.[song.dailySoundCloudStreamGains.length - 1] || 0;
 
-      let songGross = (spGain * 0.0035) + (apGain * 0.007) + (amGain * 0.004) + (ytGain * 0.002) + (scGain * 0.003);
+      // Realistic 2024–2026 per-stream gross rates before platform/publishing/distributor/label/manager cuts
+      let songGross =
+        (spGain * 0.0030) +
+        (apGain * 0.0068) +
+        (amGain * 0.0038) +
+        (ytGain * 0.0014) +
+        (scGain * 0.0025);
 
       // Fractional investor cut (e.g., 15% dividend to institutional investors)
       if (song.investorSharePercentage && song.investorSharePercentage > 0) {
@@ -9314,14 +9382,15 @@ const App: React.FC = () => {
         : (song.masterOwnership !== undefined ? song.masterOwnership : (isMasterFullyOwned || song.isMasterOwned ? 1.0 : (artist.contract?.masterOwnership ? artist.contract.masterOwnership / 100 : 0)));
 
       if (isMasterFullyOwned || song.isMasterOwned || playerMasterShare >= 1.0) {
-        totalOwnedStreamingRev += songGross; // 100% direct artist payout of player's share
+        // Independent / master-owning artists still pay distributor (~15%) and publishing/admin cuts
+        totalOwnedStreamingRev += songGross * 0.85;
       } else if (playerMasterShare > 0) {
         const ownedPortion = songGross * playerMasterShare;
         const unownedPortion = songGross * (1 - playerMasterShare);
-        totalOwnedStreamingRev += ownedPortion;
-        totalUnownedStreamingRev += (unownedPortion * royaltyRate);
+        totalOwnedStreamingRev += ownedPortion * 0.85;
+        totalUnownedStreamingRev += unownedPortion * royaltyRate;
       } else {
-        totalUnownedStreamingRev += (songGross * royaltyRate); // Label takes their cut
+        totalUnownedStreamingRev += songGross * royaltyRate; // Label takes their major cut
       }
     });
 
@@ -9344,7 +9413,8 @@ const App: React.FC = () => {
       }
     }
 
-    const streamingRevenue = Math.floor(totalOwnedStreamingRev + netUnownedStreamingPaid);
+    // Standard 15% artist manager commission deducted from net streaming payout
+    const streamingRevenue = Math.floor((totalOwnedStreamingRev + netUnownedStreamingPaid) * 0.85);
 
     // 360-Deal Deductions (Merch, Touring, Brand Deals)
     let effectiveMerchRevenue = dailyMerchRevenue;
@@ -11994,53 +12064,8 @@ const App: React.FC = () => {
         }
       }
 
-      // 2. First-Day Streaming & Digital Sales (Triggered on day 1 of release)
+      // 2. First-Day Digital Sales (redundant global-streams-only Chart Data tweet removed)
       if (daysSinceRelease === 1) {
-        // Spotify Global Chart Debut
-        const spotifyTweetId = `cd-spotify-day1-${song.id}`;
-        if (!updatedTweets.some(t => t.id === spotifyTweetId) && !(artist.tweets || []).some(t => t.id === spotifyTweetId) && !(newAchievedMilestones || []).includes(spotifyTweetId)) {
-          newAchievedMilestones.push(spotifyTweetId);
-          const firstDayStreams = (song.dailyStreamGains && song.dailyStreamGains.length > 0) ? song.dailyStreamGains[0] : (song.streams || 500000);
-          const streamsMillions = (firstDayStreams / 1000000).toFixed(2);
-          const likes = Math.floor(firstDayStreams / 1000 + 4000);
-
-          const isBiggestStreamingDebut = !processedSongs.some(s => {
-            if (s.id === song.id) return false;
-            const sMemberId = s.memberId || getMemberIdForSong(s.title);
-            const sMember = (artist.groupMembers || []).find(m => m.id === sMemberId || (s.artistName && m.name.toLowerCase() === s.artistName.toLowerCase()));
-            const isTargetSolo = Boolean(resolvedMemberId || songMember);
-            if (isTargetSolo) {
-              const targetMemberId = resolvedMemberId || songMember?.id;
-              const targetMemberName = songMember?.name || artistName;
-              const matchesThisMember = (sMember && sMember.id === targetMemberId) || s.memberId === targetMemberId || (s.artistName && s.artistName.toLowerCase() === targetMemberName.toLowerCase());
-              if (!matchesThisMember) return false;
-            } else {
-              const isSongSolo = Boolean(sMemberId || (s.artistName && s.artistName.toLowerCase() !== artist.name.toLowerCase()));
-              if (isSongSolo) return false;
-            }
-            return ((s.dailyStreamGains && s.dailyStreamGains[0]) || s.firstDayStreams || 0) > firstDayStreams;
-          });
-          const debutText = isBiggestStreamingDebut 
-            ? `"${song.title}" by ${artistName} debuts with ${streamsMillions} million streams on the global Spotify chart. It marks their biggest streaming debut of all time.`
-            : `"${song.title}" by ${artistName} debuts with ${streamsMillions} million streams on the global Spotify chart.`;
-
-          updatedTweets.unshift({
-            id: spotifyTweetId,
-            authorHandle: 'chartdata',
-            authorName: 'chart data',
-            authorAvatar: CHART_DATA_AVATAR,
-            content: debutText,
-            timestamp: 'Just now',
-            likes,
-            retweets: Math.floor(likes / 6),
-            replies: Math.floor(likes / 25),
-            views: likes * 24,
-            isVerified: true,
-            media: song.originalCoverArt || song.coverArt || songAvatar,
-            headerMedia: songAvatar,
-            memberId: resolvedMemberId
-          });
-        }
 
         // iTunes Worldwide Chart #1
         const itunesTweetId = `cd-itunes-no1-${song.id}`;
@@ -12692,7 +12717,7 @@ const App: React.FC = () => {
       if (m.status === 'Left') {
         const stanGain = Math.floor((Math.random() * 25 + 8) * stanFactor * soloActivityFactor * viralBonus);
         const followerGain = Math.floor(stanGain * (0.9 + Math.random() * 0.3));
-        const soloDailyEarnings = Math.floor(memberSoloDailyStreams * 0.0035 + memberSoloDailySales * 7);
+        const soloDailyEarnings = Math.floor(memberSoloDailyStreams * 0.0022 + memberSoloDailySales * 5);
         return {
           ...m,
           soloStansCount: (m.soloStansCount || 0) + stanGain,
@@ -12729,8 +12754,8 @@ const App: React.FC = () => {
         const stanGain = Math.floor((Math.random() * 90 + 30) * stanFactor * groupPerformanceFactor * soloActivityFactor * viralBonus);
         const followerGain = Math.floor(stanGain * (1.1 + (mIdx * 0.08 % 0.3) + Math.random() * 0.25));
         const activeCount = Math.max(1, artist.groupMembers?.filter(x => x.status === 'Active').length || 4);
-        const memberGroupDailyCut = Math.floor((dailyStreamsTotal * 0.003 + dailySalesTotal * 6) / activeCount);
-        const soloDailyEarnings = Math.floor(memberSoloDailyStreams * 0.0035 + memberSoloDailySales * 7);
+        const memberGroupDailyCut = Math.floor((dailyStreamsTotal * 0.0020 + dailySalesTotal * 4) / activeCount);
+        const soloDailyEarnings = Math.floor(memberSoloDailyStreams * 0.0022 + memberSoloDailySales * 5);
 
         return {
           ...m,

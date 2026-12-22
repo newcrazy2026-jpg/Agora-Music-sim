@@ -3,6 +3,7 @@ import { ArtistProfile, VmaNomination, VmaSubmission, ReleaseType, Genre, Song, 
 import { Icons, VMA_CATEGORIES, MONTHS, VMA_LOGO, POP_BASE_AVATAR } from '../constants';
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
+import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
 
 interface VMAsAppProps {
   artist: ArtistProfile;
@@ -181,6 +182,9 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
       let workStreams = 0;
       let workCover: string | null = null;
       let workTitle = sub.workId;
+      let workSongs: Song[] = [];
+      let isVideoCategory = false;
+      let videoViews = 0;
       let song = artist.songs.find(s => s.id === sub.workId);
       let video = artist.youtubeVideos?.find(v => v.id === sub.workId || v.songId === sub.workId);
       
@@ -191,12 +195,15 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
       const isAListDirector = video?.directorType === 'A-List';
 
       if (cat.type === 'Album') {
-        const songs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
-        workStreams = songs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
-        workCover = songs[0]?.coverArt;
+        workSongs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
+        workStreams = workSongs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0), 0);
+        workCover = workSongs[0]?.coverArt;
       } else {
+        if (song) workSongs = [song];
         if (cat.id === 'voty' || cat.id === 'direction_vma' || cat.id === 'editing_vma' || cat.id === 'visual_effects_vma' || cat.id === 'choreography_vma') {
-          workStreams = video?.views || 0;
+          isVideoCategory = true;
+          videoViews = video?.views || 0;
+          workStreams = videoViews;
         } else {
           workStreams = (song?.streams || 0) + (song?.appleMusicStreams || 0) + (song?.youtubeMusicStreams || 0);
         }
@@ -204,22 +211,24 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
         workTitle = video?.title || song?.title || sub.workId;
       }
 
-      // Stable seed for critical acclaim (Metacritic style)
-      const seedVal = (workTitle || sub.workId).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-      const acclaimScore = Math.floor((4.0 + (seedVal % 56) / 10) * 10.5); // 42 to 99 Metacritic rating
+      // Realistic VMA scoring: promo/video clout + streams + peak chart rank + fans + acclaim (hard flops blocked)
+      const metrics = computeAwardMetrics({
+        artist,
+        songs: workSongs,
+        workStreams,
+        workTitle,
+        isVideoCategory,
+        minStreams: cat.minStreams,
+        videoViews,
+        isAListDirector,
+      });
+      const finalChance = computeAwardNominationChance('vma', metrics, {
+        minStreams: cat.minStreams,
+        artistFollowers: artist.stats.followers || 0,
+        artistLoyalty: artist.stats.loyalty || 55,
+      });
 
-      // Fans voting strength
-      const loyaltyFactor = artist.stats.loyalty || 60;
-      const fanFactor = Math.min(1.0, (artist.stats.followers / 5000000)) * 0.3 + (loyaltyFactor / 100) * 0.7; // 0 to 1
-
-      // VMA Nomination chance: blend fanFactor, acclaimScore, and stream impact
-      const acclaimFactor = Math.max(0, (acclaimScore - 40) / 60); // 0 to 1
-      const streamFactor = Math.min(1.0, workStreams / (cat.minStreams * 4)); // 0 to 1
-      const baseChance = 0.05 + (fanFactor * 0.15) + (acclaimFactor * 0.15) + (streamFactor * 0.15);
-      const directorBoost = isAListDirector ? 0.35 : 0;
-      const finalChance = baseChance + directorBoost;
-
-      if (workStreams >= cat.minStreams && Math.random() < finalChance) {
+      if (!metrics.isFlop && finalChance > 0 && Math.random() < finalChance) {
         newNoms.push({
           id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
           year: activeVmaYear,

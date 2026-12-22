@@ -368,6 +368,12 @@ export interface MerchItem {
   backProductImage?: string | null;
   memberId?: string;
   memberCover?: boolean;
+  leadTimeDays?: number;
+  manufacturingDaysLeft?: number;
+  pendingUnits?: number;
+  pendingUsaUnits?: number;
+  pendingUkUnits?: number;
+  shippedUnits?: number;
 }
 
 export interface SnapshotData {

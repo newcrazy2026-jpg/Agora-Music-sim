@@ -4,6 +4,7 @@ import { ArtistProfile, AmaNomination, AmaSubmission, ReleaseType, Genre, Song, 
 import { Icons, AMA_CATEGORIES, MONTHS, AMA_LOGO, POP_BASE_AVATAR } from '../constants';
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, generateAwardWinsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
+import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
 
 interface AMAsAppProps {
   artist: ArtistProfile;
@@ -135,24 +136,35 @@ const AMAsApp: React.FC<AMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
       let workStreams = 0;
       let workCover: string | null = null;
       let workTitle = sub.workId;
+      let workSongs: Song[] = [];
       const song = (artist.songs || []).find(s => s.id === sub.workId);
 
       if (cat.type === 'Album') {
-        const songs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
-        workStreams = songs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.sales * 1500), 0);
-        workCover = songs[0]?.coverArt;
+        workSongs = (artist.songs || []).filter(s => s.projectTitle === sub.workId);
+        workStreams = workSongs.reduce((acc, s) => acc + s.streams + (s.appleMusicStreams || 0) + (s.sales * 1500), 0);
+        workCover = workSongs[0]?.coverArt;
       } else {
+        if (song) workSongs = [song];
         workStreams = (song?.streams || 0) + (song?.appleMusicStreams || 0) + ((song?.sales || 0) * 1500);
         workCover = song?.coverArt || null;
         workTitle = song?.title || sub.workId;
       }
 
-      // AMA metric: Commercial impact (Billboard/Luminate) + massive fan voting power
-      const commercialFactor = Math.min(1.0, workStreams / cat.minStreams);
-      const stanPower = ((artist.stats.loyalty || 60) / 100) * 0.5 + Math.min(1.0, artist.stats.followers / 5000000) * 0.5;
-      const winChance = 0.15 + (commercialFactor * 0.45) + (stanPower * 0.35);
+      // Realistic AMA scoring: streams + pure sales + peak chart rank + fan voting + promo (hard flops blocked)
+      const metrics = computeAwardMetrics({
+        artist,
+        songs: workSongs,
+        workStreams,
+        workTitle,
+        minStreams: cat.minStreams,
+      });
+      const nominationChance = computeAwardNominationChance('ama', metrics, {
+        minStreams: cat.minStreams,
+        artistFollowers: artist.stats.followers || 0,
+        artistLoyalty: artist.stats.loyalty || 55,
+      });
 
-      if (workStreams >= (cat.minStreams * 0.5) && Math.random() < winChance) {
+      if (!metrics.isFlop && nominationChance > 0 && Math.random() < nominationChance) {
         newNoms.push({
           id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
           year: activeAmaYear,
@@ -206,9 +218,25 @@ const AMAsApp: React.FC<AMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     const activeNom = currentYearNoms[ceremonyIndex];
     if (!activeNom) return;
 
-    // AMAs are 100% fan-voted; loyalty & fanbase size strongly dominate
-    const loyalty = (artist.stats.loyalty || 60) / 100;
-    const winProbability = 0.25 + (loyalty * 0.45);
+    // AMAs are fan-voted backed by real chart/streaming momentum
+    const loyalty = (artist.stats.loyalty || 55) / 100;
+    const matchedSong = (artist.songs || []).find(s => (s.title || '').toLowerCase() === (activeNom.workTitle || '').toLowerCase());
+    const matchedAlbumSongs = (artist.songs || []).filter(s => (s.projectTitle || '').toLowerCase() === (activeNom.workTitle || '').toLowerCase());
+    const workSongs = matchedAlbumSongs.length > 0 ? matchedAlbumSongs : matchedSong ? [matchedSong] : [];
+    const workStreams = workSongs.reduce((sum, s) => sum + (s.streams || 0) + (s.appleMusicStreams || 0), 0);
+    const metrics = computeAwardMetrics({
+      artist,
+      songs: workSongs,
+      workStreams,
+      workTitle: activeNom.workTitle,
+      minStreams: 500_000,
+    });
+    const baseScore = computeAwardNominationChance('ama', metrics, {
+      minStreams: 500_000,
+      artistFollowers: artist.stats.followers || 0,
+      artistLoyalty: artist.stats.loyalty || 55,
+    });
+    const winProbability = Math.max(0.08, Math.min(0.78, baseScore * 0.65 + loyalty * 0.25));
     const isWinner = Math.random() < winProbability;
 
     if (isWinner) {

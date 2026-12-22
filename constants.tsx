@@ -3689,17 +3689,17 @@ export const getAdjustedPlayerFactor = (
     const homeCountry = normalizeCountryName(artistInfo.originCountry || artistInfo.country);
     if (normRegion && homeCountry && homeCountry !== 'Global') {
       if (normRegion === homeCountry) {
-        // Natural domestic advantage in home country (e.g. +25% higher share in home territory)
-        factor *= 1.25;
+        // Strong natural domestic advantage in artist's home market
+        factor *= 1.55;
       } else {
-        // Harder to gain traction in foreign territories without promotion
+        // Much harder to break out in foreign territories without building local popularity & promo
         const matchedCode = COUNTRIES_OPTIONS.find(c => normalizeCountryName(c.name) === normRegion)?.code;
         const foreignData =
           artistInfo.countryPopularity?.[normRegion] ||
           artistInfo.countryPopularity?.[region] ||
           (matchedCode ? artistInfo.countryPopularity?.[matchedCode] : undefined);
-        const foreignPop = foreignData?.popularity ?? 25;
-        const difficultyScale = 0.70 + (foreignPop / 100) * 0.45; // 0.70x up to 1.15x
+        const foreignPop = Math.max(0, Math.min(100, Number(foreignData?.popularity ?? 15)));
+        const difficultyScale = 0.35 + Math.pow(foreignPop / 100, 1.15) * 0.80; // 0.35x unknown -> ~0.48x default -> 1.15x established
         factor *= difficultyScale;
       }
     }

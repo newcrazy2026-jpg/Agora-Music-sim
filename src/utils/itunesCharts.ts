@@ -331,28 +331,28 @@ export function buildItunesTopCharts(
           : 0;
       const regionalFactor =
         region === 'USA'
-          ? (song.usaSales || 0) * 0.65 + latestItunesGain * 16
+          ? (song.usaSales || 0) * 0.22 + latestItunesGain * 4.2
           : region === 'UK'
-          ? (song.ukSales || 0) * 0.8 + latestItunesGain * 11
-          : (song.itunesSales || 0) * 0.35 + latestItunesGain * 15;
+          ? (song.ukSales || 0) * 0.26 + latestItunesGain * 3.0
+          : (song.itunesSales || 0) * 0.14 + latestItunesGain * 3.8;
 
       const discountBoost = isDiscounted
-        ? 4200
+        ? 1600
         : price <= 0.99
-        ? 900
+        ? 350
         : albumPricing?.isDiscounted
-        ? 1100
+        ? 420
         : price >= 1.99
-        ? -450
+        ? -550
         : 0;
       const recentStreamPulse =
         song.dailyStreamGains && song.dailyStreamGains.length > 0
-          ? song.dailyStreamGains[song.dailyStreamGains.length - 1] * 0.0025
+          ? song.dailyStreamGains[song.dailyStreamGains.length - 1] * 0.0008
           : 0;
 
       const score = Math.max(
         10,
-        regionalFactor + recentStreamPulse + (song.itunesSales || 0) * 0.25 + discountBoost
+        regionalFactor + recentStreamPulse + (song.itunesSales || 0) * 0.12 + discountBoost
       );
 
       const songArtist =
@@ -421,7 +421,7 @@ export function buildItunesTopCharts(
         if (region === 'UK' && (canonicalName === 'Dua Lipa' || canonicalName === 'Charli XCX' || canonicalName === 'pinkpantheress' || canonicalName === 'Central Cee')) regionWeight = 1.25;
 
         const score =
-          (artistPop * 95 + leadBonus + (baseHash % 3200) + dayWave + (isOnSale ? 1300 : 0)) *
+          (artistPop * 118 + leadBonus * 1.25 + (baseHash % 3600) + dayWave + (isOnSale ? 1600 : 0)) *
           regionWeight;
 
         const prevDayWave =
@@ -508,12 +508,12 @@ export function buildItunesTopCharts(
       );
       const regionalUnits =
         region === 'USA'
-          ? alb.usaSales * 0.35 + alb.latestGain * 8
+          ? alb.usaSales * 0.18 + alb.latestGain * 2.2
           : region === 'UK'
-          ? alb.ukSales * 0.45 + alb.latestGain * 6
-          : alb.sales * 0.25 + alb.latestGain * 8;
-      const discountBoost = isDiscounted ? 4800 : price <= 6.99 ? 1200 : price >= 13.99 ? -400 : 0;
-      const score = Math.max(20, regionalUnits + alb.sales * 0.2 + discountBoost);
+          ? alb.ukSales * 0.22 + alb.latestGain * 1.7
+          : alb.sales * 0.14 + alb.latestGain * 2.1;
+      const discountBoost = isDiscounted ? 1800 : price <= 6.99 ? 450 : price >= 13.99 ? -500 : 0;
+      const score = Math.max(20, regionalUnits + alb.sales * 0.10 + discountBoost);
 
       rawEntries.push({
         id: `player-album-${alb.title}`,
@@ -576,7 +576,7 @@ export function buildItunesTopCharts(
         if (region === 'UK' && (canonicalName === 'Dua Lipa' || canonicalName === 'Charli XCX')) regionWeight = 1.22;
 
         const score =
-          (artistPop * 92 + leadBonus + (baseHash % 2800) + dayWave + (isOnSale ? 1500 : 0)) *
+          (artistPop * 115 + leadBonus * 1.25 + (baseHash % 3200) + dayWave + (isOnSale ? 1800 : 0)) *
           regionWeight;
         const movement = (baseHash + totalDay) % 5 === 0 ? ((baseHash % 4) + 1) : (baseHash + totalDay) % 7 === 0 ? -((baseHash % 3) + 1) : 0;
 

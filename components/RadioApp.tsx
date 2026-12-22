@@ -458,7 +458,19 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
       return b.audienceReach - a.audienceReach;
     });
 
-    const targetBatch = sortedCandidates.slice(0, 8);
+    const hasMajorLabel = Boolean(
+      artist.contract &&
+        artist.contract.labelName &&
+        artist.contract.labelName !== 'Independent'
+    );
+    const maxBatchSize =
+      impactTier === 'Global' || impactTier === 'National'
+        ? hasMajorLabel ? 8 : 5
+        : impactTier === 'Regional'
+        ? hasMajorLabel ? 6 : 4
+        : hasMajorLabel ? 5 : 3;
+
+    const targetBatch = sortedCandidates.slice(0, maxBatchSize);
     setIsSendingAddDay(true);
     setSendFeedback(null);
 
@@ -488,25 +500,34 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
           return;
         }
 
-        let chance = 0.25;
+        // Realistic add chance: indie artists face much steeper resistance from program directors
+        let chance = hasMajorLabel ? 0.24 : 0.10;
         const rel = updatedRelationships[st.id] || 50;
-        chance += (rel - 50) * 0.005;
-        if (st.genreFocus.includes(song.genre)) chance += 0.25;
-        if ((song.monthlyListeners || artist.stats.monthlyListeners || 0) >= st.minStreamsRequired) {
-          chance += 0.28;
+        chance += (rel - 50) * 0.004;
+        if (st.genreFocus.includes(song.genre)) chance += 0.20;
+        else chance -= 0.10;
+        if (['Country', 'AC', 'Hot AC', 'CHR/Pop'].includes(st.format || '') && !hasMajorLabel) {
+          chance -= 0.06;
         }
-        if (activePromoter) chance += activePromoter.pitchBonus;
-        chance += impactOptions[impactTier].chanceBonus;
-        if (enableCrossoverBridge && isPopStation && isNonPop) chance += 0.15;
+        if ((song.monthlyListeners || artist.stats.monthlyListeners || 0) >= st.minStreamsRequired) {
+          chance += hasMajorLabel ? 0.22 : 0.16;
+        } else {
+          chance -= 0.08;
+        }
+        if (activePromoter) chance += activePromoter.pitchBonus * (hasMajorLabel ? 1.0 : 0.72);
+        chance += impactOptions[impactTier].chanceBonus * (hasMajorLabel ? 0.85 : 0.65);
+        if (enableCrossoverBridge && isPopStation && isNonPop) chance += 0.12;
 
-        if (Math.random() < Math.min(0.95, chance)) {
+        const maxChance = hasMajorLabel ? 0.82 : 0.56;
+        if (Math.random() < Math.max(0.03, Math.min(maxChance, chance))) {
           const roll = Math.random();
-          let rotation: RadioRotation = impactTier === 'Global' ? 'Heavy' : impactTier === 'National' ? 'Medium' : 'Light';
-          if (roll > 0.78) rotation = 'Power';
-          else if (roll > 0.45 && rotation === 'Light') rotation = 'Medium';
+          // Real radio starts in Light rotation and must climb over weeks based on callouts & streams
+          let rotation: RadioRotation = 'Light';
+          if (impactTier === 'Global' && hasMajorLabel && roll > 0.78) rotation = 'Medium';
+          else if (impactTier === 'National' && hasMajorLabel && roll > 0.88) rotation = 'Medium';
 
           const decision: TuesdayAddEntry['decision'] =
-            rotation === 'Power' ? 'ADDED_POWER' : rotation === 'Heavy' ? 'ADDED_HEAVY' : rotation === 'Medium' ? 'ADDED_MEDIUM' : 'ADDED_LIGHT';
+            rotation === 'Medium' ? 'ADDED_MEDIUM' : 'ADDED_LIGHT';
 
           newAirplayBatch.push({
             stationId: st.id,
@@ -521,17 +542,19 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
             impactCampaignActive: impactTier !== 'Standard',
             impactCampaignDaysLeft: impactTier !== 'Standard' ? 7 : 0,
             hasBullet: true,
-            spinChangeWeekly: 40,
+            spinChangeWeekly: hasMajorLabel ? 22 : 12,
             dayparts: { morningDrive: 0, midday: 0, afternoonDrive: 0, overnight: 0 }
           });
 
-          updatedRelationships[st.id] = Math.min(100, rel + 3);
+          updatedRelationships[st.id] = Math.min(100, rel + 2);
           newLogEntries.push({
             id: `add-${Date.now()}-${st.id}`,
             stationName: st.name,
             format: st.format || 'Radio',
             decision,
-            pdNote: `Added "${song.title}" into ${rotation} Rotation.`
+            pdNote: hasMajorLabel
+              ? `Added "${song.title}" into ${rotation} Rotation.`
+              : `Indie test-spin add: "${song.title}" placed in ${rotation} Rotation.`
           });
         } else {
           newLogEntries.push({
@@ -539,7 +562,9 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
             stationName: st.name,
             format: st.format || 'Radio',
             decision: 'PASSED',
-            pdNote: `Passed this week — waiting for stronger streaming traction.`
+            pdNote: hasMajorLabel
+              ? `Passed this week — waiting for stronger streaming traction.`
+              : `Passed — PDs are cautious without major label radio promotion.`
           });
         }
       });
