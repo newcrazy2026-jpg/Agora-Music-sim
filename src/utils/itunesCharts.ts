@@ -318,41 +318,49 @@ export function buildItunesTopCharts(
   const rawEntries: Array<Omit<ItunesChartEntry, 'rank'> & { score: number }> = [];
 
   if (category === 'songs') {
-    // 1. Player Released Songs
+    // 1. Player Released Songs (scored strictly on rolling 24h-style daily downloads, NOT lifetime totals)
     releasedSongs.forEach((song) => {
       const { price, originalPrice, isDiscounted } = getEffectiveSongItunesPrice(song, artist);
       const albumPricing = song.projectTitle
         ? getEffectiveAlbumItunesPrice(song.projectTitle, artist, song.releaseType)
         : null;
-      const latestItunesGain =
-        song.dailyItunesSalesGains && song.dailyItunesSalesGains.length > 0
-          ? song.dailyItunesSalesGains[song.dailyItunesSalesGains.length - 1]
-          : 0;
-      const regionalFactor =
+      const gains = Array.isArray(song.dailyItunesSalesGains) ? song.dailyItunesSalesGains : [];
+      const latestItunesGain = gains.length > 0 ? Math.max(0, Number(gains[gains.length - 1]) || 0) : 0;
+      const prevGain1 = gains.length > 1 ? Math.max(0, Number(gains[gains.length - 2]) || 0) : 0;
+      const prevGain2 = gains.length > 2 ? Math.max(0, Number(gains[gains.length - 3]) || 0) : 0;
+      // Real-time rolling momentum (today counts heavily, prior 2 days decay quickly)
+      const rollingDailyGlobal = latestItunesGain * 0.72 + prevGain1 * 0.2 + prevGain2 * 0.08;
+
+      const isCountry = normalizeItunesGenre(song.genre) === 'Country';
+      const usaShare = isCountry ? 0.85 : 0.27;
+      const ukShare = isCountry ? 0.04 : 0.14;
+      const regionalDaily =
         region === 'USA'
-          ? (song.usaSales || 0) * 0.22 + latestItunesGain * 4.2
+          ? rollingDailyGlobal * usaShare
           : region === 'UK'
-          ? (song.ukSales || 0) * 0.26 + latestItunesGain * 3.0
-          : (song.itunesSales || 0) * 0.14 + latestItunesGain * 3.8;
+          ? rollingDailyGlobal * ukShare
+          : rollingDailyGlobal;
 
-      const discountBoost = isDiscounted
-        ? 1600
+      // Price affects conversion velocity multiplicatively (no free flat points for dead songs)
+      const priceMultiplier = isDiscounted
+        ? 1.18
         : price <= 0.99
-        ? 350
+        ? 1.05
         : albumPricing?.isDiscounted
-        ? 420
+        ? 1.08
         : price >= 1.99
-        ? -550
-        : 0;
-      const recentStreamPulse =
-        song.dailyStreamGains && song.dailyStreamGains.length > 0
-          ? song.dailyStreamGains[song.dailyStreamGains.length - 1] * 0.0008
-          : 0;
+        ? 0.82
+        : 1.0;
 
-      const score = Math.max(
-        10,
-        regionalFactor + recentStreamPulse + (song.itunesSales || 0) * 0.12 + discountBoost
-      );
+      // Tiny real-time streaming awareness tie-breaker (does not buy chart spots alone)
+      const latestStreams =
+        song.dailyStreamGains && song.dailyStreamGains.length > 0
+          ? Math.max(0, Number(song.dailyStreamGains[song.dailyStreamGains.length - 1]) || 0)
+          : 0;
+      const regionalStreamShare = region === 'USA' ? 0.3 : region === 'UK' ? 0.12 : 1.0;
+      const streamPulse = latestStreams * regionalStreamShare * 0.000018;
+
+      const score = Math.max(0, regionalDaily * priceMultiplier + streamPulse);
 
       const songArtist =
         song.artistName ||
@@ -379,7 +387,7 @@ export function buildItunesTopCharts(
         isExplicit: Boolean(song.isExplicit),
         isPlayer: true,
         playerSong: song,
-        dailySales: Math.max(latestItunesGain, isDiscounted ? 180 : 0),
+        dailySales: Math.round(latestItunesGain),
         totalSales: song.itunesSales || 0,
         score,
       });
@@ -407,33 +415,34 @@ export function buildItunesTopCharts(
 
         const seed = `${canonicalName}:${songTitle}:${regionBias}`;
         const baseHash = deterministicHash(seed);
-        const dayWave =
-          Math.sin((totalDay + (baseHash % 23)) * 0.45) * 950 +
-          Math.cos((totalDay * 0.2 + songIdx) * 0.9) * 650;
-
-        // Top lead singles stay higher; deeper tracks rank further down
-        const leadBonus = Math.max(0, (4 - songIdx) * 1450);
         const isOnSale = (baseHash + Math.floor(totalDay / 5)) % 17 === 0;
         const price = isOnSale ? 0.69 : songIdx < 3 ? 1.29 : baseHash % 3 === 0 ? 0.99 : 1.29;
         const originalPrice = isOnSale ? 1.29 : price;
 
-        // Regional flavor weights
+        // Realistic regional daily-download scale so small songs stay off the chart and #1 requires real daily sales
+        const regionScale = region === 'USA' ? 0.3 : region === 'UK' ? 0.15 : 1.0;
         let regionWeight = 1.0;
-        if (region === 'USA' && (genre === 'Country' || genre === 'Hip-Hop/Rap')) regionWeight = 1.18;
-        if (region === 'UK' && (canonicalName === 'Dua Lipa' || canonicalName === 'Charli XCX' || canonicalName === 'pinkpantheress' || canonicalName === 'Central Cee')) regionWeight = 1.25;
+        if (region === 'USA' && (genre === 'Country' || genre === 'Hip-Hop/Rap')) regionWeight = 1.28;
+        if (region === 'USA' && genre === 'Country') regionWeight = 1.48;
+        if (region === 'UK' && (canonicalName === 'Dua Lipa' || canonicalName === 'Charli XCX' || canonicalName === 'pinkpantheress' || canonicalName === 'Central Cee')) regionWeight = 1.38;
 
-        const score =
-          (artistPop * 118 + leadBonus * 1.25 + (baseHash % 3600) + dayWave + (isOnSale ? 1600 : 0)) *
-          regionWeight;
+        const popNorm = Math.max(0, (artistPop - 62) / 36); // 0..1 curve
+        const leadCurve = songIdx === 0 ? 1.0 : songIdx === 1 ? 0.56 : songIdx === 2 ? 0.34 : songIdx === 3 ? 0.2 : 0.12;
+        const saleBoost = isOnSale ? 1.22 : 1.0;
+        const baseDailyWW =
+          (140 + Math.pow(popNorm, 1.55) * 1450 * leadCurve + (baseHash % 420) * (0.35 + leadCurve * 0.65)) *
+          saleBoost;
+        const waveWW =
+          Math.sin((totalDay + (baseHash % 23)) * 0.42) * (baseDailyWW * 0.12) +
+          Math.cos((totalDay * 0.2 + songIdx) * 0.85) * (baseDailyWW * 0.08);
+        const prevWaveWW =
+          Math.sin((totalDay - 1 + (baseHash % 23)) * 0.42) * (baseDailyWW * 0.12) +
+          Math.cos(((totalDay - 1) * 0.2 + songIdx) * 0.85) * (baseDailyWW * 0.08);
 
-        const prevDayWave =
-          Math.sin((totalDay - 1 + (baseHash % 23)) * 0.45) * 950 +
-          Math.cos(((totalDay - 1) * 0.2 + songIdx) * 0.9) * 650;
-        const prevScore =
-          (artistPop * 95 + leadBonus + (baseHash % 3200) + prevDayWave + (isOnSale ? 1300 : 0)) *
-          regionWeight;
-
-        const movement = score > prevScore + 180 ? ((baseHash % 5) + 1) : score < prevScore - 180 ? -((baseHash % 4) + 1) : 0;
+        const score = Math.max(5, (baseDailyWW + waveWW) * regionScale * regionWeight);
+        const prevScore = Math.max(5, (baseDailyWW + prevWaveWW) * regionScale * regionWeight);
+        const diffRatio = prevScore > 0 ? (score - prevScore) / prevScore : 0;
+        const movement = diffRatio > 0.03 ? ((baseHash % 5) + 1) : diffRatio < -0.03 ? -((baseHash % 4) + 1) : 0;
 
         rawEntries.push({
           id: `real-song-${canonicalName}-${songTitle}`,
@@ -449,8 +458,8 @@ export function buildItunesTopCharts(
           isDiscounted: isOnSale,
           isExplicit: genre === 'Hip-Hop/Rap' || baseHash % 4 === 0,
           isPlayer: false,
-          dailySales: Math.max(120, Math.floor(score * 0.85)),
-          totalSales: Math.floor(score * 45),
+          dailySales: Math.max(15, Math.floor(score)),
+          totalSales: Math.floor(score * 38),
           score,
         });
       });
@@ -508,14 +517,26 @@ export function buildItunesTopCharts(
         artist,
         alb.type
       );
-      const regionalUnits =
+      // Compute rolling daily track downloads across the project (NOT lifetime cumulative sales)
+      let rollingTrackDaily = 0;
+      alb.songs.forEach((s) => {
+        const g = Array.isArray(s.dailyItunesSalesGains) ? s.dailyItunesSalesGains : [];
+        const d0 = g.length > 0 ? Math.max(0, Number(g[g.length - 1]) || 0) : 0;
+        const d1 = g.length > 1 ? Math.max(0, Number(g[g.length - 2]) || 0) : 0;
+        const d2 = g.length > 2 ? Math.max(0, Number(g[g.length - 3]) || 0) : 0;
+        rollingTrackDaily += d0 * 0.72 + d1 * 0.2 + d2 * 0.08;
+      });
+      // Real iTunes full-album purchases convert at a fraction of total track downloads
+      const isCountryAlb = alb.genre === 'Country';
+      const regionShare =
         region === 'USA'
-          ? alb.usaSales * 0.18 + alb.latestGain * 2.2
+          ? isCountryAlb ? 0.82 : 0.3
           : region === 'UK'
-          ? alb.ukSales * 0.22 + alb.latestGain * 1.7
-          : alb.sales * 0.14 + alb.latestGain * 2.1;
-      const discountBoost = isDiscounted ? 1800 : price <= 6.99 ? 450 : price >= 13.99 ? -500 : 0;
-      const score = Math.max(20, regionalUnits + alb.sales * 0.10 + discountBoost);
+          ? isCountryAlb ? 0.05 : 0.15
+          : 1.0;
+      const estimatedDailyAlbumUnits = rollingTrackDaily * 0.22 * regionShare;
+      const priceMult = isDiscounted ? 1.24 : price <= 6.99 ? 1.08 : price >= 13.99 ? 0.82 : 1.0;
+      const score = Math.max(0, estimatedDailyAlbumUnits * priceMult);
 
       rawEntries.push({
         id: `player-album-${alb.title}`,
@@ -540,7 +561,7 @@ export function buildItunesTopCharts(
           trackCount: alb.songs.length,
           songs: alb.songs,
         },
-        dailySales: Math.max(alb.latestGain, isDiscounted ? 120 : 0),
+        dailySales: Math.round(estimatedDailyAlbumUnits),
         totalSales: alb.sales,
         score,
       });
@@ -568,21 +589,26 @@ export function buildItunesTopCharts(
 
         const seed = `album:${canonicalName}:${albumTitle}:${regionBias}`;
         const baseHash = deterministicHash(seed);
-        const dayWave =
-          Math.sin((totalDay + (baseHash % 19)) * 0.35) * 900 +
-          Math.cos((totalDay * 0.15 + albIdx) * 0.8) * 600;
-        const leadBonus = albIdx === 0 ? 3200 : albIdx === 1 ? 1400 : 0;
         const isOnSale = (baseHash + Math.floor(totalDay / 6)) % 13 === 0;
         const standardPrice = albIdx === 0 ? 11.99 : 9.99;
         const price = isOnSale ? (baseHash % 2 === 0 ? 4.99 : 5.99) : standardPrice;
 
+        const regionScale = region === 'USA' ? 0.3 : region === 'UK' ? 0.15 : 1.0;
         let regionWeight = 1.0;
-        if (region === 'USA' && (genre === 'Country' || genre === 'Hip-Hop/Rap')) regionWeight = 1.15;
-        if (region === 'UK' && (canonicalName === 'Dua Lipa' || canonicalName === 'Charli XCX')) regionWeight = 1.22;
+        if (region === 'USA' && (genre === 'Country' || genre === 'Hip-Hop/Rap')) regionWeight = 1.24;
+        if (region === 'USA' && genre === 'Country') regionWeight = 1.42;
+        if (region === 'UK' && (canonicalName === 'Dua Lipa' || canonicalName === 'Charli XCX')) regionWeight = 1.32;
 
-        const score =
-          (artistPop * 115 + leadBonus * 1.25 + (baseHash % 3200) + dayWave + (isOnSale ? 1800 : 0)) *
-          regionWeight;
+        const popNorm = Math.max(0, (artistPop - 62) / 36);
+        const albCurve = albIdx === 0 ? 1.0 : albIdx === 1 ? 0.48 : 0.24;
+        const saleBoost = isOnSale ? 1.24 : 1.0;
+        const baseDailyWW =
+          (42 + Math.pow(popNorm, 1.55) * 860 * albCurve + (baseHash % 180) * (0.35 + albCurve * 0.65)) *
+          saleBoost;
+        const waveWW =
+          Math.sin((totalDay + (baseHash % 19)) * 0.35) * (baseDailyWW * 0.11) +
+          Math.cos((totalDay * 0.15 + albIdx) * 0.8) * (baseDailyWW * 0.08);
+        const score = Math.max(3, (baseDailyWW + waveWW) * regionScale * regionWeight);
         const movement = (baseHash + totalDay) % 5 === 0 ? ((baseHash % 4) + 1) : (baseHash + totalDay) % 7 === 0 ? -((baseHash % 3) + 1) : 0;
 
         rawEntries.push({
@@ -599,7 +625,7 @@ export function buildItunesTopCharts(
           isDiscounted: isOnSale,
           isExplicit: genre === 'Hip-Hop/Rap' || baseHash % 3 === 0,
           isPlayer: false,
-          dailySales: Math.max(85, Math.floor(score * 0.4)),
+          dailySales: Math.max(8, Math.floor(score)),
           totalSales: Math.floor(score * 25),
           score,
         });

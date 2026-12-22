@@ -88,6 +88,19 @@ export function sanitizeProfileForExport(
       merch: safeArray(profile.merch),
       tours: safeArray(profile.tours),
       concertFilms: safeArray(profile.concertFilms),
+      removedAiArtists: safeArray(profile.removedAiArtists),
+      achievedMilestones: safeArray(profile.achievedMilestones),
+      itunesPurchasedIds: safeArray(profile.itunesPurchasedIds),
+      britHistory: safeArray(profile.britHistory),
+      amaHistory: safeArray(profile.amaHistory),
+      mamaHistory: safeArray(profile.mamaHistory),
+      goldenDiscHistory: safeArray(profile.goldenDiscHistory),
+      hollywoodHistory: safeArray(profile.hollywoodHistory),
+      festivalHistory: safeArray(profile.festivalHistory),
+      bookedFestivals: safeArray(profile.bookedFestivals),
+      brandDeals: safeArray(profile.brandDeals),
+      mediaAppearances: safeArray(profile.mediaAppearances),
+      taxHistory: safeArray(profile.taxHistory),
     };
 
     if (mutateInPlace) {
@@ -1123,7 +1136,14 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
         coverArt: s.coverArt || existing.coverArt || null,
         originalCoverArt: s.originalCoverArt || existing.originalCoverArt,
         streams: Math.max(Number(s.streams) || 0, Number(existing.streams) || 0),
+        appleMusicStreams: Math.max(Number(s.appleMusicStreams) || 0, Number(existing.appleMusicStreams) || 0),
+        amazonMusicStreams: Math.max(Number(s.amazonMusicStreams) || 0, Number(existing.amazonMusicStreams) || 0),
+        youtubeMusicStreams: Math.max(Number(s.youtubeMusicStreams) || 0, Number(existing.youtubeMusicStreams) || 0),
+        soundCloudStreams: Math.max(Number(s.soundCloudStreams) || 0, Number(existing.soundCloudStreams) || 0),
         sales: Math.max(Number(s.sales) || 0, Number(existing.sales) || 0),
+        itunesSales: Math.max(Number(s.itunesSales) || 0, Number(existing.itunesSales) || 0),
+        usaSales: Math.max(Number(s.usaSales) || 0, Number(existing.usaSales) || 0),
+        ukSales: Math.max(Number(s.ukSales) || 0, Number(existing.ukSales) || 0),
         dailyStreamGains: pickLongerArray(s.dailyStreamGains, existing.dailyStreamGains),
         dailyFilteredStreamGains: pickLongerArray(s.dailyFilteredStreamGains, existing.dailyFilteredStreamGains),
         dailyAppleMusicStreamGains: pickLongerArray(s.dailyAppleMusicStreamGains, existing.dailyAppleMusicStreamGains),
@@ -1134,6 +1154,8 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
         dailySalesGains: pickLongerArray(s.dailySalesGains, existing.dailySalesGains),
         dailyUsaSalesGains: pickLongerArray(s.dailyUsaSalesGains, existing.dailyUsaSalesGains),
         dailyUkSalesGains: pickLongerArray(s.dailyUkSalesGains, existing.dailyUkSalesGains),
+        dailyCanadaSalesGains: pickLongerArray(s.dailyCanadaSalesGains, existing.dailyCanadaSalesGains),
+        dailyBulkFilteredSales: pickLongerArray(s.dailyBulkFilteredSales, existing.dailyBulkFilteredSales),
         dailyRadioSpins: pickLongerArray(s.dailyRadioSpins, existing.dailyRadioSpins),
         dailyPreSaveGains: pickLongerArray(s.dailyPreSaveGains, existing.dailyPreSaveGains),
       });
@@ -1210,6 +1232,46 @@ export function mergeArtistProfiles(a: ArtistProfile | null | undefined, b: Arti
     circleAlbumHistory: mergeHistory(primary.circleAlbumHistory, secondary.circleAlbumHistory),
     tours: mergeMediaItems(primary.tours, secondary.tours),
     merch: mergeMediaItems(primary.merch, secondary.merch, ['image']),
+    removedAiArtists: Array.from(new Set([
+      ...(Array.isArray(secondary.removedAiArtists) ? secondary.removedAiArtists : []),
+      ...(Array.isArray(primary.removedAiArtists) ? primary.removedAiArtists : []),
+    ].filter((x): x is string => typeof x === 'string' && x.trim().length > 0))),
+    achievedMilestones: Array.from(new Set([
+      ...(Array.isArray(secondary.achievedMilestones) ? secondary.achievedMilestones : []),
+      ...(Array.isArray(primary.achievedMilestones) ? primary.achievedMilestones : []),
+    ].filter((x): x is string => typeof x === 'string' && x.length > 0))),
+    itunesPurchasedIds: Array.from(new Set([
+      ...(Array.isArray(secondary.itunesPurchasedIds) ? secondary.itunesPurchasedIds : []),
+      ...(Array.isArray(primary.itunesPurchasedIds) ? primary.itunesPurchasedIds : []),
+    ].filter((x): x is string => typeof x === 'string' && x.length > 0))),
+    britHistory: pickLongerArray(primary.britHistory, secondary.britHistory),
+    amaHistory: pickLongerArray(primary.amaHistory, secondary.amaHistory),
+    mamaHistory: pickLongerArray(primary.mamaHistory, secondary.mamaHistory),
+    goldenDiscHistory: pickLongerArray(primary.goldenDiscHistory, secondary.goldenDiscHistory),
+    hollywoodHistory: pickLongerArray(primary.hollywoodHistory, secondary.hollywoodHistory),
+    festivalHistory: pickLongerArray(primary.festivalHistory, secondary.festivalHistory),
+    bookedFestivals: pickLongerArray(primary.bookedFestivals, secondary.bookedFestivals),
+    brandDeals: pickLongerArray(primary.brandDeals, secondary.brandDeals),
+    mediaAppearances: pickLongerArray(primary.mediaAppearances, secondary.mediaAppearances),
+    taxHistory: pickLongerArray(primary.taxHistory, secondary.taxHistory),
+    albumItunesPrices: {
+      ...(secondary.albumItunesPrices && typeof secondary.albumItunesPrices === 'object' ? secondary.albumItunesPrices : {}),
+      ...(primary.albumItunesPrices && typeof primary.albumItunesPrices === 'object' ? primary.albumItunesPrices : {}),
+    },
+    lastItunesChartRanks: {
+      ...(secondary.lastItunesChartRanks && typeof secondary.lastItunesChartRanks === 'object' ? secondary.lastItunesChartRanks : {}),
+      ...(primary.lastItunesChartRanks && typeof primary.lastItunesChartRanks === 'object' ? primary.lastItunesChartRanks : {}),
+    },
+    radioStationRelationships: {
+      ...(secondary.radioStationRelationships && typeof secondary.radioStationRelationships === 'object' ? secondary.radioStationRelationships : {}),
+      ...(primary.radioStationRelationships && typeof primary.radioStationRelationships === 'object' ? primary.radioStationRelationships : {}),
+    },
+    countryPopularity: (secondary.countryPopularity || primary.countryPopularity)
+      ? {
+          ...(secondary.countryPopularity && typeof secondary.countryPopularity === 'object' ? secondary.countryPopularity : {}),
+          ...(primary.countryPopularity && typeof primary.countryPopularity === 'object' ? primary.countryPopularity : {}),
+        }
+      : undefined,
   };
 
   delete mergedResult._prunedForCloud;

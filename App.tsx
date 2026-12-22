@@ -1305,8 +1305,25 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     circleAlbumHistory: safeNormalizeChartHistory(raw.circleAlbumHistory, true, CIRCLE_CHART_LOGO),
     lastBillboardUpdateDay: Math.min(totalDays, Number(raw.lastBillboardUpdateDay) || totalDays),
     playlistPlacements: Array.isArray(raw.playlistPlacements) ? raw.playlistPlacements.filter((x: any) => x && typeof x === 'object') : [],
-    merch: Array.isArray(raw.merch) ? raw.merch.filter((x: any) => x && typeof x === 'object') : [],
-    tours: Array.isArray(raw.tours) ? raw.tours.filter((x: any) => x && typeof x === 'object') : [],
+    merch: Array.isArray(raw.merch)
+      ? raw.merch
+          .filter((x: any) => x && typeof x === 'object')
+          .map((m: any) => ({
+            ...m,
+            sales: toSafeNum(m.sales, 0),
+            price: toSafeNum(m.price, 25),
+            manufacturingDaysLeft: m.manufacturingDaysLeft !== undefined ? Math.max(0, Math.floor(toSafeNum(m.manufacturingDaysLeft, 0))) : undefined,
+          }))
+      : [],
+    tours: Array.isArray(raw.tours)
+      ? raw.tours
+          .filter((x: any) => x && typeof x === 'object')
+          .map((t: any) => ({
+            ...t,
+            shows: Array.isArray(t.shows) ? t.shows.filter((s: any) => s && typeof s === 'object') : [],
+            burnoutScore: t.burnoutScore !== undefined ? toSafeNum(t.burnoutScore, 0) : undefined,
+          }))
+      : [],
     concertFilms: Array.isArray(raw.concertFilms) ? raw.concertFilms.filter((x: any) => x && typeof x === 'object') : [],
     instagramPosts: Array.isArray(raw.instagramPosts) ? raw.instagramPosts.filter((x: any) => x && typeof x === 'object') : [],
     instagramStories: Array.isArray(raw.instagramStories) ? raw.instagramStories.filter((x: any) => x && typeof x === 'object') : [],
@@ -1379,6 +1396,30 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     taxHistory: Array.isArray(raw.taxHistory) ? raw.taxHistory.filter((x: any) => x && typeof x === 'object') : [],
     pendingTaxStatement: raw.pendingTaxStatement && typeof raw.pendingTaxStatement === 'object' ? raw.pendingTaxStatement : null,
     lastTaxYearFiled: typeof raw.lastTaxYearFiled === 'number' ? raw.lastTaxYearFiled : undefined,
+    removedAiArtists: Array.isArray(raw.removedAiArtists)
+      ? Array.from(new Set(raw.removedAiArtists.filter((x: any): x is string => typeof x === 'string' && x.trim().length > 0)))
+      : [],
+    originCountry: typeof raw.originCountry === 'string' && raw.originCountry.trim() ? raw.originCountry : (typeof raw.country === 'string' && raw.country.trim() ? raw.country : undefined),
+    country: typeof raw.country === 'string' && raw.country.trim() ? raw.country : undefined,
+    britHistory: Array.isArray(raw.britHistory) ? raw.britHistory.filter((x: any) => x && typeof x === 'object') : [],
+    britSubmissions: Array.isArray(raw.britSubmissions) ? raw.britSubmissions : [],
+    amaHistory: Array.isArray(raw.amaHistory) ? raw.amaHistory.filter((x: any) => x && typeof x === 'object') : [],
+    amaSubmissions: Array.isArray(raw.amaSubmissions) ? raw.amaSubmissions : [],
+    mamaHistory: Array.isArray(raw.mamaHistory) ? raw.mamaHistory.filter((x: any) => x && typeof x === 'object') : [],
+    mamaSubmissions: Array.isArray(raw.mamaSubmissions) ? raw.mamaSubmissions : [],
+    goldenDiscHistory: Array.isArray(raw.goldenDiscHistory) ? raw.goldenDiscHistory.filter((x: any) => x && typeof x === 'object') : [],
+    goldenDiscSubmissions: Array.isArray(raw.goldenDiscSubmissions) ? raw.goldenDiscSubmissions : [],
+    hollywoodHistory: Array.isArray(raw.hollywoodHistory) ? raw.hollywoodHistory.filter((x: any) => x && typeof x === 'object') : [],
+    musicShowWins: Array.isArray(raw.musicShowWins) ? raw.musicShowWins.filter((x: any) => x && typeof x === 'object') : [],
+    tripleCrowns: Array.isArray(raw.tripleCrowns) ? raw.tripleCrowns.filter((x: any): x is string => typeof x === 'string') : [],
+    koreanPhysicalProjects: (raw.koreanPhysicalProjects && typeof raw.koreanPhysicalProjects === 'object' && !Array.isArray(raw.koreanPhysicalProjects)) ? raw.koreanPhysicalProjects : {},
+    corporateRadioDeals: Array.isArray(raw.corporateRadioDeals) ? raw.corporateRadioDeals.filter((x: any) => x && typeof x === 'object') : [],
+    countryPopularity: (raw.countryPopularity && typeof raw.countryPopularity === 'object' && !Array.isArray(raw.countryPopularity)) ? raw.countryPopularity : undefined,
+    itunesPurchasedIds: Array.isArray(raw.itunesPurchasedIds) ? raw.itunesPurchasedIds.filter((x: any): x is string => typeof x === 'string') : [],
+    spotifyPreSavedProjectTitles: Array.isArray(raw.spotifyPreSavedProjectTitles) ? raw.spotifyPreSavedProjectTitles.filter((x: any): x is string => typeof x === 'string') : [],
+    unlockedAppleMusicCities: Array.isArray(raw.unlockedAppleMusicCities) ? raw.unlockedAppleMusicCities.filter((x: any): x is string => typeof x === 'string') : [],
+    appleMusicCityNo1History: (raw.appleMusicCityNo1History && typeof raw.appleMusicCityNo1History === 'object' && !Array.isArray(raw.appleMusicCityNo1History)) ? raw.appleMusicCityNo1History : {},
+    salesGraphColors: (raw.salesGraphColors && typeof raw.salesGraphColors === 'object' && !Array.isArray(raw.salesGraphColors)) ? raw.salesGraphColors : undefined,
   };
 
   if ((raw as any)._isMinimalFallback === true) {
@@ -5292,23 +5333,22 @@ const App: React.FC = () => {
       const isAlbumDiscounted = Boolean(albumItunesInfo?.isDiscounted || (typeof albumItunesInfo?.price === 'number' && albumItunesInfo.price <= 7.99));
 
       if (isITunesExclusive) {
-        effectiveItunesSales = Math.floor(totalAddedItunesSales * 2.5) + Math.floor(60 + Math.random() * 140);
+        effectiveItunesSales = Math.floor(totalAddedItunesSales * 1.85) + (totalAddedItunesSales >= 15 ? Math.floor(15 + Math.random() * 35) : 0);
       } else if (isSpotifyExclusive || isAppleMusicExclusive || isYouTubeExclusive || isAmazonExclusive || isSoundCloudExclusive) {
         effectiveItunesSales = 0;
-      } else if (effectiveItunesSales > 0 || isSongDiscounted || isAlbumDiscounted) {
+      } else if (effectiveItunesSales > 0) {
         let priceMult = 1.0;
         let bargainBonus = 0;
         if (isSongDiscounted) {
-          priceMult = 2.45;
-          bargainBonus = Math.floor(45 + Math.random() * 90);
+          priceMult = 1.45;
+          bargainBonus = effectiveItunesSales >= 15 ? Math.floor(Math.random() * 16) : 0;
         } else if (typeof song.itunesPrice === 'number' && song.itunesPrice <= 0.99) {
-          priceMult = 1.15;
+          priceMult = 1.08;
         } else if (typeof song.itunesPrice === 'number' && song.itunesPrice >= 1.99) {
-          priceMult = 0.82;
+          priceMult = 0.80;
         }
         if (isAlbumDiscounted) {
-          priceMult *= 1.45;
-          bargainBonus += Math.floor(20 + Math.random() * 45);
+          priceMult *= 1.25;
         }
         effectiveItunesSales = Math.floor(effectiveItunesSales * priceMult) + bargainBonus;
       }
@@ -12113,12 +12153,13 @@ const App: React.FC = () => {
       // 2. First-Day Digital Sales (redundant global-streams-only Chart Data tweet removed)
       if (daysSinceRelease === 1) {
 
-        // iTunes Worldwide Chart #1
+        // iTunes Worldwide Chart #1 (only trigger when actually #1 on the live Worldwide iTunes chart)
         const itunesTweetId = `cd-itunes-no1-${song.id}`;
         const firstDayItunes = (song.dailyItunesSalesGains && song.dailyItunesSalesGains.length > 0) ? song.dailyItunesSalesGains[0] : (song.itunesSales || 0);
-        if ((firstDayItunes >= 800 || (song.itunesSales || 0) >= 1500) && !updatedTweets.some(t => t.id === itunesTweetId) && !(artist.tweets || []).some(t => t.id === itunesTweetId) && !(newAchievedMilestones || []).includes(itunesTweetId)) {
+        const actualWorldwideItunesRank = updatedItunesChartRanks[`songs:Worldwide:All:player-song-${song.id}`];
+        if (actualWorldwideItunesRank === 1 && !updatedTweets.some(t => t.id === itunesTweetId) && !(artist.tweets || []).some(t => t.id === itunesTweetId) && !(newAchievedMilestones || []).includes(itunesTweetId)) {
           newAchievedMilestones.push(itunesTweetId);
-          const countriesCount = Math.min(92, Math.floor(28 + (firstDayItunes / 200)));
+          const countriesCount = Math.min(92, Math.max(12, Math.floor(14 + (firstDayItunes / 180))));
           const likes = Math.floor(firstDayItunes * 4 + 3500);
 
           updatedTweets.unshift({
