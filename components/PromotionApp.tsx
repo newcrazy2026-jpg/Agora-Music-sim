@@ -495,6 +495,13 @@ const getPlaylistEligibility = (pl: SpotifyPlaylist): { minFollowers: number; mi
   return { minFollowers, minDailyStreams };
 };
 
+const hasSignedLabel = (artist: ArtistProfile): boolean => {
+  const contractLabel = String(artist.contract?.labelName || '').trim();
+  if (contractLabel) return contractLabel.toLowerCase() !== 'independent';
+  const recordLabel = String(artist.recordLabel || '').trim();
+  return Boolean(recordLabel && recordLabel.toLowerCase() !== 'independent');
+};
+
 const getEffectivePlaylistCost = (pl: SpotifyPlaylist, hasLabel: boolean): number =>
   hasLabel ? Math.round(pl.cost * 0.8) : pl.cost;
 
@@ -1342,7 +1349,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     if (pitchTargetType === 'Song' && !pitchSongId) return;
     if (pitchTargetType === 'Project' && !pitchProjectId) return;
 
-    const hasLabel = Boolean(artist.contract);
+    const hasLabel = hasSignedLabel(artist);
     const totalCost = getEffectivePlaylistCost(selectedPlaylist, hasLabel);
     if (artist.stats.money < totalCost) return;
 
@@ -2401,7 +2408,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                  <div className="space-y-2.5 max-h-60 overflow-y-auto custom-scroll pr-1">
                     {SPOTIFY_PLAYLISTS.map(pl => {
                       const req = getPlaylistEligibility(pl);
-                      const hasLabel = Boolean(artist.contract);
+                      const hasLabel = hasSignedLabel(artist);
                       const plCost = getEffectivePlaylistCost(pl, hasLabel);
                       return (
                       <button 
@@ -2551,7 +2558,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
 
                        <div>
                           {(() => {
-                            const hasLabel = Boolean(artist.contract);
+                            const hasLabel = hasSignedLabel(artist);
                             const effectiveCost = getEffectivePlaylistCost(selectedPlaylist, hasLabel);
                             const req = getPlaylistEligibility(selectedPlaylist);
                             const meetsFollowers = !req || (artist.stats.followers || 0) >= req.minFollowers;
