@@ -163,6 +163,8 @@ export interface WikipediaPageData {
   occupations: string[];
   instruments: string[];
   labels: string[];
+  associatedActs?: string[];
+  lastUpdatedLabel?: string;
   photo: string | null;
   memberStatus?: string;
   memberRole?: string;
@@ -1205,9 +1207,11 @@ export const buildWikipediaPageData = (
                 .join(', ')}.`
             : ''
         }`,
+        `Drawing on shared influences across ${genreStr.toLowerCase()} and contemporary vocal performance, the group spent its early months developing harmonies, songwriting chemistry, and stage presence prior to signing its first recording agreement.`,
       ]
     : [
-        `${subjectName} grew up in ${originCountry}${birthDateStr ? ` (born ${birthDateStr})` : ''} and began writing and recording ${genreStr.toLowerCase()} material prior to entering the mainstream industry in ${yearsActiveStart}.`,
+        `${subjectName} was raised in ${originCountry}${birthDateStr ? ` (born ${birthDateStr})` : ''}, developing an early interest in singing, songwriting, and performance. Before entering the mainstream music industry in ${yearsActiveStart}, ${subjectName} began writing and recording ${genreStr.toLowerCase()} material and building an initial following through independent demos and live appearances.`,
+        `Their formative style drew from contemporary ${genreStr.toLowerCase()} storytelling and classic vocal phrasing, laying the foundation for the sound that defined their commercial debut.`,
       ];
 
   // Build Chronological Career Eras
@@ -1351,6 +1355,75 @@ export const buildWikipediaPageData = (
     });
   }
 
+  // Monthly-updated Career Story / Current Chapter (refreshes cleanly once per in-game month)
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const currentMonthName = monthNames[rootArtist.currentMonth] || 'January';
+  const lastUpdatedLabel = `${currentMonthName} ${rootArtist.currentYear}`;
+  const monthlyStorySeed = rootArtist.currentYear * 12 + rootArtist.currentMonth;
+
+  const recentReleased = [...releasedSongs].sort((a, b) => {
+    const av = (a.releaseDate?.year || 0) * 10000 + (a.releaseDate?.month || 0) * 100 + (a.releaseDate?.day || 0);
+    const bv = (b.releaseDate?.year || 0) * 10000 + (b.releaseDate?.month || 0) * 100 + (b.releaseDate?.day || 0);
+    return bv - av;
+  });
+  const latestSong = recentReleased[0];
+  const latestAlbum = [...allAlbumEntries].sort((a, b) => (b.releaseYear || 0) - (a.releaseYear || 0))[0];
+  const activeTourNow = subjectTours.find(t => t.status === 'Active');
+  const collaboratorSet = new Set<string>();
+  releasedSongs.forEach(s => {
+    (s.featuredArtists || []).forEach(fn => {
+      if (fn && fn.trim() && fn.trim().toLowerCase() !== subjectName.toLowerCase()) {
+        collaboratorSet.add(fn.trim());
+      }
+    });
+  });
+  const associatedActs = Array.from(collaboratorSet).slice(0, 8);
+
+  const chapterTemplates = [
+    `As of ${lastUpdatedLabel}, ${subjectName} remains an active recording and performing artist under ${Array.from(labelsSet)[0]}.`,
+    `In ${lastUpdatedLabel}, industry coverage of ${subjectName} continued to follow their evolving ${genreStr.toLowerCase()} catalog and commercial trajectory.`,
+    `By ${lastUpdatedLabel}, ${subjectName}'s career had entered a focused chapter centered on sustaining critical credibility and audience reach.`,
+  ];
+  const currentParas: string[] = [chapterTemplates[monthlyStorySeed % chapterTemplates.length]];
+  if (latestSong && latestAlbum) {
+    currentParas.push(
+      `Their most recent recorded highlights include the release of "${latestSong.title}" alongside continued listener interest in ${latestAlbum.title} (${latestAlbum.releaseYear}).`
+    );
+  } else if (latestSong) {
+    currentParas.push(
+      `Their recent catalog has been anchored by "${latestSong.title}", keeping ${subjectName} in rotation across streaming and radio outlets.`
+    );
+  }
+  if (activeTourNow) {
+    currentParas.push(
+      `On the live front, ${subjectName} is currently headlining ${activeTourNow.name}, performing material spanning their released catalog.`
+    );
+  } else if (no1Hot100 > 0 || no1Bb200 > 0 || awardsWon > 0) {
+    const milestoneNotes: string[] = [];
+    if (no1Hot100 > 0) milestoneNotes.push(`${no1Hot100} US Billboard Hot 100 number-one ${no1Hot100 === 1 ? 'single' : 'singles'}`);
+    if (no1Bb200 > 0) milestoneNotes.push(`${no1Bb200} US Billboard 200 number-one ${no1Bb200 === 1 ? 'album' : 'albums'}`);
+    if (awardsWon > 0) milestoneNotes.push(`${awardsWon} major industry ${awardsWon === 1 ? 'award' : 'awards'}`);
+    currentParas.push(
+      `Their body of work to date includes ${milestoneNotes.join(', ')}.`
+    );
+  } else {
+    currentParas.push(
+      `Observers note that ${subjectName} continues to develop new material while expanding their listener base internationally.`
+    );
+  }
+  if (associatedActs.length > 0) {
+    currentParas.push(
+      `Throughout their career, ${subjectName} has collaborated with artists including ${associatedActs.slice(0, 4).join(', ')}.`
+    );
+  }
+
+  careerEras.push({
+    id: 'era-current-story',
+    yearRange: `${rootArtist.currentYear}`,
+    heading: `Recent activity (${lastUpdatedLabel})`,
+    paragraphs: currentParas,
+  });
+
   // Artistry prose
   const prodTiers = new Set(releasedSongs.map(s => s.productionTier).filter(Boolean));
   const lyricTiers = new Set(releasedSongs.map(s => s.lyricDepth).filter(Boolean));
@@ -1363,6 +1436,11 @@ export const buildWikipediaPageData = (
       prodTiers.has('Masterclass / Legendary Producer') || prodTiers.has('Master')
         ? ' Sonically, their projects emphasize polished, studio-crafted production.'
         : ''
+    }`,
+    `Vocally, ${subjectName} is recognized for expressive phrasing and adaptability across uptempo records and restrained ballads. ${
+      subjectTours.length > 0
+        ? `Live performances have played a central role in their public profile, reinforcing their connection with audiences across ${subjectTours.length} headlining ${subjectTours.length === 1 ? 'tour' : 'tours'}.`
+        : `As their discography has grown, ${subjectName} has balanced mainstream accessibility with distinct visual and sonic branding.`
     }`,
   ];
 
@@ -1397,6 +1475,8 @@ export const buildWikipediaPageData = (
     occupations,
     instruments: ['Vocals'],
     labels: Array.from(labelsSet),
+    associatedActs,
+    lastUpdatedLabel,
     photo: isMemberPage && activeMember ? activeMember.avatar : rootArtist.profilePic,
     memberStatus: isMemberPage && activeMember ? activeMember.status : undefined,
     memberRole: isMemberPage && activeMember ? activeMember.role : undefined,

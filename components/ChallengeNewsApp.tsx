@@ -681,21 +681,22 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
   }, []);
 
   return (
-    <div className="h-full w-full bg-white text-[#181716] flex flex-col overflow-hidden">
-      {/* Top Forbes Obsidian Masthead */}
-      <header className="shrink-0 bg-[#181716] text-white">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+    <div className="h-full w-full bg-[#0f0f11] flex flex-col overflow-hidden">
+      <div className="flex-1 w-full max-w-[430px] mx-auto bg-white text-[#181716] flex flex-col overflow-hidden shadow-2xl border-x border-black/10">
+      {/* Crisp Editorial Masthead */}
+      <header className="shrink-0 bg-[#141414] text-white">
+        <div className="px-4 h-[52px] flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[40px] flex items-center gap-1 text-[13px] font-semibold text-white/90 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+            className="h-9 flex items-center gap-1 text-[12px] font-semibold text-white/85 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Back</span>
           </button>
 
           <h1
-            className={`${SERIF_FONT} text-[24px] sm:text-[30px] font-black tracking-[-0.025em] leading-none text-white whitespace-nowrap shrink-0`}
+            className={`${SERIF_FONT} text-[23px] font-black tracking-[-0.025em] leading-none text-white whitespace-nowrap shrink-0`}
           >
             Server Wire
           </h1>
@@ -705,54 +706,47 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
               type="button"
               onClick={handleRefresh}
               disabled={isRefreshing || !authUserUid}
-              className="min-h-[40px] px-2 flex items-center gap-1.5 text-[12px] font-semibold text-white/90 hover:text-white transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+              className="h-9 w-9 flex items-center justify-center text-white/85 hover:text-white transition-colors disabled:opacity-45 shrink-0 cursor-pointer"
               title="Refresh Headlines"
               aria-label="Refresh Headlines"
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
             </button>
           ) : (
-            <div className="w-[56px] shrink-0" />
+            <div className="w-9 shrink-0" />
           )}
         </div>
       </header>
 
-      {/* Forbes White Section Navigation Bar */}
+      {/* Section Navigation Bar */}
       {isChallengeMode && (
         <nav
           aria-label="News sections"
-          className="shrink-0 bg-white border-b border-[#E2E2E2]"
+          className="shrink-0 bg-white border-b border-[#E5E5E5]"
         >
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
-            <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
-              {FILTER_TABS.map((tab) => {
-                const active = filter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFilter(tab.id)}
-                    className={`relative min-h-[44px] py-3 text-[12px] font-bold tracking-[0.04em] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      active ? 'text-[#181716]' : 'text-[#666666] hover:text-[#181716]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {active && (
-                      <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#181716]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="hidden md:flex items-center gap-2 text-[11px] font-medium text-[#666666] whitespace-nowrap shrink-0 tabular-nums">
-              <span className="font-semibold text-[#181716]">{serverName}</span>
-              <span aria-hidden="true" className="text-[#CCCCCC]">·</span>
-              <span>#{serverCode}</span>
-              <span aria-hidden="true" className="text-[#CCCCCC]">·</span>
-              <span>{editionDateLabel}</span>
-            </div>
+          <div className="px-4 flex items-center gap-5 overflow-x-auto no-scrollbar">
+            {FILTER_TABS.map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilter(tab.id)}
+                  className={`relative py-2.5 text-[11px] font-extrabold uppercase tracking-[0.06em] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active ? 'text-[#141414]' : 'text-[#737373] hover:text-[#141414]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {active && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#B81414]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="px-4 py-1.5 bg-[#FAFAFA] border-t border-[#EFEFEF] flex items-center justify-between text-[10px] font-medium text-[#666666] tabular-nums">
+            <span className="truncate font-semibold text-[#181716]">{serverName} · #{serverCode}</span>
+            <span className="shrink-0 ml-2">{editionDateLabel}</span>
           </div>
         </nav>
       )}
@@ -811,37 +805,37 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
               </div>
             )}
 
-            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            <div className="px-4 py-5">
               {errorMsg && (
-                <div className="mb-6 px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-[13px] font-medium">
+                <div className="mb-5 px-3.5 py-2.5 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-[12px] font-medium">
                   {errorMsg}
                 </div>
               )}
 
               {isLoading ? (
                 <div className="py-24 flex flex-col items-center gap-3">
-                  <div className="w-7 h-7 border-2 border-[#181716] border-t-transparent rounded-full animate-spin" />
-                  <p className="text-[13px] text-[#666666] font-medium">Loading latest edition...</p>
+                  <div className="w-6 h-6 border-2 border-[#181716] border-t-transparent rounded-full animate-spin" />
+                  <p className="text-[12px] text-[#666666] font-medium">Loading latest edition...</p>
                 </div>
               ) : items.length === 0 ? (
-                <div className="max-w-[520px] mx-auto py-20 text-center">
-                  <div className="w-12 h-12 mx-auto bg-[#181716] text-white flex items-center justify-center mb-4">
-                    <Newspaper className="w-6 h-6" />
+                <div className="py-20 text-center">
+                  <div className="w-11 h-11 mx-auto bg-[#181716] text-white flex items-center justify-center mb-4">
+                    <Newspaper className="w-5 h-5" />
                   </div>
-                  <h2 className={`${SERIF_FONT} text-[28px] font-bold text-[#181716]`}>
+                  <h2 className={`${SERIF_FONT} text-[24px] font-bold text-[#181716]`}>
                     Quiet on the Wire
                   </h2>
-                  <p className="text-[14px] text-[#555555] leading-relaxed mt-2">
+                  <p className="text-[13px] text-[#555555] leading-relaxed mt-2 max-w-[280px] mx-auto">
                     Every time a player passes another artist, hits a milestone, or breaks onto the Hot 100, a full report publishes right here.
                   </p>
                 </div>
               ) : (
                 <>
-                  {/* TOP STORIES: Classic Forbes Asymmetric Front Page */}
+                  {/* TOP STORIES: Crisp Mobile Editorial Front Page */}
                   {filter === 'all' && leadStory && (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 pb-10 border-b border-[#E2E2E2]">
-                      {/* Main Editorial Column */}
-                      <div className="lg:col-span-8 min-w-0">
+                    <div className="space-y-7 pb-8 border-b border-[#E5E5E5]">
+                      {/* Main Editorial Story */}
+                      <div className="min-w-0">
                         <article className="group">
                           <button
                             type="button"
@@ -1010,8 +1004,8 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
                         )}
                       </div>
 
-                      {/* Right Forbes Sidebar: Trending Now + Edition Summary */}
-                      <aside className="lg:col-span-4 lg:border-l lg:border-[#E2E2E2] lg:pl-8 flex flex-col gap-10">
+                      {/* Trending Now + Edition Summary */}
+                      <aside className="flex flex-col gap-7">
                         <section className="border-t-2 border-[#181716] pt-3">
                           <div className="flex items-center justify-between gap-3 mb-2">
                             <h2 className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#181716]">
@@ -1251,6 +1245,7 @@ const ChallengeNewsApp: React.FC<ChallengeNewsAppProps> = ({ artist, onBack }) =
           onSelectArticle={(next) => setSelectedArticle(next)}
         />
       )}
+      </div>
     </div>
   );
 };

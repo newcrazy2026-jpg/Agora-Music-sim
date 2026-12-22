@@ -65,12 +65,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Top Albums',
     subtitle: 'Spotify album streams',
     mediaShape: 'album',
-    accentGradient: 'from-violet-600/30 via-fuchsia-600/12 to-transparent',
-    borderGlow: 'hover:border-violet-400/50',
-    glowColor: 'rgba(139,92,246,0.48)',
-    badgeClass: 'bg-violet-500/20 text-violet-200 border-violet-400/40',
-    iconBg: 'from-violet-500 to-fuchsia-600',
-    barColor: 'from-violet-500 to-fuchsia-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Disc3,
   },
   {
@@ -79,12 +79,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Top Songs',
     subtitle: 'Spotify song streams',
     mediaShape: 'song',
-    accentGradient: 'from-emerald-600/30 via-teal-600/12 to-transparent',
-    borderGlow: 'hover:border-emerald-400/50',
-    glowColor: 'rgba(16,185,129,0.45)',
-    badgeClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
-    iconBg: 'from-emerald-500 to-teal-600',
-    barColor: 'from-emerald-500 to-teal-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Music,
   },
   {
@@ -93,12 +93,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Hot 100 Entries',
     subtitle: 'Unique Hot 100 hits',
     mediaShape: 'artist',
-    accentGradient: 'from-rose-600/30 via-orange-500/12 to-transparent',
-    borderGlow: 'hover:border-rose-400/50',
-    glowColor: 'rgba(244,63,94,0.48)',
-    badgeClass: 'bg-rose-500/20 text-rose-200 border-rose-400/40',
-    iconBg: 'from-rose-500 to-orange-500',
-    barColor: 'from-rose-500 to-orange-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Flame,
   },
   {
@@ -107,12 +107,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Longest Hot 100',
     subtitle: 'Most weeks charting',
     mediaShape: 'song',
-    accentGradient: 'from-amber-500/30 via-red-500/12 to-transparent',
-    borderGlow: 'hover:border-amber-400/50',
-    glowColor: 'rgba(245,158,11,0.48)',
-    badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
-    iconBg: 'from-amber-500 to-rose-600',
-    barColor: 'from-amber-400 to-rose-500',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Calendar,
   },
   {
@@ -121,12 +121,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Top Music Video',
     subtitle: 'Highest YouTube MV views',
     mediaShape: 'video',
-    accentGradient: 'from-red-600/35 via-rose-700/15 to-transparent',
-    borderGlow: 'hover:border-red-400/55',
-    glowColor: 'rgba(239,68,68,0.5)',
-    badgeClass: 'bg-red-500/20 text-red-200 border-red-400/40',
-    iconBg: 'from-red-500 to-rose-700',
-    barColor: 'from-red-500 to-rose-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Play,
   },
   {
@@ -135,12 +135,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Spotify Streams',
     subtitle: 'Lifetime catalog streams',
     mediaShape: 'artist',
-    accentGradient: 'from-green-600/30 via-emerald-600/12 to-transparent',
-    borderGlow: 'hover:border-green-400/50',
-    glowColor: 'rgba(29,185,84,0.46)',
-    badgeClass: 'bg-green-500/20 text-green-200 border-green-400/40',
-    iconBg: 'from-[#1DB954] to-emerald-700',
-    barColor: 'from-[#1DB954] to-emerald-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: TrendingUp,
   },
   {
@@ -149,12 +149,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Net Worth',
     subtitle: 'Career earnings & balance',
     mediaShape: 'artist',
-    accentGradient: 'from-yellow-500/28 via-amber-600/12 to-transparent',
-    borderGlow: 'hover:border-yellow-400/50',
-    glowColor: 'rgba(234,179,8,0.46)',
-    badgeClass: 'bg-yellow-500/20 text-yellow-200 border-yellow-400/40',
-    iconBg: 'from-amber-400 to-yellow-600',
-    barColor: 'from-yellow-400 to-amber-500',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: DollarSign,
   },
   {
@@ -163,12 +163,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Followers',
     subtitle: 'Combined fanbase',
     mediaShape: 'artist',
-    accentGradient: 'from-pink-600/30 via-purple-600/12 to-transparent',
-    borderGlow: 'hover:border-pink-400/50',
-    glowColor: 'rgba(236,72,153,0.46)',
-    badgeClass: 'bg-pink-500/20 text-pink-200 border-pink-400/40',
-    iconBg: 'from-pink-500 to-purple-600',
-    barColor: 'from-pink-500 to-purple-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Users,
   },
   {
@@ -177,12 +177,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Album Sales',
     subtitle: 'Albums, EPs & mixtapes',
     mediaShape: 'artist',
-    accentGradient: 'from-indigo-600/30 via-blue-600/12 to-transparent',
-    borderGlow: 'hover:border-indigo-400/50',
-    glowColor: 'rgba(99,102,241,0.46)',
-    badgeClass: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40',
-    iconBg: 'from-indigo-500 to-blue-600',
-    barColor: 'from-indigo-400 to-blue-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Disc3,
   },
   {
@@ -191,12 +191,12 @@ const CATEGORIES: CategoryConfig[] = [
     shortTitle: 'Single Sales',
     subtitle: 'All released singles sold',
     mediaShape: 'artist',
-    accentGradient: 'from-cyan-600/30 via-sky-600/12 to-transparent',
-    borderGlow: 'hover:border-cyan-400/50',
-    glowColor: 'rgba(6,182,212,0.46)',
-    badgeClass: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40',
-    iconBg: 'from-cyan-500 to-sky-600',
-    barColor: 'from-cyan-400 to-sky-400',
+    accentGradient: '',
+    borderGlow: 'hover:border-white/20',
+    glowColor: 'transparent',
+    badgeClass: 'bg-amber-400/12 text-amber-300 border-amber-400/25',
+    iconBg: 'bg-white/[0.08]',
+    barColor: 'bg-amber-400',
     icon: Tag,
   },
 ];
@@ -627,24 +627,19 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
           )}
 
           {/* Header */}
-          <header className="relative z-20 shrink-0 px-3 pt-3 pb-3 bg-black/50 backdrop-blur-2xl border-b border-white/[0.1] flex items-center justify-between gap-2">
+          <header className="relative z-20 shrink-0 px-4 pt-3.5 pb-3 bg-[#09090c]/95 backdrop-blur-xl border-b border-white/[0.08] flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setSelectedApp(null)}
-              className="min-h-[40px] px-2.5 -ml-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center gap-1 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              className="h-9 px-2.5 -ml-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] flex items-center gap-1 text-zinc-200 text-xs font-medium transition cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Stats</span>
             </button>
 
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className={`w-6 h-6 rounded-lg bg-gradient-to-tr ${cfg.iconBg} flex items-center justify-center shrink-0 shadow-md`}>
-                <Icon className="w-3.5 h-3.5 text-white" />
-              </span>
-              <span className="text-[13px] font-extrabold tracking-tight text-white truncate">
-                {cfg.shortTitle}
-              </span>
-            </div>
+            <span className="text-[14px] font-bold tracking-tight text-white truncate">
+              {cfg.shortTitle}
+            </span>
 
             {isChallengeMode ? (
               <button
@@ -710,18 +705,16 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
               </div>
             ) : (
               <>
-                {/* #1 Champion Hero Card */}
-                <div
-                  className={`rounded-3xl p-4 bg-gradient-to-br ${cfg.accentGradient} bg-zinc-900/75 backdrop-blur-2xl border border-white/20 shadow-2xl relative overflow-hidden`}
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${cfg.badgeClass}`}>
-                      <Crown className="w-3 h-3" />
+                {/* #1 Leader Card */}
+                <div className="rounded-[20px] p-4 bg-[#121318] border border-white/[0.1] relative overflow-hidden">
+                  <div className="flex items-center justify-between mb-3.5">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-300">
+                      <Crown className="w-3.5 h-3.5" />
                       <span>#1 Leader</span>
                     </span>
                     {leader.isMe && isChallengeMode && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-400 text-[9px] font-black uppercase tracking-wider text-black shadow">
-                        Your Crown
+                      <span className="px-2 py-0.5 rounded-md bg-white/10 text-[10px] font-semibold text-white">
+                        You
                       </span>
                     )}
                   </div>
@@ -816,9 +809,9 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
                           </>
                         )}
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                      <div className="h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
                         <div
-                          className={`h-full rounded-full bg-gradient-to-r ${cfg.barColor} transition-all duration-500`}
+                          className="h-full rounded-full bg-amber-400 transition-all duration-500"
                           style={{ width: `${leader.isMe ? 100 : gapPct}%` }}
                         />
                       </div>
@@ -902,99 +895,77 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
   // STATS APPS HUB
   // =========================================================================
   return (
-    <div className="h-full w-full bg-[#050508] text-white flex flex-col overflow-hidden">
-      <div className="flex-1 w-full max-w-[430px] mx-auto bg-[#07070c] flex flex-col relative overflow-hidden border-x border-white/[0.08]">
-        {/* Ambient top glow */}
-        <div
-          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[440px] h-[310px] rounded-full blur-[95px] opacity-60"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(99,102,241,0.5) 0%, rgba(168,85,247,0.22) 45%, rgba(0,0,0,0) 75%)',
-          }}
-        />
-
-        {/* Header */}
-        <header className="relative z-20 shrink-0 px-3 pt-3 pb-3 bg-black/55 backdrop-blur-2xl border-b border-white/[0.1] space-y-3">
+    <div className="h-full w-full bg-[#070709] text-white flex flex-col overflow-hidden">
+      <div className="flex-1 w-full max-w-[430px] mx-auto bg-[#0b0c10] flex flex-col relative overflow-hidden border-x border-white/[0.07]">
+        {/* Clean Minimal Header */}
+        <header className="relative z-20 shrink-0 px-4 pt-4 pb-3.5 bg-[#0b0c10] border-b border-white/[0.08] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={onBack}
-              className="min-h-[40px] px-2.5 -ml-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center gap-1 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              className="h-9 px-2.5 -ml-1 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] flex items-center gap-1 text-zinc-200 text-xs font-medium transition cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Back</span>
             </button>
 
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
-              <h1 className="text-base font-black tracking-tight text-white uppercase italic truncate">
-                Stats Hub
-              </h1>
-            </div>
+            <h1 className="text-[16px] font-bold tracking-tight text-white truncate">
+              Stats
+            </h1>
 
             {isChallengeMode ? (
               <button
                 type="button"
                 onClick={handleManualRefresh}
                 disabled={isRefreshing || !authUserUid}
-                className="min-h-[38px] w-[38px] rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 flex items-center justify-center text-zinc-200 transition cursor-pointer disabled:opacity-50 shrink-0"
+                className="h-9 w-9 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] flex items-center justify-center text-zinc-300 transition cursor-pointer disabled:opacity-45 shrink-0"
                 title="Refresh Stats"
                 aria-label="Refresh Stats"
               >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-white' : ''}`} />
               </button>
             ) : (
-              <div className="w-[38px] shrink-0" />
+              <div className="w-9 shrink-0" />
             )}
           </div>
 
           {isChallengeMode ? (
-            <div className="rounded-2xl bg-gradient-to-r from-indigo-950/90 via-zinc-900/90 to-purple-950/80 border border-indigo-400/35 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xl">
+            <div className="rounded-[16px] bg-[#13151b] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-black uppercase tracking-wider text-indigo-300 truncate">
+                <p className="text-[13px] font-bold text-white truncate">
                   {serverName}
                 </p>
-                <div className="flex items-center gap-2.5 mt-0.5 text-[11px] font-semibold text-zinc-200 tabular-nums">
-                  <span className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>
-                      {mergedPlayers.length} {mergedPlayers.length === 1 ? 'player' : 'players'}
-                    </span>
-                  </span>
+                <p className="text-[11px] font-medium text-zinc-400 mt-0.5 tabular-nums flex items-center gap-2">
+                  <span>{mergedPlayers.length} {mergedPlayers.length === 1 ? 'player' : 'players'}</span>
                   <span className="text-white/20">·</span>
-                  <span className="flex items-center gap-1 text-amber-300">
+                  <span className="text-amber-300 inline-flex items-center gap-1">
                     <Crown className="w-3 h-3" />
-                    <span>
-                      {myCrowns} {myCrowns === 1 ? 'Crown' : 'Crowns'}
-                    </span>
+                    {myCrowns} {myCrowns === 1 ? 'lead' : 'leads'}
                   </span>
-                </div>
+                </p>
               </div>
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="min-h-[36px] px-2.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/15 flex items-center gap-1.5 text-xs font-mono font-black tracking-widest text-white transition cursor-pointer shrink-0"
+                className="h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] flex items-center gap-1.5 text-[11px] font-mono font-bold tracking-wider text-white transition cursor-pointer shrink-0"
                 title="Copy server code"
               >
                 <span>#{serverCode}</span>
                 {copiedCode ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3 h-3 text-emerald-400" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                  <Copy className="w-3 h-3 text-zinc-400" />
                 )}
               </button>
             </div>
           ) : (
-            <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-[16px] bg-[#13151b] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs font-bold text-white">Solo Career Stats</p>
+                <p className="text-[13px] font-semibold text-white">Challenge Mode Rankings</p>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
-                  Start a Challenge Mode career to race friends live.
+                  Join a server to compare stats live.
                 </p>
               </div>
-              <span className="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-[10px] font-black text-amber-300 shrink-0">
-                {CATEGORIES.length} Apps
-              </span>
             </div>
           )}
         </header>
@@ -1079,12 +1050,12 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
 
                   {/* Individual Stat Apps Grid */}
                   <section className="space-y-2.5">
-                    <div className="flex items-center justify-between px-1">
-                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-                        All Stat Apps
+                    <div className="flex items-center justify-between px-0.5">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+                        Leaderboards
                       </p>
-                      <span className="text-[10px] font-semibold text-zinc-500">
-                        Tap any stat to open
+                      <span className="text-[10px] font-medium text-zinc-500">
+                        {CATEGORIES.length} categories
                       </span>
                     </div>
 
@@ -1105,39 +1076,26 @@ const ChallengeStatsApp: React.FC<ChallengeStatsAppProps> = ({ artist, onBack })
                             onClick={() => setSelectedApp(cfg.id)}
                             className={`${
                               isWide ? 'col-span-2' : 'col-span-1'
-                            } relative overflow-hidden text-left rounded-3xl p-3.5 bg-gradient-to-br ${cfg.accentGradient} bg-zinc-900/75 hover:bg-zinc-800/80 border border-white/[0.11] ${cfg.borderGlow} backdrop-blur-xl transition-all active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-3 shadow-xl`}
+                            } relative overflow-hidden text-left rounded-[18px] p-3.5 bg-[#13151b] hover:bg-[#181b23] border border-white/[0.08] ${cfg.borderGlow} transition active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-3`}
                           >
-                            {/* Subtle blurred cover glow behind card */}
-                            {leader?.mediaUrl && (
-                              <img
-                                src={leader.mediaUrl}
-                                alt=""
-                                aria-hidden="true"
-                                referrerPolicy="no-referrer"
-                                className="pointer-events-none absolute -right-4 -bottom-4 w-24 h-24 object-cover opacity-[0.12] blur-2xl rounded-full"
-                              />
-                            )}
-
-                            {/* Top Icon + My Rank Pill */}
+                            {/* Top Icon + My Rank */}
                             <div className="relative z-10 flex items-center justify-between gap-1.5">
-                              <span
-                                className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${cfg.iconBg} flex items-center justify-center shadow-lg shrink-0`}
-                              >
-                                <Icon className="w-4 h-4 text-white" />
+                              <span className="w-7 h-7 rounded-lg bg-white/[0.07] border border-white/[0.06] flex items-center justify-center shrink-0">
+                                <Icon className="w-3.5 h-3.5 text-zinc-200" />
                               </span>
                               <div className="flex items-center gap-1 shrink-0">
                                 {isChallengeMode && myRank !== null && leader && leader.value > 0 && (
                                   <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black tabular-nums ${
+                                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
                                       myRank === 1
-                                        ? 'bg-amber-400/25 text-amber-200 border border-amber-400/50'
-                                        : 'bg-white/10 text-zinc-200 border border-white/15'
+                                        ? 'bg-amber-400/15 text-amber-300'
+                                        : 'bg-white/[0.07] text-zinc-300'
                                     }`}
                                   >
                                     #{myRank}
                                   </span>
                                 )}
-                                <ChevronRight className="w-3.5 h-3.5 text-white/35" />
+                                <ChevronRight className="w-3.5 h-3.5 text-zinc-600" />
                               </div>
                             </div>
 

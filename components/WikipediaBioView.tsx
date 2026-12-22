@@ -74,7 +74,12 @@ export const WikipediaBioView: React.FC<WikipediaBioViewProps> = ({
         </span>
       </div>
 
-      {/* Wikipedia Hatnote */}
+      {/* Wikipedia Hatnote + Monthly Update Indicator */}
+      {data.lastUpdatedLabel && (
+        <p className="text-[11px] text-[#54595D] mb-2">
+          Last updated: {data.lastUpdatedLabel} (monthly career chronicle)
+        </p>
+      )}
       <p className="italic text-[13px] text-[#202122] pl-4 mb-4">
         {data.isMemberPage ? (
           <>
@@ -220,27 +225,14 @@ export const WikipediaBioView: React.FC<WikipediaBioViewProps> = ({
                   </td>
                 </tr>
               )}
-              <tr className="bg-[#E8EEF5] border-b border-[#EAECF0]">
-                <th colSpan={2} className="px-2.5 py-1 text-center font-bold text-[#202122]">
-                  Career metrics
-                </th>
-              </tr>
-              <tr className="border-b border-[#EAECF0] align-top">
-                <th className="px-2.5 py-1.5 font-bold text-[#202122]">Monthly listeners</th>
-                <td className="px-2.5 py-1.5 tabular-nums">{formatCompactNumber(data.summaryCounts.monthlyListeners)}</td>
-              </tr>
-              <tr className="border-b border-[#EAECF0] align-top">
-                <th className="px-2.5 py-1.5 font-bold text-[#202122]">Total streams</th>
-                <td className="px-2.5 py-1.5 tabular-nums">{formatCompactNumber(data.summaryCounts.totalStreams)}</td>
-              </tr>
-              <tr className="border-b border-[#EAECF0] align-top">
-                <th className="px-2.5 py-1.5 font-bold text-[#202122]">No. 1 hits / albums</th>
-                <td className="px-2.5 py-1.5 tabular-nums">
-                  {data.summaryCounts.no1Hot100} Hot 100 / {data.summaryCounts.no1Bb200} BB200
-                </td>
-              </tr>
+              {data.associatedActs && data.associatedActs.length > 0 && (
+                <tr className="border-b border-[#EAECF0] align-top">
+                  <th className="px-2.5 py-1.5 font-bold text-[#202122] w-[96px]">Associated acts</th>
+                  <td className="px-2.5 py-1.5">{data.associatedActs.join(', ')}</td>
+                </tr>
+              )}
               <tr className="align-top">
-                <th className="px-2.5 py-1.5 font-bold text-[#202122]">Catalog</th>
+                <th className="px-2.5 py-1.5 font-bold text-[#202122] w-[96px]">Discography</th>
                 <td className="px-2.5 py-1.5">
                   <button
                     type="button"

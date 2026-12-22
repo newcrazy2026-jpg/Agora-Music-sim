@@ -194,13 +194,32 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
 
   const essentialAlbums = useMemo(() => {
     if (albums.length === 0) return [];
-    return [...albums]
-      .sort((a, b) => {
-        const streamsA = a.songs.reduce((acc, s) => acc + (s.appleMusicStreams || 0), 0);
-        const streamsB = b.songs.reduce((acc, s) => acc + (s.appleMusicStreams || 0), 0);
-        return streamsB - streamsA;
+    const scored = albums
+      .map(album => {
+        const amStreams = album.songs.reduce((acc, s) => acc + (s.appleMusicStreams || 0), 0);
+        const totalStreams = album.songs.reduce(
+          (acc, s) => acc + (s.streams || 0) + (s.appleMusicStreams || 0) + (s.youtubeMusicStreams || 0) + (s.amazonMusicStreams || 0) + (s.soundCloudStreams || 0),
+          0
+        );
+        const score = Math.max(amStreams, totalStreams * 0.35);
+        return { album, amStreams, totalStreams, score };
       })
-      .slice(0, 3);
+      .sort((a, b) => b.score - a.score);
+
+    const eligible: typeof albums = [];
+    // Most artists earn 0 Essential Albums early on, and at most 1 for a defining hit era.
+    if (scored[0] && (scored[0].amStreams >= 150_000_000 || scored[0].totalStreams >= 400_000_000)) {
+      eligible.push(scored[0].album);
+    }
+    // A 2nd Essential Album is reserved strictly for a second massive, blockbuster-scale era.
+    if (
+      eligible.length === 1 &&
+      scored[1] &&
+      (scored[1].amStreams >= 450_000_000 || scored[1].totalStreams >= 1_000_000_000)
+    ) {
+      eligible.push(scored[1].album);
+    }
+    return eligible;
   }, [albums]);
 
   const singlesAndEPs = useMemo(() => {
@@ -786,30 +805,50 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
             {/* Content Body Below Hero Banner */}
             <div className="px-5 pt-5 space-y-7">
               
-              {/* Latest Release Row */}
+              {/* Latest Release Row (Authentic Apple Music style) */}
               {latestRelease && (() => {
                 const latestExplicit = latestRelease.songs.some(s => s.isExplicit);
+                const songCount = latestRelease.songs.length;
+                const typeLabel =
+                  latestRelease.releaseType === ReleaseType.SINGLE || songCount === 1
+                    ? 'Single'
+                    : latestRelease.releaseType === ReleaseType.EP
+                    ? 'EP'
+                    : latestRelease.releaseType === ReleaseType.MIXTAPE
+                    ? 'Mixtape'
+                    : 'Album';
                 return (
-                  <div 
-                    onClick={() => setViewingProject(latestRelease)}
-                    className="flex items-center gap-4 cursor-pointer active:opacity-80 transition-opacity"
-                  >
-                    <img 
-                      src={latestRelease.coverArt || POP_BASE_AVATAR} 
-                      alt={latestRelease.title}
-                      referrerPolicy="no-referrer"
-                      className="w-[116px] h-[116px] rounded-[10px] object-cover shrink-0" 
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-bold text-[#8e8e93] uppercase tracking-[0.04em]">
-                        {formatReleaseDateShort(latestRelease.releaseDate)}
-                      </p>
-                      <h3 className="text-[16px] font-bold text-white leading-[1.22] mt-1 line-clamp-2">
-                        {latestRelease.title}
-                        {latestExplicit && (
-                          <Icons.Explicit size={13} className="inline-block ml-1.5 -mt-0.5 text-[#8e8e93] align-middle" />
-                        )}
-                      </h3>
+                  <div className="space-y-2.5">
+                    <h2 className="text-[11px] font-bold text-[#8e8e93] uppercase tracking-[0.06em]">
+                      Latest Release
+                    </h2>
+                    <div
+                      onClick={() => setViewingProject(latestRelease)}
+                      className="flex items-center gap-3.5 cursor-pointer group active:opacity-80 transition-opacity"
+                    >
+                      <div className="w-[104px] h-[104px] rounded-[10px] overflow-hidden shrink-0 border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.45)] bg-zinc-900">
+                        <img
+                          src={latestRelease.coverArt || POP_BASE_AVATAR}
+                          alt={latestRelease.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 py-1">
+                        <p className="text-[11px] font-semibold text-[#8e8e93] uppercase tracking-[0.04em]">
+                          {formatReleaseDateShort(latestRelease.releaseDate)}
+                        </p>
+                        <h3 className="text-[17px] font-bold text-white leading-[1.2] tracking-[-0.015em] mt-0.5 line-clamp-2">
+                          {latestRelease.title}
+                          {latestExplicit && (
+                            <Icons.Explicit size={13} className="inline-block ml-1.5 -mt-0.5 text-[#8e8e93] align-middle" />
+                          )}
+                        </h3>
+                        <p className="text-[13px] font-medium text-[#8e8e93] mt-1 truncate">
+                          {typeLabel} · {songCount} {songCount === 1 ? 'Song' : 'Songs'}
+                        </p>
+                      </div>
+                      <ChevronRight size={18} className="text-[#636366] shrink-0 stroke-[2.2]" />
                     </div>
                   </div>
                 );

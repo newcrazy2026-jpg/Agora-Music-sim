@@ -11,6 +11,8 @@ import {
   Loader2,
   ArrowRight,
   LogOut,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import type { FirebaseUser } from '../src/services/firebaseService';
 import { signInWithGoogle, logOut } from '../src/services/firebaseService';
@@ -40,6 +42,24 @@ const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdServer, setCreatedServer] = useState<ChallengeServerInfo | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [challengeUnlocked, setChallengeUnlocked] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [showPasscodePrompt, setShowPasscodePrompt] = useState(false);
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
+
+  const handleUnlockChallenge = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (passcodeInput.trim().toLowerCase() === 'little mix forever') {
+      setChallengeUnlocked(true);
+      setShowPasscodePrompt(false);
+      setPasscodeError(null);
+      setPasscodeInput('');
+      setSelectedMode('challenge');
+      setErrorMsg(null);
+    } else {
+      setPasscodeError('Incorrect code. Please try again.');
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
@@ -117,6 +137,10 @@ const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
           onClick={() => {
             if (createdServer) {
               setCreatedServer(null);
+            } else if (showPasscodePrompt) {
+              setShowPasscodePrompt(false);
+              setPasscodeError(null);
+              setPasscodeInput('');
             } else if (selectedMode === 'challenge') {
               setSelectedMode(null);
               setErrorMsg(null);
@@ -151,6 +175,8 @@ const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         <h1 className="text-3xl font-black tracking-tight text-white">
           {createdServer
             ? 'Server Ready'
+            : showPasscodePrompt
+            ? 'Locked Mode'
             : selectedMode === 'challenge'
             ? 'Challenge Mode'
             : 'Choose Your Mode'}
@@ -158,6 +184,8 @@ const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         <p className="text-xs text-zinc-400 max-w-xs mx-auto leading-relaxed">
           {createdServer
             ? 'Share this 4-digit code with friends so they can compete in your server.'
+            : showPasscodePrompt
+            ? 'Enter the access code to unlock Challenge Mode.'
             : selectedMode === 'challenge'
             ? 'Play your normal career while competing live against real players in the same server.'
             : 'Start a private solo career or compete head-to-head with other players in real time.'}
@@ -360,6 +388,48 @@ const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
             <strong className="text-amber-300 font-bold">Fair play rules:</strong> Importing save files is disabled in Challenge Mode. If you export a Challenge Mode save and import it elsewhere, it will open as a normal Solo save outside the server.
           </div>
         </div>
+      ) : showPasscodePrompt ? (
+        <form onSubmit={handleUnlockChallenge} className="flex-1 flex flex-col justify-center space-y-4">
+          <div className="rounded-3xl bg-zinc-900/85 border border-indigo-500/35 p-6 space-y-4 shadow-2xl">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div className="text-center space-y-1">
+              <h2 className="text-lg font-extrabold text-white">Challenge Mode Locked</h2>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                This mode requires a secret access code to enter.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="challenge-lock-code" className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider block">
+                Access Code
+              </label>
+              <input
+                id="challenge-lock-code"
+                type="text"
+                autoComplete="off"
+                value={passcodeInput}
+                onChange={(e) => {
+                  setPasscodeInput(e.target.value);
+                  if (passcodeError) setPasscodeError(null);
+                }}
+                placeholder="Enter code..."
+                className="w-full min-h-[48px] px-4 rounded-2xl bg-black/60 border border-white/15 focus:border-indigo-400 outline-none text-base text-white placeholder:text-zinc-500"
+              />
+              {passcodeError && (
+                <p className="text-xs text-red-400 font-medium pt-0.5">{passcodeError}</p>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={!passcodeInput.trim()}
+              className="w-full min-h-[50px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
+            >
+              <Unlock className="w-4 h-4" />
+              <span>Unlock Challenge Mode</span>
+            </button>
+          </div>
+        </form>
       ) : (
         /* Initial Mode Cards */
         <div className="flex-1 flex flex-col justify-center space-y-3.5">
@@ -383,21 +453,40 @@ const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
           <button
             type="button"
             onClick={() => {
-              setSelectedMode('challenge');
-              setErrorMsg(null);
+              if (challengeUnlocked) {
+                setSelectedMode('challenge');
+                setErrorMsg(null);
+              } else {
+                setShowPasscodePrompt(true);
+                setPasscodeError(null);
+                setErrorMsg(null);
+              }
             }}
             className="w-full text-left rounded-3xl bg-gradient-to-br from-indigo-950/90 via-zinc-900/90 to-purple-950/70 hover:from-indigo-900/80 border border-indigo-400/35 hover:border-indigo-400/60 p-5 transition-all active:scale-[0.99] cursor-pointer flex items-center gap-4 shadow-xl shadow-indigo-950/40"
           >
             <div className="w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/35 flex items-center justify-center text-indigo-300 shrink-0">
-              <Users className="w-7 h-7" />
+              {challengeUnlocked ? <Users className="w-7 h-7" /> : <Lock className="w-6 h-6" />}
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="text-lg font-extrabold text-white">Challenge Mode</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-extrabold text-white">Challenge Mode</h2>
+                {!challengeUnlocked && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold uppercase tracking-wider text-indigo-200">
+                    Locked
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-indigo-200/80 leading-snug mt-0.5">
-                Create or join a 4-digit server to compete live with real players.
+                {challengeUnlocked
+                  ? 'Create or join a 4-digit server to compete live with real players.'
+                  : 'Enter the access code to create or join a live server.'}
               </p>
             </div>
-            <ArrowRight className="w-5 h-5 text-indigo-300 shrink-0" />
+            {challengeUnlocked ? (
+              <ArrowRight className="w-5 h-5 text-indigo-300 shrink-0" />
+            ) : (
+              <Lock className="w-4 h-4 text-indigo-300/80 shrink-0" />
+            )}
           </button>
         </div>
       )}

@@ -860,10 +860,8 @@ export const COLLAB_REAL_ARTISTS = [
   { name: 'Cardi B', genre: 'Rap', popularity: 96, avatar: '👠', bio: 'Grammy-winning Bronx rap icon, diamond-certified hitmaker, and global superstar.' },
   { name: 'Missy Elliott', genre: 'Rap', popularity: 94, avatar: '👑', bio: 'Iconic hip-hop pioneer, innovative producer, songwriter, and multi-platinum legend.' },
   { name: 'pinkpantheress', genre: 'Pop / Alternative', popularity: 92, avatar: '🎧', bio: 'Alternative pop sensation blending drum & bass with bedroom pop.' },
-  { name: 'Sexxy Red', genre: 'Rap', popularity: 90, avatar: '💅', bio: 'Raw, energetic rap sensation known for high-octane club anthems.' },
   { name: 'Sexyy Red', genre: 'Rap', popularity: 90, avatar: '💅', bio: 'Raw, energetic rap sensation known for high-octane club anthems.' },
   { name: 'Chxrry', genre: 'R&B / Pop', popularity: 88, avatar: '🍒', bio: 'Sultry Toronto R&B singer signed to XO, renowned for lush vocals and atmospheric late-night vibes.' },
-  { name: 'Chxrry22', genre: 'R&B / Pop', popularity: 88, avatar: '🍒', bio: 'Sultry Toronto R&B singer signed to XO, renowned for lush vocals and atmospheric late-night vibes.' },
   { name: 'Saweetie', genre: 'Rap', popularity: 89, avatar: '❄️', bio: 'The icy-girl icon with high-fashion style and glossy hit anthems.' },
   { name: 'Conan Gray', genre: 'Pop', popularity: 88, avatar: '✨', bio: 'Indie pop prince weaving nostalgic acoustic gems and synth anthems.' },
   { name: 'Madison Beer', genre: 'Pop', popularity: 89, avatar: '🎀', bio: 'Vocal powerhouse crafting sleek, cinematic pop and deep personal stories.' },
@@ -987,12 +985,6 @@ export const REAL_ARTISTS: RealArtist[] = [
     albums: ["Heaven knows", "to hell with it"]
   },
   {
-    name: "Sexxy Red",
-    photo: "https://i.pinimg.com/736x/d4/6e/6a/d46e6a8634196c598d4c41d307bc099f.jpg",
-    songs: ["SkeeYee", "Get It Sexyy", "Pound Town", "Shake Sumn", "Hellcats SRTs", "Bow Bow Bow (FML)", "I'm Fresh", "Sticky", "Looking For The Hoes", "Fat Mouth"],
-    albums: ["In Sexyy We Trust", "Hood Hottest Princess"]
-  },
-  {
     name: "Sexyy Red",
     photo: "https://i.pinimg.com/736x/d4/6e/6a/d46e6a8634196c598d4c41d307bc099f.jpg",
     songs: ["SkeeYee", "Get It Sexyy", "Pound Town", "Shake Sumn", "Hellcats SRTs", "Bow Bow Bow (FML)", "I'm Fresh", "Sticky", "Looking For The Hoes", "Fat Mouth"],
@@ -1000,12 +992,6 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Chxrry",
-    photo: "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
-    songs: ["The Falls", "Main Character", "Favorite Girl", "Worlds Away", "Wasteland", "Never Had This", "Bottles & Lights", "Hall of Fame", "Just Like Me", "More"],
-    albums: ["U, Me & My Ego", "Siren", "The Other Side"]
-  },
-  {
-    name: "Chxrry22",
     photo: "https://i.pinimg.com/736x/a4/ea/3c/a4ea3c0f7344035271144ae2e9a9e2e7.jpg",
     songs: ["The Falls", "Main Character", "Favorite Girl", "Worlds Away", "Wasteland", "Never Had This", "Bottles & Lights", "Hall of Fame", "Just Like Me", "More"],
     albums: ["U, Me & My Ego", "Siren", "The Other Side"]
@@ -2056,7 +2042,6 @@ export const ALBUM_COVERS: Record<string, string> = {
   "Superache": "https://tse1.mm.bing.net/th/id/OIP.mFsXX7RtAMxzo4uS6z2OrwHaHa?r=0&rs=1&pid=ImgDetMain&o=7&rm=3",
   "Kid Krow": "https://upload.wikimedia.org/wikipedia/en/9/97/Kid_Krow_-_Conan_Gray.jpg",
   "Found Heaven": "https://t2.genius.com/unsafe/430x430/https%3A%2F%2Fimages.genius.com%2Ffc51d90545be4cf5235b112180e574d1.1000x1000x1.png",
-  "In Sexxy We Trust": "https://upload.wikimedia.org/wikipedia/en/1/13/Sexyy_Red_-_In_Sexyy_We_Trust.png",
   "In Sexyy We Trust": "https://upload.wikimedia.org/wikipedia/en/1/13/Sexyy_Red_-_In_Sexyy_We_Trust.png",
   "Hood Hottest Princess": "https://upload.wikimedia.org/wikipedia/en/4/4f/Sexyy_Red_-_Hood_Hottest_Princess.jpg",
   "U, Me & My Ego": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/94/76/c1/9476c180-e179-a8df-df4b-f2a7e2173be6/26UMGIM63460.rgb.jpg/600x600bb.jpg",
@@ -2353,14 +2338,6 @@ export const SONG_TO_ALBUM_MAP: Record<string, Record<string, string>> = {
     "Bourgeoisieses": "Found Heaven",
     "Winner": "Found Heaven"
   },
-  "Sexxy Red": {
-    "SkeeYee": "Hood Hottest Princess",
-    "Pound Town": "Hood Hottest Princess",
-    "Hellcats SRTs": "Hood Hottest Princess",
-    "Bow Bow Bow (FML)": "Hood Hottest Princess",
-    "Get It Sexyy": "In Sexxy We Trust",
-    "Sticky": "In Sexxy We Trust"
-  },
   "Sexyy Red": {
     "SkeeYee": "Hood Hottest Princess",
     "Pound Town": "Hood Hottest Princess",
@@ -2370,19 +2347,6 @@ export const SONG_TO_ALBUM_MAP: Record<string, Record<string, string>> = {
     "Sticky": "In Sexyy We Trust"
   },
   "Chxrry": {
-    "The Falls": "The Other Side",
-    "Call Me": "The Other Side",
-    "Wasteland": "The Other Side",
-    "Favorite Girl": "Siren",
-    "Never Had This": "Siren",
-    "More": "Siren",
-    "Worlds Away": "U, Me & My Ego",
-    "Main Character": "U, Me & My Ego",
-    "Bottles & Lights": "U, Me & My Ego",
-    "Hall of Fame": "U, Me & My Ego",
-    "Just Like Me": "U, Me & My Ego"
-  },
-  "Chxrry22": {
     "The Falls": "The Other Side",
     "Call Me": "The Other Side",
     "Wasteland": "The Other Side",

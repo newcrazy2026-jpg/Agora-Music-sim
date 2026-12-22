@@ -1,6 +1,6 @@
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { ArtistProfile, Song, Genre, ReleaseType, VideoType, Tweet, GrammyNomination, StudioTier, LyricDepth, ProductionTier, SongRemixVersion, RemixVersionType, deduplicateTweets } from '../types';
+import { ArtistProfile, Song, Genre, ReleaseType, VideoType, Tweet, GrammyNomination, StudioTier, LyricDepth, ProductionTier, deduplicateTweets } from '../types';
 import { Icons, GENRES, MONTHS, COLLAB_ARTISTS, POP_BASE_AVATAR, MORGAN_WALLEN_TOUR_POSTER, DEMI_LOVATO_TOUR_POSTER, GRAMMY_LOGO, VMA_LOGO, BBMA_LOGO, BRIT_LOGO, AMA_LOGO, MAMA_LOGO, GOLDEN_DISC_LOGO } from '../constants';
 import { compressImageFile } from '../src/utils/imageUtils';
 const SpotifyApp = React.lazy(() => import('./SpotifyApp'));
@@ -26,8 +26,9 @@ const InstagramApp = React.lazy(() => import('./InstagramApp'));
 const GrammyCeremony = React.lazy(() => import('./GrammyCeremony'));
 const BillboardMusicAwardsCeremony = React.lazy(() => import('./BillboardMusicAwardsCeremony'));
 const StationheadApp = React.lazy(() => import('./StationheadApp'));
-import { Film, Trophy, Newspaper } from 'lucide-react';
+import { Film, Trophy, Newspaper, Ticket } from 'lucide-react';
 const TouringApp = React.lazy(() => import('./TouringApp'));
+const TouringHistoryApp = React.lazy(() => import('./TouringHistoryApp'));
 const ConcertFilmsApp = React.lazy(() => import('./ConcertFilmsApp'));
 const FestivalsApp = React.lazy(() => import('./FestivalsApp'));
 const DiscographyApp = React.lazy(() => import('./DiscographyApp'));
@@ -246,7 +247,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     );
   }
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'touring_history' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
   const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | null>(null);
   const [hasUnreadServerNews, setHasUnreadServerNews] = useState<boolean>(false);
   const [showBlindNewsAlert, setShowBlindNewsAlert] = useState<boolean>(false);
@@ -322,7 +323,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const [evergreenInitialTab, setEvergreenInitialTab] = useState<'catalog' | 'hiatus'>('catalog');
   
   const [isRecording, setIsRecording] = useState(false);
-  const [studioSection, setStudioSection] = useState<'booth' | 'spotify_import' | 'genius_import' | 'guest_feature'>('booth');
+  const [studioSection, setStudioSection] = useState<'booth' | 'spotify_import' | 'genius_import'>('booth');
   const [isGeneratingSuggestions, setIsGeneratingSuggestions] = useState(false);
   const [isAdvancingDay, setIsAdvancingDay] = useState(false);
   const [saveFileToast, setSaveFileToast] = useState<string | null>(null);
@@ -336,21 +337,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     featuredArtists: [] as string[]
   });
   const coverInputRef = useRef<HTMLInputElement>(null);
-
-  // Guest Feature Creation & Release State
-  const [guestFeatureLeadArtist, setGuestFeatureLeadArtist] = useState('');
-  const [guestFeatureSongName, setGuestFeatureSongName] = useState('');
-  const [guestFeatureFormat, setGuestFeatureFormat] = useState<'Single' | 'Album'>('Single');
-  const [guestFeatureAlbumTitle, setGuestFeatureAlbumTitle] = useState('');
-  const [guestFeatureCoverArt, setGuestFeatureCoverArt] = useState<string | null>(null);
-  const [guestFeatureGenre, setGuestFeatureGenre] = useState<Genre>(artist.mainGenre || Genre.POP);
-  const [guestFeatureDuration, setGuestFeatureDuration] = useState('3:15');
-  const [isRecordingGuestFeature, setIsRecordingGuestFeature] = useState(false);
-  const guestCoverInputRef = useRef<HTMLInputElement>(null);
-  const [selectedGuestFeatureSongId, setSelectedGuestFeatureSongId] = useState<string | null>(null);
-  const [guestReleaseDay, setGuestReleaseDay] = useState(artist.currentDay);
-  const [guestReleaseMonth, setGuestReleaseMonth] = useState(artist.currentMonth);
-  const [guestReleaseYear, setGuestReleaseYear] = useState(artist.currentYear);
 
   // Dynamic Studio Recording Cost calculation based on fame tier & features
   const followersCount = artist.stats?.followers || 0;
@@ -411,129 +397,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
 
   const [selectedAlbumTitle, setSelectedAlbumTitle] = useState<string | null>(null);
   const [selectedTourId, setSelectedTourId] = useState<string | null>(null);
-
-  // Strategic Multi-Version & Remix State
-  const [distributionSection, setDistributionSection] = useState<'projects' | 'remixes' | 'guest_features'>('projects');
-  const [selectedRemixSongId, setSelectedRemixSongId] = useState<string | null>(null);
-  const [selectedRemixType, setSelectedRemixType] = useState<RemixVersionType>('Acoustic');
-  const [customRemixTitle, setCustomRemixTitle] = useState('');
-  const [remixFeaturedArtist, setRemixFeaturedArtist] = useState('');
-  const [remixCoverArt, setRemixCoverArt] = useState<string | null>(null);
-  const remixCoverInputRef = useRef<HTMLInputElement>(null);
-  const [remixSearchQuery, setRemixSearchQuery] = useState('');
-
-  const REMIX_COSTS: Record<RemixVersionType, number> = {
-    'Acoustic': 1500,
-    'Sped Up': 800,
-    'Slowed + Reverb': 800,
-    'Clean': 500,
-    'Club / Dance Remix': 2500,
-    'Feature Remix': 15000,
-    'Orchestral': 3500,
-    'Live / Tour Cut': 1000
-  };
-
-  const handleDropRemix = () => {
-    if (!selectedRemixSongId) return;
-    const targetSong = (artist.songs || []).find(s => s.id === selectedRemixSongId);
-    if (!targetSong) return;
-
-    const cost = REMIX_COSTS[selectedRemixType] || 1000;
-    if (artist.stats.money < cost) {
-      alert(`Insufficient funds! You need $${cost.toLocaleString()} to release this alternate version.`);
-      return;
-    }
-
-    const defaultTitle = selectedRemixType === 'Feature Remix'
-      ? `${targetSong.title} (feat. ${remixFeaturedArtist.trim() || 'Special Guest'} Remix)`
-      : selectedRemixType === 'Sped Up'
-      ? `${targetSong.title} (Sped Up Nightcore Edit)`
-      : selectedRemixType === 'Slowed + Reverb'
-      ? `${targetSong.title} (Slowed + Reverb)`
-      : selectedRemixType === 'Clean'
-      ? `${targetSong.title} (Clean Radio Edit)`
-      : selectedRemixType === 'Club / Dance Remix'
-      ? `${targetSong.title} (Extended Club Remix)`
-      : selectedRemixType === 'Orchestral'
-      ? `${targetSong.title} (Orchestral / Live Strings)`
-      : selectedRemixType === 'Live / Tour Cut'
-      ? `${targetSong.title} (Live Tour Recording)`
-      : `${targetSong.title} (Acoustic Version)`;
-
-    const finalTitle = customRemixTitle.trim() || defaultTitle;
-    
-    // Initial release impact
-    const initialStreams = selectedRemixType === 'Feature Remix' 
-      ? Math.floor(Math.random() * 80000 + 45000)
-      : selectedRemixType === 'Sped Up'
-      ? Math.floor(Math.random() * 50000 + 30000)
-      : Math.floor(Math.random() * 30000 + 15000);
-
-    const initialSales = selectedRemixType === 'Feature Remix'
-      ? Math.floor(Math.random() * 800 + 400)
-      : Math.floor(Math.random() * 350 + 100);
-
-    const newRemix: SongRemixVersion = {
-      id: `remix-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      versionType: selectedRemixType,
-      title: finalTitle,
-      featuredArtist: selectedRemixType === 'Feature Remix' ? (remixFeaturedArtist.trim() || undefined) : undefined,
-      releaseDate: { day: artist.currentDay, month: artist.currentMonth, year: artist.currentYear },
-      coverArt: remixCoverArt || targetSong.coverArt,
-      streams: initialStreams,
-      sales: initialSales,
-      dailyStreamGains: [initialStreams],
-      dailySalesGains: [initialSales],
-      viralMultiplier: selectedRemixType === 'Sped Up' ? 1.5 : selectedRemixType === 'Feature Remix' ? 1.8 : 1.2
-    };
-
-    const updatedSongs = (artist.songs || []).map(s => {
-      if (s.id === targetSong.id) {
-        return {
-          ...s,
-          remixVersions: [...(s.remixVersions || []), newRemix],
-          streams: (s.streams || 0) + initialStreams,
-          sales: (s.sales || 0) + initialSales,
-          dailyStreamGains: [...(s.dailyStreamGains || []), initialStreams],
-          dailySalesGains: [...(s.dailySalesGains || []), initialSales]
-        };
-      }
-      return s;
-    });
-
-    const tweetLikes = Math.floor(Math.random() * 25000 + 15000);
-    const newTweet: Tweet = {
-      id: `tweet-remix-${Date.now()}`,
-      authorHandle: 'PopBase',
-      authorName: 'Pop Base',
-      authorAvatar: POP_BASE_AVATAR,
-      content: `OUT NOW: ${artist.name} drops the official "${finalTitle}"! 🎧✨\n\nSales and streams from all official versions are combining into the main song on the Billboard charts! 🔥`,
-      timestamp: 'Just now',
-      likes: tweetLikes,
-      retweets: Math.floor(tweetLikes / 6),
-      replies: Math.floor(tweetLikes / 20),
-      views: tweetLikes * 15,
-      isVerified: true,
-      media: remixCoverArt || targetSong.coverArt || null,
-      headerMedia: displayProfilePic,
-      postedDay: (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay
-    };
-
-    onUpdateArtist({
-      ...artist,
-      songs: updatedSongs,
-      stats: {
-        ...artist.stats,
-        money: Math.max(0, artist.stats.money - cost)
-      },
-      tweets: [newTweet, ...(artist.tweets || [])]
-    });
-
-    // Reset fields
-    setCustomRemixTitle('');
-    setRemixFeaturedArtist('');
-    setRemixCoverArt(null);
-  };
 
   const profileInputRef = useRef<HTMLInputElement>(null);
   const headerInputRef = useRef<HTMLInputElement>(null);
@@ -1202,366 +1065,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
       });
       setActiveTab('dashboard');
     }, 1500);
-  };
-
-  const handleGuestCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      compressImageFile(file, 600, 0.82).then(result => {
-        if (result) {
-          setGuestFeatureCoverArt(result);
-        }
-      });
-    }
-    e.target.value = '';
-  };
-
-  const handleRecordGuestFeature = (launchImmediately: boolean = false, scheduleDate?: { day: number; month: number; year: number }) => {
-    if (!guestFeatureLeadArtist.trim() || !guestFeatureSongName.trim()) {
-      return;
-    }
-    if (guestFeatureFormat === 'Album' && !guestFeatureAlbumTitle.trim()) {
-      return;
-    }
-
-    const isToday = launchImmediately || (scheduleDate && scheduleDate.day === artist.currentDay && scheduleDate.month === artist.currentMonth && scheduleDate.year === artist.currentYear);
-    const isScheduled = !isToday && Boolean(scheduleDate);
-
-    setIsRecordingGuestFeature(true);
-    setTimeout(() => {
-      const leadArtist = guestFeatureLeadArtist.trim();
-      const leadHandle = leadArtist.replace(/\s+/g, '').toLowerCase();
-      const songTitle = guestFeatureSongName.trim();
-      const isAlbum = guestFeatureFormat === 'Album';
-      const albumTitle = isAlbum ? guestFeatureAlbumTitle.trim() : undefined;
-      const fallbackCover = "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80";
-      const finalCover = guestFeatureCoverArt || fallbackCover;
-
-      const finalRelDate = isToday
-        ? { day: artist.currentDay, month: artist.currentMonth, year: artist.currentYear }
-        : isScheduled
-        ? scheduleDate!
-        : null;
-
-      const newSong: Song = {
-        id: `feat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        title: songTitle,
-        artistName: leadArtist,
-        primaryArtist: leadArtist,
-        isPlayerFeature: true,
-        featureReleaseFormat: guestFeatureFormat,
-        featureAlbumTitle: albumTitle,
-        projectTitle: albumTitle,
-        duration: guestFeatureDuration || '3:15',
-        genre: guestFeatureGenre,
-        coverArt: finalCover,
-        originalCoverArt: finalCover,
-        status: isToday ? 'Released' : isScheduled ? 'Scheduled' : 'Recorded',
-        releaseDate: finalRelDate,
-        originalReleaseDate: finalRelDate,
-        wasSingle: guestFeatureFormat === 'Single',
-        releaseType: guestFeatureFormat === 'Single' ? ReleaseType.SINGLE : ReleaseType.ALBUM,
-        streams: 0,
-        appleMusicStreams: 0,
-        youtubeMusicStreams: 0,
-        amazonMusicStreams: 0,
-        soundCloudStreams: 0,
-        sales: 0,
-        radioSpins: 0,
-        dailyStreamGains: [],
-        dailyAppleMusicStreamGains: [],
-        dailyYoutubeMusicStreamGains: [],
-        dailyAmazonMusicStreamGains: [],
-        dailySoundCloudStreamGains: [],
-        dailySalesGains: [],
-        monthlyListeners: 0,
-        featuredArtists: [artist.name],
-        quality: 95
-      };
-
-      let newTweets = [...(artist.tweets || [])];
-      if (isToday) {
-        const chartDataContent = isAlbum
-          ? `OUT NOW: "${songTitle}" by ${leadArtist} featuring ${artist.name} is officially out as part of ${leadArtist}'s new album '${albumTitle}' (@${leadHandle}).`
-          : `OUT NOW: "${songTitle}" by ${leadArtist} featuring ${artist.name} is out now on all streaming platforms (@${leadHandle}).`;
-
-        const popBaseContent = isAlbum
-          ? `OUT NOW: "${songTitle}" by ${leadArtist} featuring ${artist.name} from the new album '${albumTitle}'!`
-          : `"${songTitle}" by ${leadArtist} featuring ${artist.name} has officially been released.`;
-
-        const playerContent = isAlbum
-          ? `Honored to be featured on @${leadHandle}'s new album '${albumTitle}' on the track "${songTitle}"! Out now on all platforms 💿✨`
-          : `Excited to be featured on "${songTitle}" with @${leadHandle}! Out now everywhere 🎶🔥`;
-
-        const cdTweet: Tweet = {
-          id: `cd-feat-release-${Date.now()}`,
-          authorHandle: 'chartdata',
-          authorName: 'chart data',
-          authorAvatar: CHART_DATA_AVATAR,
-          content: chartDataContent,
-          timestamp: 'Just now',
-          likes: Math.floor(Math.random() * 8000) + 4000,
-          retweets: Math.floor(Math.random() * 2000) + 800,
-          replies: Math.floor(Math.random() * 500) + 200,
-          views: Math.floor(Math.random() * 180000) + 80000,
-          isVerified: true,
-          media: finalCover,
-          headerMedia: displayProfilePic
-        };
-
-        const pbTweet: Tweet = {
-          id: `pb-feat-release-${Date.now() + 1}`,
-          authorHandle: 'PopBase',
-          authorName: 'Pop Base',
-          authorAvatar: POP_BASE_AVATAR,
-          content: popBaseContent,
-          timestamp: 'Just now',
-          likes: Math.floor(Math.random() * 9500) + 5000,
-          retweets: Math.floor(Math.random() * 2500) + 1000,
-          replies: Math.floor(Math.random() * 600) + 250,
-          views: Math.floor(Math.random() * 220000) + 90000,
-          isVerified: true,
-          media: finalCover,
-          headerMedia: displayProfilePic
-        };
-
-        const plTweet: Tweet = {
-          id: `player-feat-release-${Date.now() + 2}`,
-          authorHandle: artist.name.replace(/\s+/g, '').toLowerCase(),
-          authorName: artist.name,
-          authorAvatar: artist.profilePic,
-          content: playerContent,
-          timestamp: 'Just now',
-          likes: Math.floor((artist.stats?.followers || 5000) * 0.05 + 1500),
-          retweets: Math.floor((artist.stats?.followers || 5000) * 0.015 + 450),
-          replies: Math.floor((artist.stats?.followers || 5000) * 0.008 + 180),
-          views: Math.floor((artist.stats?.followers || 5000) * 0.5 + 15000),
-          isVerified: true,
-          media: finalCover,
-          headerMedia: displayProfilePic,
-          isPlayerTweet: true,
-          postedDay: (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay
-        };
-
-        newTweets = [cdTweet, pbTweet, plTweet, ...newTweets];
-      } else if (isScheduled && scheduleDate) {
-        const dateObj = new Date(scheduleDate.year, scheduleDate.month, scheduleDate.day);
-        let weekday = 'Friday';
-        try {
-          if (!isNaN(dateObj.getTime())) {
-            weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(dateObj);
-          }
-        } catch {
-          weekday = 'Friday';
-        }
-
-        const chartDataContent = isAlbum
-          ? `${leadArtist} announces that ${artist.name} will be featured on their upcoming album '${albumTitle}' with the track "${songTitle}" (@${leadHandle}).`
-          : `"${songTitle}" by ${leadArtist} featuring ${artist.name} will be released this ${weekday}, ${MONTHS[scheduleDate.month]} ${scheduleDate.day} (@${leadHandle}).`;
-
-        const popBaseContent = isAlbum
-          ? `${artist.name} is confirmed to be featured on ${leadArtist}'s upcoming album '${albumTitle}' on the track "${songTitle}"!`
-          : `${leadArtist} announces new single "${songTitle}" featuring ${artist.name}, dropping this ${weekday}!`;
-
-        const playerContent = isAlbum
-          ? `Honored to be featured on @${leadHandle}'s upcoming album '${albumTitle}' on the track "${songTitle}"! Can’t wait for you all to hear it 💿✨`
-          : `Excited to be featured on "${songTitle}" with @${leadHandle}! Dropping this ${weekday}, ${MONTHS[scheduleDate.month]} ${scheduleDate.day} 🎶🔥`;
-
-        const cdTweet: Tweet = {
-          id: `cd-feat-sched-${Date.now()}`,
-          authorHandle: 'chartdata',
-          authorName: 'chart data',
-          authorAvatar: CHART_DATA_AVATAR,
-          content: chartDataContent,
-          timestamp: 'Just now',
-          likes: Math.floor(Math.random() * 8000) + 4000,
-          retweets: Math.floor(Math.random() * 2000) + 800,
-          replies: Math.floor(Math.random() * 500) + 200,
-          views: Math.floor(Math.random() * 180000) + 80000,
-          isVerified: true,
-          media: finalCover,
-          headerMedia: displayProfilePic
-        };
-
-        const pbTweet: Tweet = {
-          id: `pb-feat-sched-${Date.now() + 1}`,
-          authorHandle: 'PopBase',
-          authorName: 'Pop Base',
-          authorAvatar: POP_BASE_AVATAR,
-          content: popBaseContent,
-          timestamp: 'Just now',
-          likes: Math.floor(Math.random() * 9500) + 5000,
-          retweets: Math.floor(Math.random() * 2500) + 1000,
-          replies: Math.floor(Math.random() * 600) + 250,
-          views: Math.floor(Math.random() * 220000) + 90000,
-          isVerified: true,
-          media: finalCover,
-          headerMedia: displayProfilePic
-        };
-
-        const plTweet: Tweet = {
-          id: `player-feat-sched-${Date.now() + 2}`,
-          authorHandle: artist.name.replace(/\s+/g, '').toLowerCase(),
-          authorName: artist.name,
-          authorAvatar: artist.profilePic,
-          content: playerContent,
-          timestamp: 'Just now',
-          likes: Math.floor((artist.stats?.followers || 5000) * 0.05 + 1500),
-          retweets: Math.floor((artist.stats?.followers || 5000) * 0.015 + 450),
-          replies: Math.floor((artist.stats?.followers || 5000) * 0.008 + 180),
-          views: Math.floor((artist.stats?.followers || 5000) * 0.5 + 15000),
-          isVerified: true,
-          media: finalCover,
-          headerMedia: displayProfilePic,
-          isPlayerTweet: true,
-          postedDay: (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay
-        };
-
-        newTweets = [cdTweet, pbTweet, plTweet, ...newTweets];
-      }
-
-      onUpdateArtist({
-        ...artist,
-        songs: [...artist.songs, newSong],
-        tweets: newTweets
-      });
-
-      setIsRecordingGuestFeature(false);
-      setGuestFeatureSongName('');
-      setGuestFeatureLeadArtist('');
-      setGuestFeatureAlbumTitle('');
-      setGuestFeatureCoverArt(null);
-
-      if (isToday) {
-        setSaveFileToast('Guest Feature dropped today! Check X / Twitter for release tweets.');
-        setActiveTab('dashboard');
-      } else if (isScheduled) {
-        setSaveFileToast('Guest Feature scheduled! Announcement tweets published on X / Twitter.');
-        setActiveTab('dashboard');
-      } else {
-        setSaveFileToast('Guest Feature recorded! Go to the Release tab to schedule or release it.');
-      }
-      setTimeout(() => setSaveFileToast(null), 4000);
-    }, 600);
-  };
-
-  const handleReleaseRecordedGuestFeature = (songId: string, day: number, month: number, year: number) => {
-    const song = artist.songs.find(s => s.id === songId);
-    if (!song) return;
-
-    const leadArtist = song.primaryArtist || song.artistName || 'Artist';
-    const leadHandle = leadArtist.replace(/\s+/g, '').toLowerCase();
-    const isAlbum = song.featureReleaseFormat === 'Album' || Boolean(song.featureAlbumTitle);
-    const albumName = song.featureAlbumTitle || 'their album';
-    const isToday = day === artist.currentDay && month === artist.currentMonth && year === artist.currentYear;
-    const cover = song.originalCoverArt || song.coverArt;
-
-    const dateObj = new Date(year, month, day);
-    let weekday = 'Friday';
-    try {
-      if (!isNaN(dateObj.getTime())) {
-        weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(dateObj);
-      }
-    } catch {
-      weekday = 'Friday';
-    }
-
-    const chartDataContent = isToday
-      ? (isAlbum
-          ? `OUT NOW: "${song.title}" by ${leadArtist} featuring ${artist.name} is officially out as part of ${leadArtist}'s new album '${albumName}' (@${leadHandle}).`
-          : `OUT NOW: "${song.title}" by ${leadArtist} featuring ${artist.name} is out now on all streaming platforms (@${leadHandle}).`)
-      : (isAlbum
-          ? `${leadArtist} announces that ${artist.name} will be featured on their upcoming album '${albumName}' with the track "${song.title}" (@${leadHandle}).`
-          : `"${song.title}" by ${leadArtist} featuring ${artist.name} will be released this ${weekday}, ${MONTHS[month]} ${day} (@${leadHandle}).`);
-
-    const popBaseContent = isToday
-      ? (isAlbum
-          ? `OUT NOW: "${song.title}" by ${leadArtist} featuring ${artist.name} from the new album '${albumName}'!`
-          : `"${song.title}" by ${leadArtist} featuring ${artist.name} has officially been released.`)
-      : (isAlbum
-          ? `${artist.name} is confirmed to be featured on ${leadArtist}'s upcoming album '${albumName}' on the track "${song.title}"!`
-          : `${leadArtist} announces new single "${song.title}" featuring ${artist.name}, dropping this ${weekday}!`);
-
-    const playerContent = isToday
-      ? (isAlbum
-          ? `Honored to be featured on @${leadHandle}'s new album '${albumName}' on "${song.title}"! Out now everywhere 💿✨`
-          : `Excited to be featured on "${song.title}" with @${leadHandle}! Out now everywhere 🎶🔥`)
-      : (isAlbum
-          ? `Honored to be featured on @${leadHandle}'s upcoming album '${albumName}' on the track "${song.title}"! Can’t wait for you all to hear it 💿✨`
-          : `Excited to be featured on "${song.title}" with @${leadHandle}! Dropping this ${weekday}, ${MONTHS[month]} ${day} 🎶🔥`);
-
-    const cdTweet: Tweet = {
-      id: `cd-feat-sched-${Date.now()}`,
-      authorHandle: 'chartdata',
-      authorName: 'chart data',
-      authorAvatar: CHART_DATA_AVATAR,
-      content: chartDataContent,
-      timestamp: 'Just now',
-      likes: Math.floor(Math.random() * 8000) + 4000,
-      retweets: Math.floor(Math.random() * 2000) + 800,
-      replies: Math.floor(Math.random() * 500) + 200,
-      views: Math.floor(Math.random() * 180000) + 80000,
-      isVerified: true,
-      media: cover,
-      headerMedia: displayProfilePic
-    };
-
-    const pbTweet: Tweet = {
-      id: `pb-feat-sched-${Date.now() + 1}`,
-      authorHandle: 'PopBase',
-      authorName: 'Pop Base',
-      authorAvatar: POP_BASE_AVATAR,
-      content: popBaseContent,
-      timestamp: 'Just now',
-      likes: Math.floor(Math.random() * 9500) + 5000,
-      retweets: Math.floor(Math.random() * 2500) + 1000,
-      replies: Math.floor(Math.random() * 600) + 250,
-      views: Math.floor(Math.random() * 220000) + 90000,
-      isVerified: true,
-      media: cover,
-      headerMedia: displayProfilePic
-    };
-
-    const plTweet: Tweet = {
-      id: `player-feat-sched-${Date.now() + 2}`,
-      authorHandle: artist.name.replace(/\s+/g, '').toLowerCase(),
-      authorName: artist.name,
-      authorAvatar: artist.profilePic,
-      content: playerContent,
-      timestamp: 'Just now',
-      likes: Math.floor((artist.stats?.followers || 5000) * 0.05 + 1500),
-      retweets: Math.floor((artist.stats?.followers || 5000) * 0.015 + 450),
-      replies: Math.floor((artist.stats?.followers || 5000) * 0.008 + 180),
-      views: Math.floor((artist.stats?.followers || 5000) * 0.5 + 15000),
-      isVerified: true,
-      media: cover,
-      headerMedia: displayProfilePic,
-      isPlayerTweet: true,
-      postedDay: (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay
-    };
-
-    const updatedSongs = artist.songs.map(s => {
-      if (s.id === songId) {
-        return {
-          ...s,
-          status: isToday ? ('Released' as const) : ('Scheduled' as const),
-          releaseDate: { day, month, year },
-          originalReleaseDate: s.originalReleaseDate || { day, month, year }
-        };
-      }
-      return s;
-    });
-
-    onUpdateArtist({
-      ...artist,
-      songs: updatedSongs,
-      tweets: [cdTweet, pbTweet, plTweet, ...(artist.tweets || [])]
-    });
-
-    setSaveFileToast(isToday ? 'Guest Feature released today!' : 'Guest Feature scheduled successfully!');
-    setTimeout(() => setSaveFileToast(null), 3500);
-    setSelectedGuestFeatureSongId(null);
-    setActiveTab('dashboard');
   };
 
   const handleAISuggestions = async () => {
@@ -2640,7 +2143,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           <div className="w-full max-w-[430px] mx-auto px-3 py-4 pb-16 animate-in zoom-in-95 duration-500">
             {/* Studio Section Switcher Tabs */}
             <div className="mb-5">
-              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl shadow-2xl w-full">
+              <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl shadow-2xl w-full">
                 <button
                   onClick={() => setStudioSection('booth')}
                   className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
@@ -2661,8 +2164,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   }`}
                 >
                   <Icons.Spotify size={13} />
-                  <span className="truncate">Spotify Import</span>
-                  <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-black/20 font-mono font-black shrink-0">2ND</span>
+                  <span className="truncate">Spotify</span>
                 </button>
                 <button
                   onClick={() => setStudioSection('genius_import')}
@@ -2673,20 +2175,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   }`}
                 >
                   <span className="px-1 py-0.5 rounded bg-black text-[#FFFF64] font-black text-[9px] shrink-0">G</span>
-                  <span className="truncate">Genius Import</span>
-                  <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-black/20 font-mono font-black shrink-0">NEW</span>
-                </button>
-                <button
-                  onClick={() => setStudioSection('guest_feature')}
-                  className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                    studioSection === 'guest_feature'
-                      ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_0_20px_rgba(244,63,94,0.4)]'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  <Icons.Users size={13} />
-                  <span className="truncate">Guest Feature</span>
-                  <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-white/20 font-mono font-black shrink-0">NEW</span>
+                  <span className="truncate">Genius</span>
                 </button>
               </div>
             </div>
@@ -2737,360 +2226,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   onGoToDashboard={() => setActiveTab('dashboard')}
                 />
               </LazySubApp>
-            ) : studioSection === 'guest_feature' ? (
-              <div className="space-y-5">
-                <div className="text-center space-y-1.5 mb-4 flex flex-col items-center">
-                  <div className="w-11 h-11 rounded-2xl bg-pink-500/20 flex items-center justify-center border border-pink-500/30 text-pink-400 shadow-[0_0_24px_rgba(244,63,94,0.25)] mb-1">
-                    <Icons.Users size={22} />
-                  </div>
-                  <h2 className="text-2xl font-black tracking-tighter uppercase italic">Feature Studio</h2>
-                  <p className="text-zinc-500 text-[9px] font-black uppercase tracking-[0.2em]">
-                    Get Featured On Another Artist's Song or Album • Lead Artist First
-                  </p>
-                </div>
-
-                <div className="glass-card rounded-3xl p-4 grid grid-cols-1 gap-5 border-white/10 shadow-[0_30px_60px_rgba(0,0,0,0.8)] relative overflow-hidden">
-                  <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-pink-500 to-transparent opacity-60" />
-
-                  {/* Left Column: Artwork & Live Mockup */}
-                  <div className="space-y-4">
-                    <div className="space-y-1.5">
-                      <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1 flex items-center justify-between">
-                        <span>Cover Art</span>
-                        <span className="text-zinc-600 font-mono text-[8px]">Official Release Artwork</span>
-                      </label>
-                      <div 
-                        onClick={() => guestCoverInputRef.current?.click()}
-                        className="aspect-square max-h-56 w-full rounded-2xl bg-white/[0.02] border-2 border-dashed border-white/10 flex flex-col items-center justify-center text-zinc-500 hover:text-white hover:border-pink-500/50 hover:bg-pink-500/5 transition-all cursor-pointer overflow-hidden relative group shadow-inner"
-                      >
-                        {guestFeatureCoverArt ? (
-                          <>
-                            <img loading="lazy" decoding="async" src={guestFeatureCoverArt} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt="Cover" />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/40 flex flex-col justify-between p-4 pointer-events-none">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[8px] font-black uppercase tracking-widest text-pink-400 border border-pink-500/30 truncate">
-                                  {guestFeatureFormat === 'Single' ? 'Single' : `Album: ${guestFeatureAlbumTitle || 'Upcoming Album'}`}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-black/60 text-[8px] font-mono text-zinc-300 shrink-0">
-                                  Change
-                                </span>
-                              </div>
-                              <div>
-                                <p className="text-white font-black text-base italic uppercase tracking-tight truncate drop-shadow-md">
-                                  {guestFeatureSongName || 'Untitled Track'}
-                                </p>
-                                <p className="text-zinc-300 text-[10px] font-bold uppercase tracking-wider drop-shadow-md truncate">
-                                  {guestFeatureLeadArtist || 'Lead Artist'} <span className="text-pink-400 font-black">feat. {artist.name}</span>
-                                </p>
-                              </div>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="flex flex-col items-center text-center p-4 space-y-2">
-                            <div className="w-12 h-12 rounded-2xl bg-pink-500/10 flex items-center justify-center text-pink-400 group-hover:scale-110 transition-transform border border-pink-500/20">
-                              <Icons.Upload size={22} />
-                            </div>
-                            <div>
-                              <p className="text-[11px] font-black uppercase tracking-wider text-white">Upload Cover Artwork</p>
-                              <p className="text-[9px] text-zinc-500 mt-0.5">PNG, JPG or WebP (square recommended)</p>
-                            </div>
-                          </div>
-                        )}
-                        <input type="file" ref={guestCoverInputRef} className="hidden" accept="image/*" onChange={handleGuestCoverUpload} />
-                      </div>
-                    </div>
-
-                    {/* Image URL input */}
-                    <div className="space-y-1.5">
-                      <label className="text-[9px] font-black uppercase tracking-widest text-zinc-500 px-1">Or Paste Image URL</label>
-                      <input
-                        type="text"
-                        value={guestFeatureCoverArt || ''}
-                        onChange={(e) => setGuestFeatureCoverArt(e.target.value)}
-                        placeholder="https://..."
-                        className="w-full px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-white text-xs font-mono placeholder:text-zinc-600 focus:outline-none focus:border-pink-500/50"
-                      />
-                    </div>
-
-                    {/* Aesthetic Preset Covers */}
-                    <div className="space-y-2 pt-1">
-                      <label className="text-[9px] font-black uppercase tracking-widest text-zinc-500 px-1">Studio Aesthetic Presets</label>
-                      <div className="grid grid-cols-4 gap-2">
-                        {[
-                          { name: 'Midnight', url: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80' },
-                          { name: 'Neon', url: 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&auto=format&fit=crop&q=80' },
-                          { name: 'Velvet', url: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop&q=80' },
-                          { name: 'Gold', url: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80' }
-                        ].map(preset => (
-                          <button
-                            key={preset.name}
-                            type="button"
-                            onClick={() => setGuestFeatureCoverArt(preset.url)}
-                            className="group relative aspect-square rounded-xl overflow-hidden border border-white/10 hover:border-pink-500/60 transition-all cursor-pointer"
-                          >
-                            <img src={preset.url} alt={preset.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
-                            <span className="absolute inset-x-0 bottom-0 py-1 bg-black/70 text-[8px] font-black uppercase text-center text-zinc-300">
-                              {preset.name}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Column: Song Info, Lead Artist, Placement */}
-                  <div className="space-y-4">
-                    {/* Lead Artist Name */}
-                    <div className="space-y-1.5">
-                      <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1 flex items-center justify-between">
-                        <span>Lead Artist (First Artist)</span>
-                        <span className="text-pink-400 font-bold text-[8px]">Appears 1st</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={guestFeatureLeadArtist}
-                        onChange={(e) => setGuestFeatureLeadArtist(e.target.value)}
-                        placeholder="e.g. Drake, Taylor Swift, Kendrick Lamar..."
-                        className="w-full px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none focus:border-pink-500/50"
-                      />
-                      
-                      {/* Popular Collaborator quick picks */}
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[8px] font-black uppercase tracking-widest text-zinc-600 px-1">Quick Select Industry Icons:</span>
-                        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto no-scrollbar">
-                          {['Drake', 'Taylor Swift', 'The Weeknd', 'Kendrick Lamar', 'SZA', 'Travis Scott', 'Ariana Grande', 'Billie Eilish', 'Beyoncé', 'Bad Bunny', 'Bruno Mars', 'Dua Lipa', 'Post Malone', 'Future', 'Rihanna'].map(name => (
-                            <button
-                              key={name}
-                              type="button"
-                              onClick={() => setGuestFeatureLeadArtist(name)}
-                              className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                                guestFeatureLeadArtist === name
-                                  ? 'bg-pink-500 text-white shadow-md shadow-pink-500/30'
-                                  : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5'
-                              }`}
-                            >
-                              {name}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Featured Artist Notice */}
-                    <div className="p-4 rounded-2xl bg-pink-500/5 border border-pink-500/20 flex items-center gap-4">
-                      <div className="w-10 h-10 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center shrink-0 border border-pink-500/30">
-                        <Icons.Sparkles size={18} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-black uppercase tracking-wider text-pink-300">You Are The Featured Artist</p>
-                        <p className="text-xs font-bold text-white truncate mt-0.5">
-                          {guestFeatureLeadArtist ? `${guestFeatureLeadArtist} feat. ${artist.name}` : `[Lead Artist] feat. ${artist.name}`}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Song Title */}
-                    <div className="space-y-1.5">
-                      <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1">
-                        Song Name
-                      </label>
-                      <input
-                        type="text"
-                        value={guestFeatureSongName}
-                        onChange={(e) => setGuestFeatureSongName(e.target.value)}
-                        placeholder="e.g. Midnight Mirage, Velvet Waves..."
-                        className="w-full px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none focus:border-pink-500/50"
-                      />
-                    </div>
-
-                    {/* Format Selector: Single vs On Their Album */}
-                    <div className="space-y-1.5">
-                      <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1">
-                        Release Format / Placement
-                      </label>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setGuestFeatureFormat('Single')}
-                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                            guestFeatureFormat === 'Single'
-                              ? 'bg-pink-500/15 border-pink-500/50 shadow-lg shadow-pink-500/10'
-                              : 'bg-white/[0.02] border-white/5 hover:bg-white/[0.04]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[11px] font-black uppercase tracking-wider text-white">Standalone Single</span>
-                            <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${guestFeatureFormat === 'Single' ? 'border-pink-500 bg-pink-500' : 'border-white/20'}`}>
-                              {guestFeatureFormat === 'Single' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                            </div>
-                          </div>
-                          <p className="text-[8px] text-zinc-400 leading-tight">
-                            Dropped as their main single with your featured verse
-                          </p>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setGuestFeatureFormat('Album')}
-                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                            guestFeatureFormat === 'Album'
-                              ? 'bg-pink-500/15 border-pink-500/50 shadow-lg shadow-pink-500/10'
-                              : 'bg-white/[0.02] border-white/5 hover:bg-white/[0.04]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[11px] font-black uppercase tracking-wider text-white">On Their Album</span>
-                            <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${guestFeatureFormat === 'Album' ? 'border-pink-500 bg-pink-500' : 'border-white/20'}`}>
-                              {guestFeatureFormat === 'Album' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                            </div>
-                          </div>
-                          <p className="text-[8px] text-zinc-400 leading-tight">
-                            Track on their upcoming LP/album project
-                          </p>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Album Name (if On Their Album selected) */}
-                    {guestFeatureFormat === 'Album' && (
-                      <div className="space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200">
-                        <label className="text-[9px] font-black uppercase tracking-[0.2em] text-pink-400 px-1 flex items-center justify-between">
-                          <span>Their Album Title</span>
-                          <span className="text-zinc-500 font-mono text-[8px]">In announcement tweet</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={guestFeatureAlbumTitle}
-                          onChange={(e) => setGuestFeatureAlbumTitle(e.target.value)}
-                          placeholder="e.g. For All The Dogs, 1989 (Taylor's Version), SOS..."
-                          className="w-full px-4 py-2.5 rounded-xl bg-white/[0.04] border border-pink-500/30 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none focus:border-pink-500"
-                        />
-                        <p className="text-[9px] text-zinc-500 px-1 leading-normal">
-                          Announcement tweet will say: <span className="text-zinc-300 italic">&ldquo;{guestFeatureLeadArtist || '[Artist]'} announces that {artist.name} will be featured on their upcoming album &lsquo;{guestFeatureAlbumTitle || '[Album]'}&rsquo; with the track &ldquo;{guestFeatureSongName || '[Song]'}&rdquo;!&rdquo;</span>
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Genre & Duration */}
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <label className="text-[9px] font-black uppercase tracking-widest text-zinc-500 px-1">Genre</label>
-                        <select
-                          value={guestFeatureGenre}
-                          onChange={(e) => setGuestFeatureGenre(e.target.value as Genre)}
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-bold focus:outline-none focus:border-pink-500/50"
-                        >
-                          {GENRES.map(g => (
-                            <option key={g} value={g} className="bg-zinc-900 text-white">{g}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="text-[9px] font-black uppercase tracking-widest text-zinc-500 px-1">Duration</label>
-                        <input
-                          type="text"
-                          value={guestFeatureDuration}
-                          onChange={(e) => setGuestFeatureDuration(e.target.value)}
-                          placeholder="3:15"
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-bold focus:outline-none focus:border-pink-500/50 font-mono"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div className="space-y-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleRecordGuestFeature(false)}
-                        disabled={isRecordingGuestFeature || !guestFeatureLeadArtist.trim() || !guestFeatureSongName.trim() || (guestFeatureFormat === 'Album' && !guestFeatureAlbumTitle.trim())}
-                        className="w-full py-3.5 bg-white/10 hover:bg-white/15 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.15em] border border-white/10 disabled:opacity-40 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        {isRecordingGuestFeature ? (
-                          <><div className="w-2 h-2 rounded-full bg-white animate-pulse" /> RECORDING & STORING FEATURE...</>
-                        ) : (
-                          <>Save Track to Vault (Schedule in Release Tab)</>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRecordGuestFeature(true)}
-                        disabled={isRecordingGuestFeature || !guestFeatureLeadArtist.trim() || !guestFeatureSongName.trim() || (guestFeatureFormat === 'Album' && !guestFeatureAlbumTitle.trim())}
-                        className="w-full py-3.5 bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-rose-500 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.15em] shadow-lg shadow-pink-500/25 disabled:opacity-40 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Icons.Sparkles size={15} />
-                        Drop Immediately (Post Tweets Today!)
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Vault of Existing Guest Features */}
-                {(() => {
-                  const guestSongs = (artist.songs || []).filter(s => s.isPlayerFeature);
-                  if (guestSongs.length === 0) return null;
-                  return (
-                    <div className="glass-card rounded-3xl p-4 border border-white/5 space-y-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-2 h-2 rounded-full bg-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.8)] shrink-0" />
-                          <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white truncate">Guest Features ({guestSongs.length})</h4>
-                        </div>
-                        <button
-                          onClick={() => { setActiveTab('release'); setDistributionSection('guest_features'); }}
-                          className="text-[9px] font-black uppercase tracking-wider text-pink-400 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
-                        >
-                          Manage →
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-1 gap-2.5">
-                        {guestSongs.map(s => (
-                          <div key={s.id} className="p-3 rounded-2xl bg-white/[0.02] border border-white/5 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-11 h-11 rounded-xl bg-zinc-800 overflow-hidden shrink-0 border border-white/10">
-                                {s.originalCoverArt || s.coverArt ? (
-                                  <img src={s.originalCoverArt || s.coverArt} className="w-full h-full object-cover" alt="" />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-zinc-600"><Icons.Music size={15} /></div>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-bold text-white text-xs truncate">{s.title}</p>
-                                <p className="text-[10px] text-zinc-400 truncate">
-                                  {s.primaryArtist} feat. <span className="text-pink-400 font-bold">{artist.name}</span>
-                                </p>
-                                <span className="text-[8px] font-mono uppercase text-zinc-500 block">
-                                  {s.featureReleaseFormat === 'Album' ? `Album: ${s.featureAlbumTitle || 'LP'}` : 'Single'}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="text-right shrink-0 flex items-center gap-2">
-                              <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider ${
-                                s.status === 'Released'
-                                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                  : s.status === 'Scheduled'
-                                  ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
-                                  : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                              }`}>
-                                {s.status}
-                              </span>
-                              {s.status === 'Recorded' && (
-                                <button
-                                  onClick={() => { setActiveTab('release'); setDistributionSection('guest_features'); setSelectedGuestFeatureSongId(s.id); }}
-                                  className="px-2.5 py-1 rounded-full bg-pink-500 hover:bg-pink-400 text-white font-black text-[8px] uppercase tracking-wider transition-all cursor-pointer"
-                                >
-                                  Release
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
             ) : (
               <>
              <div className="text-center space-y-1.5 mb-5 flex flex-col items-center">
@@ -3342,49 +2477,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                    </div>
                    <h2 className="text-2xl font-black tracking-tighter uppercase italic leading-none">Distribution</h2>
                  </div>
-                 <p className="text-zinc-500 text-[9px] font-black uppercase tracking-[0.2em]">Project Packaging, Remixes & Strategic Chart Battles</p>
-               </div>
-
-               {/* Section Mode Toggle (Projects vs Multi-Versions / Remixes vs Guest Features) */}
-               <div className="grid grid-cols-3 gap-1 p-1 bg-white/5 rounded-2xl border border-white/5 shadow-2xl w-full">
-                 <button
-                   onClick={() => setDistributionSection('projects')}
-                   className={`px-2 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer text-center ${
-                     distributionSection === 'projects'
-                       ? 'bg-indigo-600 text-white shadow-xl'
-                       : 'text-zinc-400 hover:text-white hover:bg-white/5'
-                   }`}
-                 >
-                   <Icons.Disc size={12} className="shrink-0" />
-                   <span className="truncate">Projects</span>
-                 </button>
-                 <button
-                   onClick={() => setDistributionSection('remixes')}
-                   className={`px-2 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer text-center ${
-                     distributionSection === 'remixes'
-                       ? 'bg-[#00eb9c] text-black shadow-xl font-black'
-                       : 'text-zinc-400 hover:text-white hover:bg-white/5'
-                   }`}
-                 >
-                   <Icons.Sparkles size={12} className="shrink-0" />
-                   <span className="truncate">Remixes</span>
-                 </button>
-                 <button
-                   onClick={() => setDistributionSection('guest_features')}
-                   className={`px-2 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer text-center ${
-                     distributionSection === 'guest_features'
-                       ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-xl font-black shadow-pink-500/25'
-                       : 'text-zinc-400 hover:text-white hover:bg-white/5'
-                   }`}
-                 >
-                   <Icons.Sparkles size={12} className="shrink-0" />
-                   <span className="truncate">Features</span>
-                 </button>
+                 <p className="text-zinc-500 text-[9px] font-black uppercase tracking-[0.2em]">Project Packaging &amp; Distribution</p>
                </div>
              </div>
-
-             {distributionSection === 'projects' ? (
-               <>
                  <div className="flex p-1 bg-white/5 rounded-2xl border border-white/5 w-full shadow-2xl overflow-x-auto no-scrollbar mb-5">
                     {[ReleaseType.SINGLE, ReleaseType.ALBUM_SINGLE, ReleaseType.EP, ReleaseType.ALBUM, ReleaseType.COLLAB_ALBUM, ReleaseType.DELUXE, ReleaseType.RE_UP, ReleaseType.MIXTAPE, ReleaseType.LIVE_ALBUM, ReleaseType.COMPILATION].map(t => (
                       <button key={t} onClick={() => { setReleaseConfig(prev => ({ ...prev, type: t, selectedSongIds: [], baseProjectId: null, projectTitle: '', isLeadSingle: false })); setSelectedAlbumTitle(null); setSelectedTourId(null); }} className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 ${releaseConfig.type === t ? 'bg-indigo-600 text-white shadow-xl' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}>
@@ -3439,8 +2534,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                        if (releaseConfig.type === ReleaseType.COMPILATION) {
                                          return s.status === 'Released';
                                        }
-                                       return s.status === 'Recorded' || 
-                                              ((s.status === 'Released' || s.status === 'Scheduled') && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE || !s.projectTitle || (releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle)));
+                                       const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
+                                       const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
+                                       const isStandaloneSingle = (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject);
+                                       return s.status === 'Recorded' ||
+                                              ((s.status === 'Released' || s.status === 'Scheduled') && isStandaloneSingle);
                                      });
 
                                      const allSelected = eligibleSongs.length > 0 && eligibleSongs.every(s => releaseConfig.selectedSongIds.includes(s.id));
@@ -3611,8 +2709,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                  return s.status === 'Released';
                                }
                                if (s.status === 'Recorded') return true;
-                               if (s.status === 'Released' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE)) return true;
-                               if (s.status === 'Scheduled' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE || !s.projectTitle || (releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle))) return true;
+                               const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
+                               const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
+                               if (s.status === 'Released' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
+                               if (s.status === 'Scheduled' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
                                return false;
                              });
 
@@ -4103,882 +3203,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                       <div className="p-4 rounded-2xl text-center space-y-2 border border-indigo-500/20 bg-indigo-500/[0.02] shadow-inner"><p className="text-[10px] font-black text-indigo-400 uppercase tracking-[0.25em] flex items-center justify-center gap-2"><Icons.Sparkles size={12} /> Release Advisory</p><p className="text-[11px] text-zinc-500 leading-relaxed italic px-2">"Billboard tracking cycles start every Friday. Releasing on Friday maximizes your potential chart debut units."</p></div>
                    </div>
                  </div>
-               </>
-             ) : distributionSection === 'remixes' ? (
-               /* ==================== STRATEGIC REMIXES & MULTI-VERSIONS TAB ==================== */
-               <div className="space-y-5 animate-in fade-in duration-400">
-                 {/* Billboard Strategic Multi-Version Banner */}
-                 <div className="p-4 rounded-3xl bg-gradient-to-r from-emerald-950/40 via-zinc-900 to-indigo-950/40 border border-[#00eb9c]/30 shadow-2xl relative overflow-hidden">
-                   <div className="relative z-10 flex flex-col gap-3">
-                     <div className="space-y-1.5">
-                       <div className="flex flex-wrap items-center gap-2">
-                         <span className="px-2.5 py-0.5 rounded-full bg-[#00eb9c]/20 text-[#00eb9c] font-black text-[8px] uppercase tracking-widest border border-[#00eb9c]/30">
-                           Billboard Chart Rules
-                         </span>
-                         <span className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider font-mono">
-                           Multi-Metric Rollup
-                         </span>
-                       </div>
-                       <h3 className="text-lg font-black text-white tracking-tight uppercase italic">
-                         Multi-Version & Strategic Remix Combination
-                       </h3>
-                       <p className="text-[11px] text-zinc-300 leading-relaxed">
-                         Dropping an <span className="text-[#00eb9c] font-bold">Acoustic, Sped Up, Slowed Down, Clean, Club Remix</span>, or <span className="text-indigo-400 font-bold">Feature Remix</span> combines <span className="text-white font-bold underline">100% of all sales and streams</span> directly into the primary song's Billboard Hot 100 & Global 200 position. Use alternate versions to win neck-and-neck chart battles!
-                       </p>
-                     </div>
-                     <div className="px-4 py-2.5 rounded-2xl bg-black/60 border border-white/10 flex items-center justify-between">
-                       <p className="text-[9px] font-black uppercase text-zinc-400 tracking-widest">Available Balance</p>
-                       <p className="text-base font-black text-emerald-400 font-mono">${(artist.stats.money || 0).toLocaleString()}</p>
-                     </div>
-                   </div>
-                 </div>
-
-                 {/* Main Remix Grid: Select Song (Left) vs Configure & Drop Version (Right) */}
-                 <div className="grid grid-cols-1 gap-5">
-                   {/* Left Column: Select Released Song */}
-                   <div className="space-y-4">
-                     <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl flex flex-col max-h-[380px]">
-                       <div className="flex items-center justify-between mb-3">
-                         <h4 className="text-[11px] font-black uppercase tracking-[0.2em] text-white flex items-center gap-2">
-                           <div className="w-2 h-2 rounded-full bg-[#00eb9c]" />
-                           1. Select Live Song
-                         </h4>
-                         <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-white/5 text-zinc-400">
-                           {(artist.songs || []).filter(s => s.status === 'Released').length} Live
-                         </span>
-                       </div>
-
-                       <div className="relative mb-3">
-                         <input
-                           type="text"
-                           value={remixSearchQuery}
-                           onChange={e => setRemixSearchQuery(e.target.value)}
-                           placeholder="Filter catalog songs..."
-                           className="w-full h-10 pl-8 pr-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs font-bold outline-none focus:border-[#00eb9c] transition-colors text-white placeholder:text-zinc-600"
-                         />
-                         <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500">
-                           <Icons.Search size={12} />
-                         </div>
-                       </div>
-
-                       <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 custom-scroll">
-                         {(artist.songs || [])
-                           .filter(s => s.status === 'Released')
-                           .filter(s => !remixSearchQuery || s.title.toLowerCase().includes(remixSearchQuery.toLowerCase()))
-                           .map(song => {
-                             const isSelected = selectedRemixSongId === song.id;
-                             const versionsCount = song.remixVersions?.length || 0;
-                             return (
-                               <button
-                                 key={song.id}
-                                 onClick={() => {
-                                   setSelectedRemixSongId(song.id);
-                                   setCustomRemixTitle('');
-                                 }}
-                                 className={`w-full p-3 rounded-2xl border text-left transition-all flex items-center gap-3 group ${
-                                   isSelected
-                                     ? 'border-[#00eb9c] bg-[#00eb9c]/10 shadow-[0_0_20px_rgba(0,235,156,0.15)]'
-                                     : 'border-white/5 bg-white/[0.02] hover:bg-white/5 hover:border-white/10'
-                                 }`}
-                               >
-                                 <div className="w-11 h-11 rounded-xl overflow-hidden bg-zinc-800 shrink-0 border border-white/10">
-                                   {song.coverArt ? (
-                                     <img loading="lazy" decoding="async" src={song.coverArt} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                                   ) : (
-                                     <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                                       <Icons.Music size={16} />
-                                     </div>
-                                   )}
-                                 </div>
-                                 <div className="min-w-0 flex-1">
-                                   <div className="flex items-center gap-2">
-                                     <p className="font-black text-white text-xs truncate uppercase italic">{song.title}</p>
-                                   </div>
-                                   <p className="text-[10px] font-mono text-zinc-400 mt-0.5 truncate">
-                                     {formatCompact(song.streams)} streams • {formatCompact(song.sales)} sales
-                                   </p>
-                                   <div className="mt-1 flex items-center gap-2">
-                                     {versionsCount > 0 ? (
-                                       <span className="px-2 py-0.5 rounded-md bg-[#00eb9c]/20 text-[#00eb9c] text-[8px] font-black uppercase tracking-wider border border-[#00eb9c]/30">
-                                         {versionsCount} Alternate Version{versionsCount > 1 ? 's' : ''}
-                                       </span>
-                                     ) : (
-                                       <span className="text-[8px] font-bold text-zinc-600 uppercase">
-                                         Original Version Only
-                                       </span>
-                                     )}
-                                   </div>
-                                 </div>
-                                 <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${isSelected ? 'border-[#00eb9c] bg-[#00eb9c] text-black' : 'border-white/10'}`}>
-                                   {isSelected && <span className="text-[10px] font-black">✓</span>}
-                                 </div>
-                               </button>
-                             );
-                           })}
-                       </div>
-                     </div>
-                   </div>
-
-                   {/* Right Column: Configure Alternate Version & Launch */}
-                   <div className="space-y-5">
-                     {selectedRemixSongId ? (() => {
-                       const targetSong = (artist.songs || []).find(s => s.id === selectedRemixSongId)!;
-                       const existingRemixes = targetSong.remixVersions || [];
-                       const cost = REMIX_COSTS[selectedRemixType] || 1000;
-                       const canAfford = (artist.stats.money || 0) >= cost;
-
-                       const remixTypesList: { type: RemixVersionType; title: string; desc: string; cost: number; tag: string; icon: string }[] = [
-                         { type: 'Acoustic', title: 'Acoustic Version', desc: 'Raw acoustic instrumentation (guitar/piano). Boosts adult contemporary radio & playlisting.', cost: 1500, tag: 'ORGANIC APPEAL', icon: '🎸' },
-                         { type: 'Sped Up', title: 'Sped Up (Nightcore / TikTok Edit)', desc: 'High-tempo accelerated edit. Ignites explosive short-form TikTok viral streaming growth.', cost: 800, tag: 'VIRAL MULTIPLIER 1.5x', icon: '⚡' },
-                         { type: 'Slowed + Reverb', title: 'Slowed + Reverb', desc: 'Deep mood aesthetic edit. Drives intense repeat listening density among superfans.', cost: 800, tag: 'REPEAT DENSITY', icon: '🌌' },
-                         { type: 'Clean', title: 'Clean Radio Edit', desc: 'Censors profanity. Boosts daytime Top 40 US radio syndication & daytime airplay spins.', cost: 500, tag: 'RADIO AIRPLAY BOOST', icon: '📻' },
-                         { type: 'Club / Dance Remix', title: 'Club / Extended Dance Remix', desc: '128 BPM electronic drops for nightlife, DJs, European charts, and dance playlists.', cost: 2500, tag: 'CLUB / GLOBAL APPEAL', icon: '🪩' },
-                         { type: 'Feature Remix', title: 'Feature Remix (e.g. Star Guest Rapper)', desc: 'Massive chart battle weapon! Collab with an A-list guest for an immediate streaming surge.', cost: 15000, tag: 'CHART BATTLE WEAPON', icon: '🎙️' },
-                         { type: 'Orchestral', title: 'Orchestral Strings Edition', desc: 'Full cinematic symphonic string section. Boosts prestige & Grammy voter attention.', cost: 3500, tag: 'PRESTIGE / CRITIC BUZZ', icon: '🎻' },
-                         { type: 'Live / Tour Cut', title: 'Live / Tour Recording', desc: 'Captures authentic stadium crowd vocals and roaring arena atmosphere.', cost: 1000, tag: 'STAN ENGAGEMENT', icon: '🎤' },
-                       ];
-
-                       return (
-                         <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl space-y-5">
-                           {/* Selected Song Status Header */}
-                           <div className="flex flex-col gap-3 p-3.5 rounded-2xl bg-white/[0.02] border border-white/5">
-                             <div className="flex items-center gap-3 min-w-0">
-                               <div className="w-12 h-12 rounded-xl overflow-hidden bg-zinc-800 shrink-0 border border-white/10">
-                                 {targetSong.coverArt ? (
-                                   <img loading="lazy" decoding="async" src={targetSong.coverArt} className="w-full h-full object-cover" />
-                                 ) : (
-                                   <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                                     <Icons.Music />
-                                   </div>
-                                 )}
-                               </div>
-                               <div className="min-w-0 flex-1">
-                                 <span className="text-[8px] font-black uppercase tracking-widest text-[#00eb9c]">Target Primary Song</span>
-                                 <h3 className="text-base font-black text-white uppercase italic truncate">{targetSong.title}</h3>
-                                 <p className="text-[10px] text-zinc-400 font-mono mt-0.5 truncate">
-                                   {formatCompact(targetSong.streams)} Streams • {formatCompact(targetSong.sales)} Sales
-                                 </p>
-                               </div>
-                             </div>
-                             <div className="flex items-center justify-between pt-2 border-t border-white/5">
-                               <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400">Total Versions Live</span>
-                               <p className="text-sm font-black text-white font-mono">{1 + existingRemixes.length}</p>
-                             </div>
-                           </div>
-
-                           {/* Select Remix Type Grid */}
-                           <div className="space-y-3">
-                             <label className="text-[9px] font-black text-zinc-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                               <div className="w-1.5 h-1.5 rounded-full bg-[#00eb9c]" />
-                               2. Select Alternate Version Style
-                             </label>
-                             <div className="grid grid-cols-1 gap-2.5">
-                               {remixTypesList.map(item => {
-                                 const isSelected = selectedRemixType === item.type;
-                                 return (
-                                   <button
-                                     key={item.type}
-                                     type="button"
-                                     onClick={() => setSelectedRemixType(item.type)}
-                                     className={`p-3.5 rounded-2xl border text-left transition-all relative overflow-hidden group ${
-                                       isSelected
-                                         ? 'border-[#00eb9c] bg-[#00eb9c]/10 shadow-[0_0_20px_rgba(0,235,156,0.15)]'
-                                         : 'border-white/5 bg-white/[0.01] hover:bg-white/5 hover:border-white/10'
-                                     }`}
-                                   >
-                                     <div className="flex items-start justify-between gap-2 mb-1.5">
-                                       <div className="flex items-center gap-2 min-w-0">
-                                         <span className="text-base shrink-0">{item.icon}</span>
-                                         <span className="font-black text-white text-xs uppercase tracking-tight leading-tight">{item.title}</span>
-                                       </div>
-                                       <span className="text-[9px] font-black font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20 shrink-0">
-                                         ${item.cost.toLocaleString()}
-                                       </span>
-                                     </div>
-                                     <p className="text-[10px] text-zinc-400 leading-relaxed mb-2">{item.desc}</p>
-                                     <span className="text-[8px] font-black uppercase tracking-widest text-[#00eb9c] bg-[#00eb9c]/10 px-2 py-0.5 rounded-full border border-[#00eb9c]/20">
-                                       {item.tag}
-                                     </span>
-                                   </button>
-                                 );
-                               })}
-                             </div>
-                           </div>
-
-                           {/* Custom Title & Feature Config */}
-                           <div className="grid grid-cols-1 gap-3 pt-3 border-t border-white/5">
-                             <div className="space-y-1.5">
-                               <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">
-                                 Custom Version Title (Optional)
-                               </label>
-                               <input
-                                 type="text"
-                                 value={customRemixTitle}
-                                 onChange={e => setCustomRemixTitle(e.target.value)}
-                                 placeholder={`e.g. ${targetSong.title} (${selectedRemixType})`}
-                                 className="w-full h-11 px-4 rounded-xl bg-white/[0.03] border border-white/10 font-bold text-sm outline-none focus:border-[#00eb9c] transition-all text-white placeholder:text-zinc-600"
-                               />
-                             </div>
-
-                             {selectedRemixType === 'Feature Remix' ? (
-                               <div className="space-y-1.5">
-                                 <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">
-                                   Featured Guest Artist
-                                 </label>
-                                 <input
-                                   type="text"
-                                   value={remixFeaturedArtist}
-                                   onChange={e => setRemixFeaturedArtist(e.target.value)}
-                                   placeholder="e.g. Drake, Doja Cat, Future, 21 Savage..."
-                                   className="w-full h-11 px-4 rounded-xl bg-white/[0.03] border border-white/10 font-bold text-sm outline-none focus:border-[#00eb9c] transition-all text-white placeholder:text-zinc-600"
-                                 />
-                               </div>
-                             ) : (
-                               <div className="space-y-1.5">
-                                 <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">
-                                   Artwork Variant (Optional)
-                                 </label>
-                                 <div className="flex items-center gap-2.5">
-                                   <button
-                                     type="button"
-                                     onClick={() => remixCoverInputRef.current?.click()}
-                                     className="h-11 px-4 rounded-xl bg-white/[0.03] border border-white/10 hover:border-white/20 font-bold text-[11px] uppercase tracking-wider text-zinc-300 flex items-center gap-2 transition-all flex-1"
-                                   >
-                                     <Icons.Upload size={14} />
-                                     {remixCoverArt ? 'Custom Variant Uploaded' : 'Upload Variant Artwork'}
-                                   </button>
-                                   <input
-                                     type="file"
-                                     ref={remixCoverInputRef}
-                                     className="hidden"
-                                     accept="image/*"
-                                     onChange={(e) => {
-                                       const file = e.target.files?.[0];
-                                       if (file) {
-                                         const reader = new FileReader();
-                                         reader.onload = () => setRemixCoverArt(reader.result as string);
-                                         reader.readAsDataURL(file);
-                                       }
-                                     }}
-                                   />
-                                   {remixCoverArt && (
-                                     <div className="w-11 h-11 rounded-xl overflow-hidden border border-white/20 shrink-0">
-                                       <img loading="lazy" decoding="async" src={remixCoverArt} className="w-full h-full object-cover" />
-                                     </div>
-                                   )}
-                                 </div>
-                               </div>
-                             )}
-                           </div>
-
-                           {/* Drop Action Button */}
-                           <div className="pt-4 border-t border-white/5 space-y-3">
-                             <div className="flex items-center justify-between text-xs font-bold px-1">
-                               <span className="text-zinc-500 uppercase tracking-widest">Production Investment</span>
-                               <span className="text-base font-black text-emerald-400 font-mono">${cost.toLocaleString()}</span>
-                             </div>
-
-                             <button
-                               type="button"
-                               onClick={handleDropRemix}
-                               disabled={!canAfford}
-                               className="w-full py-3.5 bg-[#00eb9c] hover:bg-[#00d68d] text-black font-black text-[11px] uppercase tracking-[0.2em] rounded-2xl shadow-[0_20px_50px_rgba(0,235,156,0.25)] disabled:opacity-30 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2.5 cursor-pointer"
-                             >
-                               <Icons.Sparkles size={15} />
-                               {canAfford ? `Drop ${selectedRemixType} (-$${cost.toLocaleString()})` : `Insufficient Balance (Need $${cost.toLocaleString()})`}
-                             </button>
-                           </div>
-
-                           {/* Existing Alternate Versions for this track */}
-                           {existingRemixes.length > 0 && (
-                             <div className="pt-5 border-t border-white/5 space-y-3">
-                               <h5 className="text-[11px] font-black text-white uppercase tracking-widest flex items-center justify-between gap-2">
-                                 <span>Live Versions ({existingRemixes.length})</span>
-                                 <span className="text-[8px] text-[#00eb9c] font-mono uppercase">100% Rolling into Billboard</span>
-                               </h5>
-                               <div className="space-y-2.5">
-                                 {existingRemixes.map(remix => (
-                                   <div key={remix.id} className="flex items-center justify-between gap-2 p-3 rounded-xl bg-white/[0.02] border border-white/5">
-                                     <div className="flex items-center gap-2 min-w-0">
-                                       <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-400 font-black text-[8px] uppercase tracking-wider border border-indigo-500/30 shrink-0">
-                                         {remix.versionType}
-                                       </span>
-                                       <p className="font-bold text-white text-xs truncate">{remix.title}</p>
-                                     </div>
-                                     <div className="text-right font-mono text-[9px] text-zinc-400 shrink-0">
-                                       <span className="text-white font-bold">{formatCompact(remix.streams)}</span> • <span className="text-white font-bold">{formatCompact(remix.sales)}</span>
-                                     </div>
-                                   </div>
-                                 ))}
-                               </div>
-                             </div>
-                           )}
-                         </div>
-                       );
-                     })() : (
-                       <div className="glass-card rounded-3xl p-8 border-white/10 shadow-2xl flex flex-col items-center justify-center text-center space-y-4">
-                         <div className="w-14 h-14 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-zinc-600">
-                           <Icons.Sparkles size={26} />
-                         </div>
-                         <div className="space-y-1.5 max-w-xs">
-                           <h4 className="text-base font-black text-white uppercase italic">Choose a Song to Remix</h4>
-                           <p className="text-[11px] text-zinc-400 leading-relaxed">
-                             Select any released song from your catalog above to configure and drop Acoustic, Sped Up, Slowed, Clean, Club, or Feature Remixes!
-                           </p>
-                         </div>
-                       </div>
-                     )}
-                   </div>
-                 </div>
-               </div>
-             ) : (
-               /* ==================== GUEST FEATURES / FEATURED ON DISTRIBUTION ==================== */
-               <div className="space-y-5 animate-in fade-in duration-400">
-                 {/* Guest Feature Header Banner */}
-                 <div className="p-4 rounded-3xl bg-gradient-to-r from-pink-950/40 via-zinc-900 to-rose-950/40 border border-pink-500/30 shadow-2xl relative overflow-hidden">
-                   <div className="relative z-10 flex flex-col gap-3">
-                     <div className="space-y-1.5">
-                       <div className="flex flex-wrap items-center gap-2">
-                         <span className="px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-400 font-black text-[8px] uppercase tracking-widest border border-pink-500/30 flex items-center gap-1">
-                           <Icons.Sparkles size={10} /> Featured Placement
-                         </span>
-                         <span className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider font-mono">
-                           Co-Billing & Rollout
-                         </span>
-                       </div>
-                       <h3 className="text-lg font-black text-white tracking-tight uppercase italic">
-                         Guest Feature Distribution Hub
-                       </h3>
-                       <p className="text-[11px] text-zinc-300 leading-relaxed">
-                         Distribute and schedule songs where you appear as a <span className="text-pink-400 font-bold">featured guest artist</span>. The other creator is listed first as the lead artist, while you receive feature billing across all streaming platforms, official Billboard charts, and real-time Twitter/X news announcements.
-                       </p>
-                     </div>
-                     <div className="px-4 py-2.5 rounded-2xl bg-black/60 border border-pink-500/20 flex items-center justify-between">
-                       <div>
-                         <p className="text-[9px] font-black uppercase text-pink-400 tracking-widest">Feature Catalog</p>
-                         <p className="text-[8px] text-zinc-500 uppercase font-bold mt-0.5">
-                           {(artist.songs || []).filter(s => s.isPlayerFeature && s.status === 'Released').length} Live On Air
-                         </p>
-                       </div>
-                       <p className="text-base font-black text-white font-mono">
-                         {(artist.songs || []).filter(s => s.isPlayerFeature).length} Tracks
-                       </p>
-                     </div>
-                   </div>
-                 </div>
-
-                 {/* Main Guest Distribution Suite Grid */}
-                 <div className="grid grid-cols-1 gap-5">
-                   {/* Left 2 Columns: Source Selection & Track Setup */}
-                   <div className="space-y-5">
-                     {/* Vault Tracks (if any exist) */}
-                     {(() => {
-                       const vaultSongs = (artist.songs || []).filter(s => s.isPlayerFeature);
-                       const recordedVault = vaultSongs.filter(s => s.status === 'Recorded');
-                       return (
-                         <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl space-y-4">
-                           <div className="flex flex-wrap items-center justify-between gap-2">
-                             <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white flex items-center gap-2">
-                               <div className="w-2 h-2 rounded-full bg-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.8)] shrink-0" />
-                               1. Vault Features ({recordedVault.length})
-                             </h4>
-                             {selectedGuestFeatureSongId && (
-                               <button
-                                 type="button"
-                                 onClick={() => setSelectedGuestFeatureSongId(null)}
-                                 className="text-[9px] font-black uppercase tracking-wider text-zinc-400 hover:text-white"
-                               >
-                                 Clear / New Track
-                               </button>
-                             )}
-                           </div>
-
-                           {recordedVault.length > 0 ? (
-                             <div className="grid grid-cols-1 gap-2.5">
-                               {recordedVault.map(s => {
-                                 const isSelected = selectedGuestFeatureSongId === s.id;
-                                 return (
-                                   <button
-                                     key={s.id}
-                                     type="button"
-                                     onClick={() => setSelectedGuestFeatureSongId(s.id)}
-                                     className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-3 group cursor-pointer ${
-                                       isSelected
-                                         ? 'border-pink-500 bg-pink-500/15 shadow-[0_0_20px_rgba(236,72,153,0.2)]'
-                                         : 'border-white/5 bg-white/[0.02] hover:bg-white/5 hover:border-white/10'
-                                     }`}
-                                   >
-                                     <div className="w-11 h-11 rounded-xl overflow-hidden bg-zinc-800 shrink-0 border border-white/10">
-                                       {s.originalCoverArt || s.coverArt ? (
-                                         <img src={s.originalCoverArt || s.coverArt} className="w-full h-full object-cover group-hover:scale-105 transition-transform" alt="" />
-                                       ) : (
-                                         <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                                           <Icons.Music size={16} />
-                                         </div>
-                                       )}
-                                     </div>
-                                     <div className="min-w-0 flex-1">
-                                       <p className="font-black text-white text-xs truncate uppercase italic">{s.title}</p>
-                                       <p className="text-[10px] text-zinc-400 truncate mt-0.5">
-                                         {s.primaryArtist} feat. <span className="text-pink-400 font-bold">{artist.name}</span>
-                                       </p>
-                                       <div className="flex items-center gap-2 mt-1">
-                                         <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-md bg-white/5 text-zinc-400 border border-white/5 truncate max-w-[140px]">
-                                           {s.featureReleaseFormat === 'Album' ? `Album: ${s.featureAlbumTitle || 'LP'}` : 'Single'}
-                                         </span>
-                                         <span className="text-[8px] font-mono text-amber-400 font-bold">Unscheduled</span>
-                                       </div>
-                                     </div>
-                                     <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${isSelected ? 'border-pink-500 bg-pink-500' : 'border-white/20'}`}>
-                                       {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                     </div>
-                                   </button>
-                                 );
-                               })}
-                             </div>
-                           ) : (
-                             <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 text-center space-y-1.5">
-                               <p className="text-xs font-bold text-zinc-400">No unreleased tracks currently in vault.</p>
-                               <p className="text-[10px] text-zinc-500">Configure and register a new feature song directly below, or record in Studio Tab!</p>
-                             </div>
-                           )}
-                         </div>
-                       );
-                     })()}
-
-                     {/* Direct Feature Creator Form (if no vault track selected) */}
-                     {!selectedGuestFeatureSongId && (
-                       <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl space-y-4">
-                         <div className="flex items-center justify-between gap-2">
-                           <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white flex items-center gap-2">
-                             <div className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-                             2. Direct Feature Creator
-                           </h4>
-                           <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-full bg-pink-500/10 text-pink-400 border border-pink-500/20 shrink-0">
-                             Direct Release
-                           </span>
-                         </div>
-
-                         {/* Lead Artist */}
-                         <div className="space-y-1.5">
-                           <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1 flex items-center justify-between">
-                             <span>Lead Artist (First Artist)</span>
-                             <span className="text-pink-400 font-bold text-[8px]">Credited 1st</span>
-                           </label>
-                           <input
-                             type="text"
-                             value={guestFeatureLeadArtist}
-                             onChange={(e) => setGuestFeatureLeadArtist(e.target.value)}
-                             placeholder="e.g. Drake, Taylor Swift, The Weeknd..."
-                             className="w-full px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none focus:border-pink-500/50"
-                           />
-
-                           {/* Quick Select Star Chips */}
-                           <div className="space-y-1.5 pt-1">
-                             <span className="text-[8px] font-black uppercase tracking-widest text-zinc-600 px-1">Quick Select Industry Icons:</span>
-                             <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
-                               {['Drake', 'Taylor Swift', 'The Weeknd', 'Kendrick Lamar', 'SZA', 'Travis Scott', 'Ariana Grande', 'Billie Eilish', 'Beyoncé', 'Bad Bunny', 'Bruno Mars', 'Dua Lipa', 'Post Malone', 'Future', 'Rihanna'].map(name => (
-                                 <button
-                                   key={name}
-                                   type="button"
-                                   onClick={() => setGuestFeatureLeadArtist(name)}
-                                   className={`px-2.5 py-1 rounded-full text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                                     guestFeatureLeadArtist === name
-                                       ? 'bg-pink-500 text-white shadow-md shadow-pink-500/30'
-                                       : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5'
-                                   }`}
-                                 >
-                                   {name}
-                                 </button>
-                               ))}
-                             </div>
-                           </div>
-                         </div>
-
-                         {/* Feature Crediting Preview Box */}
-                         <div className="p-3 rounded-xl bg-pink-500/5 border border-pink-500/20 flex items-center gap-3">
-                           <div className="w-9 h-9 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center shrink-0 border border-pink-500/30">
-                             <Icons.Sparkles size={16} />
-                           </div>
-                           <div className="min-w-0">
-                             <p className="text-[9px] font-black uppercase tracking-wider text-pink-300">Feature Crediting Display</p>
-                             <p className="text-xs font-bold text-white truncate mt-0.5">
-                               {guestFeatureLeadArtist ? `${guestFeatureLeadArtist} feat. ${artist.name}` : `[Lead Artist] feat. ${artist.name}`}
-                             </p>
-                           </div>
-                         </div>
-
-                         {/* Song Title */}
-                         <div className="space-y-1.5">
-                           <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1">
-                             Song Name
-                           </label>
-                           <input
-                             type="text"
-                             value={guestFeatureSongName}
-                             onChange={(e) => setGuestFeatureSongName(e.target.value)}
-                             placeholder="e.g. Midnight Mirage, Velvet Waves..."
-                             className="w-full px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none focus:border-pink-500/50"
-                           />
-                         </div>
-
-                         {/* Format Selector: Single vs On Their Album */}
-                         <div className="space-y-1.5">
-                           <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1">
-                             Release Placement Format
-                           </label>
-                           <div className="grid grid-cols-2 gap-2.5">
-                             <button
-                               type="button"
-                               onClick={() => setGuestFeatureFormat('Single')}
-                               className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                                 guestFeatureFormat === 'Single'
-                                   ? 'bg-pink-500/15 border-pink-500/50 shadow-lg shadow-pink-500/10'
-                                   : 'bg-white/[0.02] border-white/5 hover:bg-white/[0.04]'
-                               }`}
-                             >
-                               <div className="flex items-center justify-between mb-1.5">
-                                 <span className="text-[11px] font-black uppercase tracking-wider text-white">Standalone Single</span>
-                                 <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${guestFeatureFormat === 'Single' ? 'border-pink-500 bg-pink-500' : 'border-white/20'}`}>
-                                   {guestFeatureFormat === 'Single' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                 </div>
-                               </div>
-                               <p className="text-[8px] text-zinc-400 leading-tight">
-                                 Lead commercial single with your guest verse
-                               </p>
-                             </button>
-
-                             <button
-                               type="button"
-                               onClick={() => setGuestFeatureFormat('Album')}
-                               className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                                 guestFeatureFormat === 'Album'
-                                   ? 'bg-pink-500/15 border-pink-500/50 shadow-lg shadow-pink-500/10'
-                                   : 'bg-white/[0.02] border-white/5 hover:bg-white/[0.04]'
-                               }`}
-                             >
-                               <div className="flex items-center justify-between mb-1.5">
-                                 <span className="text-[11px] font-black uppercase tracking-wider text-white">On Their Album</span>
-                                 <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${guestFeatureFormat === 'Album' ? 'border-pink-500 bg-pink-500' : 'border-white/20'}`}>
-                                   {guestFeatureFormat === 'Album' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                 </div>
-                               </div>
-                               <p className="text-[8px] text-zinc-400 leading-tight">
-                                 Featured cut on their official LP project
-                               </p>
-                             </button>
-                           </div>
-                         </div>
-
-                         {/* Their Album Title Input */}
-                         {guestFeatureFormat === 'Album' && (
-                           <div className="space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200">
-                             <label className="text-[9px] font-black uppercase tracking-[0.2em] text-pink-400 px-1 flex items-center justify-between">
-                               <span>Their Album Title</span>
-                               <span className="text-zinc-500 font-mono text-[8px]">In announcement tweets</span>
-                             </label>
-                             <input
-                               type="text"
-                               value={guestFeatureAlbumTitle}
-                               onChange={(e) => setGuestFeatureAlbumTitle(e.target.value)}
-                               placeholder="e.g. For All The Dogs, 1989 (Taylor's Version), SOS..."
-                               className="w-full px-4 py-2.5 rounded-xl bg-white/[0.04] border border-pink-500/30 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none focus:border-pink-500"
-                             />
-                             <p className="text-[9px] text-zinc-500 px-1 leading-normal">
-                               Tweet copy will state: <span className="text-zinc-300 italic">&ldquo;{guestFeatureLeadArtist || '[Artist]'} announces that {artist.name} will be featured on their upcoming album &lsquo;{guestFeatureAlbumTitle || '[Album]'}&rsquo; with the track &ldquo;{guestFeatureSongName || '[Song]'}&rdquo;!&rdquo;</span>
-                             </p>
-                           </div>
-                         )}
-
-                         {/* Cover Artwork */}
-                         <div className="space-y-2">
-                           <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 px-1">
-                             Cover Artwork
-                           </label>
-                           <div className="flex items-center gap-3">
-                             <div className="w-16 h-16 rounded-xl overflow-hidden bg-zinc-900 border border-white/10 shrink-0">
-                               {guestFeatureCoverArt ? (
-                                 <img src={guestFeatureCoverArt} className="w-full h-full object-cover" alt="" />
-                               ) : (
-                                 <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                                   <Icons.Upload size={18} />
-                                 </div>
-                               )}
-                             </div>
-                             <div className="flex-1 space-y-1.5 min-w-0">
-                               <button
-                                 type="button"
-                                 onClick={() => guestCoverInputRef.current?.click()}
-                                 className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2"
-                               >
-                                 <Icons.Upload size={12} /> Upload Artwork
-                               </button>
-                               <input
-                                 type="text"
-                                 value={guestFeatureCoverArt || ''}
-                                 onChange={(e) => setGuestFeatureCoverArt(e.target.value)}
-                                 placeholder="Or paste artwork image URL..."
-                                 className="w-full px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/10 text-white text-xs font-mono placeholder:text-zinc-600 focus:outline-none focus:border-pink-500/50"
-                               />
-                             </div>
-                           </div>
-                         </div>
-                       </div>
-                     )}
-                   </div>
-
-                   {/* Right Column: Launchpad, Live Announcement Preview & Scheduling */}
-                   <div className="space-y-5">
-                     <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl space-y-4">
-                       <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white flex items-center gap-2">
-                         <div className="w-2 h-2 rounded-full bg-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.8)] shrink-0" />
-                         Schedule & Announcement Preview
-                       </h4>
-
-                       {/* Live Announcement Tweet Mockup */}
-                       {(() => {
-                         const targetSong = selectedGuestFeatureSongId
-                           ? artist.songs.find(s => s.id === selectedGuestFeatureSongId)
-                           : null;
-
-                         const displayLead = targetSong ? (targetSong.primaryArtist || targetSong.artistName || 'Artist') : (guestFeatureLeadArtist.trim() || 'Artist');
-                         const displaySong = targetSong ? targetSong.title : (guestFeatureSongName.trim() || 'Song Name');
-                         const displayIsAlbum = targetSong ? (targetSong.featureReleaseFormat === 'Album' || Boolean(targetSong.featureAlbumTitle)) : (guestFeatureFormat === 'Album');
-                         const displayAlbumName = targetSong ? (targetSong.featureAlbumTitle || 'their album') : (guestFeatureAlbumTitle.trim() || 'their album');
-                         const displayCover = targetSong ? (targetSong.originalCoverArt || targetSong.coverArt) : (guestFeatureCoverArt || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80');
-
-                         const isToday = guestReleaseDay === artist.currentDay && guestReleaseMonth === artist.currentMonth && guestReleaseYear === artist.currentYear;
-                         const dateObj = new Date(guestReleaseYear, guestReleaseMonth, guestReleaseDay);
-                         let weekday = 'Friday';
-                         try {
-                           if (!isNaN(dateObj.getTime())) {
-                             weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(dateObj);
-                           }
-                         } catch {
-                           weekday = 'Friday';
-                         }
-
-                         const chartDataTweet = isToday
-                           ? (displayIsAlbum
-                               ? `OUT NOW: "${displaySong}" by ${displayLead} featuring ${artist.name} is officially out as part of ${displayLead}'s new album '${displayAlbumName}' (@${displayLead.replace(/\s+/g, '').toLowerCase()}).`
-                               : `OUT NOW: "${displaySong}" by ${displayLead} featuring ${artist.name} is out now on all streaming platforms (@${displayLead.replace(/\s+/g, '').toLowerCase()}).`)
-                           : (displayIsAlbum
-                               ? `${displayLead} announces that ${artist.name} will be featured on their upcoming album '${displayAlbumName}' with the track "${displaySong}" (@${displayLead.replace(/\s+/g, '').toLowerCase()}).`
-                               : `"${displaySong}" by ${displayLead} featuring ${artist.name} will be released this ${weekday}, ${MONTHS[guestReleaseMonth]} ${guestReleaseDay} (@${displayLead.replace(/\s+/g, '').toLowerCase()}).`);
-
-                         const popBaseTweet = isToday
-                           ? (displayIsAlbum
-                               ? `OUT NOW: "${displaySong}" by ${displayLead} featuring ${artist.name} from the new album '${displayAlbumName}'!`
-                               : `"${displaySong}" by ${displayLead} featuring ${artist.name} has officially been released.`)
-                           : (displayIsAlbum
-                               ? `${artist.name} is confirmed to be featured on ${displayLead}'s upcoming album '${displayAlbumName}' on the track "${displaySong}"!`
-                               : `${displayLead} announces new single "${displaySong}" featuring ${artist.name}, dropping this ${weekday}!`);
-
-                         return (
-                           <div className="space-y-3">
-                             <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500 px-1">
-                               Twitter / X Announcement Preview
-                             </span>
-                             <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-3">
-                               <div className="flex items-center gap-3">
-                                 <img src={CHART_DATA_AVATAR} className="w-8 h-8 rounded-full border border-white/10" alt="" />
-                                 <div className="min-w-0">
-                                   <div className="flex items-center gap-1.5">
-                                     <span className="text-xs font-black text-white">chart data</span>
-                                     <span className="text-[10px] text-zinc-500">@chartdata</span>
-                                   </div>
-                                 </div>
-                               </div>
-                               <p className="text-xs text-zinc-200 font-medium leading-relaxed">
-                                 {chartDataTweet}
-                               </p>
-                               {displayCover && (
-                                 <div className="w-full aspect-video rounded-xl overflow-hidden border border-white/10">
-                                   <img src={displayCover} className="w-full h-full object-cover" alt="" />
-                                 </div>
-                               )}
-                             </div>
-                             <div className="p-3 rounded-xl bg-pink-500/5 border border-pink-500/20 text-[10px] text-pink-300">
-                               <span className="font-bold">Pop Base copy:</span> {popBaseTweet}
-                             </div>
-                           </div>
-                         );
-                       })()}
-
-                       {/* Calendar Date Picker */}
-                       <div className="space-y-3 pt-2 border-t border-white/5">
-                         <div className="flex items-center justify-between px-1">
-                           <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Launch Date</span>
-                           <button
-                             type="button"
-                             onClick={() => {
-                               setGuestReleaseDay(artist.currentDay);
-                               setGuestReleaseMonth(artist.currentMonth);
-                               setGuestReleaseYear(artist.currentYear);
-                             }}
-                             className="text-[9px] font-black uppercase tracking-wider text-pink-400 hover:text-pink-300 cursor-pointer"
-                           >
-                             ⚡ Today ({MONTHS[artist.currentMonth]} {artist.currentDay})
-                           </button>
-                         </div>
-                         <CalendarPicker
-                           selectedDay={guestReleaseDay}
-                           selectedMonth={guestReleaseMonth}
-                           selectedYear={guestReleaseYear}
-                           currentDay={artist.currentDay}
-                           currentMonth={artist.currentMonth}
-                           currentYear={artist.currentYear}
-                           onSelect={(d, m, y) => {
-                             setGuestReleaseDay(d);
-                             setGuestReleaseMonth(m);
-                             setGuestReleaseYear(y);
-                           }}
-                         />
-                       </div>
-
-                       {/* Action Launch Buttons */}
-                       <div className="space-y-2.5 pt-3 border-t border-white/5">
-                         {selectedGuestFeatureSongId ? (
-                           <>
-                             <button
-                               type="button"
-                               onClick={() => handleReleaseRecordedGuestFeature(selectedGuestFeatureSongId, guestReleaseDay, guestReleaseMonth, guestReleaseYear)}
-                               className="w-full py-3.5 bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-rose-500 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.15em] shadow-lg shadow-pink-500/25 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
-                             >
-                               <Icons.Sparkles size={15} />
-                               {guestReleaseDay === artist.currentDay && guestReleaseMonth === artist.currentMonth && guestReleaseYear === artist.currentYear
-                                 ? 'Drop Selected Track Today!'
-                                 : 'Schedule Feature Release'}
-                             </button>
-                           </>
-                         ) : (
-                           <>
-                             <button
-                               type="button"
-                               onClick={() => handleRecordGuestFeature(false, { day: guestReleaseDay, month: guestReleaseMonth, year: guestReleaseYear })}
-                               disabled={isRecordingGuestFeature || !guestFeatureLeadArtist.trim() || !guestFeatureSongName.trim() || (guestFeatureFormat === 'Album' && !guestFeatureAlbumTitle.trim())}
-                               className="w-full py-3.5 bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-rose-500 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.15em] shadow-lg shadow-pink-500/25 disabled:opacity-40 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
-                             >
-                               <Icons.Sparkles size={15} />
-                               {guestReleaseDay === artist.currentDay && guestReleaseMonth === artist.currentMonth && guestReleaseYear === artist.currentYear
-                                 ? 'Drop Immediately Today!'
-                                 : 'Schedule Feature Release'}
-                             </button>
-
-                             <button
-                               type="button"
-                               onClick={() => handleRecordGuestFeature(true)}
-                               disabled={isRecordingGuestFeature || !guestFeatureLeadArtist.trim() || !guestFeatureSongName.trim() || (guestFeatureFormat === 'Album' && !guestFeatureAlbumTitle.trim())}
-                               className="w-full py-2.5 bg-white/10 hover:bg-white/15 text-white rounded-2xl text-[10px] font-black uppercase tracking-[0.15em] border border-white/10 disabled:opacity-40 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
-                             >
-                               ⚡ Instant Drop (Skip Calendar to Today)
-                             </button>
-                           </>
-                         )}
-                       </div>
-                     </div>
-                   </div>
-                 </div>
-
-                 {/* Catalog of All Player Guest Features */}
-                 {(() => {
-                   const allGuestSongs = (artist.songs || []).filter(s => s.isPlayerFeature);
-                   if (allGuestSongs.length === 0) return null;
-                   return (
-                     <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl space-y-4">
-                       <div className="flex flex-wrap items-center justify-between gap-2">
-                         <div className="flex items-center gap-2 min-w-0">
-                           <div className="w-2 h-2 rounded-full bg-pink-500 shadow-[0_0_12px_rgba(244,63,94,0.9)] shrink-0" />
-                           <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white truncate">
-                             Guest Features Discography ({allGuestSongs.length})
-                           </h4>
-                         </div>
-                         <button
-                           type="button"
-                           onClick={() => setOpenApp('twitter')}
-                           className="text-[9px] font-black uppercase tracking-wider text-pink-400 hover:text-pink-300 flex items-center gap-1 cursor-pointer shrink-0"
-                         >
-                           <Icons.Twitter size={12} /> Tweets →
-                         </button>
-                       </div>
-
-                       <div className="grid grid-cols-1 gap-2.5">
-                         {allGuestSongs.map(s => {
-                           const isReleased = s.status === 'Released';
-                           const isSched = s.status === 'Scheduled';
-                           return (
-                             <div
-                               key={s.id}
-                               className="p-3 rounded-2xl bg-white/[0.02] border border-white/5 flex items-center justify-between gap-3 hover:border-pink-500/30 transition-all"
-                             >
-                               <div className="flex items-center gap-2.5 min-w-0">
-                                 <div className="w-11 h-11 rounded-xl bg-zinc-800 overflow-hidden shrink-0 border border-white/10">
-                                   {s.originalCoverArt || s.coverArt ? (
-                                     <img src={s.originalCoverArt || s.coverArt} className="w-full h-full object-cover" alt="" />
-                                   ) : (
-                                     <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                                       <Icons.Music size={16} />
-                                     </div>
-                                   )}
-                                 </div>
-                                 <div className="min-w-0">
-                                   <p className="font-bold text-white text-xs truncate">{s.title}</p>
-                                   <p className="text-[10px] text-zinc-400 truncate mt-0.5">
-                                     {s.primaryArtist} feat. <span className="text-pink-400 font-bold">{artist.name}</span>
-                                   </p>
-                                   <span className="text-[8px] font-mono uppercase text-zinc-500 block mt-0.5 truncate">
-                                     {s.featureReleaseFormat === 'Album' ? `Album: ${s.featureAlbumTitle || 'LP'}` : 'Single'}
-                                   </span>
-                                 </div>
-                               </div>
-
-                               <div className="text-right shrink-0 space-y-1">
-                                 <span className={`inline-block px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider ${
-                                   isReleased
-                                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                     : isSched
-                                     ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
-                                     : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                                 }`}>
-                                   {s.status}
-                                 </span>
-                                 {isReleased && (
-                                   <p className="text-[9px] font-mono text-zinc-400 font-bold">
-                                     {formatCompact(s.streams)} streams
-                                   </p>
-                                 )}
-                                 {isSched && s.releaseDate && typeof s.releaseDate === 'object' && typeof s.releaseDate.month === 'number' && (
-                                   <p className="text-[8px] font-mono text-indigo-300">
-                                     {MONTHS[s.releaseDate.month]} {s.releaseDate.day ?? 1}
-                                   </p>
-                                 )}
-                                 {s.status === 'Recorded' && (
-                                   <button
-                                     type="button"
-                                     onClick={() => {
-                                       setSelectedGuestFeatureSongId(s.id);
-                                       setDistributionSection('guest_features');
-                                     }}
-                                     className="block ml-auto px-2.5 py-0.5 rounded-full bg-pink-500 hover:bg-pink-400 text-white font-black text-[8px] uppercase tracking-wider transition-all cursor-pointer mt-1"
-                                   >
-                                     Release
-                                   </button>
-                                 )}
-                               </div>
-                             </div>
-                           );
-                         })}
-                       </div>
-                     </div>
-                   );
-                 })()}
-               </div>
-             )}
           </div>
         )}
         <LazySubApp key={activeTab} label="App View" onBack={() => setActiveTab('dashboard')}>
 
           {activeTab === 'touring' && <div className="h-full w-full"><TouringApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
+          {activeTab === 'touring_history' && <div className="h-full w-full"><TouringHistoryApp artist={effectiveArtist} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'concert_films' && <div className="h-full w-full"><ConcertFilmsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'festivals' && <div className="h-full w-full"><FestivalsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
 
@@ -5599,6 +3829,26 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                       <button
                         onClick={() => {
                           setAwardReturnTab('distribution');
+                          setActiveTab('touring_history');
+                        }}
+                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-sky-500/40 cursor-pointer"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-sky-500 to-blue-600 flex items-center justify-center shadow-lg text-white shrink-0">
+                          <Ticket size={22} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-black text-white/90 group-hover:text-sky-400 transition-colors truncate">
+                            Touring History
+                          </h3>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                            All Tours, Net Boxscore &amp; Ratings
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setAwardReturnTab('distribution');
                           setActiveTab('concert_films');
                         }}
                         className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer"
@@ -5642,80 +3892,80 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                     </div>
 
                     <div className="grid grid-cols-1 gap-2.5">
-                      <button onClick={() => setOpenApp('stats')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-indigo-500/25 hover:border-indigo-400/60 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center shadow-lg text-white shrink-0"><Trophy size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white/90 group-hover:text-indigo-300 truncate">Stats</h3>
-                            {artist.challengeServer?.code && (
-                              <span className="px-1.5 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/40 text-[9px] font-black font-mono text-indigo-200 shrink-0">
-                                #{artist.challengeServer.code}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            {artist.challengeServer?.code ? 'Live Server Leaderboards' : 'Career Stats & Leaderboards'}
-                          </p>
-                        </div>
-                      </button>
+                      {Boolean(artist.challengeServer?.code) && (
+                        <>
+                          <button onClick={() => setOpenApp('stats')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-indigo-500/25 hover:border-indigo-400/60 cursor-pointer">
+                            <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center shadow-lg text-white shrink-0"><Trophy size={22} /></div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <h3 className="text-sm font-black text-white/90 group-hover:text-indigo-300 truncate">Stats</h3>
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/40 text-[9px] font-black font-mono text-indigo-200 shrink-0">
+                                  #{artist.challengeServer?.code}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                                Live Server Leaderboards
+                              </p>
+                            </div>
+                          </button>
 
-                      <button
-                        onClick={() => {
-                          if (challengeServerCode) markNewsRead(challengeServerCode, Date.now());
-                          setHasUnreadServerNews(false);
-                          setShowBlindNewsAlert(false);
-                          setOpenApp('server_news');
-                        }}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-red-500/25 hover:border-red-400/60 cursor-pointer relative"
-                      >
-                        <div className="relative w-12 h-12 rounded-xl bg-gradient-to-tr from-red-600 to-rose-700 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Newspaper size={22} />
-                          {hasUnreadServerNews && (
-                            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 border-2 border-zinc-950 shadow-lg animate-pulse" aria-label="New breaking news" />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white/90 group-hover:text-red-300 truncate">Server Wire</h3>
-                            {hasUnreadServerNews ? (
-                              <span className="px-1.5 py-0.5 rounded bg-red-500 text-[8px] font-black uppercase tracking-wider text-white shrink-0">
-                                New
-                              </span>
-                            ) : artist.challengeServer?.code ? (
-                              <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-400/40 text-[9px] font-black font-mono text-red-200 shrink-0">
-                                #{artist.challengeServer.code}
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            {artist.challengeServer?.code ? 'Overtakes, Milestones & Chart News' : 'Challenge Mode Breaking News'}
-                          </p>
-                        </div>
-                      </button>
+                          <button
+                            onClick={() => {
+                              if (challengeServerCode) markNewsRead(challengeServerCode, Date.now());
+                              setHasUnreadServerNews(false);
+                              setShowBlindNewsAlert(false);
+                              setOpenApp('server_news');
+                            }}
+                            className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-red-500/25 hover:border-red-400/60 cursor-pointer relative"
+                          >
+                            <div className="relative w-12 h-12 rounded-xl bg-gradient-to-tr from-red-600 to-rose-700 flex items-center justify-center shadow-lg text-white shrink-0">
+                              <Newspaper size={22} />
+                              {hasUnreadServerNews && (
+                                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 border-2 border-zinc-950 shadow-lg animate-pulse" aria-label="New breaking news" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <h3 className="text-sm font-black text-white/90 group-hover:text-red-300 truncate">Server Wire</h3>
+                                {hasUnreadServerNews ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-red-500 text-[8px] font-black uppercase tracking-wider text-white shrink-0">
+                                    New
+                                  </span>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-400/40 text-[9px] font-black font-mono text-red-200 shrink-0">
+                                    #{artist.challengeServer?.code}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                                Overtakes, Milestones &amp; Chart News
+                              </p>
+                            </div>
+                          </button>
 
-                      <button
-                        onClick={() => setOpenApp('twitter_2')}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-sky-500/25 hover:border-sky-400/60 cursor-pointer"
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-black border border-zinc-700 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <div className="scale-[0.65] flex items-center justify-center">
-                            <Icons.Twitter />
-                          </div>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white/90 group-hover:text-sky-300 truncate">Twitter 2.0</h3>
-                            {artist.challengeServer?.code && (
-                              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[9px] font-black font-mono text-sky-200 shrink-0">
-                                #{artist.challengeServer.code}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            {artist.challengeServer?.code ? 'Player Feed & Daily Top 9 Charts' : 'Challenge Mode Twitter'}
-                          </p>
-                        </div>
-                      </button>
+                          <button
+                            onClick={() => setOpenApp('twitter_2')}
+                            className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-sky-500/25 hover:border-sky-400/60 cursor-pointer"
+                          >
+                            <div className="w-12 h-12 rounded-xl bg-black border border-zinc-700 flex items-center justify-center shadow-lg text-white shrink-0">
+                              <div className="scale-[0.65] flex items-center justify-center">
+                                <Icons.Twitter />
+                              </div>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <h3 className="text-sm font-black text-white/90 group-hover:text-sky-300 truncate">Twitter 2.0</h3>
+                                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[9px] font-black font-mono text-sky-200 shrink-0">
+                                  #{artist.challengeServer?.code}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                                Player Feed &amp; Daily Top 9 Charts
+                              </p>
+                            </div>
+                          </button>
+                        </>
+                      )}
 
                       <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('festivals'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer">
                         <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center shadow-lg text-white shrink-0"><Icons.Calendar size={22} /></div>
