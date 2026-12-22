@@ -7,6 +7,7 @@ import {
   REAL_ARTISTS,
 } from '../../constants';
 import { getHighestChartingSong } from './chartAudioUtils';
+import { isAiArtistRemoved } from './aiArtistRemoval';
 
 export const STUNNA_SANDY_ARTIST = 'Stunna Sandy';
 export const STUNNA_SANDY_SONG = 'Make It Look Sexy';
@@ -594,10 +595,11 @@ function createTiesto1035Nominee(categoryName: string): NomineeDisplayItem {
 
 function getGenrePoolForCategory(categoryName: string) {
   const cat = (categoryName || '').toLowerCase();
+  const availableArtists = REAL_ARTISTS.filter((ra) => !isAiArtistRemoved(ra.name));
   const findByNames = (names: string[]) => {
     const set = new Set(names.map((n) => n.toLowerCase()));
-    const matches = REAL_ARTISTS.filter((ra) => set.has(ra.name.toLowerCase()));
-    return matches.length >= 6 ? matches : REAL_ARTISTS;
+    const matches = availableArtists.filter((ra) => set.has(ra.name.toLowerCase()));
+    return matches.length >= 6 ? matches : availableArtists;
   };
 
   if (cat.includes('rap')) {
@@ -729,7 +731,7 @@ function getGenrePoolForCategory(categoryName: string) {
       'Troye Sivan',
     ]);
   }
-  return REAL_ARTISTS;
+  return availableArtists;
 }
 
 function normalizeGrammyMatchText(value?: string | null): string {

@@ -11,6 +11,7 @@ import {
   getAlbumCoverArt,
   getSongCoverArt,
 } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import {
   ArrowLeft,
   Search,
@@ -741,9 +742,11 @@ const AOTYApp: React.FC<AOTYAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     const sortedYears = Array.from(yearsToPopulate).sort((a, b) => b - a);
 
     NPC_CURATED_ALBUMS.forEach((npc, idx) => {
+      if (isAiArtistRemoved(npc.artistName, artist.removedAiArtists)) return;
       const ra = REAL_ARTISTS.find(
         (r) => r.name.toLowerCase() === npc.artistName.toLowerCase()
       );
+      if (!ra) return;
       const releaseYear = Math.max(
         2022,
         artist.currentYear + npc.yearOffset
@@ -809,7 +812,7 @@ const AOTYApp: React.FC<AOTYAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     sortedYears.forEach((yr) => {
       const existingForYear = entries.filter((e) => e.releaseYear === yr);
       if (existingForYear.length < 36) {
-        REAL_ARTISTS.slice(0, 30).forEach((ra, rIdx) => {
+        REAL_ARTISTS.filter(r => !isAiArtistRemoved(r.name, artist.removedAiArtists)).slice(0, 30).forEach((ra, rIdx) => {
           const albTitle = ra.albums[yr % ra.albums.length];
           if (!albTitle) return;
           const dup = entries.some(

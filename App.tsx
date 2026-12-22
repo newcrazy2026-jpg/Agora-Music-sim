@@ -37,7 +37,8 @@ import { getSongEvergreenInfo, getArtistEvergreenSummary, generateHiatusReturnTw
 import { maybeGenerateSeasonalFestivalEmail, executeBookedFestivalDay, REAL_FESTIVALS } from './src/utils/festivalData';
 import { evaluateDailyItunesChartUpdates } from './src/utils/itunesCharts';
 import { syncAwardPerformanceOffers } from './src/utils/awardPerformanceOffers';
-import { toRealCalendarDays } from './src/utils/dateUtils';
+import { toRealCalendarDays, diffRealCalendarDays } from './src/utils/dateUtils';
+import { setActiveRemovedAiArtists, isAiArtistRemoved } from './src/utils/aiArtistRemoval';
 import {
   createEmptyTaxLedger,
   getLedgerGrossIncome,
@@ -1005,31 +1006,55 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
       let updatedT = { ...t };
       // Handle Fan SpotifySnapshot tweets
       const cleanT = (str?: any) => String(str || '').replace(' (Deluxe)', '').replace(' (Re-Up)', '').trim().toLowerCase();
-      const isSingleTweet = Boolean(updatedT.id?.startsWith('snapshot-single-')) || updatedT.snapshotData?.type === 'song';
+      const isBestDayTweet = Boolean(updatedT.id?.startsWith('snapshot-bestday-'));
+      const isSingleTweet = Boolean(updatedT.id?.startsWith('snapshot-single-')) || isBestDayTweet || updatedT.snapshotData?.type === 'song';
       const isAlbumTweet = !isSingleTweet && (Boolean(updatedT.id?.startsWith('snapshot-album-')) || updatedT.snapshotData?.type === 'album');
 
-      if (updatedT.snapshotData && isSingleTweet) {
-        // Enforce that single song tweets ALWAYS stay 1 song with the original song template
-        const snapTitleClean = cleanT(updatedT.snapshotData.title);
+      if ((updatedT.snapshotData || isBestDayTweet) && isSingleTweet) {
+        // Enforce that single song tweets (including Best Day Ever) ALWAYS stay 1 song with the original red card template
+        const snapTitleClean = cleanT(updatedT.snapshotData?.title);
+        const contentTitleMatch = !snapTitleClean && typeof updatedT.content === 'string'
+          ? updatedT.content.match(/"([^"]+)"/)
+          : null;
+        const fallbackTitleClean = contentTitleMatch ? cleanT(contentTitleMatch[1]) : '';
         const matchSong = (snapTitleClean ? songsByTitleLowerMap.get(snapTitleClean) : undefined) ||
+          (fallbackTitleClean ? songsByTitleLowerMap.get(fallbackTitleClean) : undefined) ||
           (updatedT.id ? normalizedSongsForProfile.find((s: any) => s.id && updatedT.id.includes(s.id)) : undefined);
-        const songTitle = matchSong?.title || updatedT.snapshotData.title || updatedT.snapshotData.albumSongs?.[0]?.title || 'Single';
-        const songCover = matchSong?.originalCoverArt || matchSong?.coverArt || updatedT.snapshotData.coverArt || '';
-        const sToday = matchSong?.dailyStreamGains?.[matchSong.dailyStreamGains.length - 1] ?? updatedT.snapshotData.dailyStreams ?? 0;
-        const sTotal = matchSong?.streams ?? updatedT.snapshotData.totalStreams ?? 0;
-        const sYesterday = matchSong?.dailyStreamGains && matchSong.dailyStreamGains.length > 1 ? matchSong.dailyStreamGains[matchSong.dailyStreamGains.length - 2] : 0;
-        const sPct = sYesterday > 0 ? ((sToday - sYesterday) / sYesterday * 100) : (updatedT.snapshotData.percentChange ?? 100);
+        const songTitle = matchSong?.title || updatedT.snapshotData?.title || contentTitleMatch?.[1] || updatedT.snapshotData?.albumSongs?.[0]?.title || 'Single';
+        const songCover = matchSong?.originalCoverArt || matchSong?.coverArt || updatedT.snapshotData?.coverArt || (typeof updatedT.media === 'string' ? updatedT.media : '') || '';
+        const rawSongGains: number[] = Array.isArray(matchSong?.dailyStreamGains) ? matchSong.dailyStreamGains : [];
+        const firstNonZeroIdx = rawSongGains.findIndex((g: number) => g > 0);
+        const releasedSongGains = firstNonZeroIdx >= 0 ? rawSongGains.slice(firstNonZeroIdx) : [];
+        const contentStreamsMatch = typeof updatedT.content === 'string'
+          ? updatedT.content.match(/with\s+([\d,]+)\s+streams/i)
+          : null;
+        const parsedContentStreams = contentStreamsMatch ? parseInt(contentStreamsMatch[1].replace(/,/g, ''), 10) : 0;
+        const contentPctMatch = typeof updatedT.content === 'string'
+          ? updatedT.content.match(/up\s+([+-]?\d+(?:\.\d+)?)%/i)
+          : null;
+        const parsedContentPct = contentPctMatch ? parseFloat(contentPctMatch[1]) : undefined;
+        const sToday = isBestDayTweet
+          ? (updatedT.snapshotData?.dailyStreams ?? (parsedContentStreams || releasedSongGains[releasedSongGains.length - 1] || 0))
+          : (releasedSongGains[releasedSongGains.length - 1] ?? updatedT.snapshotData?.dailyStreams ?? 0);
+        const sTotal = matchSong?.streams ?? updatedT.snapshotData?.totalStreams ?? sToday;
+        const sYesterday = releasedSongGains.length > 1 ? releasedSongGains[releasedSongGains.length - 2] : 0;
+        const sPct = isBestDayTweet
+          ? (updatedT.snapshotData?.percentChange ?? parsedContentPct ?? (sYesterday > 0 ? ((sToday - sYesterday) / sYesterday * 100) : 100))
+          : (sYesterday > 0 ? ((sToday - sYesterday) / sYesterday * 100) : (updatedT.snapshotData?.percentChange ?? 0));
 
         updatedT.snapshotData = {
           type: 'song',
           title: songTitle,
-          artistName: updatedT.snapshotData.artistName || raw.name,
-          dateStr: updatedT.snapshotData.dateStr || '',
+          artistName: updatedT.snapshotData?.artistName || raw.name,
+          dateStr: updatedT.snapshotData?.dateStr || '',
           coverArt: songCover,
           dailyStreams: sToday,
           totalStreams: sTotal,
           percentChange: typeof sPct === 'number' ? sPct : parseFloat(sPct) || 0
         };
+        if (isBestDayTweet) {
+          delete updatedT.media;
+        }
         // Clean out any album data fields if they were ever set on a single tweet
         delete (updatedT.snapshotData as any).albumSongs;
         delete (updatedT.snapshotData as any).albumTotalStreams;
@@ -1453,6 +1478,10 @@ const App: React.FC = () => {
   const [pendingChallengeServer, setPendingChallengeServer] = useState<ChallengeServerInfo | null>(null);
 
   const currentArtist = activeSlotId !== null ? slots.find(s => s.id === activeSlotId)?.artist : null;
+
+  useEffect(() => {
+    setActiveRemovedAiArtists(currentArtist?.removedAiArtists || []);
+  }, [currentArtist?.removedAiArtists, activeSlotId]);
 
   const slotsRef = useRef<SaveSlotData[]>(slots);
   slotsRef.current = slots;
@@ -3840,6 +3869,7 @@ const App: React.FC = () => {
 
   const handleCreateArtist = (profile: ArtistProfile) => {
     if (activeSlotId === null) return;
+    setActiveRemovedAiArtists(profile.removedAiArtists || []);
     const totalDays = toRealCalendarDays({ year: profile.currentYear, month: profile.currentMonth, day: profile.currentDay });
     const initialChart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay);
     const initialChart200 = generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay);
@@ -7629,37 +7659,51 @@ const App: React.FC = () => {
 
     // SPOTIFY SNAPSHOT TWEETS
     
-    // 1. Best Day Ever
+    // 1. Best Day Ever (uses the same single-song SnapshotCard template as daily single posts)
     processedSongs.forEach(song => {
-      if (song.status === 'Released' && song.dailyStreamGains.length > 1) {
-        const todayStreams = song.dailyStreamGains[song.dailyStreamGains.length - 1];
-        const yesterdayStreams = song.dailyStreamGains[song.dailyStreamGains.length - 2];
-        const previousPeak = Math.max(...song.dailyStreamGains.slice(0, -1));
-        
-        if (todayStreams > previousPeak && todayStreams > 0) {
-          const percentChange = yesterdayStreams > 0 ? ((todayStreams - yesterdayStreams) / yesterdayStreams * 100).toFixed(2) : '100.00';
-          const sign = parseFloat(percentChange) >= 0 ? '+' : '';
-          
-          updatedTweets.push({
-            id: `snapshot-bestday-${song.id}-${totalDaysElapsed}`,
-            authorHandle: 'SnapshotSpotify',
-            authorName: 'Fan SpotifySnapshot',
-            authorAvatar: SPOTIFY_SNAPSHOT_AVATAR,
-            content: `🏆 "${song.title}" by ${getArtistLabelForSong(song.title)} has earned its BEST DAY EVER on Spotify, up ${sign}${percentChange}% with ${(todayStreams || 0).toLocaleString()} streams.`,
-            timestamp: 'Just now',
-            likes: Math.floor(artist.stats.followers / 15 + 10000),
-            retweets: Math.floor(artist.stats.followers / 80 + 2000),
-            replies: 400,
-            views: artist.stats.followers * 5,
-            isVerified: true,
-            media: song.originalCoverArt || song.coverArt,
-            headerMedia: artist.profilePic
-          });
+      if (song.status === 'Released' && Array.isArray(song.dailyStreamGains)) {
+        const firstPosIdx = song.dailyStreamGains.findIndex(g => g > 0);
+        const releasedGains = firstPosIdx >= 0 ? song.dailyStreamGains.slice(firstPosIdx) : [];
+        if (releasedGains.length > 1) {
+          const todayStreams = releasedGains[releasedGains.length - 1];
+          const yesterdayStreams = releasedGains[releasedGains.length - 2];
+          const previousPeak = Math.max(...releasedGains.slice(0, -1));
+
+          if (todayStreams > previousPeak && todayStreams > 0) {
+            const percentChange = yesterdayStreams > 0 ? ((todayStreams - yesterdayStreams) / yesterdayStreams * 100).toFixed(2) : '100.00';
+            const sign = parseFloat(percentChange) >= 0 ? '+' : '';
+            const songArtistLabel = getArtistLabelForSong(song.title);
+
+            updatedTweets.push({
+              id: `snapshot-bestday-${song.id}-${totalDaysElapsed}`,
+              authorHandle: 'SnapshotSpotify',
+              authorName: 'Fan SpotifySnapshot',
+              authorAvatar: SPOTIFY_SNAPSHOT_AVATAR,
+              content: `🏆 "${song.title}" by ${songArtistLabel} has earned its BEST DAY EVER on Spotify, up ${sign}${percentChange}% with ${(todayStreams || 0).toLocaleString()} streams.`,
+              timestamp: 'Just now',
+              likes: Math.floor(artist.stats.followers / 15 + 10000),
+              retweets: Math.floor(artist.stats.followers / 80 + 2000),
+              replies: 400,
+              views: artist.stats.followers * 5,
+              isVerified: true,
+              headerMedia: artist.profilePic,
+              snapshotData: {
+                type: 'song',
+                title: song.title,
+                artistName: songArtistLabel,
+                dateStr: `${MONTHS[nextMonth]} ${nextDay}, ${nextYear}`,
+                coverArt: song.originalCoverArt || song.coverArt,
+                dailyStreams: todayStreams,
+                totalStreams: song.streams,
+                percentChange: parseFloat(percentChange)
+              }
+            });
+          }
         }
       }
     });
 
-    // 2. Daily Single Post
+    // 2. Daily Single Post (strictly starts from the song's release day — never shows pre-release 0-stream days)
     const releasedSingles = processedSongs.filter(s => s.status === 'Released' && s.wasSingle).sort((a, b) => {
       const dateA = a.releaseDate ? a.releaseDate.year * 10000 + a.releaseDate.month * 100 + a.releaseDate.day : 0;
       const dateB = b.releaseDate ? b.releaseDate.year * 10000 + b.releaseDate.month * 100 + b.releaseDate.day : 0;
@@ -7667,76 +7711,78 @@ const App: React.FC = () => {
     });
     const mostRecentSingle = releasedSingles[0];
 
-    if (mostRecentSingle && mostRecentSingle.dailyStreamGains.length >= 1) {
-      const singleArtistLabel = getArtistLabelForSong(mostRecentSingle.title);
-      let content = `"${mostRecentSingle.title}" by ${singleArtistLabel} on Spotify:\n\n`;
-      const daysToShow = Math.min(6, mostRecentSingle.dailyStreamGains.length);
-      const recentGains = mostRecentSingle.dailyStreamGains.slice(-daysToShow);
-      
-      for (let i = 0; i < daysToShow; i++) {
-        const streams = recentGains[i];
-        let percentStr = "";
-        if (i === 0) {
-           const idxInTotal = mostRecentSingle.dailyStreamGains.length - daysToShow + i;
-           if (idxInTotal > 0) {
-             const prev = mostRecentSingle.dailyStreamGains[idxInTotal - 1];
-             const pct = prev > 0 ? ((streams - prev) / prev * 100).toFixed(2) : '100.00';
-             const sign = parseFloat(pct) >= 0 ? '+' : '';
-             percentStr = ` [${sign}${pct}%]`;
-           }
-        } else {
-           const prev = recentGains[i - 1];
-           const pct = prev > 0 ? ((streams - prev) / prev * 100).toFixed(2) : '100.00';
-           const sign = parseFloat(pct) >= 0 ? '+' : '';
-           percentStr = ` [${sign}${pct}%]`;
-        }
-        
-        const daysAgo = daysToShow - 1 - i;
-        let dDay = nextDay - daysAgo;
-        let dMonth = nextMonth;
-        let dYear = nextYear;
-        while (dDay <= 0) {
-          dMonth--;
-          if (dMonth < 0) {
-            dMonth = 11;
-            dYear--;
-          }
-          dDay += 30;
-        }
-        const mm = String(dMonth + 1).padStart(2, '0');
-        const dd = String(dDay).padStart(2, '0');
-        
-        content += `${mm}/${dd} — ${(streams || 0).toLocaleString()}${percentStr}\n`;
-      }
-      
-      const todayStreams = mostRecentSingle.dailyStreamGains[mostRecentSingle.dailyStreamGains.length - 1] || 0;
-      const yesterdayStreams = mostRecentSingle.dailyStreamGains.length > 1 ? mostRecentSingle.dailyStreamGains[mostRecentSingle.dailyStreamGains.length - 2] : 0;
-      const pct = yesterdayStreams > 0 ? ((todayStreams - yesterdayStreams) / yesterdayStreams * 100) : 100;
+    if (mostRecentSingle && Array.isArray(mostRecentSingle.dailyStreamGains) && mostRecentSingle.dailyStreamGains.length >= 1) {
+      const firstPosIdx = mostRecentSingle.dailyStreamGains.findIndex(g => g > 0);
+      const releasedGains = firstPosIdx >= 0 ? mostRecentSingle.dailyStreamGains.slice(firstPosIdx) : [];
+      const daysSinceRelease = mostRecentSingle.releaseDate
+        ? Math.max(1, diffRealCalendarDays({ year: nextYear, month: nextMonth, day: nextDay }, mostRecentSingle.releaseDate) + 1)
+        : releasedGains.length;
+      const daysToShow = Math.min(6, releasedGains.length, daysSinceRelease);
 
-      updatedTweets.push({
-        id: `snapshot-single-${mostRecentSingle.id}-${totalDaysElapsed}`,
-        authorHandle: 'SnapshotSpotify',
-        authorName: 'Fan SpotifySnapshot',
-        authorAvatar: SPOTIFY_SNAPSHOT_AVATAR,
-        content: content.trim(),
-        timestamp: 'Just now',
-        likes: Math.floor(artist.stats.followers / 20 + 8000),
-        retweets: Math.floor(artist.stats.followers / 100 + 1500),
-        replies: 300,
-        views: artist.stats.followers * 4,
-        isVerified: true,
-        headerMedia: artist.profilePic,
-        snapshotData: {
-          type: 'song',
-          title: mostRecentSingle.title,
-          artistName: singleArtistLabel,
-          dateStr: `${MONTHS[nextMonth]} ${nextDay}, ${nextYear}`,
-          coverArt: mostRecentSingle.originalCoverArt || mostRecentSingle.coverArt,
-          dailyStreams: todayStreams,
-          totalStreams: mostRecentSingle.streams,
-          percentChange: pct
+      if (daysToShow >= 1) {
+        const singleArtistLabel = getArtistLabelForSong(mostRecentSingle.title);
+        let content = `"${mostRecentSingle.title}" by ${singleArtistLabel} on Spotify:\n\n`;
+        const recentGains = releasedGains.slice(-daysToShow);
+
+        for (let i = 0; i < daysToShow; i++) {
+          const streams = recentGains[i];
+          let percentStr = "";
+          if (i === 0) {
+            const idxInTotal = releasedGains.length - daysToShow + i;
+            if (idxInTotal > 0) {
+              const prev = releasedGains[idxInTotal - 1];
+              if (prev > 0) {
+                const pct = ((streams - prev) / prev * 100).toFixed(2);
+                const sign = parseFloat(pct) >= 0 ? '+' : '';
+                percentStr = ` [${sign}${pct}%]`;
+              }
+            }
+          } else {
+            const prev = recentGains[i - 1];
+            if (prev > 0) {
+              const pct = ((streams - prev) / prev * 100).toFixed(2);
+              const sign = parseFloat(pct) >= 0 ? '+' : '';
+              percentStr = ` [${sign}${pct}%]`;
+            }
+          }
+
+          const daysAgo = daysToShow - 1 - i;
+          const rowDate = new Date(Date.UTC(nextYear, nextMonth, nextDay - daysAgo));
+          const mm = String(rowDate.getUTCMonth() + 1).padStart(2, '0');
+          const dd = String(rowDate.getUTCDate()).padStart(2, '0');
+
+          content += `${mm}/${dd} — ${(streams || 0).toLocaleString()}${percentStr}\n`;
         }
-      });
+
+        const todayStreams = releasedGains[releasedGains.length - 1] || 0;
+        const yesterdayStreams = releasedGains.length > 1 ? releasedGains[releasedGains.length - 2] : 0;
+        const pct = yesterdayStreams > 0 ? ((todayStreams - yesterdayStreams) / yesterdayStreams * 100) : 0;
+
+        updatedTweets.push({
+          id: `snapshot-single-${mostRecentSingle.id}-${totalDaysElapsed}`,
+          authorHandle: 'SnapshotSpotify',
+          authorName: 'Fan SpotifySnapshot',
+          authorAvatar: SPOTIFY_SNAPSHOT_AVATAR,
+          content: content.trim(),
+          timestamp: 'Just now',
+          likes: Math.floor(artist.stats.followers / 20 + 8000),
+          retweets: Math.floor(artist.stats.followers / 100 + 1500),
+          replies: 300,
+          views: artist.stats.followers * 4,
+          isVerified: true,
+          headerMedia: artist.profilePic,
+          snapshotData: {
+            type: 'song',
+            title: mostRecentSingle.title,
+            artistName: singleArtistLabel,
+            dateStr: `${MONTHS[nextMonth]} ${nextDay}, ${nextYear}`,
+            coverArt: mostRecentSingle.originalCoverArt || mostRecentSingle.coverArt,
+            dailyStreams: todayStreams,
+            totalStreams: mostRecentSingle.streams,
+            percentChange: pct
+          }
+        });
+      }
     }
 
     // 3. Daily Album & EP Posts (All released projects every day)
@@ -8886,11 +8932,11 @@ const App: React.FC = () => {
       const competitorPool = [
         { title: 'Taste', artistName: 'Sabrina Carpenter', genre: 'Pop', baseAdds: Math.floor(45 + Math.random() * 25) },
         { title: 'Birds of a Feather', artistName: 'Billie Eilish', genre: 'Alternative', baseAdds: Math.floor(38 + Math.random() * 20) },
-        { title: 'APT.', artistName: 'ROSÉ & Bruno Mars', genre: 'Pop', baseAdds: Math.floor(52 + Math.random() * 30) },
         { title: 'Good Luck, Babe!', artistName: 'Chappell Roan', genre: 'Pop', baseAdds: Math.floor(35 + Math.random() * 18) },
         { title: 'Timeless', artistName: 'The Weeknd & Playboi Carti', genre: 'R&B / Hip-Hop', baseAdds: Math.floor(40 + Math.random() * 22) },
-        { title: 'The Emptiness Machine', artistName: 'Linkin Park', genre: 'Rock', baseAdds: Math.floor(28 + Math.random() * 15) }
-      ];
+        { title: 'Espresso', artistName: 'Sabrina Carpenter', genre: 'Pop', baseAdds: Math.floor(32 + Math.random() * 18) },
+        { title: 'Too Sweet', artistName: 'Hozier', genre: 'Alternative', baseAdds: Math.floor(28 + Math.random() * 15) }
+      ].filter(c => !isAiArtistRemoved(c.artistName, artist.removedAiArtists));
 
       const reportItems: MostAddedReportItem[] = competitorPool.map(c => ({
         songTitle: c.title,

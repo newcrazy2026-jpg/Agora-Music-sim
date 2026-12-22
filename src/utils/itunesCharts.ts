@@ -7,6 +7,7 @@ import {
   getAlbumCoverArt,
   getSongCoverArt,
 } from '../../constants';
+import { isAiArtistRemoved } from './aiArtistRemoval';
 
 export interface ItunesPriceTier {
   price: number;
@@ -393,6 +394,9 @@ export function buildItunesTopCharts(
           : realArtist.name === 'Chxrry22'
           ? 'Chxrry'
           : realArtist.name;
+      if (isAiArtistRemoved(canonicalName, artist.removedAiArtists) || isAiArtistRemoved(realArtist.name, artist.removedAiArtists)) {
+        return;
+      }
       const artistPop = ARTIST_POPULARITY_BOOST[canonicalName] || 76;
       const genre = ARTIST_GENRE_HINTS[canonicalName] || 'Pop';
 
@@ -551,6 +555,9 @@ export function buildItunesTopCharts(
           : realArtist.name === 'Chxrry22'
           ? 'Chxrry'
           : realArtist.name;
+      if (isAiArtistRemoved(canonicalName, artist.removedAiArtists) || isAiArtistRemoved(realArtist.name, artist.removedAiArtists)) {
+        return;
+      }
       const artistPop = ARTIST_POPULARITY_BOOST[canonicalName] || 76;
       const genre = ARTIST_GENRE_HINTS[canonicalName] || 'Pop';
 

@@ -9,6 +9,7 @@ import {
   StationheadData,
 } from '../types';
 import { MONTHS, REAL_ARTISTS, getSongCoverArt } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import {
   Radio,
   Mic,
@@ -459,10 +460,14 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
     }
 
     // Peer stations from REAL_ARTISTS
+    const peerPool = REAL_ARTISTS.filter(
+      r => r.name.toLowerCase() !== artist.name.toLowerCase() && !isAiArtistRemoved(r.name, artist.removedAiArtists)
+    );
     const peerOffsets = [0, 3, 7, 11];
     peerOffsets.forEach((idx, i) => {
-      const ra = REAL_ARTISTS[(idx + artist.currentDay) % REAL_ARTISTS.length];
-      if (!ra || ra.name.toLowerCase() === artist.name.toLowerCase()) return;
+      if (peerPool.length === 0) return;
+      const ra = peerPool[(idx + artist.currentDay) % peerPool.length];
+      if (!ra) return;
       const track = ra.songs[i % ra.songs.length] || 'Top Hits';
       const cover = getSongCoverArt(ra.name, track, ra.photo);
       const handle = ra.name.toLowerCase().replace(/[^a-z0-9]/g, '');

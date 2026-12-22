@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ArtistProfile } from '../types';
 import { Icons, REAL_ARTISTS, MONTHS, getAdjustedPlayerFactor, SPOTIFY_CHART_AI_COVER, getAIChartCoverArt } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import { getDeduplicatedRealSongs, getDeduplicatedRealAlbums, getDeduplicatedKoreanSongs, getDeduplicatedKoreanAlbums, rankCatalogForWeek, canonicalizeRealArtistName, normalizeSlug } from '../src/utils/aiChartEngine';
 import { ChevronDown, ChevronLeft, ArrowDown, ArrowUp, Check, Menu, X, ArrowLeft, Search } from 'lucide-react';
 
@@ -310,6 +311,7 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
       const artistPool = REAL_ARTISTS
         .map(ra => ({ artistName: canonicalizeRealArtistName(ra.name), title: canonicalizeRealArtistName(ra.name), genreTag: 'Pop', popularity: 91 }))
         .filter(item => {
+          if (isAiArtistRemoved(item.artistName)) return false;
           const k = item.artistName.toLowerCase();
           if (seenArtists.has(k)) return false;
           seenArtists.add(k);

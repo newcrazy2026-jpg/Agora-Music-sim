@@ -1301,6 +1301,7 @@ export interface ArtistProfile {
   originCountry?: string;
   country?: string;
   recordLabel?: string;
+  removedAiArtists?: string[];
   startYear: number;
   currentYear: number;
   currentMonth: number;

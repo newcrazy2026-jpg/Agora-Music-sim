@@ -1,6 +1,6 @@
 
-import React, { useState, useRef } from 'react';
-import { Lock, Unlock, X } from 'lucide-react';
+import React, { useState, useRef, useMemo } from 'react';
+import { Lock, Unlock, X, AlertTriangle, Check } from 'lucide-react';
 import { Gender, Genre, ArtistProfile, GroupType, CountryPopularity } from '../types';
 import { 
   Icons, 
@@ -8,13 +8,17 @@ import {
   YEARS, 
   MONTHS, 
   CHART_DATA_AVATAR,
-  COUNTRIES_OPTIONS
+  COUNTRIES_OPTIONS,
+  REAL_ARTISTS,
+  REAL_KOREAN_ARTISTS,
+  COLLAB_REAL_ARTISTS
 } from '../constants';
 import { 
   RECORD_LABELS_DATA, 
   getLabelDefinition, 
   RecordLabelDefinition 
 } from '../src/utils/labelPerks';
+import { normalizeAiArtistKey } from '../src/utils/aiArtistRemoval';
 
 interface ArtistCreationProps {
   onBack: () => void;
@@ -34,6 +38,7 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
   const [labelCodeError, setLabelCodeError] = useState('');
   const [originCountry, setOriginCountry] = useState<string>('United States');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [duplicateDecision, setDuplicateDecision] = useState<Record<string, 'remove' | 'keep'>>({});
 
   const [profile, setProfile] = useState<ArtistProfile>({
     name: '',
@@ -104,6 +109,24 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
 
   const profileInputRef = useRef<HTMLInputElement>(null);
   const headerInputRef = useRef<HTMLInputElement>(null);
+
+  const matchingAiArtist = useMemo(() => {
+    const key = normalizeAiArtistKey(profile.name);
+    if (!key) return null;
+    const realMatch = REAL_ARTISTS.find(ra => normalizeAiArtistKey(ra.name) === key);
+    if (realMatch) {
+      return { key, name: realMatch.name, photo: realMatch.photo || '' };
+    }
+    const koreanMatch = REAL_KOREAN_ARTISTS.find(ka => normalizeAiArtistKey(ka.name) === key);
+    if (koreanMatch) {
+      return { key, name: koreanMatch.name, photo: koreanMatch.photo || '' };
+    }
+    const collabMatch = COLLAB_REAL_ARTISTS.find(ca => normalizeAiArtistKey(ca.name) === key);
+    if (collabMatch) {
+      return { key, name: collabMatch.name, photo: '' };
+    }
+    return null;
+  }, [profile.name]);
 
   const handleGroupTypeChange = (type: GroupType) => {
     setGroupType(type);
@@ -311,6 +334,9 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
       groupMembers: createdGroupMembers,
       activeMemberPerspectiveId: null,
       recordLabel: selectedLabel,
+      removedAiArtists: matchingAiArtist && duplicateDecision[matchingAiArtist.key] === 'remove'
+        ? [matchingAiArtist.name]
+        : [],
       contract: activeLabelConfig?.contractDetails,
       countryPopularity: initialCountryPopularity,
       stats: {
@@ -499,6 +525,69 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
                 onChange={(e) => setProfile(prev => ({ ...prev, name: e.target.value }))}
                 className="w-full h-12 px-4 rounded-2xl glass-input text-base font-bold placeholder:text-zinc-500"
               />
+              {matchingAiArtist && (
+                <div className={`mt-2 rounded-2xl border p-3.5 transition-colors ${
+                  duplicateDecision[matchingAiArtist.key] === 'remove'
+                    ? 'bg-emerald-500/10 border-emerald-500/35'
+                    : 'bg-amber-500/10 border-amber-500/40'
+                }`}>
+                  <div className="flex items-start gap-3">
+                    {matchingAiArtist.photo ? (
+                      <img
+                        src={matchingAiArtist.photo}
+                        alt={matchingAiArtist.name}
+                        className="w-11 h-11 rounded-full object-cover border border-white/15 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-full bg-amber-500/20 border border-amber-400/30 flex items-center justify-center shrink-0">
+                        <AlertTriangle size={18} className="text-amber-300" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
+                        {duplicateDecision[matchingAiArtist.key] === 'remove' ? (
+                          <>
+                            <Check size={13} className="text-emerald-400" />
+                            <span className="text-emerald-300">AI artist will be removed</span>
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle size={13} />
+                            <span>Duplicate AI Artist Found</span>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-xs text-zinc-200 leading-snug">
+                        An AI artist named <span className="font-bold text-white">{matchingAiArtist.name}</span> is already in the game. Do you want to remove the AI version from charts and lists? Your artist will not be affected.
+                      </p>
+                      <div className="flex items-center gap-2 pt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDuplicateDecision(prev => ({ ...prev, [matchingAiArtist.key]: 'remove' }))}
+                          className={`flex-1 h-9 px-3 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors cursor-pointer ${
+                            duplicateDecision[matchingAiArtist.key] === 'remove'
+                              ? 'bg-emerald-500 text-black'
+                              : 'bg-rose-500 hover:bg-rose-400 text-white'
+                          }`}
+                        >
+                          {duplicateDecision[matchingAiArtist.key] === 'remove' ? 'Removed' : 'Remove AI Artist'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDuplicateDecision(prev => ({ ...prev, [matchingAiArtist.key]: 'keep' }))}
+                          className={`flex-1 h-9 px-3 rounded-xl text-[11px] font-black uppercase tracking-wide border transition-colors cursor-pointer ${
+                            duplicateDecision[matchingAiArtist.key] === 'keep'
+                              ? 'bg-white text-black border-white'
+                              : 'bg-white/5 hover:bg-white/10 text-zinc-200 border-white/15'
+                          }`}
+                        >
+                          Keep Both
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Country of Origin */}

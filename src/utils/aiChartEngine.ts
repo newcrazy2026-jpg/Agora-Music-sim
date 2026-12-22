@@ -1,5 +1,6 @@
 import { Genre } from '../../types';
 import { REAL_ARTISTS, COLLAB_REAL_ARTISTS, KOREAN_TOP_ARTISTS, REAL_KOREAN_ARTISTS } from '../../constants';
+import { isAiArtistRemoved } from './aiArtistRemoval';
 
 export interface CatalogSongItem {
   artistName: string;
@@ -137,9 +138,9 @@ let cachedKoreanSongs: CatalogSongItem[] | null = null;
 let cachedKoreanAlbums: CatalogAlbumItem[] | null = null;
 
 export function getDeduplicatedRealSongs(): CatalogSongItem[] {
-  if (cachedAllRealSongs) return cachedAllRealSongs;
-  const seen = new Set<string>();
-  const out: CatalogSongItem[] = [];
+  if (!cachedAllRealSongs) {
+    const seen = new Set<string>();
+    const out: CatalogSongItem[] = [];
 
   REAL_ARTISTS.forEach((ra) => {
     const artistName = canonicalizeRealArtistName(ra.name);
@@ -159,14 +160,15 @@ export function getDeduplicatedRealSongs(): CatalogSongItem[] {
     });
   });
 
-  cachedAllRealSongs = out;
-  return out;
+    cachedAllRealSongs = out;
+  }
+  return cachedAllRealSongs.filter((item) => !isAiArtistRemoved(item.artistName));
 }
 
 export function getDeduplicatedRealAlbums(): CatalogAlbumItem[] {
-  if (cachedAllRealAlbums) return cachedAllRealAlbums;
-  const seen = new Set<string>();
-  const out: CatalogAlbumItem[] = [];
+  if (!cachedAllRealAlbums) {
+    const seen = new Set<string>();
+    const out: CatalogAlbumItem[] = [];
 
   REAL_ARTISTS.forEach((ra) => {
     const artistName = canonicalizeRealArtistName(ra.name);
@@ -187,14 +189,15 @@ export function getDeduplicatedRealAlbums(): CatalogAlbumItem[] {
     });
   });
 
-  cachedAllRealAlbums = out;
-  return out;
+    cachedAllRealAlbums = out;
+  }
+  return cachedAllRealAlbums.filter((item) => !isAiArtistRemoved(item.artistName));
 }
 
 export function getDeduplicatedKoreanSongs(): CatalogSongItem[] {
-  if (cachedKoreanSongs) return cachedKoreanSongs;
-  const seen = new Set<string>();
-  const out: CatalogSongItem[] = [];
+  if (!cachedKoreanSongs) {
+    const seen = new Set<string>();
+    const out: CatalogSongItem[] = [];
 
   KOREAN_TOP_ARTISTS.forEach((ka) => {
     const artistName = String(ka.name || '').trim();
@@ -230,14 +233,15 @@ export function getDeduplicatedKoreanSongs(): CatalogSongItem[] {
     });
   });
 
-  cachedKoreanSongs = out;
-  return out;
+    cachedKoreanSongs = out;
+  }
+  return cachedKoreanSongs.filter((item) => !isAiArtistRemoved(item.artistName));
 }
 
 export function getDeduplicatedKoreanAlbums(): CatalogAlbumItem[] {
-  if (cachedKoreanAlbums) return cachedKoreanAlbums;
-  const seen = new Set<string>();
-  const out: CatalogAlbumItem[] = [];
+  if (!cachedKoreanAlbums) {
+    const seen = new Set<string>();
+    const out: CatalogAlbumItem[] = [];
 
   KOREAN_TOP_ARTISTS.forEach((ka) => {
     const artistName = String(ka.name || '').trim();
@@ -275,8 +279,9 @@ export function getDeduplicatedKoreanAlbums(): CatalogAlbumItem[] {
     });
   });
 
-  cachedKoreanAlbums = out;
-  return out;
+    cachedKoreanAlbums = out;
+  }
+  return cachedKoreanAlbums.filter((item) => !isAiArtistRemoved(item.artistName));
 }
 
 function matchesGenreHint(genreTag: string, genreFilter?: Genre): number {
@@ -332,6 +337,7 @@ export function rankCatalogForWeek<T extends { artistName: string; title: string
 
   for (let i = 0; i < pool.length; i++) {
     const item = pool[i];
+    if (isAiArtistRemoved(item.artistName)) continue;
     const itemKey = `${item.artistName.toLowerCase()}::${item.title.toLowerCase()}`;
     if (excludedKeys && excludedKeys.has(itemKey)) continue;
 

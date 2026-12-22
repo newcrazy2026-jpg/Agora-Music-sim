@@ -33,6 +33,7 @@ import {
   getAlbumCoverArt,
   getSongCoverArt,
 } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import {
   ITUNES_ALBUM_PRICE_TIERS,
   ITUNES_SINGLE_PRICE_TIERS,
@@ -665,6 +666,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     REAL_ARTISTS.forEach((ra) => {
       const canonical =
         ra.name === 'Sexxy Red' ? 'Sexyy Red' : ra.name === 'Chxrry22' ? 'Chxrry' : ra.name;
+      if (isAiArtistRemoved(canonical, artist.removedAiArtists) || isAiArtistRemoved(ra.name, artist.removedAiArtists)) return;
       (ra.songs || []).forEach((sTitle) => {
         const id = `real-song-${canonical}-${sTitle}`;
         if (seenIds.has(id)) return;
@@ -1545,7 +1547,9 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
 
   const listenersAlsoBought = useMemo(() => {
     return REAL_ARTISTS.filter(
-      (r) => r.name.toLowerCase() !== (detailView?.artistName || storefrontArtistData.name).toLowerCase()
+      (r) =>
+        r.name.toLowerCase() !== (detailView?.artistName || storefrontArtistData.name).toLowerCase() &&
+        !isAiArtistRemoved(r.name, artist.removedAiArtists)
     )
       .slice(0, 6)
       .map((r) => {
@@ -1558,7 +1562,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
           price: 9.99,
         };
       });
-  }, [detailView?.artistName, storefrontArtistData.name]);
+  }, [detailView?.artistName, storefrontArtistData.name, artist.removedAiArtists]);
 
   // Featured sticky preview track shown right below header (Screenshots 8 & 10)
   const topPreviewBarTrack: PreviewTrack | null = useMemo(() => {
@@ -3324,7 +3328,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                               },
                             ]
                           : []),
-                        ...REAL_ARTISTS.filter((r) => r.name.toLowerCase().includes(q))
+                        ...REAL_ARTISTS.filter((r) => r.name.toLowerCase().includes(q) && !isAiArtistRemoved(r.name, artist.removedAiArtists))
                           .slice(0, 5)
                           .map((r) => ({
                             name:

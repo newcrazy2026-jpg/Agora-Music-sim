@@ -21,6 +21,7 @@ import {
   getAIChartCoverArt,
   MONTHS
 } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import {
   ArrowLeft,
   Radio as RadioIcon,
@@ -1255,7 +1256,6 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
         { title: 'Cruel Summer', artistName: 'Taylor Swift', spins: 5980, spinGain: -220, stationsCount: 138, audienceImpressions: 58.4, peakRank: 1, weeksOnChart: 42, lastWeekRank: 8 },
         { title: 'Beautiful Things', artistName: 'Benson Boone', spins: 5620, spinGain: -140, stationsCount: 134, audienceImpressions: 54.7, peakRank: 2, weeksOnChart: 30, lastWeekRank: 9 },
         { title: 'Houdini', artistName: 'Dua Lipa', spins: 5310, spinGain: -190, stationsCount: 130, audienceImpressions: 51.2, peakRank: 3, weeksOnChart: 34, lastWeekRank: 10 },
-        { title: 'APT.', artistName: 'ROSÉ & Bruno Mars', spins: 5120, spinGain: 820, stationsCount: 126, audienceImpressions: 49.5, peakRank: 4, weeksOnChart: 7, lastWeekRank: 14 },
         { title: 'Dancing In The Flames', artistName: 'The Weeknd', spins: 4940, spinGain: 350, stationsCount: 122, audienceImpressions: 47.8, peakRank: 5, weeksOnChart: 9, lastWeekRank: 12 },
         { title: 'Taste', artistName: 'Sabrina Carpenter', spins: 4760, spinGain: 510, stationsCount: 118, audienceImpressions: 45.9, peakRank: 6, weeksOnChart: 8, lastWeekRank: 15 },
         { title: '360', artistName: 'Charli XCX', spins: 4580, spinGain: 280, stationsCount: 115, audienceImpressions: 43.7, peakRank: 7, weeksOnChart: 15, lastWeekRank: 13 },
@@ -1263,8 +1263,7 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
         { title: 'vampire', artistName: 'Olivia Rodrigo', spins: 4250, spinGain: -150, stationsCount: 108, audienceImpressions: 40.2, peakRank: 1, weeksOnChart: 40, lastWeekRank: 16 },
         { title: 'Kill Bill', artistName: 'SZA', spins: 4090, spinGain: -210, stationsCount: 104, audienceImpressions: 38.6, peakRank: 1, weeksOnChart: 44, lastWeekRank: 17 },
         { title: 'Paint The Town Red', artistName: 'Doja Cat', spins: 3930, spinGain: -170, stationsCount: 100, audienceImpressions: 37.0, peakRank: 1, weeksOnChart: 44, lastWeekRank: 18 },
-        { title: 'HOT TO GO!', artistName: 'Chappell Roan', spins: 3780, spinGain: 420, stationsCount: 96, audienceImpressions: 35.4, peakRank: 12, weeksOnChart: 12, lastWeekRank: 22 },
-        { title: 'The Emptiness Machine', artistName: 'Linkin Park', spins: 3620, spinGain: 390, stationsCount: 92, audienceImpressions: 33.8, peakRank: 14, weeksOnChart: 6, lastWeekRank: 24 }
+        { title: 'HOT TO GO!', artistName: 'Chappell Roan', spins: 3780, spinGain: 420, stationsCount: 96, audienceImpressions: 35.4, peakRank: 12, weeksOnChart: 12, lastWeekRank: 22 }
       ];
     } else if (selectedRadioChart === 'US Top 40 Airplay Chart' || selectedRadioChart === 'Mediabase Pop (CHR) Airplay Top 40') {
       baseDraft = [
@@ -1273,7 +1272,6 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
         { title: 'Good Luck, Babe!', artistName: 'Chappell Roan', spins: 8520, spinGain: 720, stationsCount: 168, audienceImpressions: 80.1, peakRank: 2, weeksOnChart: 18, lastWeekRank: 4 },
         { title: 'I Had Some Help', artistName: 'Post Malone', spins: 8180, spinGain: -110, stationsCount: 164, audienceImpressions: 76.5, peakRank: 1, weeksOnChart: 19, lastWeekRank: 2 },
         { title: 'Taste', artistName: 'Sabrina Carpenter', spins: 7750, spinGain: 840, stationsCount: 160, audienceImpressions: 71.9, peakRank: 3, weeksOnChart: 7, lastWeekRank: 7 },
-        { title: 'APT.', artistName: 'ROSÉ & Bruno Mars', spins: 7320, spinGain: 980, stationsCount: 155, audienceImpressions: 67.4, peakRank: 4, weeksOnChart: 6, lastWeekRank: 9 },
         { title: 'Please Please Please', artistName: 'Sabrina Carpenter', spins: 6890, spinGain: 120, stationsCount: 150, audienceImpressions: 63.2, peakRank: 1, weeksOnChart: 15, lastWeekRank: 5 },
         { title: 'Too Sweet', artistName: 'Hozier', spins: 6460, spinGain: -180, stationsCount: 145, audienceImpressions: 59.0, peakRank: 1, weeksOnChart: 25, lastWeekRank: 6 },
         { title: 'Beautiful Things', artistName: 'Benson Boone', spins: 6040, spinGain: -140, stationsCount: 140, audienceImpressions: 54.8, peakRank: 2, weeksOnChart: 29, lastWeekRank: 8 },
@@ -1291,7 +1289,6 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
       ];
     } else if (selectedRadioChart === 'Billboard Global Radio 100') {
       baseDraft = [
-        { title: 'APT.', artistName: 'ROSÉ & Bruno Mars', spins: 14200, spinGain: 1450, stationsCount: 310, audienceImpressions: 154.0, peakRank: 1, weeksOnChart: 6, lastWeekRank: 1 },
         { title: 'Espresso', artistName: 'Sabrina Carpenter', spins: 13400, spinGain: 310, stationsCount: 295, audienceImpressions: 142.5, peakRank: 1, weeksOnChart: 24, lastWeekRank: 2 },
         { title: 'BIRDS OF A FEATHER', artistName: 'Billie Eilish', spins: 12600, spinGain: 680, stationsCount: 280, audienceImpressions: 131.8, peakRank: 1, weeksOnChart: 17, lastWeekRank: 4 },
         { title: 'Dancing In The Flames', artistName: 'The Weeknd', spins: 11800, spinGain: 890, stationsCount: 268, audienceImpressions: 122.4, peakRank: 2, weeksOnChart: 9, lastWeekRank: 5 },
@@ -1306,7 +1303,6 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
       baseDraft = [
         { title: 'Not Like Us', artistName: 'Kendrick Lamar', spins: 6840, spinGain: -30, stationsCount: 114, audienceImpressions: 56.2, peakRank: 1, weeksOnChart: 17, lastWeekRank: 1 },
         { title: 'MILLION DOLLAR BABY', artistName: 'Tommy Richman', spins: 6180, spinGain: 220, stationsCount: 108, audienceImpressions: 50.4, peakRank: 1, weeksOnChart: 16, lastWeekRank: 2 },
-        { title: 'Type Shit', artistName: 'Future & Metro Boomin', spins: 5540, spinGain: -110, stationsCount: 102, audienceImpressions: 44.9, peakRank: 2, weeksOnChart: 23, lastWeekRank: 3 },
         { title: 'Water', artistName: 'Tyla', spins: 4950, spinGain: -180, stationsCount: 96, audienceImpressions: 39.8, peakRank: 1, weeksOnChart: 35, lastWeekRank: 4 },
         { title: 'TGIF', artistName: 'GloRilla', spins: 4410, spinGain: 380, stationsCount: 90, audienceImpressions: 35.1, peakRank: 3, weeksOnChart: 11, lastWeekRank: 7 },
         { title: 'Paint The Town Red', artistName: 'Doja Cat', spins: 3920, spinGain: -140, stationsCount: 85, audienceImpressions: 30.8, peakRank: 1, weeksOnChart: 42, lastWeekRank: 5 },
@@ -1319,19 +1315,14 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
       baseDraft = [
         { title: 'Not Like Us', artistName: 'Kendrick Lamar', spins: 6420, spinGain: -20, stationsCount: 98, audienceImpressions: 52.8, peakRank: 1, weeksOnChart: 17, lastWeekRank: 1 },
         { title: 'TGIF', artistName: 'GloRilla', spins: 5750, spinGain: 360, stationsCount: 94, audienceImpressions: 46.9, peakRank: 2, weeksOnChart: 11, lastWeekRank: 3 },
-        { title: 'Type Shit', artistName: 'Future & Metro Boomin', spins: 5120, spinGain: -130, stationsCount: 90, audienceImpressions: 41.4, peakRank: 1, weeksOnChart: 22, lastWeekRank: 2 },
         { title: 'Slime You Out', artistName: 'Drake', spins: 3980, spinGain: -170, stationsCount: 81, audienceImpressions: 31.6, peakRank: 1, weeksOnChart: 25, lastWeekRank: 4 },
         { title: 'squabble up', artistName: 'Kendrick Lamar', spins: 3470, spinGain: 490, stationsCount: 76, audienceImpressions: 27.2, peakRank: 5, weeksOnChart: 4, lastWeekRank: 9 },
         { title: 'Paint The Town Red', artistName: 'Doja Cat', spins: 3000, spinGain: -150, stationsCount: 71, audienceImpressions: 23.2, peakRank: 1, weeksOnChart: 40, lastWeekRank: 5 },
-        { title: 'Like That', artistName: 'Future & Metro Boomin', spins: 2180, spinGain: -190, stationsCount: 61, audienceImpressions: 16.2, peakRank: 1, weeksOnChart: 23, lastWeekRank: 6 },
         { title: 'Agora Hills', artistName: 'Doja Cat', spins: 1020, spinGain: -120, stationsCount: 41, audienceImpressions: 6.5, peakRank: 3, weeksOnChart: 29, lastWeekRank: 8 }
       ];
     } else if (selectedRadioChart === 'Alternative Songs Airplay Top 25') {
       baseDraft = [
-        { title: 'The Emptiness Machine', artistName: 'Linkin Park', spins: 3420, spinGain: 410, stationsCount: 72, audienceImpressions: 25.4, peakRank: 1, weeksOnChart: 6, lastWeekRank: 1 },
-        { title: 'Overcompensated', artistName: 'Twenty One Pilots', spins: 2980, spinGain: -60, stationsCount: 68, audienceImpressions: 21.8, peakRank: 1, weeksOnChart: 18, lastWeekRank: 2 },
         { title: 'Too Sweet', artistName: 'Hozier', spins: 2640, spinGain: -110, stationsCount: 64, audienceImpressions: 19.2, peakRank: 1, weeksOnChart: 26, lastWeekRank: 3 },
-        { title: 'Stick Season', artistName: 'Noah Kahan', spins: 2310, spinGain: -90, stationsCount: 60, audienceImpressions: 16.8, peakRank: 2, weeksOnChart: 34, lastWeekRank: 4 },
         { title: 'BIRDS OF A FEATHER', artistName: 'Billie Eilish', spins: 2070, spinGain: 280, stationsCount: 56, audienceImpressions: 15.7, peakRank: 5, weeksOnChart: 14, lastWeekRank: 6 },
         { title: 'Heather', artistName: 'Conan Gray', spins: 1760, spinGain: -80, stationsCount: 52, audienceImpressions: 13.3, peakRank: 4, weeksOnChart: 38, lastWeekRank: 5 },
         { title: '360', artistName: 'Charli XCX', spins: 1470, spinGain: 190, stationsCount: 48, audienceImpressions: 11.1, peakRank: 7, weeksOnChart: 12, lastWeekRank: 8 }
@@ -1340,7 +1331,6 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
       baseDraft = [
         { title: 'Cruel Summer', artistName: 'Taylor Swift', spins: 5840, spinGain: -80, stationsCount: 124, audienceImpressions: 51.8, peakRank: 1, weeksOnChart: 42, lastWeekRank: 1 },
         { title: 'Lose Control', artistName: 'Teddy Swims', spins: 5380, spinGain: 140, stationsCount: 118, audienceImpressions: 47.4, peakRank: 1, weeksOnChart: 41, lastWeekRank: 2 },
-        { title: 'Flowers', artistName: 'Miley Cyrus', spins: 4760, spinGain: -160, stationsCount: 112, audienceImpressions: 41.8, peakRank: 1, weeksOnChart: 45, lastWeekRank: 3 },
         { title: 'Beautiful Things', artistName: 'Benson Boone', spins: 4180, spinGain: -110, stationsCount: 106, audienceImpressions: 36.6, peakRank: 2, weeksOnChart: 32, lastWeekRank: 4 },
         { title: 'Too Sweet', artistName: 'Hozier', spins: 3640, spinGain: -130, stationsCount: 100, audienceImpressions: 31.8, peakRank: 1, weeksOnChart: 24, lastWeekRank: 5 },
         { title: 'Espresso', artistName: 'Sabrina Carpenter', spins: 2680, spinGain: 280, stationsCount: 88, audienceImpressions: 23.2, peakRank: 6, weeksOnChart: 16, lastWeekRank: 7 },
@@ -1348,11 +1338,17 @@ const RadioApp: React.FC<RadioAppProps> = ({ artist, onUpdateArtist, onBack }) =
       ];
     }
 
+    baseDraft = baseDraft.filter(d => !isAiArtistRemoved(d.artistName, artist.removedAiArtists));
+
     // Pad remaining slots smoothly from REAL_ARTISTS up to limit
     const existingKeys = new Set(baseDraft.map(d => `${d.artistName}-${d.title}`));
     let idx = 0;
     while (baseDraft.length < limit && idx < REAL_ARTISTS.length * 4) {
       const ra = REAL_ARTISTS[idx % REAL_ARTISTS.length];
+      if (isAiArtistRemoved(ra.name, artist.removedAiArtists)) {
+        idx++;
+        continue;
+      }
       const title = ra.songs[idx % ra.songs.length];
       const key = `${ra.name}-${title}`;
       if (!existingKeys.has(key)) {

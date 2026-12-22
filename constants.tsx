@@ -923,10 +923,8 @@ export const COLLAB_REAL_ARTISTS = [
   { name: 'Gretchen Wilson', genre: 'Country', popularity: 89, avatar: '🍾', bio: 'Grammy-winning country rebel whose smash "Redneck Woman" and blue-collar anthems redefined 2000s country attitude.' },
   { name: 'Jamey Johnson', genre: 'Country', popularity: 88, avatar: '🎻', bio: 'Legendary outlaw country traditionalist, Grand Ole Opry member, and Grammy-nominated writer of modern country masterpieces.' },
   { name: 'Elle King', genre: 'Country / Rock', popularity: 91, avatar: '🎸', bio: 'Four-time Grammy nominee with a raspy blues-rock growl and multi-format country hitmaker.' },
-  // Dua Lipa Collaborators
   { name: 'Elton John', genre: 'Pop / Rock', popularity: 97, avatar: '🚀', bio: 'Legendary British music icon, Rocket Man, and one of the highest-selling solo artists in pop history.' },
   { name: 'Calvin Harris', genre: 'Dance / Electronic', popularity: 96, avatar: '🎧', bio: 'Scottish EDM titan, record-shattering DJ, and hitmaker behind some of the biggest global dance anthems.' },
-  { name: 'Miley Cyrus', genre: 'Pop / Rock', popularity: 96, avatar: '🎸', bio: 'Multi-genre pop-rock powerhouse, Grammy winner behind "Flowers", and vocal chameleon.' },
   { name: 'BLACKPINK', genre: 'K-Pop', popularity: 98, avatar: '🖤', bio: 'Global K-pop phenomenon, record-breaking girl group packing stadiums worldwide.' },
   { name: 'DaBaby', genre: 'Rap / Trap', popularity: 91, avatar: '🔥', bio: 'Charlotte rap heavyweight famous for rapid-fire flows, bouncy beats, and massive chart-toppers.' },
   { name: 'Sean Paul', genre: 'Dancehall / Reggae', popularity: 92, avatar: '🌴', bio: 'King of Dancehall, Grammy winner, and Jamaican global icon with countless crossover party anthems.' },
@@ -938,7 +936,6 @@ export const COLLAB_REAL_ARTISTS = [
   { name: 'Kylie Minogue', genre: 'Dance Pop', popularity: 94, avatar: '🪩', bio: 'The eternal Princess of Pop, Grammy winner, and Australian disco royalty with five decades of timeless dance hits.' },
   { name: 'Gwen Stefani', genre: 'Pop / Ska', popularity: 92, avatar: '💄', bio: 'No Doubt frontwoman, 2000s pop-fashion trailblazer, and multi-platinum hitmaker behind "Hollaback Girl".' },
   { name: 'Madonna', genre: 'Dance Pop', popularity: 98, avatar: '👑', bio: 'The undisputed Queen of Pop, cultural icon, and best-selling female recording artist of all time.' },
-  { name: 'The Blessed Madonna', genre: 'Electronic / House', popularity: 86, avatar: '🎛️', bio: 'Acclaimed Chicago house DJ, producer, and selector who executive produced the iconic Club Future Nostalgia.' },
   { name: 'Angèle', genre: 'Pop / French Pop', popularity: 90, avatar: '🥐', bio: 'Belgian pop phenomenon and singer-songwriter whose infectious French-pop melodies dominate European charts.' },
   { name: 'FKA twigs', genre: 'Alternative / R&B', popularity: 91, avatar: '🥀', bio: 'Avant-garde British visionary, ethereal vocalist, and master dancer crafting haunting experimental R&B.' },
   { name: 'Andrea Bocelli', genre: 'Classical / Pop', popularity: 93, avatar: '🎼', bio: 'Beloved Italian classical crossover tenor whose magnificent voice has enchanted millions around the globe.' },
@@ -952,12 +949,8 @@ export const COLLAB_REAL_ARTISTS = [
   { name: 'Wizkid', genre: 'Afrobeats', popularity: 94, avatar: '🦅', bio: 'Grammy-winning Nigerian global megastar who collaborated with Dua Lipa, Wale, and Major Lazer on "My Love".' },
   { name: 'Wale', genre: 'Rap / Hip Hop', popularity: 89, avatar: '🌙', bio: 'D.C. rap poet and hitmaker behind the star-studded global collaboration "My Love" featuring Dua Lipa.' },
   { name: 'Major Lazer', genre: 'Dance / Electronic', popularity: 92, avatar: '⚡', bio: 'Genre-bending electronic trio led by Diplo behind global smashes like "Lean On" and "My Love".' },
-  { name: 'Silk City', genre: 'House / Dance', popularity: 91, avatar: '🏙️', bio: 'Supergroup duo of Mark Ronson & Diplo who created the Grammy-winning smash "Electricity" with Dua Lipa.' },
-  { name: 'Pnau', genre: 'Electronic / Dance', popularity: 90, avatar: '🔮', bio: 'Acclaimed Australian dance trio behind the multi-billion diamond-certified hit "Cold Heart" with Elton John & Dua Lipa.' },
   { name: 'BROCKHAMPTON', genre: 'Alternative Hip Hop', popularity: 88, avatar: '🚙', bio: 'Renowned boyband collective whose viral hit "SUGAR" featured Dua Lipa on the official remix.' },
   { name: 'Gallant', genre: 'R&B / Soul', popularity: 87, avatar: '🎙️', bio: 'Grammy-nominated falsetto soul master who collaborated with Dua Lipa on "In the Room" (Tears Dry on Their Own).' },
-  { name: 'SG Lewis', genre: 'Disco / House', popularity: 88, avatar: '🕺', bio: 'British dance music producer and singer who co-wrote and produced Dua Lipa\'s "Hallucinate".' },
-  { name: 'Griff', genre: 'Pop / Synthpop', popularity: 87, avatar: '🎀', bio: 'BRIT Rising Star winner and synth-pop songstress who toured and collaborated closely with Dua Lipa.' },
   { name: 'Demi Lovato', genre: 'Pop', popularity: 93, avatar: '🖤', bio: 'Grammy-nominated multi-platinum global pop powerhouse and vocal powerhouse behind world tours and chart smashes.' }
 ];
 
@@ -1175,7 +1168,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Tommy Richman",
-    photo: "https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=300",
+    photo: "https://i.pinimg.com/736x/07/6c/ac/076cac5b4244bea11eb31238f9ae2fba.jpg",
     songs: ["MILLION DOLLAR BABY", "DEVIL IS A LIE", "WHITNEY", "THOUGHT YOU WERE THE ONE"],
     albums: ["COYOTE"]
   },
@@ -1187,33 +1180,9 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Teddy Swims",
-    photo: "https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=300",
+    photo: "https://i.pinimg.com/736x/76/a0/6a/76a06ac0a6d085209c4fc4f1e3179f94.jpg",
     songs: ["Lose Control", "The Door", "Bad Dreams", "Some Things I'll Never Know"],
     albums: ["I've Tried Everything But Therapy"]
-  },
-  {
-    name: "Linkin Park",
-    photo: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300",
-    songs: ["The Emptiness Machine", "Heavy Is The Crown", "In The End", "Numb", "Faint"],
-    albums: ["From Zero", "Hybrid Theory"]
-  },
-  {
-    name: "Twenty One Pilots",
-    photo: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300",
-    songs: ["Overcompensated", "Stressed Out", "Heathens", "Ride", "Next Semester"],
-    albums: ["Clancy", "Blurryface"]
-  },
-  {
-    name: "Noah Kahan",
-    photo: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=300",
-    songs: ["Stick Season", "Dial Drunk", "Northern Attitude", "Call Your Mom"],
-    albums: ["Stick Season"]
-  },
-  {
-    name: "Miley Cyrus",
-    photo: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=300",
-    songs: ["Flowers", "Jaded", "Midnight Sky", "Party in the U.S.A.", "Wrecking Ball"],
-    albums: ["Endless Summer Vacation", "Plastic Hearts"]
   },
   {
     name: "Benson Boone",
@@ -1226,18 +1195,6 @@ export const REAL_ARTISTS: RealArtist[] = [
     photo: "https://i.pinimg.com/736x/22/80/ed/2280ed586a805fadb77c7a0cc10e8ce1.jpg",
     songs: ["TGIF", "Wanna Be", "Yeah Glo!", "Tomorrow 2", "F.N.F. (Let's Go)"],
     albums: ["GLORIOUS", "Anyways, Life's Great..."]
-  },
-  {
-    name: "Future & Metro Boomin",
-    photo: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=300",
-    songs: ["Type Shit", "Like That", "Superhero", "Mask Off", "Too Many Nights"],
-    albums: ["WE DON'T TRUST YOU", "HEROES & VILLAINS"]
-  },
-  {
-    name: "ROSÉ & Bruno Mars",
-    photo: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300",
-    songs: ["APT.", "Toxic Till The End", "number one girl"],
-    albums: ["rosie"]
   },
   {
     name: "The Weeknd",
@@ -1253,7 +1210,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Missy Elliott",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Missy_Elliott_2019.jpg/800px-Missy_Elliott_2019.jpg",
+    photo: "https://i.pinimg.com/1200x/01/3e/7c/013e7cac534c665ddccf72117ec245d6.jpg",
     songs: [
       "Work It",
       "Get Ur Freak On",
@@ -1383,7 +1340,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Lana Del Rey",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cd/Lana_Del_Rey_at_the_Met_Gala_2024.jpg/800px-Lana_Del_Rey_at_the_Met_Gala_2024.jpg",
+    photo: "https://i.pinimg.com/736x/f3/5d/20/f35d206fffdeed6ab33c9a8b0ab4d2d7.jpg",
     songs: [
       "Summertime Sadness", "Video Games", "Born to Die", "Doin' Time", "Young and Beautiful", "Say Yes to Heaven", "A&W", "West Coast", "Radio", "Ride"
     ],
@@ -1393,7 +1350,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Bad Bunny",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Bad_Bunny_2019_by_Glenn_Francis_%28cropped%29.jpg/800px-Bad_Bunny_2019_by_Glenn_Francis_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/736x/7f/e0/8b/7fe08bcc8d29d12d90949da5cb5a7fbf.jpg",
     songs: [
       "Monaco", "Tití Me Preguntó", "Me Porto Bonito", "Moscow Mule", "Dákiti", "WHERE SHE GOES", "Safaera", "Yo Perreo Sola", "Efecto", "Ojitos Lindos"
     ],
@@ -1423,7 +1380,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Rihanna",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Rihanna_Fenty_2018.png/800px-Rihanna_Fenty_2018.png",
+    photo: "https://i.pinimg.com/1200x/fd/a3/21/fda321f443d7709c7cca9cad876ff835.jpg",
     songs: [
       "Diamonds", "Umbrella", "Work", "We Found Love", "Needed Me", "Love on the Brain", "Stay", "Only Girl (In the World)", "S&M", "Disturbia"
     ],
@@ -1463,7 +1420,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Playboi Carti",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cc/Playboi_Carti_at_Wireless_2024.jpg/800px-Playboi_Carti_at_Wireless_2024.jpg",
+    photo: "https://i.pinimg.com/1200x/1c/56/75/1c5675ac2d629c35f8c5c0a69b17726d.jpg",
     songs: [
       "Magnolia", "Sky", "Shoota", "wokeuplikethis*", "Vamp Anthem", "FE!N", "CARNIVAL", "ILoveUIHateU", "Location", "Fell In Luv"
     ],
@@ -1523,7 +1480,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Peso Pluma",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Peso_Pluma_2023.jpg/800px-Peso_Pluma_2023.jpg",
+    photo: "https://i.pinimg.com/736x/d8/a1/c9/d8a1c96934de4c5480f7966e7178c887.jpg",
     songs: [
       "Ella Baila Sola", "LADY GAGA", "BELLAKEO", "QLONA", "PRC", "La Bebe", "TULUM", "TOMMY & PAMELA", "VINO TINTO", "RUBICON"
     ],
@@ -1533,7 +1490,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Adele",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7c/Adele_2016.jpg/800px-Adele_2016.jpg",
+    photo: "https://i.pinimg.com/1200x/d9/68/ed/d968ed5d96ea7840c8113323ff55c26a.jpg",
     songs: [
       "Easy On Me", "Hello", "Rolling in the Deep", "Someone Like You", "Set Fire to the Rain", "When We Were Young", "Send My Love (To Your New Lover)", "I Drink Wine", "Chasing Pavements", "Skyfall"
     ],
@@ -1553,7 +1510,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Nicki Minaj",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/10/Nicki_Minaj_at_the_2024_Met_Gala.jpg/800px-Nicki_Minaj_at_the_2024_Met_Gala.jpg",
+    photo: "https://i.pinimg.com/736x/06/9f/03/069f0300d139b4e562c519f649322afd.jpg",
     songs: [
       "Super Freaky Girl", "Starships", "Anaconda", "Super Bass", "Everybody", "FTCU", "Chun-Li", "Red Ruby Da Sleeze", "Trollz", "Moment 4 Life"
     ],
@@ -1573,7 +1530,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Diddy",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Sean_Combs_Cannes_2012_%283x4_cropped_2%29.jpg/500px-Sean_Combs_Cannes_2012_%283x4_cropped_2%29.jpg",
+    photo: "https://i.pinimg.com/1200x/90/27/04/902704476050ab31b7e55657c626d33d.jpg",
     songs: [
       "I'll Be Missing You", "Bad Boy for Life", "Coming Home", "Can't Nobody Hold Me Down",
       "I Need a Girl (Pt. 1)", "I Need a Girl (Pt. 2)", "Mo Money Mo Problems", "Last Night",
@@ -1585,7 +1542,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Tinashe",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/18/Tinashe_at_Coachella_2024_-_04_%28cropped%29.jpg/500px-Tinashe_at_Coachella_2024_-_04_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/736x/82/89/2a/82892a580b60b59bbf88c74b3800a05d.jpg",
     songs: [
       "Nasty", "2 On", "Bouncin", "No Broke Boys", "All Hands on Deck",
       "Needs", "Throw a Fit", "Company", "Flame", "Die a Little Bit", "Like I Used To"
@@ -1596,7 +1553,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Ella Langley",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/Ella_Langley_2026_%28cropped%29.jpg/500px-Ella_Langley_2026_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/736x/dd/95/c3/dd95c38429e8799ca20a9d2ff46d2e0b.jpg",
     songs: [
       "you look like you love me", "Choosin' Texas", "That's Why We Fight", "Paint the Town Blue",
       "hungover", "Country Boy's Dream Girl", "Nicotine", "Strangers", "better be tough", "weren't for the wind"
@@ -1627,7 +1584,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "21 Savage",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/21_Savage_2018.jpg/800px-21_Savage_2018.jpg",
+    photo: "https://i.pinimg.com/736x/61/bd/40/61bd408ed134aecf9816f05de823902c.jpg",
     songs: [
       "redrum", "Bank Account", "a lot", "Runnin", "Glock in My Lap", "all of me", "ball w/o you", "nee-nah", "pop ur shit", "monster"
     ],
@@ -1767,19 +1724,19 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Elton John",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cd/Elton_John_2011_Shankbone_2.JPG/800px-Elton_John_2011_Shankbone_2.JPG",
+    photo: "https://i.pinimg.com/736x/31/2d/e8/312de81091ae36df8d87a9a038263e1d.jpg",
     songs: ["Cold Heart", "Rocket Man", "Tiny Dancer", "I'm Still Standing", "Bennie and the Jets", "Your Song", "Don't Go Breaking My Heart", "Crocodile Rock", "Sacrifice", "Goodbye Yellow Brick Road"],
     albums: ["The Lockdown Sessions", "Goodbye Yellow Brick Road", "Honky Château", "Madman Across the Water", "Captain Fantastic"]
   },
   {
     name: "Calvin Harris",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/23/Calvin_Harris_at_the_2015_ARIA_Awards_%28cropped%29.jpg/800px-Calvin_Harris_at_the_2015_ARIA_Awards_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/736x/06/c4/1c/06c41c02175abdefdd8ca46b161454c0.jpg",
     songs: ["One Kiss", "Summer", "Feel So Close", "This Is What You Came For", "How Deep Is Your Love", "We Found Love", "Sweet Nothing", "Blame", "Outside", "Potion"],
     albums: ["18 Months", "Motion", "Funk Wav Bounces Vol. 1", "Funk Wav Bounces Vol. 2", "I Created Disco"]
   },
   {
     name: "BLACKPINK",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/Blackpink_publcity_photo_by_YG_Entertainment_%28cropped%29.jpg/800px-Blackpink_publcity_photo_by_YG_Entertainment_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/1200x/e9/56/ee/e956ee7a7e8ab4304acdca02e63174e7.jpg",
     songs: ["Kiss and Make Up", "How You Like That", "Pink Venom", "Shut Down", "DDU-DU DDU-DU", "Kill This Love", "As If It's Your Last", "Lovesick Girls", "Boombayah", "Ice Cream"],
     albums: ["BORN PINK", "THE ALBUM", "Square Up", "Kill This Love"]
   },
@@ -1791,7 +1748,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Sean Paul",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Sean_Paul_2012.jpg/800px-Sean_Paul_2012.jpg",
+    photo: "https://i.pinimg.com/736x/1d/82/6d/1d826d22d54264bc34207c905faefaf2.jpg",
     songs: ["No Lie", "Temperature", "Get Busy", "Cheap Thrills", "Rockabye", "We Be Burnin'", "Give It Up to Me", "She Doesn't Mind", "Like Glue", "Mad Love"],
     albums: ["Dutty Rock", "The Trinity", "Imperial Blaze", "Live N Livin", "Mad Love the Prequel"]
   },
@@ -1815,7 +1772,7 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "J Balvin",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/41/J_Balvin_2019.jpg/800px-J_Balvin_2019.jpg",
+    photo: "https://i.pinimg.com/1200x/ee/7f/ab/ee7fab24938f87f10f5470faebe1f2eb.jpg",
     songs: ["Un Día (One Day)", "Mi Gente", "Ay Vamos", "Ginza", "I Like It", "LA CANCIÓN", "Rojo", "Que Pretendes", "In Da Getto", "Morado"],
     albums: ["Vibras", "Colores", "Energía", "JOSE", "Rayo"]
   },
@@ -1827,27 +1784,21 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Kylie Minogue",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Kylie_Minogue_2019_by_Glenn_Francis.jpg/800px-Kylie_Minogue_2019_by_Glenn_Francis.jpg",
+    photo: "https://i.pinimg.com/1200x/9f/7e/9f/9f7e9f6778d49b183f22b00d215fb9f1.jpg",
     songs: ["Real Groove", "Can't Get You Out of My Head", "Padam Padam", "Spinning Around", "Love at First Sight", "All the Lovers", "In Your Eyes", "Come into My World", "Slow", "Tension"],
     albums: ["Fever", "Tension", "Disco", "Light Years", "Aphrodite"]
   },
   {
     name: "Gwen Stefani",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cf/Gwen_Stefani_at_The_Voice_2023.png/800px-Gwen_Stefani_at_The_Voice_2023.png",
+    photo: "https://i.pinimg.com/736x/be/4f/ea/be4fea4a0c12d8091efe0c7763e8fe33.jpg",
     songs: ["Physical (Remix)", "Hollaback Girl", "The Sweet Escape", "Rich Girl", "What You Waiting For?", "Don't Speak", "Just a Girl", "Spiderwebs", "Cool", "Luxurious"],
     albums: ["Love. Angel. Music. Baby.", "The Sweet Escape", "This Is What the Truth Feels Like", "Bouquet"]
   },
   {
     name: "Madonna",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Madonna_Rebel_Heart_Tour_2015_-_Stockholm_%2823051472299%29_%28cropped%29.jpg/800px-Madonna_Rebel_Heart_Tour_2015_-_Stockholm_%2823051472299%29_%28cropped%29.jpg",
+    photo: "https://i.pinimg.com/1200x/a0/5f/a6/a05fa6d2433f335816bed0fee334d4f3.jpg",
     songs: ["Levitating (Remix)", "Like a Virgin", "Vogue", "Material Girl", "Hung Up", "Like a Prayer", "Frozen", "Ray of Light", "La Isla Bonita", "4 Minutes"],
     albums: ["Like a Virgin", "Like a Prayer", "Ray of Light", "Confessions on a Dance Floor", "True Blue"]
-  },
-  {
-    name: "The Blessed Madonna",
-    photo: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800&auto=format&fit=crop&q=80",
-    songs: ["Marea (We've Lost Dancing)", "Mercy", "Serotonin Moonbeams", "Happier", "He Is the Voice I Hear", "Carry Me Higher"],
-    albums: ["Godspeed", "Club Future Nostalgia"]
   },
   {
     name: "Angèle",
@@ -1875,19 +1826,19 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Young Thug",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Young_Thug_in_2019.png/800px-Young_Thug_in_2019.png",
+    photo: "https://i.pinimg.com/1200x/ee/50/46/ee50469e3a380c9a5d2526c96c4c5191.jpg",
     songs: ["Potion", "Go Crazy", "The London", "Hot", "Ski", "Pick Up the Phone", "Lifestyle", "Check", "Digits", "Relationship"],
     albums: ["So Much Fun", "Punk", "BUSINESS IS BUSINESS", "JEFFERY", "Barter 6"]
   },
   {
     name: "Troye Sivan",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ad/Troye_Sivan_2018.png/800px-Troye_Sivan_2018.png",
+    photo: "https://i.pinimg.com/1200x/8f/ca/a0/8fcaa012c77b4a876d477d91feda455a.jpg",
     songs: ["Rush", "One of Your Girls", "Got Me Started", "Youth", "My My My!", "Dance to This", "Strawberries & Cigarettes", "Bloom"],
     albums: ["Something to Give Each Other", "Bloom", "Blue Neighbourhood"]
   },
   {
     name: "Coldplay",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/Coldplay_-_Manchester_2023.jpg/800px-Coldplay_-_Manchester_2023.jpg",
+    photo: "https://i.pinimg.com/736x/04/9a/04/049a04bcde58dd8395f14fe897f4aae9.jpg",
     songs: ["Yellow", "Viva La Vida", "The Scientist", "Fix You", "Something Just Like This", "A Sky Full of Stars", "Paradise", "My Universe", "Clocks", "Hymn for the Weekend"],
     albums: ["A Rush of Blood to the Head", "Parachutes", "Viva la Vida or Death and All His Friends", "Ghost Stories", "Music of the Spheres", "Moon Music"]
   },
@@ -1917,21 +1868,9 @@ export const REAL_ARTISTS: RealArtist[] = [
   },
   {
     name: "Major Lazer",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/30/Major_Lazer_2015.jpg/800px-Major_Lazer_2015.jpg",
+    photo: "https://i.pinimg.com/736x/f9/a4/24/f9a4249ab7a33c0ed38a675929f221ba.jpg",
     songs: ["Lean On", "Cold Water", "Light It Up", "Watch Out for This", "Know No Better", "Que Calor", "Original Don", "Get Free"],
     albums: ["Peace Is the Mission", "Music Is the Weapon", "Free the Universe", "Guns Don't Kill People... Lazers Do"]
-  },
-  {
-    name: "Silk City",
-    photo: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80",
-    songs: ["Electricity", "New Love", "Only Can Get Better", "Feel About You", "Loud"],
-    albums: ["Electricity"]
-  },
-  {
-    name: "Pnau",
-    photo: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800&auto=format&fit=crop&q=80",
-    songs: ["Cold Heart", "Go Bang", "Chameleon", "Solid Gold", "The Drugs", "All of Us", "River"],
-    albums: ["Chaucer", "Changa", "Hyperbolic", "Pnau"]
   },
   {
     name: "BROCKHAMPTON",
@@ -1946,20 +1885,8 @@ export const REAL_ARTISTS: RealArtist[] = [
     albums: ["Ology", "Sweet Insomnia", "Neptune"]
   },
   {
-    name: "SG Lewis",
-    photo: "https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=800&auto=format&fit=crop&q=80",
-    songs: ["Hallucinate", "Chemicals", "Feed The Fire", "Hurting", "Warm", "Vibe Like This", "Fever Dream"],
-    albums: ["times", "AudioLust & HigherLove", "Dusk", "Dark"]
-  },
-  {
-    name: "Griff",
-    photo: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800&auto=format&fit=crop&q=80",
-    songs: ["Black Hole", "One Night", "Shade of Yellow", "Head on Fire", "Miss Me Too", "Walk"],
-    albums: ["One Foot in Front of the Other", "Vertigo"]
-  },
-  {
     name: "Demi Lovato",
-    photo: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b3/Demi_Lovato_in_2020.jpg/800px-Demi_Lovato_in_2020.jpg",
+    photo: "https://i.pinimg.com/1200x/f1/62/87/f16287bbcc73ea82c99993208b71be85.jpg",
     songs: ["Sorry Not Sorry", "Cool for the Summer", "Heart Attack", "Confident", "Skyscraper", "Give Your Heart a Break", "Solo"],
     albums: ["Tell Me You Love Me", "Confident", "DEMI", "HOLY FVCK", "Dancing with the Devil"]
   }
@@ -3464,6 +3391,33 @@ export const AI_CHART_ARTIST_AVATARS: Record<string, string> = {
   "pinkpantheress": "https://i.pinimg.com/736x/ba/b5/e2/bab5e29cbd671ff75b58134e225c7c3b.jpg",
   "charli xcx": "https://i.pinimg.com/736x/ca/89/9b/ca899b1f2788d7e8319cd7de8635e049.jpg",
   "zara larsson": "https://i.pinimg.com/736x/f8/5a/4d/f85a4df041b80977fa7be0707f1e602e.jpg",
+  "major lazer": "https://i.pinimg.com/736x/f9/a4/24/f9a4249ab7a33c0ed38a675929f221ba.jpg",
+  "ella langley": "https://i.pinimg.com/736x/dd/95/c3/dd95c38429e8799ca20a9d2ff46d2e0b.jpg",
+  "gwen stefani": "https://i.pinimg.com/736x/be/4f/ea/be4fea4a0c12d8091efe0c7763e8fe33.jpg",
+  "demi lovato": "https://i.pinimg.com/1200x/f1/62/87/f16287bbcc73ea82c99993208b71be85.jpg",
+  "nicki minaj": "https://i.pinimg.com/736x/06/9f/03/069f0300d139b4e562c519f649322afd.jpg",
+  "playboi carti": "https://i.pinimg.com/1200x/1c/56/75/1c5675ac2d629c35f8c5c0a69b17726d.jpg",
+  "j balvin": "https://i.pinimg.com/1200x/ee/7f/ab/ee7fab24938f87f10f5470faebe1f2eb.jpg",
+  "young thug": "https://i.pinimg.com/1200x/ee/50/46/ee50469e3a380c9a5d2526c96c4c5191.jpg",
+  "adele": "https://i.pinimg.com/1200x/d9/68/ed/d968ed5d96ea7840c8113323ff55c26a.jpg",
+  "rihanna": "https://i.pinimg.com/1200x/fd/a3/21/fda321f443d7709c7cca9cad876ff835.jpg",
+  "tinashe": "https://i.pinimg.com/736x/82/89/2a/82892a580b60b59bbf88c74b3800a05d.jpg",
+  "kylie minogue": "https://i.pinimg.com/1200x/9f/7e/9f/9f7e9f6778d49b183f22b00d215fb9f1.jpg",
+  "madonna": "https://i.pinimg.com/1200x/a0/5f/a6/a05fa6d2433f335816bed0fee334d4f3.jpg",
+  "elton john": "https://i.pinimg.com/736x/31/2d/e8/312de81091ae36df8d87a9a038263e1d.jpg",
+  "bad bunny": "https://i.pinimg.com/736x/7f/e0/8b/7fe08bcc8d29d12d90949da5cb5a7fbf.jpg",
+  "blackpink": "https://i.pinimg.com/1200x/e9/56/ee/e956ee7a7e8ab4304acdca02e63174e7.jpg",
+  "troye sivan": "https://i.pinimg.com/1200x/8f/ca/a0/8fcaa012c77b4a876d477d91feda455a.jpg",
+  "calvin harris": "https://i.pinimg.com/736x/06/c4/1c/06c41c02175abdefdd8ca46b161454c0.jpg",
+  "missy elliott": "https://i.pinimg.com/1200x/01/3e/7c/013e7cac534c665ddccf72117ec245d6.jpg",
+  "coldplay": "https://i.pinimg.com/736x/04/9a/04/049a04bcde58dd8395f14fe897f4aae9.jpg",
+  "tommy richman": "https://i.pinimg.com/736x/07/6c/ac/076cac5b4244bea11eb31238f9ae2fba.jpg",
+  "sean paul": "https://i.pinimg.com/736x/1d/82/6d/1d826d22d54264bc34207c905faefaf2.jpg",
+  "teddy swims": "https://i.pinimg.com/736x/76/a0/6a/76a06ac0a6d085209c4fc4f1e3179f94.jpg",
+  "lana del rey": "https://i.pinimg.com/736x/f3/5d/20/f35d206fffdeed6ab33c9a8b0ab4d2d7.jpg",
+  "peso pluma": "https://i.pinimg.com/736x/d8/a1/c9/d8a1c96934de4c5480f7966e7178c887.jpg",
+  "diddy": "https://i.pinimg.com/1200x/90/27/04/902704476050ab31b7e55657c626d33d.jpg",
+  "21 savage": "https://i.pinimg.com/736x/61/bd/40/61bd408ed134aecf9816f05de823902c.jpg",
 };
 
 export const getAIChartCoverArt = (
@@ -3699,166 +3653,10 @@ export const CIRCLE_CHART_LOGO = "https://images.unsplash.com/photo-151167178277
 
 export const REAL_KOREAN_ARTISTS: RealArtist[] = [
   {
-    name: "aespa",
-    photo: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300",
-    songs: ["Supernova", "Armageddon", "Drama", "Spicy", "Next Level", "Savage"],
-    albums: ["Armageddon", "Drama", "MY WORLD", "Girls", "Savage"]
-  },
-  {
-    name: "NewJeans",
-    photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300",
-    songs: ["Ditto", "Hype Boy", "Super Shy", "How Sweet", "OMG", "Attention", "ETA"],
-    albums: ["Get Up", "OMG", "New Jeans", "How Sweet"]
-  },
-  {
-    name: "IVE",
-    photo: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=300",
-    songs: ["I AM", "Love Dive", "HEYA", "Baddie", "After LIKE", "ELEVEN", "Kitsch"],
-    albums: ["I've IVE", "IVE SWITCH", "I'VE MINE", "LOVE DIVE"]
-  },
-  {
-    name: "LE SSERAFIM",
-    photo: "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=300",
-    songs: ["Perfect Night", "EASY", "Smart", "ANTIFRAGILE", "CRAZY", "UNFORGIVEN"],
-    albums: ["EASY", "UNFORGIVEN", "ANTIFRAGILE", "CRAZY"]
-  },
-  {
-    name: "BTS",
-    photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300",
-    songs: ["Dynamite", "Butter", "Spring Day", "Boy With Luv", "Life Goes On", "Fake Love"],
-    albums: ["Proof", "BE", "Map of the Soul: 7", "Love Yourself: Tear"]
-  },
-  {
-    name: "Jung Kook",
-    photo: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300",
-    songs: ["Seven (feat. Latto)", "Standing Next to You", "3D (feat. Jack Harlow)"],
-    albums: ["GOLDEN"]
-  },
-  {
-    name: "SEVENTEEN",
-    photo: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=300",
-    songs: ["Super", "God of Music", "MAESTRO", "HOT", "VERY NICE", "Left & Right"],
-    albums: ["17 IS RIGHT HERE", "SEVENTEENTH HEAVEN", "FML", "Face the Sun"]
-  },
-  {
-    name: "Stray Kids",
-    photo: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=300",
-    songs: ["Chk Chk Boom", "LALALALA", "S-Class", "MANIAC", "God's Menu", "Thunderous"],
-    albums: ["ATE", "ROCK-STAR", "5-STAR", "MAXIDENT", "NOEASY"]
-  },
-  {
     name: "BLACKPINK",
-    photo: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300",
+    photo: "https://i.pinimg.com/1200x/e9/56/ee/e956ee7a7e8ab4304acdca02e63174e7.jpg",
     songs: ["Shut Down", "Pink Venom", "How You Like That", "Kill This Love", "DDU-DU DDU-DU"],
     albums: ["BORN PINK", "THE ALBUM"]
-  },
-  {
-    name: "Jennie",
-    photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300",
-    songs: ["SPOT! (with ZICO)", "Mantra", "You & Me", "SOLO"],
-    albums: ["Special Single", "SOLO"]
-  },
-  {
-    name: "IU",
-    photo: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=300",
-    songs: ["Love wins all", "Celebrity", "eight (feat. SUGA)", "Blueming", "Through the Night"],
-    albums: ["The Winning", "LILAC", "Palette", "Love poem"]
-  },
-  {
-    name: "DAY6",
-    photo: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300",
-    songs: ["Welcome to the Show", "Time of Our Life", "HAPPY", "Melt Down", "Congratulations"],
-    albums: ["Band Aid", "Fourever", "The Book of Us: Gravity"]
-  },
-  {
-    name: "QWER",
-    photo: "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=300",
-    songs: ["T.B.H", "Discord", "My Name is Malguem"],
-    albums: ["Algorithm's Blossom", "MANITO", "Harmony from Discord"]
-  },
-  {
-    name: "RIIZE",
-    photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300",
-    songs: ["Love 119", "Boom Boom Bass", "Get A Guitar", "Talk Saxy"],
-    albums: ["RIIZING", "Get A Guitar"]
-  },
-  {
-    name: "TWS",
-    photo: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300",
-    songs: ["plot twist", "If I'm S, Can You Be My N?", "hey! hey!"],
-    albums: ["SUMMER BEAT!", "Sparkling Blue"]
-  },
-  {
-    name: "ILLIT",
-    photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300",
-    songs: ["Magnetic", "Cherish (My Love)", "Lucky Girl Syndrome"],
-    albums: ["I'LL LIKE YOU", "SUPER REAL ME"]
-  },
-  {
-    name: "BABYMONSTER",
-    photo: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300",
-    songs: ["SHEESH", "DRIP", "BATTER UP", "FOREVER"],
-    albums: ["DRIP", "BABYMONS7ER"]
-  },
-  {
-    name: "Taeyeon",
-    photo: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=300",
-    songs: ["To. X", "INVU", "Four Seasons", "Weekend"],
-    albums: ["Letter To Myself", "To. X", "INVU", "Purpose"]
-  },
-  {
-    name: "Lim Young Woong",
-    photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300",
-    songs: ["Warmth", "Home", "London Boy", "Grain of Sand"],
-    albums: ["IM HERO", "Warmth / Home", "Polaroid"]
-  },
-  {
-    name: "ENHYPEN",
-    photo: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=300",
-    songs: ["Bite Me", "Sweet Venom", "XO (Only If You Say Yes)", "FEVER"],
-    albums: ["ROMANCE : UNTOLD", "ORANGE BLOOD", "DARK BLOOD"]
-  },
-  {
-    name: "TXT",
-    photo: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=300",
-    songs: ["Deja Vu", "Over The Moon", "Sugar Rush Ride", "Chasing That Feeling"],
-    albums: ["The Star Chapter: SANCTUARY", "minisode 3: TOMORROW", "The Name Chapter: FREEFALL"]
-  },
-  {
-    name: "ATEEZ",
-    photo: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300",
-    songs: ["WORK", "Ice On My Teeth", "BOUNCY (K-HOT CHILLI PEPPERS)", "Guerrilla"],
-    albums: ["GOLDEN HOUR : Part.2", "GOLDEN HOUR : Part.1", "THE WORLD EP.FIN : WILL"]
-  },
-  {
-    name: "ZEROBASEONE",
-    photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300",
-    songs: ["Feel the POP", "GOOD SO BAD", "In Bloom", "CRUSH"],
-    albums: ["CINEMA PARADISE", "You had me at HELLO", "MELTING POINT"]
-  },
-  {
-    name: "(G)I-DLE",
-    photo: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=300",
-    songs: ["Fate", "Klaxon", "Queencard", "TOMBOY", "Super Lady"],
-    albums: ["I SWAY", "2", "I feel", "I NEVER DIE"]
-  },
-  {
-    name: "KISS OF LIFE",
-    photo: "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=300",
-    songs: ["Sticky", "Get Loud", "Midas Touch", "Bad News"],
-    albums: ["Lose Yourself", "Sticky", "Midas Touch"]
-  },
-  {
-    name: "BIBI",
-    photo: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300",
-    songs: ["Bam Yang Gang", "DERRE", "The Weekend"],
-    albums: ["Lowlife Princess: Noir", "Bam Yang Gang"]
-  },
-  {
-    name: "Lee Young Ji",
-    photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300",
-    songs: ["Small girl (feat. Doh Kyung Soo)", "NOT SORRY"],
-    albums: ["16FANTASY"]
   }
 ];
 

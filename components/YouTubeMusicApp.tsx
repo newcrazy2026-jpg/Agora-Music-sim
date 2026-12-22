@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { ArtistProfile, ReleaseType, Song, YouTubeVideo } from '../types';
 import { Icons, MONTHS, REAL_ARTISTS, getSongCoverArt, POP_BASE_AVATAR } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import { VevoLogo, AutoFitYouTubeTitle, YT_TITLE_STEPS_14 } from './YouTubeApp';
 
 interface YouTubeMusicAppProps {
@@ -433,9 +434,9 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
   // Fans Might Also Like circular artists
   const fansMightLikeArtists = useMemo(() => {
     return REAL_ARTISTS
-      .filter(a => a.name.toLowerCase() !== artist.name.toLowerCase())
+      .filter(a => a.name.toLowerCase() !== artist.name.toLowerCase() && !isAiArtistRemoved(a.name, artist.removedAiArtists))
       .slice(0, 8);
-  }, [artist.name]);
+  }, [artist.name, artist.removedAiArtists]);
 
   // Audio Playback simulation or real audio
   useEffect(() => {

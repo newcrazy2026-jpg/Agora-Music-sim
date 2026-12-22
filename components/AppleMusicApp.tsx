@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { ArtistProfile, ReleaseType, Song, Genre, Gender } from '../types';
 import { Icons, MONTHS, REAL_ARTISTS, POP_BASE_AVATAR, getSongCoverArt, APPLE_MUSIC_TWEET_LOGO, getAIChartCoverArt } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import AppleMusicChartsApp from './AppleMusicChartsApp';
 
 interface AppleMusicAppProps {
@@ -321,9 +322,9 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
   // Similar artists pool
   const similarArtists = useMemo(() => {
     return [...REAL_ARTISTS]
-      .filter(a => a.name.toLowerCase() !== artist.name.toLowerCase())
+      .filter(a => a.name.toLowerCase() !== artist.name.toLowerCase() && !isAiArtistRemoved(a.name, artist.removedAiArtists))
       .slice(0, 8);
-  }, [artist.name]);
+  }, [artist.name, artist.removedAiArtists]);
 
   // Appears On (collaborations and features)
   const appearsOnSongs = useMemo(() => {

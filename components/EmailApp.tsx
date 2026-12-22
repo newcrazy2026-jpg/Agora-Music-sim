@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, Trash2 } from 'lucide-react';
 import { ArtistProfile, BookedFestival, Email, FestivalEmailOffer, FilmOffer, FilmShoot, AwardPerformanceOffer, ActiveBoost, YouTubeVideo, Tweet, Song } from '../types';
 import { Icons, MONTHS, POP_BASE_AVATAR, COLLAB_REAL_ARTISTS } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import { FestivalPoster } from './FestivalPoster';
 import { createFestivalOfferEmail, generateChartDataFestivalTweet, getUpcomingQualifyingFestivals, PRODUCTION_TIERS } from '../src/utils/festivalData';
 import { AWARD_SHOW_METADATA, canArtistPerformAtAwardOffer, generateChartDataAwardPerformanceTweet, syncAwardPerformanceOffers } from '../src/utils/awardPerformanceOffers';
@@ -1207,7 +1208,7 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
                       .filter(s => s.status === 'Released')
                       .sort((a, b) => (b.streams || 0) - (a.streams || 0));
                     const guestOptions = COLLAB_REAL_ARTISTS.filter(
-                      a => a.name.toLowerCase() !== artist.name.toLowerCase()
+                      a => a.name.toLowerCase() !== artist.name.toLowerCase() && !isAiArtistRemoved(a.name, artist.removedAiArtists)
                     ).slice(0, 18);
                     const selectedProdCost = PRODUCTION_TIERS[festProductionLevel].cost;
 

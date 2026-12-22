@@ -12,6 +12,7 @@ import {
   YouTubeVideo,
 } from '../../types';
 import { CHART_DATA_AVATAR, COLLAB_REAL_ARTISTS, MONTHS, POP_BASE_AVATAR, REAL_ARTISTS } from '../../constants';
+import { isAiArtistRemoved } from './aiArtistRemoval';
 
 export interface RealFestivalDefinition {
   id: string;
@@ -1001,7 +1002,7 @@ const pickFestivalPoolArtists = (festival: RealFestivalDefinition, excludeName: 
   const festGenres = festival.genres.map(g => g.toLowerCase());
 
   const scoredCollab = COLLAB_REAL_ARTISTS
-    .filter(a => a.name.trim().toLowerCase() !== lowerExclude)
+    .filter(a => a.name.trim().toLowerCase() !== lowerExclude && !isAiArtistRemoved(a.name))
     .map(a => {
       const g = a.genre.toLowerCase();
       const matches = festGenres.some(fg => g.includes(fg) || fg.includes(g));
@@ -1021,7 +1022,7 @@ const pickFestivalPoolArtists = (festival: RealFestivalDefinition, excludeName: 
   const midPool = scoredCollab.slice(20, 50).map(x => x.name);
   const realPool = REAL_ARTISTS
     .map(ra => ra.name)
-    .filter(n => n.trim().toLowerCase() !== lowerExclude);
+    .filter(n => n.trim().toLowerCase() !== lowerExclude && !isAiArtistRemoved(n));
 
   return {
     aList: rotatedTop,

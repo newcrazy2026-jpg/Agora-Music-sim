@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ArtistProfile, ReleaseType, Song, MerchItem } from '../types';
 import { MONTHS, REAL_ARTISTS, getSongCoverArt } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -495,9 +496,9 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   // Similar artists pool
   const similarArtists = useMemo(() => {
     return (REAL_ARTISTS || [])
-      .filter(a => a.name.toLowerCase() !== artist.name.toLowerCase())
+      .filter(a => a.name.toLowerCase() !== artist.name.toLowerCase() && !isAiArtistRemoved(a.name, artist.removedAiArtists))
       .slice(0, 6);
-  }, [artist.name]);
+  }, [artist.name, artist.removedAiArtists]);
 
   // World rank calculation (only shown on Spotify if in the top 500 in the world)
   const worldRank = useMemo(() => {

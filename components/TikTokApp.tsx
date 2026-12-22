@@ -6,6 +6,7 @@ import {
   Song,
 } from '../types';
 import { REAL_ARTISTS, getSongCoverArt, POP_BASE_AVATAR } from '../constants';
+import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import {
   ChevronLeft,
   ChevronDown,
@@ -549,6 +550,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
     const seenKeys = new Set<string>();
 
     seededChartHits.forEach((item, idx) => {
+      if (isAiArtistRemoved(item.artist, artist.removedAiArtists)) return;
       const key = `${item.artist.toLowerCase()}::${item.title.toLowerCase()}`;
       seenKeys.add(key);
       const ra = REAL_ARTISTS.find((r) =>
@@ -579,6 +581,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
     REAL_ARTISTS.forEach((ra) => {
       const canonical =
         ra.name === 'Sexxy Red' ? 'Sexyy Red' : ra.name === 'Chxrry22' ? 'Chxrry' : ra.name;
+      if (isAiArtistRemoved(canonical, artist.removedAiArtists) || isAiArtistRemoved(ra.name, artist.removedAiArtists)) return;
       (ra.songs || []).slice(0, 3).forEach((sTitle, sIdx) => {
         const key = `${canonical.toLowerCase()}::${sTitle.toLowerCase()}`;
         if (seenKeys.has(key)) return;
