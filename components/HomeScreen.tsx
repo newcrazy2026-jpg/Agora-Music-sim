@@ -341,7 +341,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   // Dynamic Studio Recording Cost calculation based on fame tier & features
   const followersCount = artist.stats?.followers || 0;
   const studioFameMultiplier = followersCount > 50000000 ? 1.3 : followersCount > 5000000 ? 1.15 : 1.0;
-  const studioBaseCost = Math.round((selectedStudioTier === 'TopTier' ? 15000 : selectedStudioTier === 'Indie' ? 2500 : 350) * studioFameMultiplier);
+  const studioBaseCost = Math.round((selectedStudioTier === 'TopTier' ? 25000 : selectedStudioTier === 'Indie' ? 10000 : 5000) * studioFameMultiplier);
   const featureFeePerArtist = selectedStudioTier === 'TopTier' ? 6000 : selectedStudioTier === 'Indie' ? 2500 : 800;
   const featureTotalCost = newTrack.featuredArtists.length * featureFeePerArtist;
   const totalStudioRecordingCost = studioBaseCost + featureTotalCost;
@@ -2263,21 +2263,21 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                         {
                           tier: 'Home' as StudioTier,
                           name: 'Bedroom / DIY Studio',
-                          cost: '$350',
+                          cost: '$5,000',
                           badge: 'Lo-Fi / Indie',
                           desc: 'Direct USB interface, raw acoustic space. Perfect for indie/DIY aesthetics.'
                         },
                         {
                           tier: 'Indie' as StudioTier,
                           name: 'Commercial Indie Studio',
-                          cost: '$2,500',
+                          cost: '$10,000',
                           badge: 'Pro Grade',
                           desc: 'SSL 4000 console, Neumann mics, dedicated mixing engineer.'
                         },
                         {
                           tier: 'TopTier' as StudioTier,
                           name: 'World-Class Analog Studio',
-                          cost: '$15,000',
+                          cost: '$25,000',
                           badge: 'Abbey Road / Electric Lady',
                           desc: 'Legendary tube gear, master tape warmth. Critical darling & audiophile mix.'
                         }
