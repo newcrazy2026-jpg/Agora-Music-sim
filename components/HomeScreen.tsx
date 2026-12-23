@@ -26,7 +26,7 @@ const InstagramApp = React.lazy(() => import('./InstagramApp'));
 const GrammyCeremony = React.lazy(() => import('./GrammyCeremony'));
 const BillboardMusicAwardsCeremony = React.lazy(() => import('./BillboardMusicAwardsCeremony'));
 const StationheadApp = React.lazy(() => import('./StationheadApp'));
-import { Film, Trophy, Newspaper, Ticket } from 'lucide-react';
+import { Film, Trophy, Newspaper, Ticket, ArrowLeftRight } from 'lucide-react';
 const TouringApp = React.lazy(() => import('./TouringApp'));
 const TouringHistoryApp = React.lazy(() => import('./TouringHistoryApp'));
 const ConcertFilmsApp = React.lazy(() => import('./ConcertFilmsApp'));
@@ -42,6 +42,7 @@ const CountryPopularityApp = React.lazy(() => import('./CountryPopularityApp'));
 const ChallengeStatsApp = React.lazy(() => import('./ChallengeStatsApp'));
 const ChallengeNewsApp = React.lazy(() => import('./ChallengeNewsApp'));
 const Twitter2App = React.lazy(() => import('./Twitter2App'));
+const EraVsEraApp = React.lazy(() => import('./EraVsEraApp'));
 import { auth, onAuthStateChanged } from '../src/services/firebaseService';
 import { getNewsLastReadMs, markNewsRead, subscribeToChallengeNews } from '../src/services/challengeService';
 
@@ -247,7 +248,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'touring_history' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
-  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | null>(null);
+  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | 'era_vs_era' | null>(null);
   const [hasUnreadServerNews, setHasUnreadServerNews] = useState<boolean>(false);
   const [showBlindNewsAlert, setShowBlindNewsAlert] = useState<boolean>(false);
   const lastSeenNewsMsRef = useRef<number | null>(null);
@@ -1760,6 +1761,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   if (openApp === 'stats') return <LazySubApp label="Stats" onBack={() => setOpenApp(null)}><ChallengeStatsApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'server_news') return <LazySubApp label="Server Wire" onBack={() => setOpenApp(null)}><ChallengeNewsApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'twitter_2') return <LazySubApp label="Twitter 2.0" onBack={() => setOpenApp(null)}><Twitter2App artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'era_vs_era') return <LazySubApp label="Era vs. Era" onBack={() => setOpenApp(null)}><EraVsEraApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
 
 
   const isCoreHomeTab =
@@ -3931,6 +3933,30 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                           </button>
                         </>
                       )}
+
+                      <button
+                        onClick={() => setOpenApp('era_vs_era')}
+                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-amber-500/25 hover:border-amber-400/60 cursor-pointer"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-zinc-900 to-zinc-800 border border-amber-500/35 flex items-center justify-center shadow-lg text-amber-400 shrink-0">
+                          <ArrowLeftRight size={22} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <h3 className="text-sm font-black text-white/90 group-hover:text-amber-300 truncate">Era vs. Era</h3>
+                            {Boolean(artist.challengeServer?.code) && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-black font-mono text-amber-200 shrink-0">
+                                #{artist.challengeServer?.code}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                            {Boolean(artist.challengeServer?.code)
+                              ? 'Compare Player Albums Side-by-Side'
+                              : 'Compare Your Released Albums'}
+                          </p>
+                        </div>
+                      </button>
 
                       <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('festivals'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer">
                         <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center shadow-lg text-white shrink-0"><Icons.Calendar size={22} /></div>

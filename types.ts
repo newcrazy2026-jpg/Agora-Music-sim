@@ -1860,6 +1860,15 @@ export interface ChallengeAlbumStat {
   dailyStreams?: number;
   prevDailyStreams?: number;
   firstDayStreams?: number;
+  sales?: number;
+  trackCount?: number;
+  hot100Entries?: number;
+  hot100Peak?: number;
+  hot100Weeks?: number;
+  bb200Peak?: number;
+  bb200Weeks?: number;
+  grammyWins?: number;
+  grammyNoms?: number;
   releaseDayKey?: string;
   releaseType: string;
   coverUrl?: string | null;
