@@ -80,10 +80,29 @@ export const PRESET_SPOTIFY_ALBUMS: PresetAlbumOption[] = [
   }
 ];
 
-export function extractSpotifyAlbumId(input: string): string | null {
+export interface ParsedSpotifyInput {
+  type: 'album' | 'track' | 'unknown';
+  id: string | null;
+  isShortLink: boolean;
+}
+
+export function parseSpotifyInput(input: string): ParsedSpotifyInput {
   const clean = input.trim();
-  const idMatch = clean.match(/(?:(?:album|track)[\/:])([a-zA-Z0-9]{22})/i) || clean.match(/^([a-zA-Z0-9]{22})$/);
-  return idMatch ? idMatch[1] : null;
+  const albumMatch = clean.match(/(?:album[\/:])([a-zA-Z0-9]{22})/i);
+  if (albumMatch) return { type: 'album', id: albumMatch[1], isShortLink: false };
+
+  const trackMatch = clean.match(/(?:track[\/:])([a-zA-Z0-9]{22})/i);
+  if (trackMatch) return { type: 'track', id: trackMatch[1], isShortLink: false };
+
+  const bareId = clean.match(/^([a-zA-Z0-9]{22})$/);
+  if (bareId) return { type: 'unknown', id: bareId[1], isShortLink: false };
+
+  const isShortLink = /(?:https?:\/\/)?(?:www\.)?(?:spotify\.link|spoti\.fi)\/[a-zA-Z0-9]+/i.test(clean);
+  return { type: 'unknown', id: null, isShortLink };
+}
+
+export function extractSpotifyAlbumId(input: string): string | null {
+  return parseSpotifyInput(input).id;
 }
 
 export function formatMsToDuration(ms: number): string {
@@ -111,69 +130,284 @@ export function mapToGameGenre(genreStr?: string, fallback: Genre = Genre.POP): 
   return fallback;
 }
 
-export function extractFeaturedArtists(trackTitle: string, subtitle?: string, albumArtist?: string): { cleanTitle: string; featuredArtists: string[] } {
+function normalizeForMatch(value: string): string {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function stripEditionSuffix(title: string): string {
+  return String(title || '')
+    .replace(/\s*-\s*(?:single|ep)\s*$/i, '')
+    .replace(/\s*[\(\[](?:deluxe|expanded|extended|bonus|anniversary|collector'?s?|special|standard|complete|explicit|clean|remastered|taylor'?s version|from the vault)[^\)\]]*[\)\]]\s*/gi, ' ')
+    .trim();
+}
+
+function isLikelyImpostorAlbum(candidateName: string, searchTitle: string): boolean {
+  const c = candidateName.toLowerCase();
+  const s = searchTitle.toLowerCase();
+  const impostorKeywords = [
+    'karaoke',
+    'piano cover',
+    'piano version',
+    'piano instrumental',
+    'instrumental',
+    'tribute to',
+    'originally performed by',
+    'lullaby',
+    'music box',
+    '8d audio',
+    'soundtrack from the',
+    'broadway cast',
+    'violin cover',
+    'acoustic cover',
+    'made famous by',
+  ];
+  return impostorKeywords.some((kw) => c.includes(kw) && !s.includes(kw));
+}
+
+function splitArtistCredits(creditStr: string, knownArtistNames: string[] = []): string[] {
+  let remaining = String(creditStr || '').trim();
+  if (!remaining) return [];
+  const extracted: string[] = [];
+
+  // Preserve known multi-word/comma artist names (e.g. "Tyler, The Creator", "Hall & Oates") before splitting
+  const sortedKnown = [...knownArtistNames]
+    .filter((n) => n && n.trim().length > 0)
+    .sort((a, b) => b.length - a.length);
+
+  for (const name of sortedKnown) {
+    const idx = remaining.toLowerCase().indexOf(name.toLowerCase());
+    if (idx !== -1) {
+      extracted.push(name.trim());
+      remaining = `${remaining.slice(0, idx)}, ${remaining.slice(idx + name.length)}`;
+    }
+  }
+
+  const pieces = remaining
+    .split(/[,;&]|\band\b|\bx\b/i)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+
+  return [...extracted, ...pieces];
+}
+
+export function extractFeaturedArtists(
+  trackTitle: string,
+  subtitle?: string,
+  albumArtist?: string,
+  explicitFeatures?: string[]
+): { cleanTitle: string; featuredArtists: string[] } {
   const featMatch = trackTitle.match(/[\(\[](?:feat\.|ft\.|featuring)\s+([^\)\]]+)[\)\]]/i);
   let cleanTitle = trackTitle;
   const featured = new Set<string>();
+  const mainArtistNorm = normalizeForMatch(albumArtist || '');
+  const mainParts = albumArtist
+    ? albumArtist
+        .split(/\s*,\s*|\s*&\s*|\s+\band\b\s+/i)
+        .map((n) => normalizeForMatch(n))
+        .filter(Boolean)
+    : [];
+  const mainSet = new Set([mainArtistNorm, ...mainParts].filter(Boolean));
+
+  const isMainArtist = (name: string): boolean => {
+    const norm = normalizeForMatch(name);
+    if (!norm) return true;
+    return mainSet.has(norm);
+  };
 
   if (featMatch) {
     cleanTitle = trackTitle.replace(/[\(\[](?:feat\.|ft\.|featuring)\s+[^\)\]]+[\)\]]/i, '').trim();
-    const names = featMatch[1].split(/[,&]|\band\b/i).map(n => n.trim()).filter(Boolean);
-    names.forEach(n => featured.add(n));
+    const names = featMatch[1].split(/[,&]|\band\b/i).map((n) => n.trim()).filter(Boolean);
+    names.forEach((n) => {
+      if (!isMainArtist(n)) featured.add(n);
+    });
+  }
+
+  if (Array.isArray(explicitFeatures)) {
+    explicitFeatures.forEach((n) => {
+      const trimmed = String(n || '').trim();
+      if (trimmed && !isMainArtist(trimmed)) featured.add(trimmed);
+    });
   }
 
   if (subtitle && albumArtist) {
-    const artists = subtitle.split(/[,&]|\band\b/i).map(n => n.trim()).filter(Boolean);
-    artists.forEach(a => {
-      if (a.toLowerCase() !== albumArtist.toLowerCase() && a.length > 1) {
-        featured.add(a);
-      }
-    });
+    const subTrimmed = subtitle.trim();
+    if (normalizeForMatch(subTrimmed) !== mainArtistNorm) {
+      // Remove the exact albumArtist string first so names like "Tyler, The Creator" never split into fake features
+      const knownList = [albumArtist, ...Array.from(featured)];
+      const credits = splitArtistCredits(subTrimmed, knownList);
+      credits.forEach((a) => {
+        if (a.length > 1 && !isMainArtist(a)) {
+          featured.add(a);
+        }
+      });
+    }
   }
 
   return { cleanTitle, featuredArtists: Array.from(featured) };
 }
 
-/**
- * Queries iTunes Search API (has open CORS) to look up genre and collection info
- */
-export async function fetchGenreFromItunes(albumTitle: string, artistName?: string): Promise<{ genre: string; collectionId?: number; artwork?: string; artistName?: string } | null> {
-  try {
-    const term = `${albumTitle} ${artistName || ''}`.trim();
-    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=album&limit=1`);
-    if (!res.ok) return null;
-    const json = await res.json();
-    if (json.results && json.results.length > 0) {
-      const match = json.results[0];
-      return {
-        genre: match.primaryGenreName || 'Pop',
-        collectionId: match.collectionId,
-        artwork: match.artworkUrl100 ? match.artworkUrl100.replace('100x100bb', '640x640bb') : undefined,
-        artistName: match.artistName
-      };
+function artistsRoughlyMatch(candidateArtist: string, targetArtist: string): boolean {
+  const cNorm = normalizeForMatch(candidateArtist);
+  const tNorm = normalizeForMatch(targetArtist);
+  if (!cNorm || !tNorm) return false;
+  if (cNorm === tNorm || cNorm.includes(tNorm) || tNorm.includes(cNorm)) return true;
+
+  const targetTokens = targetArtist
+    .split(/[,&]|\band\b/i)
+    .map((p) => normalizeForMatch(p))
+    .filter((p) => p.length >= 2);
+  return targetTokens.some((tok) => cNorm.includes(tok));
+}
+
+function scoreItunesAlbumCandidate(
+  match: any,
+  albumTitle: string,
+  artistName?: string,
+  expectedTrackCount?: number
+): number {
+  const rawName = String(match?.collectionName || '');
+  const rawArtist = String(match?.artistName || '');
+  const trackCount = Number(match?.trackCount || 0);
+
+  if (!rawName || trackCount <= 0) return -9999;
+
+  const normQuery = normalizeForMatch(albumTitle);
+  const normBaseQuery = normalizeForMatch(stripEditionSuffix(albumTitle));
+  const normCand = normalizeForMatch(rawName);
+  const normBaseCand = normalizeForMatch(stripEditionSuffix(rawName));
+
+  let score = 0;
+
+  if (normCand === normQuery) score += 120;
+  else if (normBaseCand === normBaseQuery && normBaseQuery.length > 0) score += 85;
+  else if (normQuery && normCand.includes(normQuery)) score += 35;
+  else if (normBaseQuery && normBaseCand.includes(normBaseQuery)) score += 25;
+  else score -= 40;
+
+  if (artistName && artistName.trim() && artistName !== 'Artist' && artistName !== 'Unknown Artist') {
+    if (normalizeForMatch(rawArtist) === normalizeForMatch(artistName)) {
+      score += 140;
+    } else if (artistsRoughlyMatch(rawArtist, artistName)) {
+      score += 95;
+    } else {
+      score -= 180;
     }
-  } catch (err) {
-    // Non-fatal
   }
-  return null;
+
+  if (isLikelyImpostorAlbum(rawName, albumTitle)) {
+    score -= 220;
+  }
+
+  const isSingleEntry = /\s*-\s*single$/i.test(rawName);
+  if (expectedTrackCount && expectedTrackCount > 0) {
+    if (trackCount === expectedTrackCount) {
+      score += 80;
+    } else {
+      const diff = Math.abs(trackCount - expectedTrackCount);
+      score -= Math.min(70, diff * 4);
+    }
+    if (expectedTrackCount > 3 && isSingleEntry) score -= 90;
+  } else {
+    // When track count is unknown, strongly prefer full albums over 1-track pre-release singles or 3-track samplers
+    if (isSingleEntry) score -= 75;
+    if (/\bsampler\b/i.test(rawName) && !/\bsampler\b/i.test(albumTitle)) score -= 60;
+    if (trackCount >= 8) score += 35;
+    else if (trackCount >= 4) score += 15;
+    else if (trackCount === 1) score -= 50;
+  }
+
+  return score;
 }
 
 /**
- * Fallback to iTunes track lookup if Spotify embed direct access is unavailable
+ * Queries iTunes Search API (has open CORS) to look up accurate album metadata, genre, and collectionId.
+ * Uses multi-candidate scoring to avoid matching tributes, samplers, singles, or wrong artists.
  */
-export async function fetchTracksFromItunes(collectionId: number, defaultGenre: Genre): Promise<SpotifyImportedTrack[]> {
+export async function fetchGenreFromItunes(
+  albumTitle: string,
+  artistName?: string,
+  expectedTrackCount?: number
+): Promise<{ genre: string; collectionId?: number; artwork?: string; artistName?: string; collectionName?: string; trackCount?: number } | null> {
   try {
-    const res = await fetch(`https://itunes.apple.com/lookup?id=${collectionId}&entity=song`);
+    const cleanArtist = artistName && artistName !== 'Artist' && artistName !== 'Unknown Artist' ? artistName.trim() : '';
+    const term = `${albumTitle} ${cleanArtist}`.trim();
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=album&limit=25`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const results: any[] = Array.isArray(json.results) ? json.results : [];
+    if (results.length === 0) return null;
+
+    let bestMatch: any = null;
+    let bestScore = -Infinity;
+
+    for (const candidate of results) {
+      const s = scoreItunesAlbumCandidate(candidate, albumTitle, cleanArtist || undefined, expectedTrackCount);
+      if (s > bestScore) {
+        bestScore = s;
+        bestMatch = candidate;
+      }
+    }
+
+    // If artist was known and every result strongly mismatched the artist, reject wrong-album matches
+    if (!bestMatch || (cleanArtist && bestScore < 0)) {
+      return null;
+    }
+
+    return {
+      genre: bestMatch.primaryGenreName || 'Pop',
+      collectionId: bestMatch.collectionId,
+      artwork: bestMatch.artworkUrl100 ? bestMatch.artworkUrl100.replace('100x100bb', '640x640bb') : undefined,
+      artistName: bestMatch.artistName,
+      collectionName: bestMatch.collectionName,
+      trackCount: bestMatch.trackCount
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches full sorted album tracklist from iTunes Lookup API (limit=200 so long/deluxe albums are never truncated).
+ */
+export async function fetchTracksFromItunes(collectionId: number, defaultGenre: Genre, albumArtist?: string): Promise<SpotifyImportedTrack[]> {
+  try {
+    const res = await fetch(`https://itunes.apple.com/lookup?id=${collectionId}&entity=song&limit=200`);
     if (!res.ok) return [];
     const json = await res.json();
-    const rawTracks = (json.results || []).filter((r: any) => r.wrapperType === 'track');
-    return rawTracks.map((t: any, index: number) => {
+    const rawTracks = (json.results || []).filter(
+      (r: any) => r && r.wrapperType === 'track' && (!r.kind || r.kind === 'song')
+    );
+
+    // Sort reliably by disc number then track number so multi-disc/deluxe albums keep exact order
+    rawTracks.sort((a: any, b: any) => {
+      const discDiff = (Number(a.discNumber) || 1) - (Number(b.discNumber) || 1);
+      if (discDiff !== 0) return discDiff;
+      return (Number(a.trackNumber) || 0) - (Number(b.trackNumber) || 0);
+    });
+
+    const seenKeys = new Set<string>();
+    const uniqueTracks = rawTracks.filter((t: any) => {
+      const key = `${t.discNumber || 1}:${t.trackNumber || t.trackId || t.trackName}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+
+    return uniqueTracks.map((t: any, index: number) => {
       const durationMs = t.trackTimeMillis || 180000;
-      const { cleanTitle, featuredArtists } = extractFeaturedArtists(t.trackName || `Track ${index + 1}`);
+      const { cleanTitle, featuredArtists } = extractFeaturedArtists(
+        t.trackName || `Track ${index + 1}`,
+        undefined,
+        albumArtist || t.artistName
+      );
       const trackGenre = mapToGameGenre(t.primaryGenreName, defaultGenre);
       return {
         id: `trk_${t.trackId || index}_${Date.now()}`,
-        trackNumber: t.trackNumber || index + 1,
+        trackNumber: index + 1,
         title: cleanTitle,
         duration: formatMsToDuration(durationMs),
         durationMs,
@@ -189,24 +423,97 @@ export async function fetchTracksFromItunes(collectionId: number, defaultGenre: 
   }
 }
 
+async function fetchSingleTrackFromItunes(
+  songTitle: string,
+  artistHint?: string,
+  fallbackGenre: Genre = Genre.POP
+): Promise<{
+  title: string;
+  artistName: string;
+  genre: string;
+  durationMs: number;
+  isExplicit: boolean;
+  previewUrl: string | null;
+  artwork?: string;
+} | null> {
+  try {
+    const cleanArtist = artistHint && artistHint !== 'Artist' && artistHint !== 'Unknown Artist' ? artistHint.trim() : '';
+    const query = `${songTitle} ${cleanArtist}`.trim();
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=15`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const results: any[] = Array.isArray(json.results) ? json.results : [];
+    if (results.length === 0) return null;
+
+    const normTarget = normalizeForMatch(songTitle);
+    const normBaseTarget = normalizeForMatch(stripEditionSuffix(songTitle));
+
+    let best: any = null;
+    let bestScore = -Infinity;
+
+    for (const r of results) {
+      if (r.wrapperType !== 'track' || (r.kind && r.kind !== 'song')) continue;
+      const name = String(r.trackName || '');
+      const artist = String(r.artistName || '');
+      const normName = normalizeForMatch(name);
+      const normBaseName = normalizeForMatch(stripEditionSuffix(name));
+
+      let score = 0;
+      if (normName === normTarget) score += 120;
+      else if (normBaseName === normBaseTarget && normBaseTarget.length > 0) score += 90;
+      else if (normTarget && normName.includes(normTarget)) score += 30;
+      else score -= 60;
+
+      if (cleanArtist) {
+        if (normalizeForMatch(artist) === normalizeForMatch(cleanArtist)) score += 140;
+        else if (artistsRoughlyMatch(artist, cleanArtist)) score += 95;
+        else score -= 180;
+      }
+
+      if (isLikelyImpostorAlbum(name, songTitle)) score -= 220;
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = r;
+      }
+    }
+
+    if (!best || (cleanArtist && bestScore < 0)) return null;
+
+    return {
+      title: best.trackName || songTitle,
+      artistName: best.artistName || cleanArtist || 'Artist',
+      genre: best.primaryGenreName || fallbackGenre,
+      durationMs: best.trackTimeMillis || 180000,
+      isExplicit: best.trackExplicitness === 'explicit',
+      previewUrl: best.previewUrl || null,
+      artwork: best.artworkUrl100 ? best.artworkUrl100.replace('100x100bb', '640x640bb') : undefined
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Primary function to fetch and construct Spotify album data
+ * Primary function to fetch and construct Spotify album or single track data
  */
 export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Genre.POP): Promise<SpotifyImportedAlbum> {
-  const albumId = extractSpotifyAlbumId(input);
+  const parsed = parseSpotifyInput(input);
+  const albumId = parsed.id;
 
-  if (!albumId) {
+  if (!albumId && !parsed.isShortLink) {
     // If not a standard URL, maybe it's a search term or album name
     const itunesInfo = await fetchGenreFromItunes(input.trim());
     if (itunesInfo && itunesInfo.collectionId) {
       const gameGenre = mapToGameGenre(itunesInfo.genre, fallbackGenre);
-      const tracks = await fetchTracksFromItunes(itunesInfo.collectionId, gameGenre);
+      const tracks = await fetchTracksFromItunes(itunesInfo.collectionId, gameGenre, itunesInfo.artistName);
       if (tracks.length > 0) {
         const totalMs = tracks.reduce((acc, t) => acc + t.durationMs, 0);
         return {
           id: `custom_${Date.now()}`,
-          title: input.trim(),
-          artistName: 'Imported Artist',
+          title: itunesInfo.collectionName || input.trim(),
+          artistName: itunesInfo.artistName || 'Imported Artist',
+          originalArtistName: itunesInfo.artistName || 'Imported Artist',
           coverArt: itunesInfo.artwork || null,
           genre: gameGenre,
           detectedGenre: itunesInfo.genre,
@@ -216,29 +523,84 @@ export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Ge
         };
       }
     }
-    throw new Error('Please enter a valid Spotify album link (e.g., https://open.spotify.com/album/...)');
+    throw new Error('Please enter a valid Spotify album or track link (e.g., https://open.spotify.com/album/...)');
   }
 
   // Check preset matches
-  const preset = PRESET_SPOTIFY_ALBUMS.find(p => p.spotifyUrl.includes(albumId));
+  const preset = albumId ? PRESET_SPOTIFY_ALBUMS.find((p) => p.spotifyUrl.includes(albumId)) : undefined;
 
-  // 1. Try local dev proxy endpoint
+  // 1. Try local proxy endpoint (supports both /album/ and /track/ links plus spotify.link short links)
   try {
-    const proxyRes = await fetch(`/api/spotify-album?id=${albumId}`);
-    if (proxyRes.ok) {
+    const params = new URLSearchParams();
+    if (albumId) params.set('id', albumId);
+    if (parsed.type !== 'unknown') params.set('type', parsed.type);
+    params.set('url', input.trim());
+
+    const proxyRes = await fetch(`/api/spotify-album?${params.toString()}`);
+    const contentType = proxyRes.headers.get('content-type') || '';
+    if (proxyRes.ok && contentType.includes('json')) {
       const data = await proxyRes.json();
       if (data.success && data.entity) {
         const entity = data.entity;
-        const albumTitle = entity.title || 'Untitled Album';
+        const resolvedId = entity.id || albumId || `sp_${Date.now()}`;
+        const isTrack = entity.type === 'track' || parsed.type === 'track';
+        const albumTitle = entity.title || (isTrack ? 'Untitled Track' : 'Untitled Album');
         const artistName = entity.artist || (preset ? preset.artist : 'Unknown Artist');
         const coverArt = entity.coverArt || (preset ? preset.coverArt : null);
+        const rawList: any[] = Array.isArray(entity.trackList) ? entity.trackList : [];
+        const expectedTrackCount: number | undefined =
+          typeof entity.expectedTrackCount === 'number' && entity.expectedTrackCount > 0
+            ? entity.expectedTrackCount
+            : undefined;
 
-        // Fetch genre detection from iTunes in parallel
-        const itunesInfo = await fetchGenreFromItunes(albumTitle, artistName);
+        if (isTrack) {
+          const rawTrack = rawList[0] || entity;
+          const explicitFeatures: string[] = Array.isArray(entity.featuredArtists) ? entity.featuredArtists : [];
+          const { cleanTitle, featuredArtists } = extractFeaturedArtists(
+            rawTrack.title || albumTitle,
+            rawTrack.subtitle,
+            artistName,
+            explicitFeatures
+          );
+
+          const itunesSong = await fetchSingleTrackFromItunes(cleanTitle, artistName, fallbackGenre);
+          const detectedGenreStr = itunesSong?.genre || (preset ? preset.genre : fallbackGenre);
+          const trackGenre = mapToGameGenre(detectedGenreStr, fallbackGenre);
+          const durationMs = rawTrack.duration || entity.duration || itunesSong?.durationMs || 180000;
+          const previewUrl = rawTrack.audioPreview?.url || entity.audioPreview?.url || itunesSong?.previewUrl || null;
+
+          const singleTrack: SpotifyImportedTrack = {
+            id: `sp_trk_${resolvedId}_${Date.now()}`,
+            trackNumber: 1,
+            title: cleanTitle,
+            duration: formatMsToDuration(durationMs),
+            durationMs,
+            genre: trackGenre,
+            featuredArtists,
+            isExplicit: Boolean(rawTrack.isExplicit ?? entity.isExplicit ?? itunesSong?.isExplicit),
+            previewUrl,
+            selected: true
+          };
+
+          return {
+            id: resolvedId,
+            title: cleanTitle,
+            artistName,
+            originalArtistName: artistName,
+            coverArt: coverArt || itunesSong?.artwork || null,
+            genre: trackGenre,
+            detectedGenre: detectedGenreStr,
+            tracks: [singleTrack],
+            totalDurationFormatted: formatMsToDuration(durationMs),
+            source: 'spotify'
+          };
+        }
+
+        // Fetch genre + verified matching album from iTunes
+        const itunesInfo = await fetchGenreFromItunes(albumTitle, artistName, expectedTrackCount || rawList.length || undefined);
         const detectedGenreStr = itunesInfo?.genre || (preset ? preset.genre : 'Pop');
         const albumGenre = mapToGameGenre(detectedGenreStr, fallbackGenre);
 
-        const rawList = entity.trackList || [];
         const tracks: SpotifyImportedTrack[] = rawList.map((t: any, index: number) => {
           const durationMs = t.duration || 180000;
           const rawTitle = t.title || `Track ${index + 1}`;
@@ -251,29 +613,48 @@ export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Ge
             durationMs,
             genre: albumGenre,
             featuredArtists,
-            isExplicit: !!t.isExplicit,
+            isExplicit: Boolean(t.isExplicit),
             previewUrl: t.audioPreview?.url || null,
             selected: true
           };
         });
 
-        // Enrich missing track previews via iTunes lookup if collectionId is present
+        // Use strictly-matched iTunes album to fill missing audio previews,
+        // and if Spotify embed capped a huge album (e.g. >100 tracks) or returned 0 tracks, append missing tracks from iTunes
         if (itunesInfo?.collectionId) {
           try {
-            const itunesTracks = await fetchTracksFromItunes(itunesInfo.collectionId, albumGenre);
+            const itunesTracks = await fetchTracksFromItunes(itunesInfo.collectionId, albumGenre, artistName);
             if (itunesTracks.length > 0) {
-              tracks.forEach(track => {
-                if (!track.previewUrl) {
-                  const normT = track.title.toLowerCase().replace(/[^a-z0-9]/g, '');
-                  const match = itunesTracks.find(it => {
-                    const normI = it.title.toLowerCase().replace(/[^a-z0-9]/g, '');
-                    return normI === normT || normI.includes(normT) || normT.includes(normI);
-                  });
-                  if (match?.previewUrl) {
-                    track.previewUrl = match.previewUrl;
+              if (tracks.length === 0) {
+                tracks.push(...itunesTracks);
+              } else {
+                const existingNorms = new Set(tracks.map((tr) => normalizeForMatch(tr.title)));
+                tracks.forEach((track) => {
+                  if (!track.previewUrl) {
+                    const normT = normalizeForMatch(track.title);
+                    const match = itunesTracks.find((it) => {
+                      const normI = normalizeForMatch(it.title);
+                      return normI === normT;
+                    });
+                    if (match?.previewUrl) {
+                      track.previewUrl = match.previewUrl;
+                    }
+                  }
+                });
+
+                if (expectedTrackCount && tracks.length < expectedTrackCount && itunesTracks.length >= expectedTrackCount) {
+                  for (const it of itunesTracks) {
+                    const normI = normalizeForMatch(it.title);
+                    if (normI && !existingNorms.has(normI)) {
+                      existingNorms.add(normI);
+                      tracks.push({
+                        ...it,
+                        trackNumber: tracks.length + 1
+                      });
+                    }
                   }
                 }
-              });
+              }
             }
           } catch {}
         }
@@ -281,11 +662,11 @@ export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Ge
         const totalMs = tracks.reduce((acc, t) => acc + t.durationMs, 0);
 
         return {
-          id: entity.id || albumId,
+          id: resolvedId,
           title: albumTitle,
           artistName,
           originalArtistName: artistName,
-          coverArt,
+          coverArt: coverArt || itunesInfo?.artwork || null,
           genre: albumGenre,
           detectedGenre: detectedGenreStr,
           tracks,
@@ -295,105 +676,93 @@ export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Ge
       }
     }
   } catch (err) {
-    // If local proxy failed, continue to fallbacks
+    // If local proxy failed (e.g. static hosting), continue to public fallbacks
     console.warn('Local spotify proxy failed, falling back to public APIs:', err);
   }
 
-  // 2. Fallback: Spotify oEmbed (open CORS) + iTunes tracklist lookup
-  try {
-    const isSingleTrack = input.toLowerCase().includes('/track/') || input.toLowerCase().includes('track:');
-    const oembedEndpoint = isSingleTrack 
-      ? `https://open.spotify.com/oembed?url=https://open.spotify.com/track/${albumId}`
-      : `https://open.spotify.com/oembed?url=https://open.spotify.com/album/${albumId}`;
-    const oembedRes = await fetch(oembedEndpoint);
-    if (oembedRes.ok) {
-      const oembedData = await oembedRes.json();
-      const albumTitle = oembedData.title || (preset ? preset.title : (isSingleTrack ? 'Single' : 'Album'));
-      const coverArt = oembedData.thumbnail_url || (preset ? preset.coverArt : null);
+  // 2. Fallback: Spotify oEmbed (open CORS) + strictly-scored iTunes lookup
+  if (albumId) {
+    try {
+      const isSingleTrack = parsed.type === 'track';
+      const oembedEndpoint = isSingleTrack
+        ? `https://open.spotify.com/oembed?url=https://open.spotify.com/track/${albumId}`
+        : `https://open.spotify.com/oembed?url=https://open.spotify.com/album/${albumId}`;
+      const oembedRes = await fetch(oembedEndpoint);
+      if (oembedRes.ok) {
+        const oembedData = await oembedRes.json();
+        const oembedTitle = oembedData.title || (preset ? preset.title : (isSingleTrack ? 'Single' : 'Album'));
+        const coverArt = oembedData.thumbnail_url || (preset ? preset.coverArt : null);
+        const artistHint = oembedData.author_name || (preset ? preset.artist : undefined);
 
-      const itunesInfo = await fetchGenreFromItunes(albumTitle);
-      const detectedGenre = itunesInfo?.genre || (preset ? preset.genre : 'Pop');
-      const albumGenre = mapToGameGenre(detectedGenre, fallbackGenre);
-      const detectedArtist = oembedData.author_name || itunesInfo?.artistName || (preset ? preset.artist : 'Artist');
+        if (isSingleTrack) {
+          const { cleanTitle, featuredArtists } = extractFeaturedArtists(oembedTitle, undefined, artistHint);
+          const itunesSong = await fetchSingleTrackFromItunes(cleanTitle, artistHint, fallbackGenre);
+          const detectedGenre = itunesSong?.genre || (preset ? preset.genre : fallbackGenre);
+          const trackGenre = mapToGameGenre(detectedGenre, fallbackGenre);
+          const durationMs = itunesSong?.durationMs || 180000;
+          const singleArtist = artistHint || itunesSong?.artistName || 'Artist';
 
-      if (isSingleTrack) {
-        const { cleanTitle, featuredArtists } = extractFeaturedArtists(albumTitle);
-        let singlePreviewUrl: string | null = null;
-        let singleArtist: string = detectedArtist;
-        try {
-          const searchArtist = (oembedData.author_name || itunesInfo?.artistName || '').trim();
-          const query = `${cleanTitle} ${searchArtist}`.trim();
-          const songRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=5`);
-          if (songRes.ok) {
-            const songData = await songRes.json();
-            if (Array.isArray(songData.results) && songData.results.length > 0) {
-              // Find track matching clean title and author
-              const match = songData.results.find((r: any) => {
-                const normR = String(r.trackName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                const normC = cleanTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
-                return normR === normC || normR.includes(normC);
-              }) || songData.results[0];
-              if (match.previewUrl) singlePreviewUrl = match.previewUrl;
-              if (match.artistName && (!searchArtist || searchArtist === 'Artist')) singleArtist = match.artistName;
-            }
-          }
-        } catch {}
+          const singleTrack: SpotifyImportedTrack = {
+            id: `sp_trk_${albumId}_${Date.now()}`,
+            trackNumber: 1,
+            title: cleanTitle,
+            duration: formatMsToDuration(durationMs),
+            durationMs,
+            genre: trackGenre,
+            featuredArtists,
+            isExplicit: Boolean(itunesSong?.isExplicit),
+            previewUrl: itunesSong?.previewUrl || null,
+            selected: true
+          };
 
-        const singleTrack: SpotifyImportedTrack = {
-          id: `sp_trk_${albumId}_${Date.now()}`,
-          trackNumber: 1,
-          title: cleanTitle,
-          duration: '3:20',
-          durationMs: 200000,
-          genre: albumGenre,
-          featuredArtists,
-          isExplicit: false,
-          previewUrl: singlePreviewUrl,
-          selected: true
-        };
-        return {
-          id: albumId,
-          title: cleanTitle,
-          artistName: singleArtist,
-          originalArtistName: singleArtist,
-          coverArt: coverArt || itunesInfo?.artwork || null,
-          genre: albumGenre,
-          detectedGenre,
-          tracks: [singleTrack],
-          totalDurationFormatted: '3:20',
-          source: 'spotify'
-        };
-      }
-
-      if (itunesInfo && itunesInfo.collectionId) {
-        const tracks = await fetchTracksFromItunes(itunesInfo.collectionId, albumGenre);
-        if (tracks.length > 0) {
-          const totalMs = tracks.reduce((acc, t) => acc + t.durationMs, 0);
           return {
             id: albumId,
-            title: albumTitle,
-            artistName: detectedArtist,
-            originalArtistName: detectedArtist,
-            coverArt: coverArt || itunesInfo.artwork || null,
-            genre: albumGenre,
+            title: cleanTitle,
+            artistName: singleArtist,
+            originalArtistName: singleArtist,
+            coverArt: coverArt || itunesSong?.artwork || null,
+            genre: trackGenre,
             detectedGenre,
-            tracks,
-            totalDurationFormatted: formatMsToDuration(totalMs),
-            source: 'itunes'
+            tracks: [singleTrack],
+            totalDurationFormatted: formatMsToDuration(durationMs),
+            source: 'spotify'
           };
         }
+
+        const itunesInfo = await fetchGenreFromItunes(oembedTitle, artistHint);
+        const detectedGenre = itunesInfo?.genre || (preset ? preset.genre : 'Pop');
+        const albumGenre = mapToGameGenre(detectedGenre, fallbackGenre);
+        const detectedArtist = artistHint || itunesInfo?.artistName || 'Artist';
+
+        if (itunesInfo && itunesInfo.collectionId) {
+          const tracks = await fetchTracksFromItunes(itunesInfo.collectionId, albumGenre, detectedArtist);
+          if (tracks.length > 0) {
+            const totalMs = tracks.reduce((acc, t) => acc + t.durationMs, 0);
+            return {
+              id: albumId,
+              title: oembedTitle,
+              artistName: detectedArtist,
+              originalArtistName: detectedArtist,
+              coverArt: coverArt || itunesInfo.artwork || null,
+              genre: albumGenre,
+              detectedGenre,
+              tracks,
+              totalDurationFormatted: formatMsToDuration(totalMs),
+              source: 'itunes'
+            };
+          }
+        }
       }
+    } catch (err) {
+      console.warn('oEmbed + iTunes fallback failed:', err);
     }
-  } catch (err) {
-    console.warn('oEmbed + iTunes fallback failed:', err);
   }
 
-  // 3. Fallback: If it's a known preset or matches preset title
-  if (preset) {
-    // We can fetch via iTunes using the preset's title and artist
+  // 3. Fallback: If it's a known preset
+  if (preset && albumId) {
     const itunesInfo = await fetchGenreFromItunes(preset.title, preset.artist);
     if (itunesInfo && itunesInfo.collectionId) {
-      const tracks = await fetchTracksFromItunes(itunesInfo.collectionId, preset.genre);
+      const tracks = await fetchTracksFromItunes(itunesInfo.collectionId, preset.genre, preset.artist);
       if (tracks.length > 0) {
         const totalMs = tracks.reduce((acc, t) => acc + t.durationMs, 0);
         return {
@@ -412,5 +781,5 @@ export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Ge
     }
   }
 
-  throw new Error('Unable to retrieve album details from Spotify link. Please ensure the link is a valid public Spotify album.');
+  throw new Error('Unable to retrieve details from this Spotify link. Please ensure the link is a valid public Spotify album or track.');
 }
