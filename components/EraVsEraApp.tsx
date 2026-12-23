@@ -3,8 +3,10 @@ import { ArrowLeft, ArrowLeftRight, ChevronDown, Disc3, RefreshCw, Trophy, X } f
 import { ArtistProfile, ChallengePlayerSnapshot } from '../types';
 import {
   DetailedAlbumEra,
+  DetailedSingle,
   EraAwardEntry,
   computeArtistReleasedEras,
+  computeArtistReleasedSongsDetailed,
   computeChallengePlayerSnapshot,
 } from '../src/utils/challengeStats';
 import {
@@ -176,6 +178,89 @@ function remoteAlbumToEntry(
   };
 }
 
+function detailedSingleToEntry(
+  song: DetailedSingle,
+  ownerUid: string,
+  ownerName: string,
+  ownerAvatarUrl: string | null
+): EraEntry {
+  const { year, label } = parseReleaseDate(song.releaseDayKey);
+  return {
+    key: `${ownerUid}::single::${song.id}`,
+    ownerUid,
+    ownerName,
+    ownerAvatarUrl,
+    title: song.title,
+    releaseType: song.albumTitle ? `Single · ${song.albumTitle}` : 'Single',
+    releaseYear: year,
+    releaseDateLabel: label,
+    coverUrl: song.coverUrl || ownerAvatarUrl || null,
+    streams: song.streams || 0,
+    dailyStreams: song.dailyStreams || 0,
+    firstDayStreams: song.firstDayStreams || 0,
+    sales: typeof song.sales === 'number' ? song.sales : 0,
+    trackCount: null,
+    hot100Peak: song.hot100Peak && song.hot100Peak > 0 ? song.hot100Peak : 0,
+    hot100Entries: null,
+    hot100Weeks: typeof song.hot100Weeks === 'number' ? song.hot100Weeks : 0,
+    bb200Peak: null,
+    bb200Weeks: null,
+    grammyWins: typeof song.grammyWins === 'number' ? song.grammyWins : 0,
+    grammyNoms: typeof song.grammyNoms === 'number' ? song.grammyNoms : 0,
+    awardWins: typeof song.awardWins === 'number' ? song.awardWins : 0,
+    awardNoms: typeof song.awardNoms === 'number' ? song.awardNoms : 0,
+    awardBreakdown: song.awardBreakdown || [],
+    allAwards: song.allAwards || [],
+    isLocal: true,
+  };
+}
+
+function remoteSongToEntry(
+  player: ChallengePlayerSnapshot,
+  song: NonNullable<ChallengePlayerSnapshot['topSongs']>[number]
+): EraEntry {
+  const { year, label } = parseReleaseDate(song.releaseDayKey);
+  const cleanKey = (song.title || '').trim().toLowerCase();
+  const hasAllAwards = typeof song.awardWins === 'number' || typeof song.awardNoms === 'number';
+  return {
+    key: `${player.uid}::single::${cleanKey}`,
+    ownerUid: player.uid,
+    ownerName: player.artistName || 'Artist',
+    ownerAvatarUrl: player.avatarUrl || null,
+    title: song.title || 'Untitled Single',
+    releaseType: song.albumTitle ? `Single · ${song.albumTitle}` : 'Single',
+    releaseYear: year,
+    releaseDateLabel: label,
+    coverUrl: song.coverUrl || player.avatarUrl || null,
+    streams: Math.max(0, Number(song.streams) || 0),
+    dailyStreams: Math.max(0, Number(song.dailyStreams) || 0),
+    firstDayStreams: Math.max(0, Number(song.firstDayStreams) || 0),
+    sales: typeof song.sales === 'number' ? Math.max(0, song.sales) : null,
+    trackCount: null,
+    hot100Peak: typeof song.hot100Peak === 'number' ? song.hot100Peak : null,
+    hot100Entries: null,
+    hot100Weeks: typeof song.hot100Weeks === 'number' ? song.hot100Weeks : null,
+    bb200Peak: null,
+    bb200Weeks: null,
+    grammyWins: typeof song.grammyWins === 'number' ? song.grammyWins : null,
+    grammyNoms: typeof song.grammyNoms === 'number' ? song.grammyNoms : null,
+    awardWins: hasAllAwards
+      ? Math.max(0, Number(song.awardWins) || 0)
+      : typeof song.grammyWins === 'number'
+      ? Math.max(0, song.grammyWins)
+      : null,
+    awardNoms: hasAllAwards
+      ? Math.max(0, Number(song.awardNoms) || 0)
+      : typeof song.grammyNoms === 'number'
+      ? Math.max(0, song.grammyNoms)
+      : null,
+    awardBreakdown: Array.isArray(song.awardBreakdown) ? song.awardBreakdown : [],
+    isLocal: false,
+  };
+}
+
+type CompareMode = 'albums' | 'singles';
+
 interface MetricRowDef {
   id: string;
   label: string;
@@ -288,10 +373,19 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [leftKey, setLeftKey] = useState<string>('');
-  const [rightKey, setRightKey] = useState<string>('');
+  const [mode, setMode] = useState<CompareMode>('albums');
+  const [leftAlbumKey, setLeftAlbumKey] = useState<string>('');
+  const [rightAlbumKey, setRightAlbumKey] = useState<string>('');
+  const [leftSingleKey, setLeftSingleKey] = useState<string>('');
+  const [rightSingleKey, setRightSingleKey] = useState<string>('');
   const [pickerSide, setPickerSide] = useState<'left' | 'right' | null>(null);
   const [pickerPlayerUid, setPickerPlayerUid] = useState<string>('');
+
+  const isSinglesMode = mode === 'singles';
+  const leftKey = isSinglesMode ? leftSingleKey : leftAlbumKey;
+  const rightKey = isSinglesMode ? rightSingleKey : rightAlbumKey;
+  const setLeftKey = isSinglesMode ? setLeftSingleKey : setLeftAlbumKey;
+  const setRightKey = isSinglesMode ? setRightSingleKey : setRightAlbumKey;
 
   useEffect(() => {
     if (!isChallengeMode) return;
@@ -347,7 +441,7 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
     syncChallengePlayerStats(authUserUid, artist).catch(() => {});
   }, [isChallengeMode, authUserUid, artist.currentYear, artist.currentMonth, artist.currentDay]);
 
-  // Live released eras for the local player (always fresh, full resolution covers, full history)
+  // Live released albums & singles for the local player (always fresh, full resolution covers, full history)
   const localUid = isChallengeMode ? authUserUid || 'self' : 'self';
   const localEras = useMemo(() => {
     const detailed = computeArtistReleasedEras(artist, { allowRawDataUri: true });
@@ -356,7 +450,19 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
     );
   }, [artist, localUid]);
 
-  // Group all available released eras by player (Challenge Mode) or just local player (Solo Mode)
+  const localSingles = useMemo(() => {
+    const detailed = computeArtistReleasedSongsDetailed(artist, {
+      allowRawDataUri: true,
+      singlesOnly: true,
+    });
+    return detailed.map((s) =>
+      detailedSingleToEntry(s, localUid, artist.name || 'Artist', artist.profilePic || null)
+    );
+  }, [artist, localUid]);
+
+  const activeLocalItems = isSinglesMode ? localSingles : localEras;
+
+  // Group all available released albums or singles by player (Challenge Mode) or local player (Solo Mode)
   const playerGroups = useMemo(() => {
     if (!isChallengeMode) {
       return [
@@ -364,7 +470,7 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
           uid: 'self',
           name: artist.name || 'Your Artist',
           avatarUrl: artist.profilePic || null,
-          eras: localEras,
+          eras: activeLocalItems,
         },
       ];
     }
@@ -391,40 +497,51 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
           uid: p.uid,
           name: localSnap?.artistName || artist.name || p.artistName || 'You',
           avatarUrl: artist.profilePic || p.avatarUrl || null,
-          eras: localEras,
+          eras: activeLocalItems,
         });
       } else {
-        const remoteEras = (Array.isArray(p.topAlbums) ? p.topAlbums : [])
-          .filter((a) => a && a.title)
-          .map((a) => remoteAlbumToEntry(p, a))
-          .sort((a, b) => b.streams - a.streams);
-        if (remoteEras.length > 0) {
+        let remoteItems: EraEntry[];
+        if (isSinglesMode) {
+          const songsList = Array.isArray(p.topSongs) ? p.topSongs : [];
+          const hasSingleFlags = songsList.some((s) => typeof s?.isSingle === 'boolean');
+          const filtered = hasSingleFlags ? songsList.filter((s) => s?.isSingle) : songsList;
+          remoteItems = filtered
+            .filter((s) => s && s.title)
+            .map((s) => remoteSongToEntry(p, s))
+            .sort((a, b) => b.streams - a.streams);
+        } else {
+          remoteItems = (Array.isArray(p.topAlbums) ? p.topAlbums : [])
+            .filter((a) => a && a.title)
+            .map((a) => remoteAlbumToEntry(p, a))
+            .sort((a, b) => b.streams - a.streams);
+        }
+        if (remoteItems.length > 0) {
           groups.push({
             uid: p.uid,
             name: p.artistName || 'Artist',
             avatarUrl: p.avatarUrl || null,
-            eras: remoteEras,
+            eras: remoteItems,
           });
         }
       }
     }
 
-    if (!sawLocal && authUserUid && localEras.length > 0) {
+    if (!sawLocal && authUserUid && activeLocalItems.length > 0) {
       groups.unshift({
         uid: authUserUid,
         name: artist.name || 'You',
         avatarUrl: artist.profilePic || null,
-        eras: localEras,
+        eras: activeLocalItems,
       });
     }
 
-    // Put local player first, then sort rivals by biggest album streams
+    // Put local player first, then sort rivals by biggest album/single streams
     return groups.sort((a, b) => {
       if (a.uid === authUserUid) return -1;
       if (b.uid === authUserUid) return 1;
       return (b.eras[0]?.streams || 0) - (a.eras[0]?.streams || 0);
     });
-  }, [isChallengeMode, artist, localEras, players, authUserUid, serverCode]);
+  }, [isChallengeMode, isSinglesMode, artist, activeLocalItems, players, authUserUid, serverCode]);
 
   const allEras = useMemo(() => {
     const map = new Map<string, EraEntry>();
@@ -540,7 +657,7 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
       return `${e.bb200Weeks} ${e.bb200Weeks === 1 ? 'week' : 'weeks'}`;
     };
 
-    return [
+    const rows: MetricRowDef[] = [
       compareHigherWins(
         leftEra.firstDayStreams,
         rightEra.firstDayStreams,
@@ -581,8 +698,12 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
         leftEra.hot100Peak,
         rightEra.hot100Peak,
         100,
-        leftEra.hot100Entries !== null ? `${leftEra.hot100Entries} entries` : undefined,
-        rightEra.hot100Entries !== null ? `${rightEra.hot100Entries} entries` : undefined,
+        !isSinglesMode && leftEra.hot100Entries !== null
+          ? `${leftEra.hot100Entries} entries`
+          : undefined,
+        !isSinglesMode && rightEra.hot100Entries !== null
+          ? `${rightEra.hot100Entries} entries`
+          : undefined,
         'hot100_peak',
         'Hot 100 Peak'
       ),
@@ -595,15 +716,23 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
         'hot100_weeks',
         'Weeks Charting'
       ),
-      compareLowerRankWins(
-        leftEra.bb200Peak,
-        rightEra.bb200Peak,
-        200,
-        formatBbWeeks(leftEra),
-        formatBbWeeks(rightEra),
-        'bb200_peak',
-        'Billboard 200'
-      ),
+    ];
+
+    if (!isSinglesMode) {
+      rows.push(
+        compareLowerRankWins(
+          leftEra.bb200Peak,
+          rightEra.bb200Peak,
+          200,
+          formatBbWeeks(leftEra),
+          formatBbWeeks(rightEra),
+          'bb200_peak',
+          'Billboard 200'
+        )
+      );
+    }
+
+    rows.push(
       compareHigherWins(
         leftEra.grammyWins,
         rightEra.grammyWins,
@@ -634,9 +763,11 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
         undefined,
         'all_noms',
         'Award Nominations'
-      ),
-    ];
-  }, [leftEra, rightEra]);
+      )
+    );
+
+    return rows;
+  }, [leftEra, rightEra, isSinglesMode]);
 
   const scoreSummary = useMemo(() => {
     let leftWins = 0;
@@ -691,12 +822,20 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
               </button>
               <div className="min-w-0">
                 <h1 className="text-[17px] font-bold tracking-[-0.02em] text-white leading-tight truncate">
-                  Era vs. Era
+                  {isSinglesMode ? 'Single vs. Single' : 'Era vs. Era'}
                 </h1>
                 <p className="text-[11px] text-zinc-400 truncate mt-0.5">
                   {isChallengeMode
                     ? `${serverName} · Server #${serverCode}`
-                    : `${artist.name || 'Artist'} · ${localEras.length} released ${localEras.length === 1 ? 'era' : 'eras'}`}
+                    : `${artist.name || 'Artist'} · ${activeLocalItems.length} released ${
+                        isSinglesMode
+                          ? activeLocalItems.length === 1
+                            ? 'single'
+                            : 'singles'
+                          : activeLocalItems.length === 1
+                          ? 'era'
+                          : 'eras'
+                      }`}
                 </p>
               </div>
             </div>
@@ -707,12 +846,46 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                 onClick={handleRefresh}
                 disabled={isRefreshing || !authUserUid}
                 className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-40 transition-colors shrink-0 cursor-pointer"
-                aria-label="Refresh server eras"
-                title="Refresh server eras"
+                aria-label="Refresh server catalog"
+                title="Refresh server catalog"
               >
                 <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-amber-400' : ''}`} />
               </button>
             )}
+          </div>
+
+          {/* Albums / Singles Segmented Switcher */}
+          <div className="px-4 pb-3">
+            <div className="grid grid-cols-2 p-1 rounded-lg bg-[#141418] border border-white/[0.06]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('albums');
+                  setPickerSide(null);
+                }}
+                className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  !isSinglesMode
+                    ? 'bg-white text-zinc-950 shadow-sm'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Albums
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('singles');
+                  setPickerSide(null);
+                }}
+                className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  isSinglesMode
+                    ? 'bg-white text-zinc-950 shadow-sm'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Singles
+              </button>
+            </div>
           </div>
         </header>
 
@@ -722,9 +895,12 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
             <div className="px-6 py-24 text-center space-y-4">
               <Disc3 className="w-10 h-10 text-zinc-600 mx-auto" />
               <div className="space-y-1.5">
-                <h2 className="text-base font-bold text-white">Sign in to compare server eras</h2>
+                <h2 className="text-base font-bold text-white">
+                  Sign in to compare server {isSinglesMode ? 'singles' : 'eras'}
+                </h2>
                 <p className="text-xs text-zinc-400 max-w-[280px] mx-auto leading-relaxed">
-                  Sign in with the Google account linked to Challenge server #{serverCode} to compare albums against other players.
+                  Sign in with the Google account linked to Challenge server #{serverCode} to compare{' '}
+                  {isSinglesMode ? 'singles' : 'albums'} against other players.
                 </p>
               </div>
               <button
@@ -738,14 +914,22 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
           ) : isLoading ? (
             <div className="py-24 flex flex-col items-center gap-3">
               <div className="w-6 h-6 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs text-zinc-500">Syncing released eras…</p>
+              <p className="text-xs text-zinc-500">
+                Syncing released {isSinglesMode ? 'singles' : 'eras'}…
+              </p>
             </div>
           ) : allEras.size === 0 ? (
             <div className="px-6 py-24 text-center space-y-3">
               <Disc3 className="w-10 h-10 text-zinc-600 mx-auto" />
-              <h2 className="text-base font-bold text-white">No released albums yet</h2>
+              <h2 className="text-base font-bold text-white">
+                No released {isSinglesMode ? 'singles' : 'albums'} yet
+              </h2>
               <p className="text-xs text-zinc-400 max-w-[300px] mx-auto leading-relaxed">
-                {isChallengeMode
+                {isSinglesMode
+                  ? isChallengeMode
+                    ? 'Single vs. Single only compares officially released singles. Drop a single to start comparing.'
+                    : 'Release a single first to compare your singles side-by-side.'
+                  : isChallengeMode
                   ? 'Era vs. Era only compares officially released albums, EPs, and mixtapes. Drop a project to start comparing.'
                   : 'Release an album, EP, or mixtape first to compare your eras side-by-side.'}
               </p>
@@ -778,9 +962,15 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
               </div>
 
               <div className="border-t border-white/[0.08] pt-6 text-center space-y-1.5">
-                <p className="text-sm font-semibold text-white">One more era needed</p>
+                <p className="text-sm font-semibold text-white">
+                  One more {isSinglesMode ? 'single' : 'era'} needed
+                </p>
                 <p className="text-xs text-zinc-400 max-w-[300px] mx-auto leading-relaxed">
-                  {isChallengeMode
+                  {isSinglesMode
+                    ? isChallengeMode
+                      ? 'Release a second single or wait for another player in your server to drop a single so you can compare them head-to-head.'
+                      : 'Release another single to compare it directly against this track.'
+                    : isChallengeMode
                     ? 'Release a second album or wait for another player in your server to drop a project so you can compare eras head-to-head.'
                     : 'Release another album, EP, or mixtape to compare it directly against this era.'}
                 </p>
@@ -796,7 +986,8 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
 
               {isWaitingForRival && (
                 <div className="mx-4 mt-4 pb-3 border-b border-white/[0.08] text-xs text-zinc-400">
-                  No rival player has released an album yet — showing two of your own eras until another player drops a project.
+                  No rival player has released {isSinglesMode ? 'a single' : 'an album'} yet — showing two of your own{' '}
+                  {isSinglesMode ? 'singles' : 'eras'} until another player drops one.
                 </div>
               )}
 
@@ -855,7 +1046,7 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                         onClick={() => openPicker('left')}
                         className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-300 hover:text-white border-b border-white/20 hover:border-white/60 pb-0.5 transition cursor-pointer"
                       >
-                        Change era
+                        {isSinglesMode ? 'Change single' : 'Change era'}
                         <ChevronDown className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -927,7 +1118,7 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                         onClick={() => openPicker('right')}
                         className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-300 hover:text-white border-b border-white/20 hover:border-white/60 pb-0.5 transition cursor-pointer"
                       >
-                        Change era
+                        {isSinglesMode ? 'Change single' : 'Change era'}
                         <ChevronDown className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -1072,7 +1263,7 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
               {/* Era History & Highlights */}
               <section className="mt-4 px-4 pt-6 border-t border-white/[0.08]">
                 <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-zinc-400 mb-4">
-                  Era History &amp; Highlights
+                  {isSinglesMode ? 'Single History & Awards' : 'Era History & Highlights'}
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -1089,7 +1280,7 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                       </div>
 
                       <dl className="space-y-2.5 text-xs">
-                        {era.topTrackTitle && (
+                        {!isSinglesMode && era.topTrackTitle && (
                           <div className="flex items-start justify-between gap-3">
                             <dt className="text-zinc-500 shrink-0">Biggest Track</dt>
                             <dd className="text-right text-zinc-200 font-medium min-w-0">
@@ -1104,28 +1295,43 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between gap-3">
-                          <dt className="text-zinc-500">Billboard 200</dt>
-                          <dd className="text-zinc-200 font-medium tabular-nums">
-                            {era.bb200Peak && era.bb200Peak > 0
-                              ? `Peak #${era.bb200Peak}${era.bb200Weeks ? ` · ${era.bb200Weeks} wks` : ''}`
-                              : era.bb200Peak === 0
-                              ? 'Did not chart'
-                              : '—'}
-                          </dd>
-                        </div>
+                        {!isSinglesMode ? (
+                          <div className="flex items-center justify-between gap-3">
+                            <dt className="text-zinc-500">Billboard 200</dt>
+                            <dd className="text-zinc-200 font-medium tabular-nums">
+                              {era.bb200Peak && era.bb200Peak > 0
+                                ? `Peak #${era.bb200Peak}${era.bb200Weeks ? ` · ${era.bb200Weeks} wks` : ''}`
+                                : era.bb200Peak === 0
+                                ? 'Did not chart'
+                                : '—'}
+                            </dd>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-3">
+                            <dt className="text-zinc-500">Hot 100 Run</dt>
+                            <dd className="text-zinc-200 font-medium tabular-nums">
+                              {era.hot100Peak && era.hot100Peak > 0
+                                ? `Peak #${era.hot100Peak}${era.hot100Weeks ? ` · ${era.hot100Weeks} wks` : ''}`
+                                : era.hot100Peak === 0
+                                ? 'Did not chart'
+                                : '—'}
+                            </dd>
+                          </div>
+                        )}
 
-                        <div className="flex items-center justify-between gap-3">
-                          <dt className="text-zinc-500">Hot 100 Songs</dt>
-                          <dd className="text-zinc-200 font-medium tabular-nums">
-                            {era.hot100Entries !== null
-                              ? `${era.hot100Entries} ${era.hot100Entries === 1 ? 'entry' : 'entries'}`
-                              : '—'}
-                            {era.hot100Weeks && era.hot100Weeks > 0
-                              ? ` · ${era.hot100Weeks} wks`
-                              : ''}
-                          </dd>
-                        </div>
+                        {!isSinglesMode && (
+                          <div className="flex items-center justify-between gap-3">
+                            <dt className="text-zinc-500">Hot 100 Songs</dt>
+                            <dd className="text-zinc-200 font-medium tabular-nums">
+                              {era.hot100Entries !== null
+                                ? `${era.hot100Entries} ${era.hot100Entries === 1 ? 'entry' : 'entries'}`
+                                : '—'}
+                              {era.hot100Weeks && era.hot100Weeks > 0
+                                ? ` · ${era.hot100Weeks} wks`
+                                : ''}
+                            </dd>
+                          </div>
+                        )}
 
                         <div className="flex items-start justify-between gap-3">
                           <dt className="text-zinc-500 shrink-0 flex items-center gap-1">
@@ -1237,12 +1443,18 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
               <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/[0.08] shrink-0">
                 <div>
                   <h2 className="text-sm font-bold text-white">
-                    {pickerSide === 'left' ? 'Select first era' : 'Select second era'}
+                    {pickerSide === 'left'
+                      ? isSinglesMode
+                        ? 'Select first single'
+                        : 'Select first era'
+                      : isSinglesMode
+                      ? 'Select second single'
+                      : 'Select second era'}
                   </h2>
                   <p className="text-[11px] text-zinc-500 mt-0.5">
                     {isChallengeMode && playersWithEras.length >= 2
-                      ? 'Choose a released album from another player'
-                      : 'Choose a released album from your discography'}
+                      ? `Choose a released ${isSinglesMode ? 'single' : 'album'} from another player`
+                      : `Choose a released ${isSinglesMode ? 'single' : 'album'} from your discography`}
                   </p>
                 </div>
                 <button
@@ -1329,7 +1541,11 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                           {formatCompact(entry.streams)}
                         </p>
                         <p className="text-[10px] text-zinc-500 tabular-nums">
-                          {entry.bb200Peak && entry.bb200Peak > 0
+                          {isSinglesMode
+                            ? entry.hot100Peak && entry.hot100Peak > 0
+                              ? `Hot 100 #${entry.hot100Peak}`
+                              : 'streams'
+                            : entry.bb200Peak && entry.bb200Peak > 0
                             ? `BB200 #${entry.bb200Peak}`
                             : 'streams'}
                         </p>

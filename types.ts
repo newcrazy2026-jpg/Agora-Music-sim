@@ -1883,6 +1883,16 @@ export interface ChallengeSongStat {
   dailyStreams?: number;
   prevDailyStreams?: number;
   firstDayStreams?: number;
+  sales?: number;
+  hot100Peak?: number;
+  hot100Weeks?: number;
+  grammyWins?: number;
+  grammyNoms?: number;
+  awardWins?: number;
+  awardNoms?: number;
+  awardBreakdown?: Array<{ show: string; wins: number; noms: number }>;
+  isSingle?: boolean;
+  albumTitle?: string;
   releaseDayKey?: string;
   coverUrl?: string | null;
 }

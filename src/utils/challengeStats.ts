@@ -661,6 +661,178 @@ export function computeArtistReleasedEras(
   return results.sort((a, b) => b.streams - a.streams);
 }
 
+export interface DetailedSingle extends ChallengeSongStat {
+  id: string;
+  cleanTitle: string;
+  allAwards?: EraAwardEntry[];
+}
+
+/**
+ * Computes live stats and chart/award history for officially released songs
+ * (pass { singlesOnly: true } to include only official singles & former singles).
+ * Reused by Single vs. Single (Solo + Challenge Mode) and Challenge Mode sync.
+ */
+export function computeArtistReleasedSongsDetailed(
+  artist: ArtistProfile,
+  options?: { allowRawDataUri?: boolean; singlesOnly?: boolean }
+): DetailedSingle[] {
+  const allowRawDataUri = Boolean(options?.allowRawDataUri);
+  const singlesOnly = Boolean(options?.singlesOnly);
+  const songs = Array.isArray(artist.songs) ? artist.songs : [];
+  const releasedSongs = songs.filter(
+    (s) =>
+      s &&
+      s.status === 'Released' &&
+      (!singlesOnly || s.releaseType === ReleaseType.SINGLE || Boolean(s.wasSingle))
+  );
+  if (releasedSongs.length === 0) return [];
+
+  const artistNamesList = getArtistNamesList(artist);
+  const hot100History = Array.isArray(artist.billboardHistory) ? artist.billboardHistory : [];
+  const awardSources: Array<{
+    show: string;
+    items: Array<{ id?: string; year?: number; category?: string; workTitle?: string; isWinner?: boolean }> | undefined;
+  }> = [
+    { show: 'Grammys', items: artist.grammyHistory },
+    { show: 'VMAs', items: artist.vmaHistory },
+    { show: 'BBMAs', items: artist.bbmaHistory },
+    { show: 'BRITs', items: artist.britHistory },
+    { show: 'AMAs', items: artist.amaHistory },
+    { show: 'MAMA', items: artist.mamaHistory },
+    { show: 'Golden Disc', items: artist.goldenDiscHistory },
+  ];
+
+  const songHot100Stats = new Map<
+    string,
+    { peak: number; weekDates: Set<string>; maxRecordedWeeks: number }
+  >();
+  for (const chart of hot100History) {
+    if (!chart || !Array.isArray(chart.entries)) continue;
+    const weekDate = String(chart.weekDate || '');
+    for (const entry of chart.entries) {
+      if (!entry) continue;
+      const matched = matchPlayerSongEntry(entry, releasedSongs, artistNamesList);
+      if (!matched || !matched.id) continue;
+      const rank = Math.max(1, Math.min(100, Number(entry.rank) || 100));
+      const reportedWeeks = safeNonNeg(entry.weeksOnChart);
+      const prev = songHot100Stats.get(matched.id);
+      if (!prev) {
+        const weekDates = new Set<string>();
+        if (weekDate) weekDates.add(weekDate);
+        songHot100Stats.set(matched.id, {
+          peak: rank,
+          weekDates,
+          maxRecordedWeeks: Math.max(1, reportedWeeks),
+        });
+      } else {
+        if (weekDate) prev.weekDates.add(weekDate);
+        if (reportedWeeks > prev.maxRecordedWeeks) prev.maxRecordedWeeks = reportedWeeks;
+        if (rank < prev.peak) prev.peak = rank;
+      }
+    }
+  }
+
+  const results: DetailedSingle[] = releasedSongs.map((s) => {
+    const { daily, prevDaily } = getSongDailyPairHelper(s);
+    const relKey = formatReleaseKeyHelper(s.releaseDate);
+    const clean = cleanTitleForMatching(s.title);
+    const hs = s.id ? songHot100Stats.get(s.id) : undefined;
+    const hot100Peak = hs ? hs.peak : 0;
+    const hot100Weeks = hs ? Math.max(1, hs.weekDates.size, hs.maxRecordedWeeks) : 0;
+    const isSingle = s.releaseType === ReleaseType.SINGLE || Boolean(s.wasSingle);
+    const albumTitle =
+      s.projectTitle && cleanTitleForMatching(s.projectTitle) !== clean
+        ? safeString(s.projectTitle, 100)
+        : undefined;
+
+    const allAwards: EraAwardEntry[] = [];
+    const showStatsMap = new Map<string, { wins: number; noms: number }>();
+    let grammyWins = 0;
+    let grammyNoms = 0;
+    let awardWins = 0;
+    let awardNoms = 0;
+
+    if (clean) {
+      for (const source of awardSources) {
+        const seenIds = new Set<string>();
+        for (const item of source.items || []) {
+          if (!item || !item.workTitle) continue;
+          const dedupeKey = item.id
+            ? String(item.id)
+            : `${item.year || 0}|${item.category || ''}|${item.workTitle}`;
+          if (seenIds.has(dedupeKey)) continue;
+          const rawClean = cleanTitleForMatching(item.workTitle);
+          const strippedFeat = cleanTitleForMatching(
+            item.workTitle.replace(/\s*\((?:feat\.?|ft\.?|with)\s+[^)]+\)/gi, '')
+          );
+          if (rawClean !== clean && strippedFeat !== clean) continue;
+          seenIds.add(dedupeKey);
+          const won = Boolean(item.isWinner);
+          awardNoms += 1;
+          if (won) awardWins += 1;
+          if (source.show === 'Grammys') {
+            grammyNoms += 1;
+            if (won) grammyWins += 1;
+          }
+          const bucket = showStatsMap.get(source.show) || { wins: 0, noms: 0 };
+          bucket.noms += 1;
+          if (won) bucket.wins += 1;
+          showStatsMap.set(source.show, bucket);
+
+          allAwards.push({
+            id: `${source.show}-${dedupeKey}`,
+            show: source.show,
+            title: item.workTitle,
+            category: item.category || source.show,
+            year: Number(item.year) || 0,
+            isWinner: won,
+          });
+        }
+      }
+    }
+
+    allAwards.sort(
+      (a, b) =>
+        Number(b.isWinner) - Number(a.isWinner) ||
+        b.year - a.year ||
+        a.show.localeCompare(b.show)
+    );
+    const awardBreakdown = Array.from(showStatsMap.entries()).map(([show, st]) => ({
+      show,
+      wins: st.wins,
+      noms: st.noms,
+    }));
+
+    return {
+      id: s.id || `${clean}_${relKey || ''}`,
+      cleanTitle: clean,
+      title: safeString(s.title, 100, 'Untitled Song'),
+      streams: safeNonNeg(s.streams),
+      dailyStreams: daily,
+      prevDailyStreams: prevDaily,
+      firstDayStreams: safeNonNeg(s.firstDayStreams),
+      sales: safeNonNeg((Number(s.sales) || 0) + (Number(s.itunesSales) || 0)),
+      hot100Peak,
+      hot100Weeks,
+      grammyWins,
+      grammyNoms,
+      awardWins,
+      awardNoms,
+      awardBreakdown,
+      isSingle,
+      ...(albumTitle ? { albumTitle } : {}),
+      ...(relKey ? { releaseDayKey: relKey } : {}),
+      coverUrl: getDisplayImageUrl(
+        s.coverArt || s.originalCoverArt || artist.profilePic || null,
+        allowRawDataUri
+      ),
+      allAwards,
+    };
+  });
+
+  return results.sort((a, b) => b.streams - a.streams);
+}
+
 /**
  * Computes a Challenge Mode leaderboard snapshot from an ArtistProfile.
  * Pass { includeFullLocalArtwork: true } when displaying the local player's own stats for full-resolution covers.
@@ -758,23 +930,35 @@ export function computeChallengePlayerSnapshot(
       coverUrl: a.coverUrl,
     }));
 
-  // Top 9 Songs by Spotify streams (with song cover art & daily/prior-daily/debut stream stats)
-  const topSongs: ChallengeSongStat[] = releasedSongs
-    .map((s) => {
-      const { daily, prevDaily } = getSongDailyPair(s);
-      const relKey = formatReleaseKey(s.releaseDate);
-      return {
-        title: safeString(s.title, 100, 'Untitled Song'),
-        streams: safeNonNeg(s.streams),
-        dailyStreams: daily,
-        prevDailyStreams: prevDaily,
-        firstDayStreams: safeNonNeg(s.firstDayStreams),
-        ...(relKey ? { releaseDayKey: relKey } : {}),
-        coverUrl: getDisplayImageUrl(s.coverArt || s.originalCoverArt || artist.profilePic || null, allowRawDataUri),
-      };
-    })
-    .sort((a, b) => b.streams - a.streams)
-    .slice(0, 9);
+  // Top 10 Songs by Spotify streams (with song cover art, Hot 100, sales & all-award stats for Single vs. Single)
+  const topSongs: ChallengeSongStat[] = computeArtistReleasedSongsDetailed(artist, {
+    allowRawDataUri,
+    singlesOnly: false,
+  })
+    .slice(0, 10)
+    .map((s) => ({
+      title: s.title,
+      streams: s.streams,
+      dailyStreams: safeNonNeg(s.dailyStreams),
+      prevDailyStreams: safeNonNeg(s.prevDailyStreams),
+      firstDayStreams: safeNonNeg(s.firstDayStreams),
+      sales: safeNonNeg(s.sales),
+      hot100Peak: safeNonNeg(s.hot100Peak),
+      hot100Weeks: safeNonNeg(s.hot100Weeks),
+      grammyWins: safeNonNeg(s.grammyWins),
+      grammyNoms: safeNonNeg(s.grammyNoms),
+      awardWins: safeNonNeg(s.awardWins),
+      awardNoms: safeNonNeg(s.awardNoms),
+      awardBreakdown: (s.awardBreakdown || []).map((b) => ({
+        show: safeString(b.show, 24),
+        wins: safeNonNeg(b.wins),
+        noms: safeNonNeg(b.noms),
+      })),
+      isSingle: Boolean(s.isSingle),
+      ...(s.albumTitle ? { albumTitle: s.albumTitle } : {}),
+      ...(s.releaseDayKey ? { releaseDayKey: s.releaseDayKey } : {}),
+      coverUrl: s.coverUrl,
+    }));
 
   // Highest-viewed Official Music Video (with video thumbnail, fallback to matching song cover art)
   const videos = Array.isArray(artist.youtubeVideos) ? artist.youtubeVideos.filter(Boolean) : [];
@@ -883,6 +1067,20 @@ export async function buildSyncableChallengePlayerSnapshot(
         dailyStreams: safeNonNeg(s.dailyStreams),
         prevDailyStreams: safeNonNeg(s.prevDailyStreams),
         firstDayStreams: safeNonNeg(s.firstDayStreams),
+        sales: safeNonNeg(s.sales),
+        hot100Peak: safeNonNeg(s.hot100Peak),
+        hot100Weeks: safeNonNeg(s.hot100Weeks),
+        grammyWins: safeNonNeg(s.grammyWins),
+        grammyNoms: safeNonNeg(s.grammyNoms),
+        awardWins: safeNonNeg(s.awardWins),
+        awardNoms: safeNonNeg(s.awardNoms),
+        awardBreakdown: (s.awardBreakdown || []).map((b) => ({
+          show: safeString(b.show, 24),
+          wins: safeNonNeg(b.wins),
+          noms: safeNonNeg(b.noms),
+        })),
+        isSingle: Boolean(s.isSingle),
+        ...(s.albumTitle ? { albumTitle: s.albumTitle } : {}),
         ...(s.releaseDayKey ? { releaseDayKey: s.releaseDayKey } : {}),
         coverUrl: await compressDataUriToThumbnail(s.coverUrl, 'square'),
       }))
