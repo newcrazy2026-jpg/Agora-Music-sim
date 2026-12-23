@@ -22,12 +22,20 @@ import {
 } from '../../types';
 import {
   buildSyncableChallengePlayerSnapshot,
+  compressDataUriToThumbnail,
   createPlaceholderPlayerSnapshot,
+  getSafeSyncImageUrl,
   getSnapshotFingerprint,
   isValidChallengeCode,
 } from '../utils/challengeStats';
 import { detectChallengeNewsEvents } from '../utils/challengeNews';
-import { buildDailyTop9ChartTweets, getTodayUtcDayKey } from '../utils/challengeTweets';
+import {
+  buildDailyTop9ChartTweets,
+  buildDebutDayTweet,
+  buildOvertakeTweets,
+  detectLatestDebutCandidate,
+  getTodayUtcDayKey,
+} from '../utils/challengeTweets';
 
 enum OperationType {
   CREATE = 'create',
@@ -404,8 +412,9 @@ export async function syncChallengePlayerStats(
       if (!replaced) updated.push(snapshot);
       cachedServerPlayers.set(code, { list: updated, fetchedAtMs: cached.fetchedAtMs });
     }
-    // Fire news evaluation asynchronously after successful write so UI stays snappy
+    // Fire news & instant Twitter 2.0 debut/overtake evaluation asynchronously after successful write
     evaluateAndPublishNews(code, userId, prevSelf, snapshot, options?.force).catch(() => {});
+    publishDebutAndOvertakeTweets(code, userId, artist, prevSelf, snapshot).catch(() => {});
     return true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -626,7 +635,33 @@ export async function fetchChallengeNewsOnce(
 // Twitter 2.0 (Challenge Mode shared player feed + daily Top 9 Chart Data)
 // ============================================================================
 
-const publishedTop9DayCache = new Set<string>();
+const knownPublishedTweetIds = new Map<string, Set<string>>();
+
+function getKnownTweetSet(cacheKey: string): Set<string> {
+  let set = knownPublishedTweetIds.get(cacheKey);
+  if (set) return set;
+  set = new Set<string>();
+  const raw = readLs(`agora_ch_twids_${cacheKey}`);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((id) => {
+          if (typeof id === 'string') set!.add(id);
+        });
+      }
+    } catch {}
+  }
+  knownPublishedTweetIds.set(cacheKey, set);
+  return set;
+}
+
+function recordKnownTweetId(cacheKey: string, tweetId: string): void {
+  const set = getKnownTweetSet(cacheKey);
+  set.add(tweetId);
+  const arr = Array.from(set).slice(-60);
+  writeLs(`agora_ch_twids_${cacheKey}`, JSON.stringify(arr));
+}
 
 function shortTweetHash(input: string): string {
   let h = 0x811c9dc5;
@@ -635,6 +670,101 @@ function shortTweetHash(input: string): string {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(36);
+}
+
+/**
+ * Publishes instant Debut Day Update (with both artist profile pic and song/album cover)
+ * and Breaking Overtake tweets for Twitter 2.0 when a player drops music or takes #1.
+ */
+async function publishDebutAndOvertakeTweets(
+  serverCode: string,
+  userId: string,
+  artist: ArtistProfile,
+  prevSelf: ChallengePlayerSnapshot | null,
+  nextSelf: ChallengePlayerSnapshot
+): Promise<void> {
+  if (!db || !userId || !isValidChallengeCode(serverCode)) return;
+  const code = serverCode.trim();
+  const todayKey = getTodayUtcDayKey();
+  const dailyKey = `${code}_${todayKey}`;
+  const knownDaily = getKnownTweetSet(dailyKey);
+  const knownDebut = getKnownTweetSet(`debut_${code}`);
+
+  const cached = cachedServerPlayers.get(code);
+  const allPlayers =
+    cached && cached.list.length > 0
+      ? cached.list
+      : [nextSelf];
+  const otherPlayers = allPlayers.filter((p) => p && p.uid && p.uid !== userId);
+
+  const toPublish: ChallengeTweet[] = [];
+
+  // 1) Debut Day Update (single or album dropped today / within 1 career day)
+  try {
+    const candidate = detectLatestDebutCandidate(artist);
+    if (candidate) {
+      const debutKey = `${userId}_${candidate.idKey}`;
+      if (!knownDebut.has(debutKey)) {
+        const compressedCover = candidate.coverRaw
+          ? await compressDataUriToThumbnail(candidate.coverRaw, 'square')
+          : null;
+        const safeCover = getSafeSyncImageUrl(compressedCover);
+        const debutTweet = buildDebutDayTweet({
+          serverCode: code,
+          authorUid: userId,
+          artistName: nextSelf.artistName,
+          artistAvatarUrl: nextSelf.avatarUrl || null,
+          candidate,
+          coverUrl: safeCover,
+          allPlayers,
+          dayKey: todayKey,
+        });
+        if (!knownDaily.has(debutTweet.id)) {
+          toPublish.push(debutTweet);
+        }
+      }
+    }
+  } catch {}
+
+  // 2) Overtake Breaking News
+  try {
+    const overtakes = buildOvertakeTweets({
+      serverCode: code,
+      prevSelf,
+      nextSelf,
+      otherPlayers,
+      dayKey: todayKey,
+    });
+    for (const ov of overtakes) {
+      if (!knownDaily.has(ov.id)) toPublish.push(ov);
+    }
+  } catch {}
+
+  for (const tweet of toPublish) {
+    const tweetRef = doc(db, 'challengeServers', code, 'tweets', tweet.id);
+    try {
+      const check = await getDoc(tweetRef);
+      if (check.exists()) {
+        recordKnownTweetId(dailyKey, tweet.id);
+        if (tweet.kind === 'debut') {
+          const candidate = detectLatestDebutCandidate(artist);
+          if (candidate) recordKnownTweetId(`debut_${code}`, `${userId}_${candidate.idKey}`);
+        }
+        continue;
+      }
+      await setDoc(tweetRef, tweet);
+      recordKnownTweetId(dailyKey, tweet.id);
+      if (tweet.kind === 'debut') {
+        const candidate = detectLatestDebutCandidate(artist);
+        if (candidate) recordKnownTweetId(`debut_${code}`, `${userId}_${candidate.idKey}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+        recordKnownTweetId(dailyKey, tweet.id);
+      }
+    }
+  }
 }
 
 /**
@@ -826,12 +956,12 @@ export async function ensureDailyTop9TweetsAndCleanup(params: {
     }
   }
 
-  // 2) Publish today's two Chart Data Top 9 collage tweets if not yet posted
+  // 2) Publish today's eligible Chart Data tweets (Top 9 songs/daily, Albums, H2H, Movers, Records, Power Ranking)
   const cacheKey = `${code}_${todayKey}`;
-  const lsTop9Key = `agora_ch_top9_${cacheKey}`;
-  if (publishedTop9DayCache.has(cacheKey) || readLs(lsTop9Key) === '1') {
-    publishedTop9DayCache.add(cacheKey);
-    return;
+  const knownIds = getKnownTweetSet(cacheKey);
+  const existingIds = new Set(existingTweets.map((t) => t.id));
+  for (const id of existingIds) {
+    if (!knownIds.has(id)) recordKnownTweetId(cacheKey, id);
   }
 
   const candidates = buildDailyTop9ChartTweets({
@@ -840,33 +970,26 @@ export async function ensureDailyTop9TweetsAndCleanup(params: {
     authorUid: userId,
     players,
     dayKey: todayKey,
+    persistTracking: true,
   });
   if (candidates.length === 0) return;
 
-  const existingIds = new Set(existingTweets.map((t) => t.id));
-  if (candidates.every((c) => existingIds.has(c.id))) {
-    publishedTop9DayCache.add(cacheKey);
-    writeLs(lsTop9Key, '1');
-    return;
-  }
-
-  let allAccountedFor = true;
   for (const tweet of candidates) {
-    if (existingIds.has(tweet.id)) continue;
+    if (existingIds.has(tweet.id) || knownIds.has(tweet.id)) continue;
     const tweetRef = doc(db, 'challengeServers', code, 'tweets', tweet.id);
     try {
       const check = await getDoc(tweetRef);
-      if (check.exists()) continue;
+      if (check.exists()) {
+        recordKnownTweetId(cacheKey, tweet.id);
+        continue;
+      }
       await setDoc(tweetRef, tweet);
+      recordKnownTweetId(cacheKey, tweet.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (!msg.toLowerCase().includes('permission') && !msg.toLowerCase().includes('insufficient')) {
-        allAccountedFor = false;
+      if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+        recordKnownTweetId(cacheKey, tweet.id);
       }
     }
-  }
-  if (allAccountedFor) {
-    publishedTop9DayCache.add(cacheKey);
-    writeLs(lsTop9Key, '1');
   }
 }

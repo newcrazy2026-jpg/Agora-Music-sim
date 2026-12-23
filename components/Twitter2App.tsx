@@ -78,7 +78,8 @@ const Top9CollageCard: React.FC<{
   items: ChallengeTweetCollageItem[];
   headerText?: string | null;
   playersByUid: Map<string, ChallengePlayerSnapshot>;
-}> = ({ items, headerText, playersByUid }) => {
+  preferCoverArt?: boolean;
+}> = ({ items, headerText, playersByUid, preferCoverArt = false }) => {
   const safeItems = items.slice(0, 9);
   const count = safeItems.length;
   if (count === 0) return null;
@@ -122,9 +123,17 @@ const Top9CollageCard: React.FC<{
       <div className={`grid ${gridClass} gap-0 bg-zinc-950`}>
         {safeItems.map((item, idx) => {
           const livePlayer = playersByUid.get(item.artistUid);
-          const imgSrc = livePlayer?.avatarUrl || item.avatarUrl || '';
-          const dailyLabel = `+${formatCollageCompact(item.dailyStreams)}`;
-          const totalLabel = formatCollageCompact(item.totalStreams);
+          const imgSrc = preferCoverArt
+            ? item.coverUrl || livePlayer?.avatarUrl || item.avatarUrl || ''
+            : livePlayer?.avatarUrl || item.avatarUrl || item.coverUrl || '';
+          const dailyLabel = preferCoverArt
+            ? formatCollageCompact(item.totalStreams)
+            : `+${formatCollageCompact(item.dailyStreams)}`;
+          const totalLabel = preferCoverArt
+            ? item.dailyStreams > 0
+              ? `+${formatCollageCompact(item.dailyStreams)}/day`
+              : item.artistName
+            : formatCollageCompact(item.totalStreams);
           const isSingleOrPair = count <= 2;
           const isDenseRow = count >= 5;
 
@@ -148,7 +157,7 @@ const Top9CollageCard: React.FC<{
                   src={imgSrc}
                   alt={`${item.title} by ${item.artistName}`}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-top block"
+                  className={`w-full h-full object-cover block ${preferCoverArt ? 'object-center' : 'object-top'}`}
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-zinc-800 to-zinc-950 flex items-center justify-center">
@@ -159,9 +168,17 @@ const Top9CollageCard: React.FC<{
               )}
 
               {/* Smooth bottom fade for crisp white typography */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/15 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/15 pointer-events-none" />
 
-              {/* Centered bottom stat stack: Title -> +Daily -> Total */}
+              {preferCoverArt && item.tag && (
+                <div className="pointer-events-none absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 border border-white/15">
+                  <span className="text-[8px] font-black uppercase tracking-wider text-zinc-200">
+                    {item.tag}
+                  </span>
+                </div>
+              )}
+
+              {/* Centered bottom stat stack */}
               <div className="absolute inset-x-1 bottom-1.5 sm:bottom-2 text-center pointer-events-none flex flex-col items-center leading-none">
                 <p
                   className={`${
@@ -177,8 +194,8 @@ const Top9CollageCard: React.FC<{
                 </p>
                 <p
                   className={`${
-                    isSingleOrPair ? 'text-[15px]' : 'text-[10px]'
-                  } font-extrabold text-white/95 tabular-nums mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]`}
+                    isSingleOrPair ? 'text-[13px]' : 'text-[10px]'
+                  } font-extrabold text-white/95 tabular-nums mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] truncate max-w-full px-1`}
                 >
                   {totalLabel}
                 </p>
@@ -186,6 +203,576 @@ const Top9CollageCard: React.FC<{
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Debut Day Update card — explicitly displays BOTH the artist profile picture AND the song/album cover art.
+ */
+const DebutUpdateCard: React.FC<{
+  tweet: ChallengeTweet;
+  playersByUid: Map<string, ChallengePlayerSnapshot>;
+}> = ({ tweet, playersByUid }) => {
+  const item = tweet.collageItems?.[0];
+  const livePlayer = item ? playersByUid.get(item.artistUid) : playersByUid.get(tweet.authorUid);
+  const coverSrc = tweet.mediaUrl || item?.coverUrl || '';
+  const avatarSrc = tweet.secondaryMediaUrl || livePlayer?.avatarUrl || item?.avatarUrl || '';
+  const artistName = item?.artistName || livePlayer?.artistName || 'Artist';
+  const title = item?.title || 'New Release';
+  const isAlbum = item?.tag === 'ALBUM' || tweet.collageHeader === 'ALBUM DEBUT';
+  const debutCount = formatCollageCompact(item?.dailyStreams);
+  const rankBadge = item?.secondaryLabel || (item?.rank ? `#${item.rank} all-time` : 'NEW DEBUT');
+
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-zinc-800/80">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-800 border border-zinc-700 shrink-0">
+            {avatarSrc ? (
+              <img
+                src={avatarSrc}
+                alt={artistName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-[9px] font-black text-zinc-400">
+                {getInitials(artistName)}
+              </div>
+            )}
+          </div>
+          <span className="text-[10px] font-black uppercase tracking-[0.08em] text-[#1DB954] truncate">
+            {isAlbum ? 'ALBUM DEBUT DAY' : 'DEBUT DAY UPDATE'}
+          </span>
+        </div>
+        <div className="scale-75 -mr-1">
+          <SpotifyMark />
+        </div>
+      </div>
+
+      <div className="p-3 flex items-center gap-3">
+        {/* Song or Album Cover + Paired Artist Profile Pic */}
+        <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0">
+          <div className="w-full h-full rounded-xl overflow-hidden bg-zinc-800 border border-zinc-700 shadow-lg">
+            {coverSrc ? (
+              <img
+                src={coverSrc}
+                alt={`${title} cover`}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : avatarSrc ? (
+              <img
+                src={avatarSrc}
+                alt={artistName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xl font-black text-zinc-500">
+                {getInitials(title)}
+              </div>
+            )}
+          </div>
+          {/* Circular Artist Profile Pic badge */}
+          <div className="absolute -bottom-1.5 -right-1.5 w-10 h-10 rounded-full overflow-hidden bg-zinc-900 border-2 border-zinc-950 ring-2 ring-[#1DB954]/80 shadow-md">
+            {avatarSrc ? (
+              <img
+                src={avatarSrc}
+                alt={artistName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xs font-black text-zinc-300">
+                {getInitials(artistName)}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Stat Stack */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
+              {isAlbum ? 'ALBUM' : 'SINGLE'}
+            </span>
+            <span className="text-[10px] font-bold text-amber-400 truncate">
+              {rankBadge}
+            </span>
+          </div>
+          <p className="text-[15px] font-black text-white leading-tight truncate">
+            {title}
+          </p>
+          <p className="text-[12px] font-semibold text-zinc-400 truncate">
+            {artistName}
+          </p>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-[26px] font-black text-white leading-none tabular-nums tracking-tight">
+              {debutCount}
+            </span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              debut streams
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Head-to-Head Daily Streams Graphic — side-by-side comparison of top 2 players with gap badge & share bar.
+ */
+const HeadToHeadCard: React.FC<{
+  items: ChallengeTweetCollageItem[];
+  playersByUid: Map<string, ChallengePlayerSnapshot>;
+}> = ({ items, playersByUid }) => {
+  if (items.length < 2) return null;
+  const left = items[0];
+  const right = items[1];
+  const leftSrc = playersByUid.get(left.artistUid)?.avatarUrl || left.avatarUrl || '';
+  const rightSrc = playersByUid.get(right.artistUid)?.avatarUrl || right.avatarUrl || '';
+  const total = Math.max(1, left.dailyStreams + right.dailyStreams);
+  const leftPct = Math.max(12, Math.min(88, Math.round((left.dailyStreams / total) * 100)));
+  const gap = Math.max(0, left.dailyStreams - right.dailyStreams);
+
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-black to-zinc-950 p-3">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-[10px] font-black uppercase tracking-[0.08em] text-[#1DB954]">
+          DAILY STREAMS · HEAD-TO-HEAD
+        </span>
+        <span className="text-[10px] font-black tabular-nums px-2 py-0.5 rounded-full bg-[#1DB954]/15 text-[#1DB954] border border-[#1DB954]/30">
+          {gap > 0 ? `+${formatCollageCompact(gap)} gap` : 'TIED'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        {/* Leader */}
+        <div className="flex flex-col items-center text-center min-w-0">
+          <div className="w-16 h-16 rounded-full overflow-hidden bg-zinc-800 border-2 border-[#1DB954] shadow-lg">
+            {leftSrc ? (
+              <img
+                src={leftSrc}
+                alt={left.artistName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-base font-black text-zinc-400">
+                {getInitials(left.artistName)}
+              </div>
+            )}
+          </div>
+          <p className="text-[12px] font-black text-white truncate max-w-full mt-1.5">
+            {left.artistName}
+          </p>
+          <p className="text-[20px] font-black text-[#1DB954] tabular-nums leading-tight">
+            {formatCollageCompact(left.dailyStreams)}
+          </p>
+          <p className="text-[10px] font-bold text-zinc-500 uppercase">today</p>
+        </div>
+
+        {/* VS Divider */}
+        <div className="flex flex-col items-center justify-center">
+          <span className="text-[11px] font-black text-zinc-500 tracking-widest">VS</span>
+        </div>
+
+        {/* Runner-up */}
+        <div className="flex flex-col items-center text-center min-w-0">
+          <div className="w-16 h-16 rounded-full overflow-hidden bg-zinc-800 border-2 border-zinc-700 shadow-lg">
+            {rightSrc ? (
+              <img
+                src={rightSrc}
+                alt={right.artistName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-base font-black text-zinc-400">
+                {getInitials(right.artistName)}
+              </div>
+            )}
+          </div>
+          <p className="text-[12px] font-black text-white truncate max-w-full mt-1.5">
+            {right.artistName}
+          </p>
+          <p className="text-[20px] font-black text-white tabular-nums leading-tight">
+            {formatCollageCompact(right.dailyStreams)}
+          </p>
+          <p className="text-[10px] font-bold text-zinc-500 uppercase">today</p>
+        </div>
+      </div>
+
+      {/* Share bar */}
+      <div className="mt-3">
+        <div className="h-2 w-full rounded-full overflow-hidden bg-zinc-800 flex">
+          <div className="h-full bg-[#1DB954] transition-all" style={{ width: `${leftPct}%` }} />
+          <div className="h-full bg-zinc-600 transition-all" style={{ width: `${100 - leftPct}%` }} />
+        </div>
+        <div className="flex justify-between text-[10px] font-bold text-zinc-400 mt-1 tabular-nums">
+          <span>{leftPct}% share</span>
+          <span>{100 - leftPct}% share</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Peak vs. Flop / Biggest Gainer & Biggest Faller daily streams card.
+ */
+const PeakVsFlopCard: React.FC<{
+  items: ChallengeTweetCollageItem[];
+  playersByUid: Map<string, ChallengePlayerSnapshot>;
+}> = ({ items, playersByUid }) => {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 divide-y divide-zinc-800/80">
+      <div className="px-3 py-1.5 bg-zinc-900/70 flex items-center justify-between">
+        <span className="text-[10px] font-black uppercase tracking-[0.08em] text-zinc-300">
+          PEAK VS. FLOP · DAILY MOVERS
+        </span>
+        <span className="text-[9px] font-bold uppercase text-zinc-500">vs prior day</span>
+      </div>
+
+      {items.map((item, idx) => {
+        const isGain = item.tag === 'GAIN' || (item.delta ?? 0) > 0;
+        const imgSrc =
+          item.coverUrl || playersByUid.get(item.artistUid)?.avatarUrl || item.avatarUrl || '';
+        const deltaText =
+          item.valueLabel ||
+          `${isGain ? '+' : '-'}${formatCollageCompact(Math.abs(item.delta || 0))}`;
+
+        return (
+          <div
+            key={`${item.artistUid}-${item.title}-${idx}`}
+            className="p-2.5 flex items-center gap-3"
+          >
+            <div className="w-12 h-12 rounded-lg overflow-hidden bg-zinc-800 border border-zinc-700 shrink-0">
+              {imgSrc ? (
+                <img
+                  src={imgSrc}
+                  alt={item.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-xs font-black text-zinc-500">
+                  {getInitials(item.title)}
+                </div>
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                    isGain
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-400'
+                  }`}
+                >
+                  {isGain ? '▲ BIGGEST GAINER' : '▼ BIGGEST FALLER'}
+                </span>
+              </div>
+              <p className="text-[13px] font-black text-white truncate mt-0.5">
+                {item.title}
+              </p>
+              <p className="text-[11px] font-semibold text-zinc-400 truncate">
+                {item.artistName} · {formatCollageCompact(item.dailyStreams)} today
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p
+                className={`text-[16px] font-black tabular-nums ${
+                  isGain ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {deltaText}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/**
+ * Overtake Breaking News card showing both players' avatars.
+ */
+const OvertakeCard: React.FC<{
+  tweet: ChallengeTweet;
+  playersByUid: Map<string, ChallengePlayerSnapshot>;
+}> = ({ tweet, playersByUid }) => {
+  const newLeader = tweet.collageItems?.[0];
+  const passed = tweet.collageItems?.[1];
+  const leftAvatar =
+    tweet.mediaUrl ||
+    (newLeader ? playersByUid.get(newLeader.artistUid)?.avatarUrl || newLeader.avatarUrl : '') ||
+    '';
+  const rightAvatar =
+    tweet.secondaryMediaUrl ||
+    (passed ? playersByUid.get(passed.artistUid)?.avatarUrl || passed.avatarUrl : '') ||
+    '';
+
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-red-500/40 bg-gradient-to-br from-red-950/50 via-zinc-950 to-black p-3">
+      <div className="flex items-center gap-2 mb-2.5">
+        <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wider">
+          JUST IN
+        </span>
+        <span className="text-[10px] font-black uppercase tracking-[0.06em] text-red-300 truncate">
+          #1 OVERTAKE
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-12 h-12 rounded-full overflow-hidden bg-zinc-800 border-2 border-[#1DB954] shrink-0">
+            {leftAvatar ? (
+              <img
+                src={leftAvatar}
+                alt={newLeader?.artistName || 'New #1'}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xs font-black text-zinc-400">
+                {getInitials(newLeader?.artistName || 'A')}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[12px] font-black text-white truncate">
+              {newLeader?.artistName || 'New #1'}
+            </p>
+            <p className="text-[13px] font-black text-[#1DB954] tabular-nums">
+              {newLeader?.valueLabel || formatCollageCompact(newLeader?.dailyStreams)}
+            </p>
+          </div>
+        </div>
+
+        <span className="text-[14px] font-black text-red-400 shrink-0">→</span>
+
+        <div className="flex items-center gap-2 min-w-0 justify-end">
+          <div className="text-right min-w-0">
+            <p className="text-[12px] font-bold text-zinc-300 truncate">
+              {passed?.artistName || 'Previous #1'}
+            </p>
+            <p className="text-[12px] font-bold text-zinc-500 tabular-nums">
+              {passed?.valueLabel || formatCollageCompact(passed?.dailyStreams)}
+            </p>
+          </div>
+          <div className="w-12 h-12 rounded-full overflow-hidden bg-zinc-800 border border-zinc-700 opacity-85 shrink-0">
+            {rightAvatar ? (
+              <img
+                src={rightAvatar}
+                alt={passed?.artistName || 'Previous #1'}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xs font-black text-zinc-400">
+                {getInitials(passed?.artistName || 'B')}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Streaks & Longest-Running Records card (Hot 100 weeks + #1 daily song streak).
+ */
+const RecordsCard: React.FC<{
+  items: ChallengeTweetCollageItem[];
+  playersByUid: Map<string, ChallengePlayerSnapshot>;
+}> = ({ items, playersByUid }) => {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-950/30 via-zinc-950 to-black divide-y divide-zinc-800/80">
+      <div className="px-3 py-1.5 bg-zinc-900/60">
+        <span className="text-[10px] font-black uppercase tracking-[0.08em] text-amber-400">
+          RECORDS &amp; STREAKS
+        </span>
+      </div>
+      {items.map((item, idx) => {
+        const isHot100 = item.tag === 'HOT100';
+        const imgSrc =
+          item.coverUrl || playersByUid.get(item.artistUid)?.avatarUrl || item.avatarUrl || '';
+        return (
+          <div
+            key={`${item.tag}-${item.artistUid}-${item.title}-${idx}`}
+            className="p-2.5 flex items-center gap-3"
+          >
+            <div className="w-12 h-12 rounded-lg overflow-hidden bg-zinc-800 border border-zinc-700 shrink-0">
+              {imgSrc ? (
+                <img
+                  src={imgSrc}
+                  alt={item.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-xs font-black text-zinc-500">
+                  {getInitials(item.title)}
+                </div>
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[9px] font-black uppercase tracking-wider text-amber-400">
+                {isHot100 ? 'MOST WEEKS ON HOT 100' : '#1 DAILY STREAMED STREAK'}
+              </p>
+              <p className="text-[13px] font-black text-white truncate">{item.title}</p>
+              <p className="text-[11px] font-semibold text-zinc-400 truncate">
+                {item.artistName}
+                {item.secondaryLabel ? ` · ${item.secondaryLabel}` : ''}
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-[14px] font-black text-amber-300 tabular-nums">
+                {item.valueLabel}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+type PowerMetric = 'streams' | 'sales' | 'netWorth';
+
+/**
+ * Top 5 / Top 10 Artist Power Ranking leaderboard card with ▲ / ▼ arrows and live metric tabs.
+ */
+const PowerRankingCard: React.FC<{
+  items: ChallengeTweetCollageItem[];
+  players: ChallengePlayerSnapshot[];
+  playersByUid: Map<string, ChallengePlayerSnapshot>;
+}> = ({ items, players, playersByUid }) => {
+  const [metric, setMetric] = useState<PowerMetric>('streams');
+
+  const prevRankByUid = useMemo(() => {
+    const map = new Map<string, number>();
+    items.forEach((it) => {
+      if (it.artistUid && typeof it.prevRank === 'number') {
+        map.set(it.artistUid, it.prevRank);
+      }
+    });
+    return map;
+  }, [items]);
+
+  const rows = useMemo(() => {
+    if (players.length > 0) {
+      const getVal = (p: ChallengePlayerSnapshot) => {
+        if (metric === 'sales') return (p.totalAlbumSales || 0) + (p.totalSingleSales || 0);
+        if (metric === 'netWorth') return p.netWorth || 0;
+        return p.totalSpotifyStreams || 0;
+      };
+      return [...players]
+        .sort((a, b) => getVal(b) - getVal(a))
+        .slice(0, 10)
+        .map((p, idx) => {
+          const rank = idx + 1;
+          const prevRank = prevRankByUid.get(p.uid) ?? rank;
+          const val = getVal(p);
+          return {
+            uid: p.uid,
+            name: p.artistName,
+            avatarUrl: p.avatarUrl || '',
+            rank,
+            delta: metric === 'streams' ? prevRank - rank : 0,
+            value: metric === 'netWorth' ? `$${formatCollageCompact(val)}` : formatCollageCompact(val),
+          };
+        });
+    }
+    return items.slice(0, 10).map((it, idx) => ({
+      uid: it.artistUid,
+      name: it.artistName,
+      avatarUrl: playersByUid.get(it.artistUid)?.avatarUrl || it.avatarUrl || '',
+      rank: it.rank || idx + 1,
+      delta: it.delta || 0,
+      value: it.valueLabel || formatCollageCompact(it.totalStreams),
+    }));
+  }, [players, metric, prevRankByUid, items, playersByUid]);
+
+  if (rows.length === 0) return null;
+
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
+      <div className="px-3 py-2 bg-zinc-900/70 border-b border-zinc-800 flex items-center justify-between gap-2">
+        <span className="text-[10px] font-black uppercase tracking-[0.08em] text-[#1d9bf0] truncate">
+          {rows.length > 5 ? 'TOP 10 POWER RANKING' : `TOP ${rows.length} POWER RANKING`}
+        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          {(['streams', 'sales', 'netWorth'] as PowerMetric[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMetric(m)}
+              className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase transition cursor-pointer ${
+                metric === m
+                  ? 'bg-[#1d9bf0] text-white'
+                  : 'bg-zinc-800 text-zinc-400 hover:text-white'
+              }`}
+            >
+              {m === 'netWorth' ? 'WORTH' : m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="divide-y divide-zinc-800/70">
+        {rows.map((row) => (
+          <div
+            key={row.uid}
+            className="px-3 py-2 flex items-center gap-2.5"
+          >
+            <span className="w-5 text-center text-[12px] font-black tabular-nums text-zinc-300 shrink-0">
+              {row.rank}
+            </span>
+            <span
+              className={`w-6 text-center text-[10px] font-black tabular-nums shrink-0 ${
+                row.delta > 0
+                  ? 'text-emerald-400'
+                  : row.delta < 0
+                  ? 'text-rose-400'
+                  : 'text-zinc-600'
+              }`}
+            >
+              {row.delta > 0 ? `▲${row.delta}` : row.delta < 0 ? `▼${Math.abs(row.delta)}` : '—'}
+            </span>
+            <div className="w-7 h-7 rounded-full overflow-hidden bg-zinc-800 border border-zinc-700 shrink-0">
+              {row.avatarUrl ? (
+                <img
+                  src={row.avatarUrl}
+                  alt={row.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-top"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-[10px] font-black text-zinc-400">
+                  {getInitials(row.name)}
+                </div>
+              )}
+            </div>
+            <p className="flex-1 min-w-0 text-[12px] font-bold text-white truncate">
+              {row.name}
+            </p>
+            <span className="text-[12px] font-black text-white tabular-nums shrink-0">
+              {row.value}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -332,7 +919,21 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
   }, [effectivePlayers]);
 
   // Just like the first Twitter, old tweets disappear the next day.
-  // Top 9 Chart Data cards always reflect each song's latest daily streams and total streams.
+  // Daily Chart Data cards always reflect each player's latest synced & local stats.
+  const liveOverlayKinds = useMemo(
+    () =>
+      new Set<string>([
+        'top9_total',
+        'top9_daily',
+        'top9_albums',
+        'h2h_daily',
+        'movers',
+        'records',
+        'power_ranking',
+      ]),
+    []
+  );
+
   const visibleTweets = useMemo(() => {
     const todayOnly = allTweets.filter((t) => t.dayKey === todayKey);
     if (tab === 'players') {
@@ -346,7 +947,7 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
 
     const seenKinds = new Set<string>();
     const updatedToday = todayOnly.map((t) => {
-      if (t.kind === 'top9_total' || t.kind === 'top9_daily') {
+      if (liveOverlayKinds.has(t.kind)) {
         seenKinds.add(t.kind);
         const live = liveByKind.get(t.kind);
         if (live) {
@@ -362,8 +963,9 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
     });
 
     const missingLive = liveTop9Tweets.filter((lt) => !seenKinds.has(lt.kind));
-    return missingLive.length > 0 ? [...missingLive, ...updatedToday] : updatedToday;
-  }, [allTweets, todayKey, tab, liveTop9Tweets]);
+    const combined = missingLive.length > 0 ? [...missingLive, ...updatedToday] : updatedToday;
+    return combined.sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+  }, [allTweets, todayKey, tab, liveTop9Tweets, liveOverlayKinds]);
 
   const handleRefresh = async () => {
     if (!isChallengeMode || !authUserUid || isRefreshing) return;
@@ -666,13 +1268,55 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
                             {tweet.content}
                           </p>
 
-                          {isChartData && Array.isArray(tweet.collageItems) && tweet.collageItems.length > 0 && (
-                            <Top9CollageCard
+                          {tweet.kind === 'debut' && (
+                            <DebutUpdateCard tweet={tweet} playersByUid={playersByUid} />
+                          )}
+
+                          {tweet.kind === 'overtake' && (
+                            <OvertakeCard tweet={tweet} playersByUid={playersByUid} />
+                          )}
+
+                          {tweet.kind === 'h2h_daily' && Array.isArray(tweet.collageItems) && (
+                            <HeadToHeadCard
                               items={tweet.collageItems}
-                              headerText={tweet.collageHeader}
                               playersByUid={playersByUid}
                             />
                           )}
+
+                          {tweet.kind === 'movers' && Array.isArray(tweet.collageItems) && (
+                            <PeakVsFlopCard
+                              items={tweet.collageItems}
+                              playersByUid={playersByUid}
+                            />
+                          )}
+
+                          {tweet.kind === 'records' && Array.isArray(tweet.collageItems) && (
+                            <RecordsCard
+                              items={tweet.collageItems}
+                              playersByUid={playersByUid}
+                            />
+                          )}
+
+                          {tweet.kind === 'power_ranking' && Array.isArray(tweet.collageItems) && (
+                            <PowerRankingCard
+                              items={tweet.collageItems}
+                              players={effectivePlayers}
+                              playersByUid={playersByUid}
+                            />
+                          )}
+
+                          {(tweet.kind === 'top9_total' ||
+                            tweet.kind === 'top9_daily' ||
+                            tweet.kind === 'top9_albums') &&
+                            Array.isArray(tweet.collageItems) &&
+                            tweet.collageItems.length > 0 && (
+                              <Top9CollageCard
+                                items={tweet.collageItems}
+                                headerText={tweet.collageHeader}
+                                playersByUid={playersByUid}
+                                preferCoverArt={tweet.kind === 'top9_albums'}
+                              />
+                            )}
                         </div>
                       </article>
                     );

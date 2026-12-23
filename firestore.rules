@@ -297,6 +297,8 @@ service cloud.firestore {
           'authorAvatarUrl',
           'isVerified',
           'content',
+          'mediaUrl',
+          'secondaryMediaUrl',
           'collageHeader',
           'collageItems',
           'dayKey',
@@ -310,7 +312,18 @@ service cloud.firestore {
         && data.serverCode == serverCode
         && data.authorUid is string
         && data.authorUid == request.auth.uid
-        && data.kind in ['player', 'top9_total', 'top9_daily']
+        && data.kind in [
+          'player',
+          'top9_total',
+          'top9_daily',
+          'top9_albums',
+          'debut',
+          'h2h_daily',
+          'movers',
+          'overtake',
+          'records',
+          'power_ranking'
+        ]
         && data.authorName is string
         && data.authorName.size() >= 1
         && data.authorName.size() <= 80
@@ -318,12 +331,14 @@ service cloud.firestore {
         && data.authorHandle.size() >= 1
         && data.authorHandle.size() <= 60
         && (!('authorAvatarUrl' in data) || isValidImageRef(data.authorAvatarUrl))
+        && (!('mediaUrl' in data) || isValidImageRef(data.mediaUrl))
+        && (!('secondaryMediaUrl' in data) || isValidImageRef(data.secondaryMediaUrl))
         && data.isVerified is bool
         && data.content is string
         && data.content.size() >= 1
         && data.content.size() <= 500
         && isValidOptionalStr(data, 'collageHeader', 60)
-        && (!('collageItems' in data) || data.collageItems == null || isValidBoundedStatList(data.collageItems, 9))
+        && (!('collageItems' in data) || data.collageItems == null || isValidBoundedStatList(data.collageItems, 10))
         && data.dayKey is string
         && data.dayKey.size() == 10
         && data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')

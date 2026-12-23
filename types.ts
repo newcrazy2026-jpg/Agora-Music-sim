@@ -1857,6 +1857,10 @@ export interface ChallengeServerInfo {
 export interface ChallengeAlbumStat {
   title: string;
   streams: number;
+  dailyStreams?: number;
+  prevDailyStreams?: number;
+  firstDayStreams?: number;
+  releaseDayKey?: string;
   releaseType: string;
   coverUrl?: string | null;
 }
@@ -1865,6 +1869,9 @@ export interface ChallengeSongStat {
   title: string;
   streams: number;
   dailyStreams?: number;
+  prevDailyStreams?: number;
+  firstDayStreams?: number;
+  releaseDayKey?: string;
   coverUrl?: string | null;
 }
 
@@ -1932,7 +1939,17 @@ export interface ChallengeNewsItem {
   createdAtMs: number;
 }
 
-export type ChallengeTweetKind = 'player' | 'top9_total' | 'top9_daily';
+export type ChallengeTweetKind =
+  | 'player'
+  | 'top9_total'
+  | 'top9_daily'
+  | 'top9_albums'
+  | 'debut'
+  | 'h2h_daily'
+  | 'movers'
+  | 'overtake'
+  | 'records'
+  | 'power_ranking';
 
 export interface ChallengeTweetCollageItem {
   title: string;
@@ -1941,6 +1958,13 @@ export interface ChallengeTweetCollageItem {
   dailyStreams: number;
   totalStreams: number;
   avatarUrl?: string | null;
+  coverUrl?: string | null;
+  delta?: number;
+  rank?: number;
+  prevRank?: number;
+  tag?: string;
+  valueLabel?: string;
+  secondaryLabel?: string;
 }
 
 export interface ChallengeTweet {
@@ -1953,6 +1977,8 @@ export interface ChallengeTweet {
   authorAvatarUrl?: string | null;
   isVerified: boolean;
   content: string;
+  mediaUrl?: string | null;
+  secondaryMediaUrl?: string | null;
   collageHeader?: string | null;
   collageItems?: ChallengeTweetCollageItem[];
   dayKey: string;

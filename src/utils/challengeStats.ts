@@ -75,7 +75,7 @@ function isAllowedInlineImage(val: unknown, maxLen: number = MAX_INLINE_COVER_LE
   );
 }
 
-function getSafeSyncImageUrl(raw: unknown, maxLen: number = MAX_INLINE_COVER_LEN): string | null {
+export function getSafeSyncImageUrl(raw: unknown, maxLen: number = MAX_INLINE_COVER_LEN): string | null {
   if (typeof raw !== 'string') return null;
   if (isAllowedRemoteUrl(raw) || isAllowedInlineImage(raw, maxLen)) return raw.trim();
   return null;
@@ -107,7 +107,7 @@ function makeImageCacheKey(raw: string, kind: 'square' | 'wide' | 'avatar'): str
   return `v2:${kind}:${len}:${head}:${tail}`;
 }
 
-async function compressDataUriToThumbnail(
+export async function compressDataUriToThumbnail(
   rawUrl: string | null | undefined,
   kind: 'square' | 'wide' | 'avatar'
 ): Promise<string | null> {
@@ -355,8 +355,45 @@ export function computeChallengePlayerSnapshot(
     releasedSongs.reduce((acc, s) => acc + (Number(s.streams) || 0), 0)
   );
 
-  // Top 5 Albums / EPs / Mixtapes by total Spotify streams (with album cover art)
-  const albumMap = new Map<string, { title: string; streams: number; releaseType: string; coverRaw: string | null }>();
+  // Helpers for latest & prior recorded daily stream gains and release date key
+  const getSongDailyPair = (song: ArtistProfile['songs'][number]): { daily: number; prevDaily: number } => {
+    const gains = Array.isArray(song.dailyStreamGains) ? song.dailyStreamGains : [];
+    const positives: number[] = [];
+    for (let i = gains.length - 1; i >= 0 && positives.length < 2; i--) {
+      const val = safeNonNeg(gains[i]);
+      if (val > 0) positives.push(val);
+    }
+    const daily = positives[0] ?? safeNonNeg(song.firstDayStreams);
+    const prevDaily = positives[1] ?? 0;
+    return { daily, prevDaily };
+  };
+
+  const formatReleaseKey = (rd: unknown): string | undefined => {
+    if (!rd || typeof rd !== 'object') return undefined;
+    const obj = rd as { year?: unknown; month?: unknown; day?: unknown };
+    const y = Math.round(Number(obj.year));
+    const m = Math.round(Number(obj.month));
+    const d = Math.round(Number(obj.day));
+    if (!Number.isFinite(y) || y < 1900 || y > 3000) return undefined;
+    const safeM = Number.isFinite(m) ? Math.min(11, Math.max(0, m)) + 1 : 1;
+    const safeD = Number.isFinite(d) ? Math.min(31, Math.max(1, d)) : 1;
+    return `${y}-${String(safeM).padStart(2, '0')}-${String(safeD).padStart(2, '0')}`;
+  };
+
+  // Top 9 Albums / EPs / Mixtapes by total Spotify streams (with album cover art & daily/debut stats)
+  const albumMap = new Map<
+    string,
+    {
+      title: string;
+      streams: number;
+      dailyStreams: number;
+      prevDailyStreams: number;
+      firstDayStreams: number;
+      releaseDayKey?: string;
+      releaseType: string;
+      coverRaw: string | null;
+    }
+  >();
   for (const s of releasedSongs) {
     if (!ALBUM_RELEASE_TYPES.has(String(s.releaseType))) continue;
     const rawTitle = (s.projectTitle || s.title || '').trim();
@@ -364,14 +401,25 @@ export function computeChallengePlayerSnapshot(
     const key = rawTitle.toLowerCase();
     const existing = albumMap.get(key);
     const streamVal = safeNonNeg(s.streams);
+    const { daily, prevDaily } = getSongDailyPair(s);
+    const debutVal = safeNonNeg(s.firstDayStreams);
+    const relKey = formatReleaseKey(s.releaseDate);
     const coverCandidate = s.coverArt || s.originalCoverArt || artist.profilePic || null;
     if (existing) {
       existing.streams += streamVal;
+      existing.dailyStreams += daily;
+      existing.prevDailyStreams += prevDaily;
+      existing.firstDayStreams += debutVal;
+      if (!existing.releaseDayKey && relKey) existing.releaseDayKey = relKey;
       if (!existing.coverRaw && coverCandidate) existing.coverRaw = coverCandidate;
     } else {
       albumMap.set(key, {
         title: safeString(rawTitle, 100, 'Untitled Album'),
         streams: streamVal,
+        dailyStreams: daily,
+        prevDailyStreams: prevDaily,
+        firstDayStreams: debutVal,
+        releaseDayKey: relKey,
         releaseType: safeString(String(s.releaseType || 'Album'), 30, 'Album'),
         coverRaw: coverCandidate,
       });
@@ -379,31 +427,33 @@ export function computeChallengePlayerSnapshot(
   }
   const topAlbums: ChallengeAlbumStat[] = Array.from(albumMap.values())
     .sort((a, b) => b.streams - a.streams)
-    .slice(0, 5)
+    .slice(0, 9)
     .map((a) => ({
       title: a.title,
       streams: a.streams,
+      dailyStreams: a.dailyStreams,
+      prevDailyStreams: a.prevDailyStreams,
+      firstDayStreams: a.firstDayStreams,
+      ...(a.releaseDayKey ? { releaseDayKey: a.releaseDayKey } : {}),
       releaseType: a.releaseType,
       coverUrl: getDisplayImageUrl(a.coverRaw, allowRawDataUri),
     }));
 
-  // Top 9 Songs by Spotify streams (with song cover art & last recorded daily stream gain)
-  const getLatestDailyStreams = (song: ArtistProfile['songs'][number]): number => {
-    const gains = Array.isArray(song.dailyStreamGains) ? song.dailyStreamGains : [];
-    for (let i = gains.length - 1; i >= 0; i--) {
-      const val = safeNonNeg(gains[i]);
-      if (val > 0) return val;
-    }
-    return safeNonNeg(song.firstDayStreams);
-  };
-
+  // Top 9 Songs by Spotify streams (with song cover art & daily/prior-daily/debut stream stats)
   const topSongs: ChallengeSongStat[] = releasedSongs
-    .map((s) => ({
-      title: safeString(s.title, 100, 'Untitled Song'),
-      streams: safeNonNeg(s.streams),
-      dailyStreams: getLatestDailyStreams(s),
-      coverUrl: getDisplayImageUrl(s.coverArt || s.originalCoverArt || artist.profilePic || null, allowRawDataUri),
-    }))
+    .map((s) => {
+      const { daily, prevDaily } = getSongDailyPair(s);
+      const relKey = formatReleaseKey(s.releaseDate);
+      return {
+        title: safeString(s.title, 100, 'Untitled Song'),
+        streams: safeNonNeg(s.streams),
+        dailyStreams: daily,
+        prevDailyStreams: prevDaily,
+        firstDayStreams: safeNonNeg(s.firstDayStreams),
+        ...(relKey ? { releaseDayKey: relKey } : {}),
+        coverUrl: getDisplayImageUrl(s.coverArt || s.originalCoverArt || artist.profilePic || null, allowRawDataUri),
+      };
+    })
     .sort((a, b) => b.streams - a.streams)
     .slice(0, 9);
 
@@ -483,6 +533,10 @@ export async function buildSyncableChallengePlayerSnapshot(
       full.topAlbums.map(async (alb) => ({
         title: alb.title,
         streams: alb.streams,
+        dailyStreams: safeNonNeg(alb.dailyStreams),
+        prevDailyStreams: safeNonNeg(alb.prevDailyStreams),
+        firstDayStreams: safeNonNeg(alb.firstDayStreams),
+        ...(alb.releaseDayKey ? { releaseDayKey: alb.releaseDayKey } : {}),
         releaseType: alb.releaseType,
         coverUrl: await compressDataUriToThumbnail(alb.coverUrl, 'square'),
       }))
@@ -492,6 +546,9 @@ export async function buildSyncableChallengePlayerSnapshot(
         title: s.title,
         streams: s.streams,
         dailyStreams: safeNonNeg(s.dailyStreams),
+        prevDailyStreams: safeNonNeg(s.prevDailyStreams),
+        firstDayStreams: safeNonNeg(s.firstDayStreams),
+        ...(s.releaseDayKey ? { releaseDayKey: s.releaseDayKey } : {}),
         coverUrl: await compressDataUriToThumbnail(s.coverUrl, 'square'),
       }))
     ),
