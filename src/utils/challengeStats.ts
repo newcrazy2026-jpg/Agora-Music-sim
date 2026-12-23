@@ -22,7 +22,8 @@ const ALBUM_RELEASE_TYPES = new Set<string>([
 
 const MAX_REMOTE_URL_LEN = 500;
 const MAX_INLINE_THUMB_LEN = 3600;
-const MAX_TOTAL_SNAPSHOT_BYTES = 65000;
+const MAX_INLINE_AVATAR_LEN = 22000;
+const MAX_TOTAL_SNAPSHOT_BYTES = 95000;
 
 export function isValidChallengeCode(code: string): boolean {
   return /^[1-9][0-9]{3}$/.test(code.trim());
@@ -63,36 +64,36 @@ function isAllowedRemoteUrl(val: unknown): boolean {
   );
 }
 
-function isAllowedInlineImage(val: unknown): boolean {
+function isAllowedInlineImage(val: unknown, maxLen: number = MAX_INLINE_THUMB_LEN): boolean {
   if (typeof val !== 'string') return false;
   const trimmed = val.trim();
   return (
     trimmed.length > 0 &&
-    trimmed.length <= MAX_INLINE_THUMB_LEN &&
+    trimmed.length <= maxLen &&
     /^data:image\/(jpeg|jpg|png|webp);base64,/.test(trimmed)
   );
 }
 
-function getSafeSyncImageUrl(raw: unknown): string | null {
+function getSafeSyncImageUrl(raw: unknown, maxLen: number = MAX_INLINE_THUMB_LEN): string | null {
   if (typeof raw !== 'string') return null;
-  if (isAllowedRemoteUrl(raw) || isAllowedInlineImage(raw)) return raw.trim();
+  if (isAllowedRemoteUrl(raw) || isAllowedInlineImage(raw, maxLen)) return raw.trim();
   return null;
 }
 
-function getDisplayImageUrl(raw: unknown, allowRawDataUri: boolean): string | null {
+function getDisplayImageUrl(raw: unknown, allowRawDataUri: boolean, maxLen: number = MAX_INLINE_THUMB_LEN): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
   if (allowRawDataUri && trimmed.startsWith('data:image/')) return trimmed;
-  if (isAllowedInlineImage(trimmed)) return trimmed;
+  if (isAllowedInlineImage(trimmed, maxLen)) return trimmed;
   return null;
 }
 
 // Cache compressed thumbnails in memory so we only encode each unique image once
 const thumbCache = new Map<string, string | null>();
 
-function makeImageCacheKey(raw: string, kind: 'square' | 'wide'): string {
+function makeImageCacheKey(raw: string, kind: 'square' | 'wide' | 'avatar'): string {
   const len = raw.length;
   const head = raw.slice(0, 64);
   const tail = raw.slice(-48);
@@ -101,13 +102,14 @@ function makeImageCacheKey(raw: string, kind: 'square' | 'wide'): string {
 
 async function compressDataUriToThumbnail(
   rawUrl: string | null | undefined,
-  kind: 'square' | 'wide'
+  kind: 'square' | 'wide' | 'avatar'
 ): Promise<string | null> {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
+  const maxLen = kind === 'avatar' ? MAX_INLINE_AVATAR_LEN : MAX_INLINE_THUMB_LEN;
   if (isAllowedRemoteUrl(trimmed)) return trimmed;
-  if (isAllowedInlineImage(trimmed)) return trimmed;
+  if (isAllowedInlineImage(trimmed, maxLen)) return trimmed;
   if (!trimmed.startsWith('data:image/')) return null;
 
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
@@ -124,43 +126,56 @@ async function compressDataUriToThumbnail(
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const targetW = kind === 'wide' ? 96 : 64;
-        const targetH = kind === 'wide' ? 54 : 64;
+        const attempts =
+          kind === 'avatar'
+            ? [
+                { w: 240, h: 240, qualities: [0.84, 0.76, 0.68, 0.58] },
+                { w: 192, h: 192, qualities: [0.74, 0.64, 0.52, 0.42] },
+              ]
+            : kind === 'wide'
+              ? [{ w: 96, h: 54, qualities: [0.56, 0.44, 0.32] }]
+              : [{ w: 64, h: 64, qualities: [0.56, 0.44, 0.32] }];
+
         const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           resolve(null);
           return;
         }
 
-        // Center-crop ("object-cover") so covers, avatars, and 16:9 thumbnails stay crisp
-        const srcW = img.naturalWidth || img.width || targetW;
-        const srcH = img.naturalHeight || img.height || targetH;
+        const srcW = img.naturalWidth || img.width || attempts[0].w;
+        const srcH = img.naturalHeight || img.height || attempts[0].h;
         const srcAspect = srcW / Math.max(1, srcH);
-        const dstAspect = targetW / targetH;
-        let sx = 0;
-        let sy = 0;
-        let sw = srcW;
-        let sh = srcH;
-        if (srcAspect > dstAspect) {
-          sw = srcH * dstAspect;
-          sx = (srcW - sw) / 2;
-        } else {
-          sh = srcW / dstAspect;
-          sy = (srcH - sh) / 2;
-        }
 
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+        for (const attempt of attempts) {
+          canvas.width = attempt.w;
+          canvas.height = attempt.h;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
 
-        // Try progressively lower quality until strictly under compact quota-friendly cap
-        const qualities = [0.56, 0.44, 0.32];
-        for (const q of qualities) {
-          const out = canvas.toDataURL('image/jpeg', q);
-          if (out.length <= MAX_INLINE_THUMB_LEN) {
-            resolve(out);
-            return;
+          // Center-crop ("object-cover") so covers, avatars, and 16:9 thumbnails stay crisp
+          const dstAspect = attempt.w / attempt.h;
+          let sx = 0;
+          let sy = 0;
+          let sw = srcW;
+          let sh = srcH;
+          if (srcAspect > dstAspect) {
+            sw = srcH * dstAspect;
+            sx = (srcW - sw) / 2;
+          } else {
+            sh = srcW / dstAspect;
+            sy = (srcH - sh) / 2;
+          }
+
+          ctx.clearRect(0, 0, attempt.w, attempt.h);
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, attempt.w, attempt.h);
+
+          for (const q of attempt.qualities) {
+            const out = canvas.toDataURL('image/jpeg', q);
+            if (out.length <= maxLen) {
+              resolve(out);
+              return;
+            }
           }
         }
         resolve(null);
@@ -402,7 +417,7 @@ export function computeChallengePlayerSnapshot(
     artistName: safeString(artist.name, 80, 'New Artist'),
     genre: safeString(String(artist.mainGenre || 'Pop'), 40, 'Pop'),
     groupType: safeString(String(artist.groupType || 'Solo'), 30, 'Solo'),
-    avatarUrl: getDisplayImageUrl(artist.profilePic, allowRawDataUri),
+    avatarUrl: getDisplayImageUrl(artist.profilePic, allowRawDataUri, MAX_INLINE_AVATAR_LEN),
     netWorth,
     totalFollowers,
     totalAlbumSales,
@@ -434,7 +449,7 @@ export async function buildSyncableChallengePlayerSnapshot(
   });
 
   const [avatarUrl, topAlbums, topSongs, topHot100Songs, topMusicVideo] = await Promise.all([
-    compressDataUriToThumbnail(full.avatarUrl, 'square'),
+    compressDataUriToThumbnail(full.avatarUrl, 'avatar'),
     Promise.all(
       full.topAlbums.map(async (alb) => ({
         title: alb.title,
@@ -471,7 +486,7 @@ export async function buildSyncableChallengePlayerSnapshot(
 
   const snapshot: ChallengePlayerSnapshot = {
     ...full,
-    avatarUrl: getSafeSyncImageUrl(avatarUrl),
+    avatarUrl: getSafeSyncImageUrl(avatarUrl, MAX_INLINE_AVATAR_LEN),
     topAlbums: topAlbums.map((a) => ({ ...a, coverUrl: getSafeSyncImageUrl(a.coverUrl) })),
     topSongs: topSongs.map((s) => ({ ...s, coverUrl: getSafeSyncImageUrl(s.coverUrl) })),
     topHot100Songs: topHot100Songs.map((s) => ({ ...s, coverUrl: getSafeSyncImageUrl(s.coverUrl) })),
@@ -505,7 +520,7 @@ export function createPlaceholderPlayerSnapshot(
   displayName?: string | null,
   photoURL?: string | null
 ): ChallengePlayerSnapshot {
-  const safeAvatar = getSafeSyncImageUrl(photoURL);
+  const safeAvatar = getSafeSyncImageUrl(photoURL, MAX_INLINE_AVATAR_LEN);
   return {
     uid: safeString(uid, 128, ''),
     serverCode: serverCode.trim(),
