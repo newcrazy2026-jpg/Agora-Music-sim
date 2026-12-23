@@ -1869,6 +1869,9 @@ export interface ChallengeAlbumStat {
   bb200Weeks?: number;
   grammyWins?: number;
   grammyNoms?: number;
+  awardWins?: number;
+  awardNoms?: number;
+  awardBreakdown?: Array<{ show: string; wins: number; noms: number }>;
   releaseDayKey?: string;
   releaseType: string;
   coverUrl?: string | null;

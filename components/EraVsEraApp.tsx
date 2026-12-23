@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowLeftRight, ChevronDown, Disc3, RefreshCw, Trophy, X } f
 import { ArtistProfile, ChallengePlayerSnapshot } from '../types';
 import {
   DetailedAlbumEra,
+  EraAwardEntry,
   computeArtistReleasedEras,
   computeChallengePlayerSnapshot,
 } from '../src/utils/challengeStats';
@@ -41,10 +42,14 @@ interface EraEntry {
   bb200Weeks: number | null;
   grammyWins: number | null;
   grammyNoms: number | null;
+  awardWins: number | null;
+  awardNoms: number | null;
+  awardBreakdown?: Array<{ show: string; wins: number; noms: number }>;
   topTrackTitle?: string;
   topTrackStreams?: number;
   topTrackPeak?: number;
   grammyAwards?: Array<{ title: string; category: string; year: number; isWinner: boolean }>;
+  allAwards?: EraAwardEntry[];
   isLocal: boolean;
 }
 
@@ -115,10 +120,14 @@ function detailedEraToEntry(
     bb200Weeks: typeof era.bb200Weeks === 'number' ? era.bb200Weeks : 0,
     grammyWins: typeof era.grammyWins === 'number' ? era.grammyWins : 0,
     grammyNoms: typeof era.grammyNoms === 'number' ? era.grammyNoms : 0,
+    awardWins: typeof era.awardWins === 'number' ? era.awardWins : 0,
+    awardNoms: typeof era.awardNoms === 'number' ? era.awardNoms : 0,
+    awardBreakdown: era.awardBreakdown || [],
     topTrackTitle: era.topTrackTitle,
     topTrackStreams: era.topTrackStreams,
     topTrackPeak: era.topTrackPeak,
     grammyAwards: era.grammyAwards,
+    allAwards: era.allAwards || [],
     isLocal: true,
   };
 }
@@ -129,6 +138,7 @@ function remoteAlbumToEntry(
 ): EraEntry {
   const { year, label } = parseReleaseDate(alb.releaseDayKey);
   const cleanKey = (alb.title || '').trim().toLowerCase();
+  const hasAllAwards = typeof alb.awardWins === 'number' || typeof alb.awardNoms === 'number';
   return {
     key: `${player.uid}::${cleanKey}`,
     ownerUid: player.uid,
@@ -151,6 +161,17 @@ function remoteAlbumToEntry(
     bb200Weeks: typeof alb.bb200Weeks === 'number' ? alb.bb200Weeks : null,
     grammyWins: typeof alb.grammyWins === 'number' ? alb.grammyWins : null,
     grammyNoms: typeof alb.grammyNoms === 'number' ? alb.grammyNoms : null,
+    awardWins: hasAllAwards
+      ? Math.max(0, Number(alb.awardWins) || 0)
+      : typeof alb.grammyWins === 'number'
+      ? Math.max(0, alb.grammyWins)
+      : null,
+    awardNoms: hasAllAwards
+      ? Math.max(0, Number(alb.awardNoms) || 0)
+      : typeof alb.grammyNoms === 'number'
+      ? Math.max(0, alb.grammyNoms)
+      : null,
+    awardBreakdown: Array.isArray(alb.awardBreakdown) ? alb.awardBreakdown : [],
     isLocal: false,
   };
 }
@@ -591,6 +612,28 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
         formatNoms(rightEra),
         'grammys',
         'Grammy Wins'
+      ),
+      compareHigherWins(
+        leftEra.awardWins,
+        rightEra.awardWins,
+        (v) => `${Math.round(v || 0)}`,
+        leftEra.awardNoms !== null
+          ? `${leftEra.awardNoms} ${leftEra.awardNoms === 1 ? 'nom' : 'noms'}`
+          : undefined,
+        rightEra.awardNoms !== null
+          ? `${rightEra.awardNoms} ${rightEra.awardNoms === 1 ? 'nom' : 'noms'}`
+          : undefined,
+        'all_awards',
+        'Total Award Wins'
+      ),
+      compareHigherWins(
+        leftEra.awardNoms,
+        rightEra.awardNoms,
+        (v) => `${Math.round(v || 0)}`,
+        undefined,
+        undefined,
+        'all_noms',
+        'Award Nominations'
       ),
     ];
   }, [leftEra, rightEra]);
@@ -1087,18 +1130,18 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                         <div className="flex items-start justify-between gap-3">
                           <dt className="text-zinc-500 shrink-0 flex items-center gap-1">
                             <Trophy className="w-3 h-3 text-amber-400" />
-                            Grammys
+                            All Awards
                           </dt>
                           <dd className="text-right text-zinc-200 font-medium tabular-nums min-w-0">
-                            {era.grammyWins !== null ? (
+                            {era.awardWins !== null ? (
                               <>
                                 <span>
-                                  {era.grammyWins} {era.grammyWins === 1 ? 'win' : 'wins'}
+                                  {era.awardWins} {era.awardWins === 1 ? 'win' : 'wins'}
                                 </span>
-                                {era.grammyNoms !== null && era.grammyNoms > 0 && (
+                                {era.awardNoms !== null && (
                                   <span className="text-zinc-500">
                                     {' '}
-                                    / {era.grammyNoms} {era.grammyNoms === 1 ? 'nom' : 'noms'}
+                                    / {era.awardNoms} {era.awardNoms === 1 ? 'nom' : 'noms'}
                                   </span>
                                 )}
                               </>
@@ -1109,26 +1152,69 @@ const EraVsEraApp: React.FC<EraVsEraAppProps> = ({ artist, onBack }) => {
                         </div>
                       </dl>
 
-                      {era.grammyAwards && era.grammyAwards.length > 0 && (
-                        <div className="pt-2 space-y-1.5 border-t border-white/[0.06]">
-                          {era.grammyAwards.slice(0, 4).map((award, i) => (
+                      {/* Per-Show Breakdown (visible for both local & synced Challenge players) */}
+                      {era.awardBreakdown && era.awardBreakdown.length > 0 && (
+                        <div className="pt-2.5 space-y-1.5 border-t border-white/[0.06]">
+                          <p className="text-[10px] uppercase tracking-[0.1em] font-semibold text-zinc-500">
+                            By Award Show
+                          </p>
+                          {era.awardBreakdown.map((b) => (
                             <div
-                              key={`${award.title}-${award.category}-${i}`}
+                              key={b.show}
                               className="flex items-center justify-between gap-2 text-[11px]"
                             >
-                              <span className="text-zinc-400 truncate">
-                                {award.category} · {award.year}
-                              </span>
-                              <span
-                                className={`font-semibold shrink-0 ${
-                                  award.isWinner ? 'text-amber-400' : 'text-zinc-500'
-                                }`}
-                              >
-                                {award.isWinner ? 'Won' : 'Nom'}
+                              <span className="text-zinc-300">{b.show}</span>
+                              <span className="tabular-nums text-zinc-400">
+                                <span className={b.wins > 0 ? 'text-amber-400 font-semibold' : ''}>
+                                  {b.wins} {b.wins === 1 ? 'win' : 'wins'}
+                                </span>
+                                <span className="text-zinc-600"> / </span>
+                                {b.noms} {b.noms === 1 ? 'nom' : 'noms'}
                               </span>
                             </div>
                           ))}
                         </div>
+                      )}
+
+                      {/* Complete Nomination & Win History (every award for local era) */}
+                      {era.allAwards && era.allAwards.length > 0 ? (
+                        <div className="pt-2.5 space-y-2 border-t border-white/[0.06]">
+                          <p className="text-[10px] uppercase tracking-[0.1em] font-semibold text-zinc-500">
+                            All Nominations &amp; Wins ({era.allAwards.length})
+                          </p>
+                          <div className="space-y-1.5">
+                            {era.allAwards.map((award) => (
+                              <div
+                                key={award.id}
+                                className="flex items-start justify-between gap-2 text-[11px] leading-snug"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-zinc-200 truncate">
+                                    {award.show} · {award.category}
+                                  </p>
+                                  <p className="text-[10px] text-zinc-500 truncate">
+                                    {award.title}
+                                    {award.year ? ` · ${award.year}` : ''}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`font-semibold shrink-0 pt-0.5 ${
+                                    award.isWinner ? 'text-amber-400' : 'text-zinc-500'
+                                  }`}
+                                >
+                                  {award.isWinner ? 'Won' : 'Nom'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        era.awardWins === 0 &&
+                        era.awardNoms === 0 && (
+                          <p className="pt-2 text-[11px] text-zinc-600 border-t border-white/[0.06]">
+                            No award nominations yet.
+                          </p>
+                        )
                       )}
                     </div>
                   ))}

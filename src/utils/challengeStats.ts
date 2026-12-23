@@ -318,12 +318,22 @@ function computeHot100Stats(artist: ArtistProfile, allowRawDataUri: boolean): {
   };
 }
 
+export interface EraAwardEntry {
+  id: string;
+  show: string;
+  title: string;
+  category: string;
+  year: number;
+  isWinner: boolean;
+}
+
 export interface DetailedAlbumEra extends ChallengeAlbumStat {
   cleanTitle: string;
   topTrackTitle?: string;
   topTrackStreams?: number;
   topTrackPeak?: number;
   grammyAwards?: Array<{ title: string; category: string; year: number; isWinner: boolean }>;
+  allAwards?: EraAwardEntry[];
 }
 
 function getSongDailyPairHelper(song: ArtistProfile['songs'][number]): { daily: number; prevDaily: number } {
@@ -366,7 +376,18 @@ export function computeArtistReleasedEras(
   const artistNamesList = getArtistNamesList(artist);
   const hot100History = Array.isArray(artist.billboardHistory) ? artist.billboardHistory : [];
   const bb200History = Array.isArray(artist.billboard200History) ? artist.billboard200History : [];
-  const grammyHistory = Array.isArray(artist.grammyHistory) ? artist.grammyHistory : [];
+  const awardSources: Array<{
+    show: string;
+    items: Array<{ id?: string; year?: number; category?: string; workTitle?: string; isWinner?: boolean }> | undefined;
+  }> = [
+    { show: 'Grammys', items: artist.grammyHistory },
+    { show: 'VMAs', items: artist.vmaHistory },
+    { show: 'BBMAs', items: artist.bbmaHistory },
+    { show: 'BRITs', items: artist.britHistory },
+    { show: 'AMAs', items: artist.amaHistory },
+    { show: 'MAMA', items: artist.mamaHistory },
+    { show: 'Golden Disc', items: artist.goldenDiscHistory },
+  ];
 
   // Map every released album track into its era bucket
   const albumMap = new Map<
@@ -531,28 +552,77 @@ export function computeArtistReleasedEras(
     const bb200Peak = bb ? bb.peak : 0;
     const bb200Weeks = bb ? Math.max(1, bb.weekDates.size, bb.maxRecordedWeeks) : 0;
 
-    // Grammy wins & nominations (deduplicated by id, matching album OR any track in the era)
-    const seenGrammyIds = new Set<string>();
-    const grammyAwards: Array<{ title: string; category: string; year: number; isWinner: boolean }> = [];
+    // Aggregate ALL award show nominations & wins (matching album OR any track in the era)
+    const allAwards: EraAwardEntry[] = [];
+    const showStatsMap = new Map<string, { wins: number; noms: number }>();
     let grammyWins = 0;
     let grammyNoms = 0;
-    for (const g of grammyHistory) {
-      if (!g || !g.workTitle) continue;
-      if (g.id && seenGrammyIds.has(g.id)) continue;
-      const wClean = cleanTitleForMatching(g.workTitle);
-      if (!wClean) continue;
-      if (wClean === alb.cleanTitle || alb.trackCleanSet.has(wClean)) {
-        if (g.id) seenGrammyIds.add(g.id);
-        grammyNoms += 1;
-        if (g.isWinner) grammyWins += 1;
-        grammyAwards.push({
-          title: g.workTitle,
-          category: g.category || 'Grammy Award',
-          year: Number(g.year) || 0,
-          isWinner: Boolean(g.isWinner),
+    let awardWins = 0;
+    let awardNoms = 0;
+
+    for (const source of awardSources) {
+      const seenIds = new Set<string>();
+      for (const item of source.items || []) {
+        if (!item || !item.workTitle) continue;
+        const dedupeKey = item.id
+          ? String(item.id)
+          : `${item.year || 0}|${item.category || ''}|${item.workTitle}`;
+        if (seenIds.has(dedupeKey)) continue;
+        const rawClean = cleanTitleForMatching(item.workTitle);
+        const strippedFeat = cleanTitleForMatching(
+          item.workTitle.replace(/\s*\((?:feat\.?|ft\.?|with)\s+[^)]+\)/gi, '')
+        );
+        if (!rawClean) continue;
+        const matchesEra =
+          rawClean === alb.cleanTitle ||
+          strippedFeat === alb.cleanTitle ||
+          alb.trackCleanSet.has(rawClean) ||
+          alb.trackCleanSet.has(strippedFeat);
+        if (!matchesEra) continue;
+
+        seenIds.add(dedupeKey);
+        const won = Boolean(item.isWinner);
+        awardNoms += 1;
+        if (won) awardWins += 1;
+        if (source.show === 'Grammys') {
+          grammyNoms += 1;
+          if (won) grammyWins += 1;
+        }
+        const bucket = showStatsMap.get(source.show) || { wins: 0, noms: 0 };
+        bucket.noms += 1;
+        if (won) bucket.wins += 1;
+        showStatsMap.set(source.show, bucket);
+
+        allAwards.push({
+          id: `${source.show}-${dedupeKey}`,
+          show: source.show,
+          title: item.workTitle,
+          category: item.category || source.show,
+          year: Number(item.year) || 0,
+          isWinner: won,
         });
       }
     }
+
+    allAwards.sort(
+      (a, b) =>
+        Number(b.isWinner) - Number(a.isWinner) ||
+        b.year - a.year ||
+        a.show.localeCompare(b.show)
+    );
+    const awardBreakdown = Array.from(showStatsMap.entries()).map(([show, st]) => ({
+      show,
+      wins: st.wins,
+      noms: st.noms,
+    }));
+    const grammyAwards = allAwards
+      .filter((a) => a.show === 'Grammys')
+      .map((a) => ({
+        title: a.title,
+        category: a.category,
+        year: a.year,
+        isWinner: a.isWinner,
+      }));
 
     // Best-performing track from the era
     const topTrack = [...alb.tracks].sort((a, b) => safeNonNeg(b.streams) - safeNonNeg(a.streams))[0];
@@ -574,13 +644,17 @@ export function computeArtistReleasedEras(
       bb200Weeks,
       grammyWins,
       grammyNoms,
+      awardWins,
+      awardNoms,
+      awardBreakdown,
       ...(alb.releaseDayKey ? { releaseDayKey: alb.releaseDayKey } : {}),
       releaseType: alb.releaseType,
       coverUrl: getDisplayImageUrl(alb.coverRaw, allowRawDataUri),
       topTrackTitle: topTrack?.title ? safeString(topTrack.title, 100) : undefined,
       topTrackStreams: topTrack ? safeNonNeg(topTrack.streams) : 0,
       topTrackPeak: topTrackHs?.peak || 0,
-      grammyAwards: grammyAwards.sort((a, b) => Number(b.isWinner) - Number(a.isWinner) || b.year - a.year),
+      grammyAwards,
+      allAwards,
     });
   }
 
@@ -672,6 +746,13 @@ export function computeChallengePlayerSnapshot(
       bb200Weeks: safeNonNeg(a.bb200Weeks),
       grammyWins: safeNonNeg(a.grammyWins),
       grammyNoms: safeNonNeg(a.grammyNoms),
+      awardWins: safeNonNeg(a.awardWins),
+      awardNoms: safeNonNeg(a.awardNoms),
+      awardBreakdown: (a.awardBreakdown || []).map((b) => ({
+        show: safeString(b.show, 24),
+        wins: safeNonNeg(b.wins),
+        noms: safeNonNeg(b.noms),
+      })),
       ...(a.releaseDayKey ? { releaseDayKey: a.releaseDayKey } : {}),
       releaseType: a.releaseType,
       coverUrl: a.coverUrl,
@@ -783,6 +864,13 @@ export async function buildSyncableChallengePlayerSnapshot(
         bb200Weeks: safeNonNeg(alb.bb200Weeks),
         grammyWins: safeNonNeg(alb.grammyWins),
         grammyNoms: safeNonNeg(alb.grammyNoms),
+        awardWins: safeNonNeg(alb.awardWins),
+        awardNoms: safeNonNeg(alb.awardNoms),
+        awardBreakdown: (alb.awardBreakdown || []).map((b) => ({
+          show: safeString(b.show, 24),
+          wins: safeNonNeg(b.wins),
+          noms: safeNonNeg(b.noms),
+        })),
         ...(alb.releaseDayKey ? { releaseDayKey: alb.releaseDayKey } : {}),
         releaseType: alb.releaseType,
         coverUrl: await compressDataUriToThumbnail(alb.coverUrl, 'square'),
