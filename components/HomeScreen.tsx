@@ -324,9 +324,29 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   
   const [isRecording, setIsRecording] = useState(false);
   const [studioSection, setStudioSection] = useState<'booth' | 'spotify_import'>('booth');
+  const [confirmDeleteSongId, setConfirmDeleteSongId] = useState<string | null>(null);
   const [isGeneratingSuggestions, setIsGeneratingSuggestions] = useState(false);
   const [isAdvancingDay, setIsAdvancingDay] = useState(false);
   const [saveFileToast, setSaveFileToast] = useState<string | null>(null);
+
+  const handleDeleteUnreleasedSong = (song: Song) => {
+    if (!song || song.status === 'Released') return;
+    const nextSongs = (effectiveArtist.songs || []).filter(s => s.id !== song.id);
+    handleUpdateArtistEffective({
+      ...effectiveArtist,
+      songs: nextSongs,
+    });
+    setReleaseConfig(prev => ({
+      ...prev,
+      selectedSongIds: prev.selectedSongIds.filter(id => id !== song.id),
+      bonusTrackIds: (prev.bonusTrackIds || []).filter(id => id !== song.id),
+    }));
+    setConfirmDeleteSongId(null);
+    setSaveFileToast(`Deleted "${song.title}"`);
+    window.setTimeout(() => {
+      setSaveFileToast(prev => (prev === `Deleted "${song.title}"` ? null : prev));
+    }, 2500);
+  };
   const [selectedStudioTier, setSelectedStudioTier] = useState<StudioTier>('Home');
   const [selectedLyricDepth, setSelectedLyricDepth] = useState<LyricDepth>('Standard');
   const [newTrack, setNewTrack] = useState({
@@ -2430,6 +2450,91 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   </div>
                </div>
              </div>
+             {(() => {
+               const perspectiveSongs = activeMember
+                 ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
+                 : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
+               const unreleasedSongs = perspectiveSongs.filter(s => s.status !== 'Released');
+               if (unreleasedSongs.length === 0) return null;
+               return (
+                 <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl mt-5 space-y-3">
+                   <div className="flex items-center justify-between gap-2">
+                     <h3 className="text-[11px] font-black uppercase tracking-[0.2em] flex items-center gap-2 text-white">
+                       <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
+                       <span>Unreleased Songs</span>
+                     </h3>
+                     <span className="text-[10px] font-black text-zinc-400 font-mono">
+                       {unreleasedSongs.length}
+                     </span>
+                   </div>
+                   <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1 custom-scroll">
+                     {unreleasedSongs.map(s => {
+                       const isConfirming = confirmDeleteSongId === s.id;
+                       return (
+                         <div
+                           key={`studio-unrel-${s.id}`}
+                           className="flex items-center gap-3 p-2.5 rounded-2xl border border-white/5 bg-white/[0.02]"
+                         >
+                           <div className="w-10 h-10 rounded-xl bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 border border-white/5">
+                             {s.originalCoverArt || s.coverArt ? (
+                               <img
+                                 loading="lazy"
+                                 decoding="async"
+                                 src={s.originalCoverArt || s.coverArt || ''}
+                                 alt={s.title}
+                                 className="w-full h-full object-cover"
+                               />
+                             ) : (
+                               <Icons.Music className="text-zinc-500" />
+                             )}
+                           </div>
+                           <div className="min-w-0 flex-1">
+                             <p className="font-bold text-white text-xs truncate">{s.title}</p>
+                             <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider mt-0.5 font-mono truncate">
+                               {s.duration} • {s.genre}
+                               {s.projectTitle ? ` • ${s.projectTitle}` : ''}
+                               {s.status === 'Scheduled' ? (
+                                 <span className="text-amber-400 ml-1">(SCHED)</span>
+                               ) : (
+                                 <span className="text-zinc-400 ml-1">(UNRELEASED)</span>
+                               )}
+                             </p>
+                           </div>
+                           {isConfirming ? (
+                             <div className="flex items-center gap-1.5 shrink-0">
+                               <button
+                                 type="button"
+                                 onClick={() => handleDeleteUnreleasedSong(s)}
+                                 className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-black uppercase tracking-wider cursor-pointer"
+                               >
+                                 Delete
+                               </button>
+                               <button
+                                 type="button"
+                                 onClick={() => setConfirmDeleteSongId(null)}
+                                 className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[9px] font-bold uppercase cursor-pointer"
+                               >
+                                 Cancel
+                               </button>
+                             </div>
+                           ) : (
+                             <button
+                               type="button"
+                               onClick={() => setConfirmDeleteSongId(s.id)}
+                               aria-label={`Delete ${s.title}`}
+                               title="Delete unreleased song"
+                               className="p-2 rounded-xl text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                             >
+                               <Icons.Trash size={15} />
+                             </button>
+                           )}
+                         </div>
+                       );
+                     })}
+                   </div>
+                 </div>
+               );
+             })()}
              </>
            )}
           </div>
@@ -2717,7 +2822,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                    <div className="w-12 h-12 rounded-xl bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 shadow-xl border border-white/5 group-hover:scale-105 transition-transform">
                                      {s.originalCoverArt ? <img loading="lazy" decoding="async" src={s.originalCoverArt} className="w-full h-full object-cover" /> : (s.coverArt ? <img loading="lazy" decoding="async" src={s.coverArt} className="w-full h-full object-cover" /> : <Icons.Music className="text-zinc-500" />)}
                                    </div>
-                                   <div className="min-w-0 pr-8">
+                                   <div className={`min-w-0 flex-1 ${s.status !== 'Released' ? (confirmDeleteSongId === s.id ? 'pr-8' : 'pr-16') : 'pr-8'}`}>
                                      <div className="flex items-center gap-1.5 flex-wrap">
                                        <p className="font-black text-white/90 group-hover:text-white text-sm tracking-tight truncate uppercase italic transition-colors">{s.title}</p>
                                        {releaseConfig.bonusTrackIds?.includes(s.id) && (
@@ -2748,7 +2853,50 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                          </button>
                                        </div>
                                      )}
+                                     {s.status !== 'Released' && confirmDeleteSongId === s.id && (
+                                       <div className="mt-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                         <span
+                                           role="button"
+                                           tabIndex={0}
+                                           onClick={() => handleDeleteUnreleasedSong(s)}
+                                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleDeleteUnreleasedSong(s); }}
+                                           className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-black uppercase tracking-wider cursor-pointer"
+                                         >
+                                           Delete
+                                         </span>
+                                         <span
+                                           role="button"
+                                           tabIndex={0}
+                                           onClick={() => setConfirmDeleteSongId(null)}
+                                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setConfirmDeleteSongId(null); }}
+                                           className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-300 text-[9px] font-bold uppercase cursor-pointer"
+                                         >
+                                           Cancel
+                                         </span>
+                                       </div>
+                                     )}
                                    </div>
+                                   {s.status !== 'Released' && confirmDeleteSongId !== s.id && (
+                                     <span
+                                       role="button"
+                                       tabIndex={0}
+                                       aria-label={`Delete ${s.title}`}
+                                       title="Delete unreleased song"
+                                       onClick={(e) => {
+                                         e.stopPropagation();
+                                         setConfirmDeleteSongId(s.id);
+                                       }}
+                                       onKeyDown={(e) => {
+                                         if (e.key === 'Enter' || e.key === ' ') {
+                                           e.stopPropagation();
+                                           setConfirmDeleteSongId(s.id);
+                                         }
+                                       }}
+                                       className="absolute right-11 p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                     >
+                                       <Icons.Trash size={14} />
+                                     </span>
+                                   )}
                                    <div className={`absolute right-3.5 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${releaseConfig.selectedSongIds.includes(s.id) ? 'border-indigo-500 bg-indigo-600 shadow-[0_0_15px_rgba(79,70,229,0.5)] scale-105' : 'border-white/10 group-hover:border-white/30'}`}>
                                      {releaseConfig.selectedSongIds.includes(s.id) && <div className="w-2 h-2 rounded-full bg-white" />}
                                    </div>

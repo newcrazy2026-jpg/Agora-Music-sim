@@ -116,55 +116,10 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     return artist.songs && artist.songs.length > 0 ? artist.songs[artist.songs.length - 1] : null;
   }, [artist.songs]);
 
-  // Seed storefront with initial era items if player hasn't created custom drops yet
+  // Only show real merch created by the player
   const displayItems = useMemo(() => {
-    const items = [...(artist.merch || [])];
-
-    if (items.length === 0 && currentProject) {
-      const defaultSeedItems: MerchItem[] = MERCH_STORE_TEMPLATES.slice(0, 8).map((tpl, idx) => {
-        const leadDays = getLeadTimeDays(tpl.type, tpl.isBundle);
-        const unitsSold = 120 + (idx * 65);
-        return {
-          id: `seed-merch-${idx}-${Date.now()}`,
-          name: `${currentProject.projectTitle || currentProject.title} — ${tpl.name}`,
-          type: tpl.type,
-          category: tpl.category,
-          projectId: currentProject.projectTitle || currentProject.id,
-          price: tpl.retailPrice,
-          costPerUnit: tpl.baseCost,
-          color: tpl.vinylVariantColor || '#18181b',
-          status: 'Active',
-          stock: 350 + (idx * 150),
-          totalStockPurchased: 500 + (idx * 200),
-          unitsSold,
-          totalRevenue: unitsSold * tpl.retailPrice,
-          productImage: currentProject.coverArt || tpl.image,
-          backProductImage: tpl.backImage || null,
-          releaseDate: { day: artist.currentDay, month: artist.currentMonth, year: artist.currentYear },
-          targetRegion: tpl.isUkExclusivePreset ? 'UK' : 'Global',
-          formatVariant: tpl.name.includes('Vinyl') ? 'Collector Edition' : tpl.name.includes('CD') ? 'Maxi-Single' : 'Tour Exclusive',
-          editionNumbering: tpl.isNumberedDefault || false,
-          totalNumberedCap: tpl.isNumberedDefault ? 3000 : undefined,
-          flashSaleHoursLeft: tpl.isFlashSaleDefault ? 48 : undefined,
-          description: tpl.description,
-          fabricDetails: tpl.fabricDetails,
-          vinylVariantColor: tpl.vinylVariantColor,
-          isBundle: tpl.isBundle,
-          bundleIncludesAlbum: tpl.bundleIncludesAlbum,
-          isVipLocked: tpl.isVipLocked,
-          leadTimeDays: leadDays,
-          manufacturingDaysLeft: 0,
-          pendingUnits: 0,
-          pendingUsaUnits: 0,
-          pendingUkUnits: 0,
-          shippedUnits: unitsSold,
-        };
-      });
-      return defaultSeedItems;
-    }
-
-    return items;
-  }, [artist.merch, currentProject, artist.currentDay, artist.currentMonth, artist.currentYear]);
+    return [...(artist.merch || [])];
+  }, [artist.merch]);
 
   // Filter items by category
   const filteredItems = useMemo(() => {
@@ -533,12 +488,16 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
+                        if (displayItems.length === 0) {
+                          setActiveTab('Studio');
+                          return;
+                        }
                         const el = document.getElementById('merch-grid');
                         el?.scrollIntoView({ behavior: 'smooth' });
                       }}
                       className="px-4 py-1.5 rounded-full bg-white text-black text-[12px] font-medium hover:bg-zinc-200 transition-colors"
                     >
-                      Shop all
+                      {displayItems.length === 0 ? 'Create merch' : 'Shop all'}
                     </button>
                     <button
                       onClick={() => bannerInputRef.current?.click()}
@@ -557,154 +516,174 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                 </div>
               </div>
 
-              {/* Featured Release Card */}
-              {displayItems.length > 0 && (() => {
-                const feat = displayItems[0];
-                const leadLeft = feat.manufacturingDaysLeft || 0;
-                const leadBase = feat.leadTimeDays || getLeadTimeDays(feat.type, feat.isBundle);
-                return (
-                  <div className="px-4 pt-4">
+              {displayItems.length === 0 ? (
+                <div className="px-4 pt-8">
+                  <div className="text-center py-14 px-5 bg-[#121216] rounded-2xl border border-dashed border-white/[0.1] space-y-3">
+                    <ShoppingBag className="w-8 h-8 text-zinc-600 mx-auto" />
+                    <div className="space-y-1">
+                      <p className="text-[13px] font-medium text-white">No merch drops yet</p>
+                      <p className="text-[11.5px] text-zinc-500">Launch your first physical edition or apparel drop in Studio.</p>
+                    </div>
                     <button
-                      type="button"
-                      onClick={() => setSelectedProduct(feat)}
-                      className="w-full text-left flex items-center gap-3.5 p-3 rounded-2xl bg-[#121216] hover:bg-[#17171c] border border-white/[0.06] transition-colors"
+                      onClick={() => setActiveTab('Studio')}
+                      className="px-4 py-1.5 rounded-full bg-white text-black font-medium text-[12px] hover:bg-zinc-200 transition-colors"
                     >
-                      <div className="w-[72px] h-[72px] shrink-0 rounded-xl overflow-hidden bg-zinc-950 border border-white/[0.05] flex items-center justify-center">
-                        <MerchMockup item={feat} size="sm" className="!w-full !h-full !p-1" />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-[11px] text-zinc-400">
-                          Featured · {leadLeft > 0 ? `Ships in ${formatLeadTime(leadLeft)}` : `Ships in ${formatLeadTime(leadBase)}`}
-                        </p>
-                        <h3 className="text-[13px] font-medium text-white line-clamp-1">
-                          {feat.name}
-                        </h3>
-                        <p className="text-[13px] font-medium tabular-nums text-zinc-200">
-                          ${feat.price.toFixed(2)}
-                        </p>
-                      </div>
+                      Open Studio
                     </button>
                   </div>
-                );
-              })()}
-
-              {/* Category Filter Row */}
-              <div id="merch-grid" className="px-4 pt-5 pb-3 space-y-3">
-                <div className="flex items-center justify-between gap-2 border-b border-white/[0.07]">
-                  <div className="flex items-center gap-4 overflow-x-auto scrollbar-none pb-2.5">
-                    {categories.map((cat) => {
-                      const active = selectedCategory === cat;
-                      return (
+                </div>
+              ) : (
+                <>
+                  {/* Featured Release Card */}
+                  {(() => {
+                    const feat = displayItems[0];
+                    const leadLeft = feat.manufacturingDaysLeft || 0;
+                    const leadBase = feat.leadTimeDays || getLeadTimeDays(feat.type, feat.isBundle);
+                    return (
+                      <div className="px-4 pt-4">
                         <button
-                          key={cat}
-                          onClick={() => setSelectedCategory(cat)}
-                          className={`text-[12px] whitespace-nowrap transition-colors ${
-                            active ? 'text-white font-medium' : 'text-zinc-500 hover:text-zinc-300'
-                          }`}
+                          type="button"
+                          onClick={() => setSelectedProduct(feat)}
+                          className="w-full text-left flex items-center gap-3.5 p-3 rounded-2xl bg-[#121216] hover:bg-[#17171c] border border-white/[0.06] transition-colors"
                         >
-                          {cat}
+                          <div className="w-[72px] h-[72px] shrink-0 rounded-xl overflow-hidden bg-zinc-950 border border-white/[0.05] flex items-center justify-center">
+                            <MerchMockup item={feat} size="sm" className="!w-full !h-full !p-1" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-[11px] text-zinc-400">
+                              Featured · {leadLeft > 0 ? `Ships in ${formatLeadTime(leadLeft)}` : `Ships in ${formatLeadTime(leadBase)}`}
+                            </p>
+                            <h3 className="text-[13px] font-medium text-white line-clamp-1">
+                              {feat.name}
+                            </h3>
+                            <p className="text-[13px] font-medium tabular-nums text-zinc-200">
+                              ${feat.price.toFixed(2)}
+                            </p>
+                          </div>
                         </button>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Category Filter Row */}
+                  <div id="merch-grid" className="px-4 pt-5 pb-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-white/[0.07]">
+                      <div className="flex items-center gap-4 overflow-x-auto scrollbar-none pb-2.5">
+                        {categories.map((cat) => {
+                          const active = selectedCategory === cat;
+                          return (
+                            <button
+                              key={cat}
+                              onClick={() => setSelectedCategory(cat)}
+                              className={`text-[12px] whitespace-nowrap transition-colors ${
+                                active ? 'text-white font-medium' : 'text-zinc-500 hover:text-zinc-300'
+                              }`}
+                            >
+                              {cat}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        onClick={() => {
+                          if (isVipUnlocked) setSelectedCategory('Limited');
+                          else setIsVipModalOpen(true);
+                        }}
+                        className="flex items-center gap-1 pb-2.5 text-[11px] text-zinc-400 hover:text-white transition-colors shrink-0"
+                      >
+                        {isVipUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                        <span>VIP</span>
+                      </button>
+                    </div>
+
+                    {/* Note about physical chart eligibility */}
+                    <p className="text-[11px] text-zinc-500 flex items-center gap-1.5">
+                      <Truck className="w-3 h-3 shrink-0" />
+                      <span>Physical pre-orders count toward charts in the week they ship.</span>
+                    </p>
+                  </div>
+
+                  {/* 2-Column Product Grid */}
+                  <div className="px-4 grid grid-cols-2 gap-x-3 gap-y-5">
+                    {filteredItems.map((item) => {
+                      const isLocked = item.isVipLocked && !isVipUnlocked;
+                      const daysLeft = item.manufacturingDaysLeft || 0;
+                      const isPreorder = daysLeft > 0;
+                      const leadText = isPreorder
+                        ? `Pre-order · ${formatLeadTime(daysLeft)}`
+                        : item.stock <= 0
+                        ? 'Sold out'
+                        : item.type;
+
+                      return (
+                        <motion.div
+                          key={item.id}
+                          layout
+                          onClick={() => {
+                            if (isLocked) setIsVipModalOpen(true);
+                            else setSelectedProduct(item);
+                          }}
+                          className="group cursor-pointer flex flex-col"
+                        >
+                          {/* Clean square image frame */}
+                          <div className="relative w-full aspect-square rounded-2xl bg-[#121216] border border-white/[0.06] overflow-hidden flex items-center justify-center p-2.5 group-hover:border-white/[0.16] transition-colors">
+                            <MerchMockup
+                              item={item}
+                              size="md"
+                              className="w-full h-full group-hover:scale-[1.03] transition-transform duration-300"
+                            />
+
+                            {(isPreorder || item.targetRegion === 'UK') && !isLocked && (
+                              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-sm text-[10px] font-medium text-zinc-200 border border-white/10">
+                                {isPreorder ? 'Pre-order' : 'UK only'}
+                              </span>
+                            )}
+
+                            {isLocked && (
+                              <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-1 text-center">
+                                <Lock className="w-4 h-4 text-zinc-300" />
+                                <span className="text-[11px] font-medium text-white">VIP Vault</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Quiet product metadata */}
+                          <div className="pt-2.5 space-y-1 flex-1 flex flex-col justify-between">
+                            <div className="space-y-0.5">
+                              <p className="text-[11px] text-zinc-500 truncate">
+                                {leadText}
+                              </p>
+                              <h3 className="text-[12.5px] font-medium text-zinc-100 line-clamp-2 leading-snug">
+                                {item.name}
+                              </h3>
+                            </div>
+
+                            <div className="pt-1 flex items-center justify-between gap-2">
+                              <span className="text-[13px] font-medium tabular-nums text-white">
+                                ${item.price.toFixed(2)}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isLocked) setIsVipModalOpen(true);
+                                  else handleAddToCart(item, 1, item.type.includes('Tee') || item.type.includes('Hoodie') ? 'L' : undefined);
+                                }}
+                                disabled={item.stock <= 0}
+                                aria-label={`Add ${item.name} to bag`}
+                                className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white hover:text-black text-white flex items-center justify-center transition-colors disabled:opacity-30 disabled:pointer-events-none shrink-0"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </motion.div>
                       );
                     })}
                   </div>
-                  <button
-                    onClick={() => {
-                      if (isVipUnlocked) setSelectedCategory('Limited');
-                      else setIsVipModalOpen(true);
-                    }}
-                    className="flex items-center gap-1 pb-2.5 text-[11px] text-zinc-400 hover:text-white transition-colors shrink-0"
-                  >
-                    {isVipUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                    <span>VIP</span>
-                  </button>
-                </div>
-
-                {/* Note about physical chart eligibility */}
-                <p className="text-[11px] text-zinc-500 flex items-center gap-1.5">
-                  <Truck className="w-3 h-3 shrink-0" />
-                  <span>Physical pre-orders count toward charts in the week they ship.</span>
-                </p>
-              </div>
-
-              {/* 2-Column Product Grid */}
-              <div className="px-4 grid grid-cols-2 gap-x-3 gap-y-5">
-                {filteredItems.map((item) => {
-                  const isLocked = item.isVipLocked && !isVipUnlocked;
-                  const daysLeft = item.manufacturingDaysLeft || 0;
-                  const isPreorder = daysLeft > 0;
-                  const leadText = isPreorder
-                    ? `Pre-order · ${formatLeadTime(daysLeft)}`
-                    : item.stock <= 0
-                    ? 'Sold out'
-                    : item.type;
-
-                  return (
-                    <motion.div
-                      key={item.id}
-                      layout
-                      onClick={() => {
-                        if (isLocked) setIsVipModalOpen(true);
-                        else setSelectedProduct(item);
-                      }}
-                      className="group cursor-pointer flex flex-col"
-                    >
-                      {/* Clean square image frame */}
-                      <div className="relative w-full aspect-square rounded-2xl bg-[#121216] border border-white/[0.06] overflow-hidden flex items-center justify-center p-2.5 group-hover:border-white/[0.16] transition-colors">
-                        <MerchMockup
-                          item={item}
-                          size="md"
-                          className="w-full h-full group-hover:scale-[1.03] transition-transform duration-300"
-                        />
-
-                        {(isPreorder || item.targetRegion === 'UK') && !isLocked && (
-                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-sm text-[10px] font-medium text-zinc-200 border border-white/10">
-                            {isPreorder ? 'Pre-order' : 'UK only'}
-                          </span>
-                        )}
-
-                        {isLocked && (
-                          <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-1 text-center">
-                            <Lock className="w-4 h-4 text-zinc-300" />
-                            <span className="text-[11px] font-medium text-white">VIP Vault</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Quiet product metadata */}
-                      <div className="pt-2.5 space-y-1 flex-1 flex flex-col justify-between">
-                        <div className="space-y-0.5">
-                          <p className="text-[11px] text-zinc-500 truncate">
-                            {leadText}
-                          </p>
-                          <h3 className="text-[12.5px] font-medium text-zinc-100 line-clamp-2 leading-snug">
-                            {item.name}
-                          </h3>
-                        </div>
-
-                        <div className="pt-1 flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-medium tabular-nums text-white">
-                            ${item.price.toFixed(2)}
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isLocked) setIsVipModalOpen(true);
-                              else handleAddToCart(item, 1, item.type.includes('Tee') || item.type.includes('Hoodie') ? 'L' : undefined);
-                            }}
-                            disabled={item.stock <= 0}
-                            aria-label={`Add ${item.name} to bag`}
-                            className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white hover:text-black text-white flex items-center justify-center transition-colors disabled:opacity-30 disabled:pointer-events-none shrink-0"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
+                </>
+              )}
             </div>
           )}
 

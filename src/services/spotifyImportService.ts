@@ -263,6 +263,39 @@ function artistsRoughlyMatch(candidateArtist: string, targetArtist: string): boo
   return targetTokens.some((tok) => cNorm.includes(tok));
 }
 
+const EDITION_KEYWORDS = [
+  'deluxe',
+  'super deluxe',
+  'expanded',
+  'extended',
+  'anniversary',
+  'collector',
+  'platinum',
+  'complete',
+  'ultimate',
+  'bonus',
+  'special edition',
+  '3am edition',
+  'til dawn',
+  'late night',
+  'anthology',
+  'acoustic',
+  'live',
+  'remix',
+  'remixes',
+  'sped up',
+  'slowed',
+  'reverb',
+  'commentary',
+  'track by track',
+  'radio edit',
+  'clean',
+  'taylor\'s version',
+  'from the vault',
+  're-recorded',
+  'reissue',
+];
+
 function scoreItunesAlbumCandidate(
   match: any,
   albumTitle: string,
@@ -272,6 +305,7 @@ function scoreItunesAlbumCandidate(
   const rawName = String(match?.collectionName || '');
   const rawArtist = String(match?.artistName || '');
   const trackCount = Number(match?.trackCount || 0);
+  const explicitness = String(match?.collectionExplicitness || '').toLowerCase();
 
   if (!rawName || trackCount <= 0) return -9999;
 
@@ -282,42 +316,59 @@ function scoreItunesAlbumCandidate(
 
   let score = 0;
 
-  if (normCand === normQuery) score += 120;
-  else if (normBaseCand === normBaseQuery && normBaseQuery.length > 0) score += 85;
-  else if (normQuery && normCand.includes(normQuery)) score += 35;
-  else if (normBaseQuery && normBaseCand.includes(normBaseQuery)) score += 25;
-  else score -= 40;
+  if (normCand === normQuery) score += 160;
+  else if (normBaseCand === normBaseQuery && normBaseQuery.length > 0) score += 60;
+  else if (normQuery && normCand.includes(normQuery)) score += 30;
+  else if (normBaseQuery && normBaseCand.includes(normBaseQuery)) score += 20;
+  else score -= 60;
+
+  const lowerCand = rawName.toLowerCase();
+  const lowerQuery = albumTitle.toLowerCase();
+  for (const kw of EDITION_KEYWORDS) {
+    const inCand = lowerCand.includes(kw);
+    const inQuery = lowerQuery.includes(kw);
+    if (inCand && inQuery) {
+      score += 45;
+    } else if (inCand !== inQuery) {
+      // Strongly penalize picking a different edition (e.g. Deluxe vs Standard, Acoustic, Live, Commentary)
+      score -= 85;
+    }
+  }
+
+  // When two otherwise-identical albums exist (Explicit vs Clean), prefer the Explicit release
+  if (explicitness === 'explicit') score += 8;
+  else if (explicitness === 'cleaned') score -= 12;
 
   if (artistName && artistName.trim() && artistName !== 'Artist' && artistName !== 'Unknown Artist') {
     if (normalizeForMatch(rawArtist) === normalizeForMatch(artistName)) {
-      score += 140;
+      score += 150;
     } else if (artistsRoughlyMatch(rawArtist, artistName)) {
       score += 95;
     } else {
-      score -= 180;
+      score -= 220;
     }
   }
 
   if (isLikelyImpostorAlbum(rawName, albumTitle)) {
-    score -= 220;
+    score -= 260;
   }
 
   const isSingleEntry = /\s*-\s*single$/i.test(rawName);
   if (expectedTrackCount && expectedTrackCount > 0) {
     if (trackCount === expectedTrackCount) {
-      score += 80;
+      score += 120;
     } else {
       const diff = Math.abs(trackCount - expectedTrackCount);
-      score -= Math.min(70, diff * 4);
+      score -= Math.min(140, 20 + diff * 6);
     }
-    if (expectedTrackCount > 3 && isSingleEntry) score -= 90;
+    if (expectedTrackCount > 3 && isSingleEntry) score -= 120;
   } else {
-    // When track count is unknown, strongly prefer full albums over 1-track pre-release singles or 3-track samplers
-    if (isSingleEntry) score -= 75;
-    if (/\bsampler\b/i.test(rawName) && !/\bsampler\b/i.test(albumTitle)) score -= 60;
-    if (trackCount >= 8) score += 35;
-    else if (trackCount >= 4) score += 15;
-    else if (trackCount === 1) score -= 50;
+    // When track count is unknown, prefer full albums over 1-track pre-release singles or samplers
+    if (isSingleEntry) score -= 85;
+    if (/\bsampler\b/i.test(rawName) && !/\bsampler\b/i.test(albumTitle)) score -= 80;
+    if (trackCount >= 8) score += 30;
+    else if (trackCount >= 4) score += 12;
+    else if (trackCount === 1) score -= 60;
   }
 
   return score;
@@ -606,7 +657,7 @@ export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Ge
           const rawTitle = t.title || `Track ${index + 1}`;
           const { cleanTitle, featuredArtists } = extractFeaturedArtists(rawTitle, t.subtitle, artistName);
           return {
-            id: `sp_${t.uid || index}_${Date.now()}`,
+            id: `sp_${t.uid || index}_${index}_${Date.now()}`,
             trackNumber: index + 1,
             title: cleanTitle,
             duration: formatMsToDuration(durationMs),
@@ -620,29 +671,68 @@ export async function fetchSpotifyAlbum(input: string, fallbackGenre: Genre = Ge
         });
 
         // Use strictly-matched iTunes album to fill missing audio previews,
-        // and if Spotify embed capped a huge album (e.g. >100 tracks) or returned 0 tracks, append missing tracks from iTunes
+        // and ONLY when Spotify genuinely returned fewer tracks than expectedTrackCount (e.g. >100 track cap or 0 tracks),
+        // fill missing tracks from an exact-edition, exact-count iTunes match so we never inject random versions.
         if (itunesInfo?.collectionId) {
           try {
             const itunesTracks = await fetchTracksFromItunes(itunesInfo.collectionId, albumGenre, artistName);
             if (itunesTracks.length > 0) {
-              if (tracks.length === 0) {
-                tracks.push(...itunesTracks);
-              } else {
+              const isExactEditionMatch =
+                normalizeForMatch(itunesInfo.collectionName || '') === normalizeForMatch(albumTitle) &&
+                (!expectedTrackCount || itunesTracks.length === expectedTrackCount);
+              const isArtistMatch =
+                !artistName ||
+                artistName === 'Unknown Artist' ||
+                artistsRoughlyMatch(itunesInfo.artistName || '', artistName);
+
+              if (tracks.length === 0 && isArtistMatch) {
+                if (!expectedTrackCount || itunesTracks.length === expectedTrackCount || isExactEditionMatch) {
+                  tracks.push(...itunesTracks);
+                }
+              } else if (tracks.length > 0) {
                 const existingNorms = new Set(tracks.map((tr) => normalizeForMatch(tr.title)));
                 tracks.forEach((track) => {
                   if (!track.previewUrl) {
                     const normT = normalizeForMatch(track.title);
-                    const match = itunesTracks.find((it) => {
-                      const normI = normalizeForMatch(it.title);
-                      return normI === normT;
-                    });
+                    const match = itunesTracks.find((it) => normalizeForMatch(it.title) === normT);
                     if (match?.previewUrl) {
                       track.previewUrl = match.previewUrl;
                     }
                   }
                 });
 
-                if (expectedTrackCount && tracks.length < expectedTrackCount && itunesTracks.length >= expectedTrackCount) {
+                const spotifyIsTruncated = Boolean(expectedTrackCount && tracks.length < expectedTrackCount);
+                if (spotifyIsTruncated && isArtistMatch && itunesTracks.length === expectedTrackCount) {
+                  // Merge missing tracks at their exact album positions while preserving all Spotify-provided tracks
+                  const merged: SpotifyImportedTrack[] = [];
+                  const usedSpotifyIndices = new Set<number>();
+                  for (let i = 0; i < itunesTracks.length; i++) {
+                    const it = itunesTracks[i];
+                    const normI = normalizeForMatch(it.title);
+                    const existingIdx = tracks.findIndex(
+                      (sp, spIdx) => !usedSpotifyIndices.has(spIdx) && normalizeForMatch(sp.title) === normI
+                    );
+                    if (existingIdx !== -1) {
+                      usedSpotifyIndices.add(existingIdx);
+                      merged.push({ ...tracks[existingIdx], trackNumber: merged.length + 1 });
+                    } else if (normI && !existingNorms.has(normI)) {
+                      existingNorms.add(normI);
+                      merged.push({ ...it, trackNumber: merged.length + 1 });
+                    }
+                  }
+                  tracks.forEach((sp, spIdx) => {
+                    if (!usedSpotifyIndices.has(spIdx)) {
+                      merged.push({ ...sp, trackNumber: merged.length + 1 });
+                    }
+                  });
+                  tracks.length = 0;
+                  tracks.push(...merged);
+                } else if (
+                  spotifyIsTruncated &&
+                  isArtistMatch &&
+                  isExactEditionMatch &&
+                  itunesTracks.length > tracks.length
+                ) {
                   for (const it of itunesTracks) {
                     const normI = normalizeForMatch(it.title);
                     if (normI && !existingNorms.has(normI)) {

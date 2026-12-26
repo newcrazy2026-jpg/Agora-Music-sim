@@ -449,49 +449,13 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     ];
   }, [artist.tours]);
 
-  // Merchandise items (matching screenshot 1: Vie Rose Petal Pressing, Vie Cassette, etc.)
+  // Merchandise items — only show real merch created by the player
   const merchItems = useMemo(() => {
     if (artist.merch && artist.merch.length > 0) {
       return artist.merch.slice(0, 8);
     }
-    const albumName = latestRelease?.title || 'Debut Album';
-    const albumCover = latestRelease?.coverArt || artist.profilePic;
-
-    return [
-      {
-        id: 'merch-vinyl-1',
-        name: `${albumName} Petal Vinyl Pressing`,
-        type: 'Vinyl' as const,
-        price: 38,
-        productImage: albumCover,
-        description: 'Limited edition heavyweight gatefold double vinyl with rose petal marble pressing.'
-      },
-      {
-        id: 'merch-cassette-1',
-        name: `${albumName} Cassette`,
-        type: 'Cassingle' as const,
-        price: 18,
-        productImage: albumCover,
-        description: 'Collector transparent cherry shell cassette with 16-page booklet.'
-      },
-      {
-        id: 'merch-hoodie-1',
-        name: `${artist.name} World Tour Hoodie`,
-        type: 'Hoodie' as const,
-        price: 85,
-        productImage: artist.headerPic || albumCover,
-        description: 'Heavyweight organic cotton washed black oversized hoodie with tour routing.'
-      },
-      {
-        id: 'merch-cd-1',
-        name: `${albumName} Deluxe CD Boxset`,
-        type: 'CD' as const,
-        price: 28,
-        productImage: albumCover,
-        description: 'Embossed hardback jewel case CD including 4 collectible art prints.'
-      }
-    ];
-  }, [artist.merch, latestRelease, artist.name, artist.profilePic, artist.headerPic]);
+    return [];
+  }, [artist.merch]);
 
   // Similar artists pool
   const similarArtists = useMemo(() => {
@@ -1356,9 +1320,9 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               </div>
             )}
 
-            {/* TABS BAR: Music, Clips, Events, Merch */}
+            {/* TABS BAR: Music, Clips, Events (and Merch only when artist has merch) */}
             <div className="px-4 flex items-center gap-6 border-b border-white/5 shrink-0">
-              {(['Music', 'Clips', 'Events', 'Merch'] as const).map(tab => {
+              {((merchItems.length > 0 ? ['Music', 'Clips', 'Events', 'Merch'] : ['Music', 'Clips', 'Events']) as Array<'Music' | 'Clips' | 'Events' | 'Merch'>).map(tab => {
                 const isActive = activeTab === tab;
                 return (
                   <button
@@ -1986,7 +1950,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             {/* ======================================================== */}
             {/* TAB CONTENT: MERCH (Screenshot 1) */}
             {/* ======================================================== */}
-            {activeTab === 'Merch' && (
+            {activeTab === 'Merch' && merchItems.length > 0 && (
               <div className="px-4 py-4 space-y-4">
                 <div className="space-y-1">
                   <h2 className="text-xl font-black text-white tracking-tight">Official Merch</h2>
