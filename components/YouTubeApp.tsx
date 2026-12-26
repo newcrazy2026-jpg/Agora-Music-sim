@@ -400,6 +400,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
 
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [selectedSongId, setSelectedSongId] = useState("");
+  const [uploadSongSearch, setUploadSongSearch] = useState("");
   const [selectedVideoType, setSelectedVideoType] = useState<VideoType>(
     "Official Music Video",
   );
@@ -1131,12 +1132,18 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
       return;
     }
 
-    // Check if an Official Music Video already exists for this song
-    if (selectedVideoType === "Official Music Video") {
-      const existingMV = (artist.youtubeVideos || []).find(
-        (v) => v.songId === song.id && v.type === "Official Music Video",
+    // Check if this single-upload video type already exists for this song
+    const singleUploadVideoTypes: VideoType[] = [
+      "Official Music Video",
+      "Official Audio",
+      "Official Visualizer",
+      "Official Lyric Video",
+    ];
+    if (singleUploadVideoTypes.includes(selectedVideoType)) {
+      const existingVideo = (artist.youtubeVideos || []).find(
+        (v) => v.songId === song.id && v.type === selectedVideoType,
       );
-      if (existingMV) {
+      if (existingVideo) {
         return;
       }
     }
@@ -1437,6 +1444,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     });
     setShowUploadModal(false);
     setSelectedSongId("");
+    setUploadSongSearch("");
     setThumbnail(null);
     setIsVevoBranded(false);
     setSelectedDirectorType("Standard");
@@ -3801,7 +3809,10 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                 New Upload
               </h2>
               <button
-                onClick={() => setShowUploadModal(false)}
+                onClick={() => {
+                  setShowUploadModal(false);
+                  setUploadSongSearch("");
+                }}
                 className="text-zinc-500 hover:text-white"
               >
                 <Icons.Exit />
@@ -3827,21 +3838,28 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                   ].map(({ type: t, label: l, desc }) => {
                     let badge = "";
                     let isDisabled = false;
+                    const videos = artist.youtubeVideos || [];
 
                     if (selectedSongId) {
-                      if (t === "Official Music Video") {
-                        const isAlreadyMV = (artist.youtubeVideos || []).some(
-                          (v) => v.songId === selectedSongId && v.type === "Official Music Video"
+                      if (
+                        t === "Official Music Video" ||
+                        t === "Official Lyric Video" ||
+                        t === "Official Audio" ||
+                        t === "Official Visualizer" ||
+                        t === "Performance Video"
+                      ) {
+                        const alreadyUploaded = videos.some(
+                          (v) => v.songId === selectedSongId && v.type === t
                         );
-                        if (isAlreadyMV) {
+                        if (alreadyUploaded) {
                           badge = "Already Uploaded";
                           isDisabled = true;
                         }
                       } else if (t === "Choreography Version") {
-                        const hasMV = (artist.youtubeVideos || []).some(
+                        const hasMV = videos.some(
                           (v) => v.songId === selectedSongId && v.type === "Official Music Video"
                         );
-                        const isAlreadyChoreo = (artist.youtubeVideos || []).some(
+                        const isAlreadyChoreo = videos.some(
                           (v) => v.songId === selectedSongId && v.type === "Choreography Version"
                         );
                         if (isAlreadyChoreo) {
@@ -3851,16 +3869,8 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                           badge = "Needs MV";
                           isDisabled = true;
                         }
-                      } else if (t === "Performance Video") {
-                        const isAlreadyPerf = (artist.youtubeVideos || []).some(
-                          (v) => v.songId === selectedSongId && v.type === "Performance Video"
-                        );
-                        if (isAlreadyPerf) {
-                          badge = "Already Uploaded";
-                          isDisabled = true;
-                        }
                       } else if (t === "MV Teaser") {
-                        const count = (artist.youtubeVideos || []).filter(
+                        const count = videos.filter(
                           (v) => v.songId === selectedSongId && v.type === "MV Teaser"
                         ).length;
                         if (count >= 3) {
@@ -3870,14 +3880,14 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                           badge = `Teaser ${count + 1}`;
                         }
                       } else if (t === "Behind The Scenes") {
-                        const hasMV = (artist.youtubeVideos || []).some(
+                        const hasMV = videos.some(
                           (v) => v.songId === selectedSongId && v.type === "Official Music Video"
                         );
                         if (!hasMV) {
                           badge = "Needs MV";
                           isDisabled = true;
                         } else {
-                          const count = (artist.youtubeVideos || []).filter(
+                          const count = videos.filter(
                             (v) => v.songId === selectedSongId && v.type === "Behind The Scenes"
                           ).length;
                           if (count >= 2) {
@@ -3890,13 +3900,36 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                       }
                     }
 
+                    const isSelectedType = selectedVideoType === t;
                     return (
                       <button
                         key={t}
-                        onClick={() => !isDisabled && setSelectedVideoType(t)}
+                        onClick={() => {
+                          if (isDisabled) return;
+                          setSelectedVideoType(t);
+                          setUploadSongSearch("");
+                          if (selectedSongId) {
+                            const stillEligible = (() => {
+                              const song = (artist.songs || []).find((s) => s.id === selectedSongId);
+                              if (!song) return false;
+                              const count = videos.filter((v) => v.songId === song.id && v.type === t).length;
+                              if (t === "MV Teaser") return count < 3;
+                              if (t === "Behind The Scenes") {
+                                const hasMV = videos.some((v) => v.songId === song.id && v.type === "Official Music Video");
+                                return hasMV && count < 2;
+                              }
+                              if (t === "Choreography Version") {
+                                const hasMV = videos.some((v) => v.songId === song.id && v.type === "Official Music Video");
+                                return hasMV && count === 0;
+                              }
+                              return song.status === "Released" && count === 0;
+                            })();
+                            if (!stillEligible) setSelectedSongId("");
+                          }
+                        }}
                         disabled={isDisabled}
                         className={`p-3 rounded-xl border text-xs font-bold text-left transition-all ${
-                          selectedVideoType === t
+                          isSelectedType
                             ? "border-red-500 bg-red-500/10 text-red-400"
                             : isDisabled
                               ? "border-white/5 bg-zinc-800/40 text-zinc-600 cursor-not-allowed"
@@ -3925,131 +3958,235 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
               </div>
 
               {/* Song Selection */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
-                    {selectedVideoType === "MV Teaser"
-                      ? "Select Track (Pre-Release / Unreleased)"
-                      : selectedVideoType === "Behind The Scenes" || selectedVideoType === "Choreography Version"
-                        ? "Select Song with Official MV"
-                        : selectedVideoType === "Performance Video"
-                          ? "Select Single / Released Track"
-                          : "Select Released Song"}
-                  </label>
-                  {selectedVideoType === "MV Teaser" && (
-                    <span className="text-[9px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full">
-                      Max 3 Teasers
-                    </span>
-                  )}
-                  {selectedVideoType === "Behind The Scenes" && (
-                    <span className="text-[9px] font-bold text-blue-400 bg-blue-400/10 px-2 py-0.5 rounded-full">
-                      Max 2 Parts
-                    </span>
-                  )}
-                  {selectedVideoType === "Choreography Version" && (
-                    <span className="text-[9px] font-bold text-pink-400 bg-pink-400/10 px-2 py-0.5 rounded-full">
-                      MV Dance Ver.
-                    </span>
-                  )}
-                  {selectedVideoType === "Performance Video" && (
-                    <span className="text-[9px] font-bold text-purple-400 bg-purple-400/10 px-2 py-0.5 rounded-full">
-                      Single Stage
-                    </span>
-                  )}
-                </div>
+              {(() => {
+                const allSongs = artist.songs || [];
+                const videos = artist.youtubeVideos || [];
+                const videoCountFor = (songId: string, type: VideoType) =>
+                  videos.filter((v) => v.songId === songId && v.type === type).length;
+                const hasMVFor = (songId: string) =>
+                  videos.some((v) => v.songId === songId && v.type === "Official Music Video");
 
-                <select
-                  value={selectedSongId}
-                  onChange={(e) => setSelectedSongId(e.target.value)}
-                  className="w-full h-12 px-4 rounded-xl glass-input font-bold appearance-none cursor-pointer"
-                >
-                  <option value="" disabled className="text-black bg-white">
-                    Choose a track...
-                  </option>
-                  {selectedVideoType === "MV Teaser" ? (
-                    <>
-                      {(artist.songs || []).filter((s) => s.status !== "Released").length > 0 ? (
-                        (artist.songs || [])
-                          .filter((s) => s.status !== "Released")
-                          .map((s) => {
-                            const teasersCount = (artist.youtubeVideos || []).filter(
-                              (v) => v.songId === s.id && v.type === "MV Teaser"
-                            ).length;
-                            return (
-                              <option key={s.id} value={s.id} className="text-black bg-white">
-                                {s.title} ({s.status}) {teasersCount > 0 ? `[${teasersCount}/3 Teasers Posted]` : ""}
-                              </option>
-                            );
-                          })
+                const hasUnreleased = allSongs.some((s) => s.status !== "Released");
+                const eligibleSongs = [...allSongs].reverse().filter((s) => {
+                  if (selectedVideoType === "MV Teaser") {
+                    const poolOk = hasUnreleased ? s.status !== "Released" : true;
+                    return poolOk && videoCountFor(s.id, "MV Teaser") < 3;
+                  }
+                  if (selectedVideoType === "Behind The Scenes") {
+                    return hasMVFor(s.id) && videoCountFor(s.id, "Behind The Scenes") < 2;
+                  }
+                  if (selectedVideoType === "Choreography Version") {
+                    return hasMVFor(s.id) && videoCountFor(s.id, "Choreography Version") === 0;
+                  }
+                  return s.status === "Released" && videoCountFor(s.id, selectedVideoType) === 0;
+                });
+
+                const query = uploadSongSearch.trim().toLowerCase();
+                const filteredSongs = query
+                  ? eligibleSongs.filter((s) => {
+                      const title = (s.title || "").toLowerCase();
+                      const project = (s.projectTitle || "").toLowerCase();
+                      const genre = (s.genre || "").toLowerCase();
+                      const feats = (s.featuredArtists || []).join(" ").toLowerCase();
+                      return (
+                        title.includes(query) ||
+                        project.includes(query) ||
+                        genre.includes(query) ||
+                        feats.includes(query)
+                      );
+                    })
+                  : eligibleSongs;
+
+                const selectedSong = eligibleSongs.find((s) => s.id === selectedSongId) || null;
+                const totalReleasedCount = allSongs.filter((s) => s.status === "Released").length;
+                const totalMvCount = allSongs.filter((s) => hasMVFor(s.id)).length;
+
+                const emptyMessage = (() => {
+                  if (selectedVideoType === "Choreography Version") {
+                    if (totalMvCount === 0) return "Upload an Official Music Video first to unlock Choreography Ver.";
+                    return "Every music video already has a Choreography Version.";
+                  }
+                  if (selectedVideoType === "Behind The Scenes") {
+                    if (totalMvCount === 0) return "Upload an Official Music Video first to unlock Behind The Scenes.";
+                    return "Every music video already has 2/2 Behind The Scenes parts.";
+                  }
+                  if (selectedVideoType === "MV Teaser") {
+                    if (allSongs.length === 0) return "No songs recorded yet.";
+                    return "All eligible tracks already have 3/3 teasers uploaded.";
+                  }
+                  if (totalReleasedCount === 0) return "No released songs found yet.";
+                  const article = /^[AEIOU]/i.test(selectedVideoType) ? "an" : "a";
+                  return `All released songs already have ${article} ${selectedVideoType}.`;
+                })();
+
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
+                        {selectedVideoType === "MV Teaser"
+                          ? "Find Track (Pre-Release)"
+                          : selectedVideoType === "Behind The Scenes" || selectedVideoType === "Choreography Version"
+                            ? "Find Song with Official MV"
+                            : "Find Released Song"}
+                      </label>
+                      <span className="text-[10px] font-semibold text-zinc-400 tabular-nums">
+                        {query
+                          ? `${filteredSongs.length} of ${eligibleSongs.length}`
+                          : `${eligibleSongs.length} available`}
+                      </span>
+                    </div>
+
+                    {/* Selected Song Preview */}
+                    {selectedSong && (
+                      <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-red-500/10 border border-red-500/50">
+                        <div className="w-11 h-11 rounded-xl bg-zinc-900 overflow-hidden shrink-0 border border-white/10 flex items-center justify-center">
+                          {selectedSong.coverArt || selectedSong.originalCoverArt ? (
+                            <img
+                              src={selectedSong.coverArt || selectedSong.originalCoverArt || ""}
+                              alt={selectedSong.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Icons.Music size={16} className="text-zinc-500" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-white truncate">{selectedSong.title}</p>
+                          <p className="text-[10px] text-red-200/80 truncate mt-0.5">
+                            {selectedSong.projectTitle ? selectedSong.projectTitle : "Single"}
+                            {selectedSong.duration ? ` • ${selectedSong.duration}` : ""}
+                            {selectedSong.genre ? ` • ${selectedSong.genre}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSongId("")}
+                          className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-bold text-white transition-colors shrink-0 cursor-pointer"
+                        >
+                          Change
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Search Input */}
+                    {eligibleSongs.length > 0 && (
+                      <div className="relative">
+                        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none">
+                          <Icons.Search size={14} />
+                        </div>
+                        <input
+                          type="text"
+                          value={uploadSongSearch}
+                          onChange={(e) => setUploadSongSearch(e.target.value)}
+                          placeholder="Search by song, album, genre, or feat..."
+                          className="w-full h-10 pl-9 pr-9 rounded-xl bg-zinc-900/90 border border-white/10 text-xs font-medium text-white placeholder:text-zinc-500 outline-none focus:border-red-500/70 transition-colors"
+                        />
+                        {uploadSongSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setUploadSongSearch("")}
+                            aria-label="Clear search"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                          >
+                            <Icons.X size={13} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Scrollable Song Picker List */}
+                    <div className="rounded-2xl border border-white/10 bg-black/40 overflow-hidden">
+                      {eligibleSongs.length === 0 ? (
+                        <div className="py-7 px-4 text-center space-y-1.5">
+                          <div className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center mx-auto text-zinc-500">
+                            <Icons.Music size={16} />
+                          </div>
+                          <p className="text-xs font-semibold text-zinc-300">{emptyMessage}</p>
+                        </div>
+                      ) : filteredSongs.length === 0 ? (
+                        <div className="py-7 px-4 text-center space-y-2">
+                          <p className="text-xs font-medium text-zinc-400">
+                            No songs match “{uploadSongSearch.trim()}”
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setUploadSongSearch("")}
+                            className="text-[11px] font-bold text-red-400 hover:text-red-300 cursor-pointer"
+                          >
+                            Clear search
+                          </button>
+                        </div>
                       ) : (
-                        (artist.songs || []).map((s) => (
-                          <option key={s.id} value={s.id} className="text-black bg-white">
-                            {s.title} ({s.status})
-                          </option>
-                        ))
-                      )}
-                    </>
-                  ) : selectedVideoType === "Behind The Scenes" || selectedVideoType === "Choreography Version" ? (
-                    <>
-                      {(artist.songs || []).filter((s) =>
-                        (artist.youtubeVideos || []).some((v) => v.songId === s.id && v.type === "Official Music Video")
-                      ).length > 0 ? (
-                        (artist.songs || [])
-                          .filter((s) =>
-                            (artist.youtubeVideos || []).some((v) => v.songId === s.id && v.type === "Official Music Video")
-                          )
-                          .map((s) => {
-                            const count = selectedVideoType === "Behind The Scenes"
-                              ? (artist.youtubeVideos || []).filter((v) => v.songId === s.id && v.type === "Behind The Scenes").length
-                              : (artist.youtubeVideos || []).filter((v) => v.songId === s.id && v.type === "Choreography Version").length;
-                            const tag = selectedVideoType === "Behind The Scenes"
-                              ? (count > 0 ? `[${count}/2 Parts Posted]` : "")
-                              : (count > 0 ? `[Choreo Uploaded]` : "");
-                            return (
-                              <option key={s.id} value={s.id} className="text-black bg-white">
-                                {s.title} {tag}
-                              </option>
-                            );
-                          })
-                      ) : (
-                        <option value="" disabled className="text-zinc-500 bg-white">
-                          No songs with Official Music Videos found yet
-                        </option>
-                      )}
-                    </>
-                  ) : selectedVideoType === "Performance Video" ? (
-                    <>
-                      {(artist.songs || []).filter((s) => s.status === "Released").length > 0 ? (
-                        (artist.songs || [])
-                          .filter((s) => s.status === "Released")
-                          .map((s) => {
-                            const perfUploaded = (artist.youtubeVideos || []).some(
-                              (v) => v.songId === s.id && v.type === "Performance Video"
-                            );
+                        <div className="max-h-[220px] overflow-y-auto divide-y divide-white/[0.06] custom-scroll">
+                          {filteredSongs.map((s) => {
+                            const isSelected = selectedSongId === s.id;
+                            const count = videoCountFor(s.id, selectedVideoType);
                             const isSingle = s.releaseType === "Single" || (s as any).isSingle;
+                            const metaSub =
+                              selectedVideoType === "MV Teaser"
+                                ? `${s.status}${count > 0 ? ` • ${count}/3 uploaded` : ""}`
+                                : selectedVideoType === "Behind The Scenes"
+                                  ? count > 0
+                                    ? `Part ${count + 1} next (${count}/2 posted)`
+                                    : "Ready for Pt. 1"
+                                  : [
+                                      s.projectTitle || (isSingle ? "Single" : ""),
+                                      s.duration,
+                                      s.genre,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" • ");
+
                             return (
-                              <option key={s.id} value={s.id} className="text-black bg-white">
-                                {s.title} {isSingle ? "[Single]" : ""} {perfUploaded ? "[Perf Video Uploaded]" : ""}
-                              </option>
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => setSelectedSongId(s.id)}
+                                className={`w-full flex items-center gap-3 p-2.5 text-left transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? "bg-red-500/15"
+                                    : "hover:bg-white/[0.05]"
+                                }`}
+                              >
+                                <div className="w-10 h-10 rounded-lg bg-zinc-900 overflow-hidden shrink-0 border border-white/10 flex items-center justify-center">
+                                  {s.coverArt || s.originalCoverArt ? (
+                                    <img
+                                      loading="lazy"
+                                      decoding="async"
+                                      src={s.coverArt || s.originalCoverArt || ""}
+                                      alt={s.title}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <Icons.Music size={15} className="text-zinc-500" />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className={`text-xs font-bold truncate ${isSelected ? "text-white" : "text-zinc-100"}`}>
+                                    {s.title}
+                                  </p>
+                                  <p className="text-[10px] text-zinc-400 truncate mt-0.5">
+                                    {metaSub}
+                                  </p>
+                                </div>
+                                <div
+                                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
+                                    isSelected
+                                      ? "bg-red-500 border-red-400 text-white"
+                                      : "border-white/20 text-transparent"
+                                  }`}
+                                >
+                                  <Icons.Check size={11} />
+                                </div>
+                              </button>
                             );
-                          })
-                      ) : (
-                        <option value="" disabled className="text-zinc-500 bg-white">
-                          No released songs found
-                        </option>
+                          })}
+                        </div>
                       )}
-                    </>
-                  ) : (
-                    (artist.songs || [])
-                      .filter((s) => s.status === "Released")
-                      .map((s) => (
-                        <option key={s.id} value={s.id} className="text-black bg-white">
-                          {s.title}
-                        </option>
-                      ))
-                  )}
-                </select>
-              </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Video Title Preview */}
               {selectedSongId && (
