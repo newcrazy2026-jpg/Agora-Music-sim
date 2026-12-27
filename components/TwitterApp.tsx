@@ -5,7 +5,6 @@ import { ArtistProfile, Tweet, Song, ReleaseType, ChartCollageData, ChartCollage
 import { Icons, MONTHS, POP_BASE_AVATAR, CHART_DATA_AVATAR, POP_CRAVE_AVATAR, TOURING_DATA_AVATAR, US_RADIO_UPDATER_AVATAR, MEDIABASE_POP_AVATAR } from '../constants';
 import { XPremiumHub } from './XPremiumHub';
 import { TwitterSpaces } from './TwitterSpaces';
-import { generateAIComments } from '../src/services/geminiService';
 import { MerchMockup } from './merch/MerchMockup';
 import { FestivalPoster } from './FestivalPoster';
 
@@ -258,6 +257,11 @@ const TweetMediaItem: React.FC<{
     }
   }
 
+  const extractedProjectName = (() => {
+    const quotedMatch = tweetContent?.match(/[“"']([^“"']{1,60})[”"']/);
+    return quotedMatch?.[1]?.trim() || artistName || 'Release';
+  })();
+
   if (src.includes('2d512d451f3dc45c975b9aac44d63094') || src.includes('merch-cd') || (tweetContent && (tweetContent.toLowerCase().includes('cd') || tweetContent.toLowerCase().includes('compact disc')) && src.includes('pinimg'))) {
     const mockItem: any = {
       id: 'mock-cd',
@@ -267,7 +271,7 @@ const TweetMediaItem: React.FC<{
       stock: 100,
       price: 15
     };
-    return <MerchMockup item={mockItem} artistName={artistName} projectName="BEAUTIFUL CHAOS" className="w-full h-full" />;
+    return <MerchMockup item={mockItem} artistName={artistName} projectName={extractedProjectName} className="w-full h-full" />;
   }
 
   if (src.includes('c8bf6eedaa6686881008d5ae8940c661') || src.includes('merch-vinyl') || (tweetContent && (tweetContent.toLowerCase().includes('vinyl') || tweetContent.toLowerCase().includes('lp')) && src.includes('pinimg'))) {
@@ -280,7 +284,7 @@ const TweetMediaItem: React.FC<{
       stock: 100,
       price: 35
     };
-    return <MerchMockup item={mockItem} artistName={artistName} projectName="SIS" className="w-full h-full" />;
+    return <MerchMockup item={mockItem} artistName={artistName} projectName={extractedProjectName} className="w-full h-full" />;
   }
 
   const isKnownArtistPic = isArtistPhoto || (Boolean(artistProfilePic) && src === artistProfilePic) || (Boolean(artistHeaderPic) && src === artistHeaderPic);
@@ -437,28 +441,41 @@ const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet
     ? rawMedia.filter((m): m is string => Boolean(m)) 
     : (rawMedia ? [rawMedia] : []);
 
-  // Ensure every tweet has 2 pictures if it doesn't have 2 already
+  // Player tweets only display media they actually attached (never forced profile/header cards).
+  // Industry/news accounts keep the profile/header card pairing they were instructed to use.
   let leftPic = '';
   let rightPic = '';
 
-  if (mediaList.length >= 2) {
-    leftPic = mediaList[0];
-    rightPic = mediaList[1];
-  } else if (tweet.singleImageOnly && mediaList.length === 1) {
-    leftPic = '';
-    rightPic = '';
-  } else if (mediaList.length === 1 && (tweet.headerMedia || secondPic)) {
-    leftPic = mediaList[0];
-    rightPic = secondPic || tweet.headerMedia || fallbackHeader || fallbackProfile;
-  } else if (mediaList.length === 1) {
-    leftPic = mediaList[0];
-    rightPic = fallbackHeader || fallbackProfile;
-  } else if (tweet.headerMedia || secondPic) {
-    leftPic = fallbackProfile || secondPic || tweet.headerMedia || '';
-    rightPic = secondPic || tweet.headerMedia || fallbackHeader;
-  } else if (fallbackProfile || fallbackHeader) {
-    leftPic = fallbackProfile;
-    rightPic = fallbackHeader || fallbackProfile;
+  if (tweet.isPlayerTweet) {
+    if (mediaList.length >= 2) {
+      leftPic = mediaList[0];
+      rightPic = mediaList[1];
+    } else if (mediaList.length === 1 && tweet.headerMedia) {
+      leftPic = mediaList[0];
+      rightPic = tweet.headerMedia;
+    } else if (mediaList.length === 0 && !tweet.headerMedia) {
+      return null;
+    }
+  } else {
+    if (mediaList.length >= 2) {
+      leftPic = mediaList[0];
+      rightPic = mediaList[1];
+    } else if (tweet.singleImageOnly && mediaList.length === 1) {
+      leftPic = '';
+      rightPic = '';
+    } else if (mediaList.length === 1 && (tweet.headerMedia || secondPic)) {
+      leftPic = mediaList[0];
+      rightPic = secondPic || tweet.headerMedia || fallbackHeader || fallbackProfile;
+    } else if (mediaList.length === 1) {
+      leftPic = mediaList[0];
+      rightPic = fallbackHeader || fallbackProfile;
+    } else if (tweet.headerMedia || secondPic) {
+      leftPic = fallbackProfile || secondPic || tweet.headerMedia || '';
+      rightPic = secondPic || tweet.headerMedia || fallbackHeader;
+    } else if (fallbackProfile || fallbackHeader) {
+      leftPic = fallbackProfile;
+      rightPic = fallbackHeader || fallbackProfile;
+    }
   }
 
   if (!leftPic && !rightPic && mediaList.length === 0) return null;
@@ -1195,11 +1212,10 @@ const ArtistVerifiedBadge: React.FC<{ color?: 'blue' | 'gold' | 'grey'; size?: n
 const TweetItem: React.FC<{ 
   tweet: Tweet; 
   onQuote?: (tweet: Tweet) => void; 
-  onSelect?: (tweet: Tweet) => void;
   onSelectAuthor?: (authorName: string, memberId?: string) => void;
   isPremiumSubscribed?: boolean; 
   badgeColor?: 'blue' | 'gold' | 'grey' 
-}> = ({ tweet, onQuote, onSelect, onSelectAuthor, isPremiumSubscribed = true, badgeColor = 'blue' }) => {
+}> = ({ tweet, onQuote, onSelectAuthor, isPremiumSubscribed = true, badgeColor = 'blue' }) => {
   const [showMenu, setShowMenu] = useState(false);
   const isPlayer = !!tweet.isPlayerTweet;
   const { resolveSecondPic, artistSongs, artistProfilePic } = React.useContext(TweetContext);
@@ -1208,8 +1224,7 @@ const TweetItem: React.FC<{
 
   return (
     <div 
-      onClick={() => onSelect?.(tweet)}
-      className="border-b border-zinc-800 px-3.5 py-3 hover:bg-white/[0.02] transition-colors cursor-pointer flex gap-2.5 relative"
+      className="border-b border-zinc-800 px-3.5 py-3 hover:bg-white/[0.02] transition-colors flex gap-2.5 relative"
     >
       <div 
         className="w-9 h-9 rounded-full bg-zinc-800 shrink-0 overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
@@ -1326,765 +1341,6 @@ const TweetItem: React.FC<{
   );
 };
 
-interface StanComment {
-  id: string;
-  name: string;
-  handle: string;
-  avatar: string;
-  content: string;
-  timestamp: string;
-  likes: number;
-  retweets: number;
-  replies: number;
-  views: number;
-  isVerified: boolean;
-}
-
-const STAN_ACCOUNTS = [
-  {
-    name: 'Buffys',
-    handle: 'buffys_stan',
-    avatar: 'https://pbs.twimg.com/profile_images/1666990480935059457/XZM1G72W_400x400.jpg',
-    followers: '420K Followers',
-    isVerified: false,
-  },
-  {
-    name: 'agora hills',
-    handle: 'agorahills_fan',
-    avatar: 'https://pbs.twimg.com/profile_images/2067944334180204544/L3-99nnL_400x400.jpg',
-    followers: '25K Followers',
-    isVerified: false,
-  },
-  {
-    name: 'laycoded',
-    handle: 'laycoded',
-    avatar: 'https://pbs.twimg.com/profile_images/2028453475776929793/sRMIWVZl_400x400.jpg',
-    followers: '45K Followers',
-    isVerified: true,
-  },
-  {
-    name: 'Laya',
-    handle: 'laya_heart',
-    avatar: 'https://pbs.twimg.com/profile_images/2064557170335911936/hOqEZbCH_400x400.jpg',
-    followers: '12K Followers',
-    isVerified: false,
-  },
-  {
-    name: 'poppy',
-    handle: 'poppystan',
-    avatar: 'https://pbs.twimg.com/profile_images/2018284599017672704/COjV2iUN_400x400.jpg',
-    followers: '98K Followers',
-    isVerified: false,
-  },
-  {
-    name: 'amara ꕤ',
-    handle: 'amarastan',
-    avatar: 'https://pbs.twimg.com/profile_images/2061288506199060481/gKYcd9vS_400x400.jpg',
-    followers: '34K Followers',
-    isVerified: false,
-  },
-  {
-    name: 'dion ꕤ',
-    handle: 'dionstan',
-    avatar: 'https://pbs.twimg.com/profile_images/2068903289769357312/oY9_QZBx_400x400.jpg',
-    followers: '19K Followers',
-    isVerified: false,
-  },
-  {
-    name: 'Mariah Carey',
-    handle: 'MariahCarey_MWR',
-    avatar: 'https://pbs.twimg.com/profile_images/2059261974832128000/Hnx4FJfV_400x400.jpg',
-    followers: '2.5M Followers',
-    isVerified: true,
-  }
-];
-
-
-const getSeedNum = (str: string) => {
-  const safeStr = String(str || '');
-  let hash = 0;
-  for (let i = 0; i < safeStr.length; i++) {
-    hash = safeStr.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return Math.abs(hash);
-};
-
-const generateTweetComments = (tweet: Tweet): StanComment[] => {
-  const contentLower = String(tweet?.content || '').toLowerCase();
-  const seed = getSeedNum(String(tweet?.id || ''));
-  
-  let sentiment: 'love' | 'hate' | 'spicy' = 'love';
-  
-  const hasSpicy = [
-    'spicy', 'tea', 'drama', 'leak', 'diss', 'beef', 'expose', 'exposing', 
-    'shade', 'rumor', 'confront', 'truth', 'secret', 'gossip', 'fired', 
-    'called out', 'call out', 'receipts', 'cancel', 'cancelled', 'cancelling',
-    'exposed', 'scandal', 'lying', 'fake', 'hater', 'haters', 'clown', 'cheat',
-    'cheating', 'shady', 'unmasked', 'bitch', 'clout', 'flop', 'robbed', 'viral'
-  ].some(keyword => contentLower.includes(keyword)) || contentLower.includes("viral hit") || contentLower.includes("internet-breaking") || tweet.likes > tweet.views * 0.15;
-
-  const hasFlop = contentLower.includes('flop') || contentLower.includes('penalized') || contentLower.includes('radio silence');
-  const isCareerPeak = !!tweet.peakBadge || contentLower.includes('highest-charting') || contentLower.includes('surpassing') || (contentLower.includes('rises to a new peak') && !contentLower.includes('flop'));
-  const isHighSuccess = tweet.likes > 2000 || contentLower.includes('milestone') || contentLower.includes('surpassed') || contentLower.includes('#1') || contentLower.includes('gold') || contentLower.includes('platinum') || isCareerPeak;
-
-  if (hasSpicy) {
-    sentiment = 'spicy';
-  } else if (hasFlop) {
-    sentiment = 'hate';
-  } else if (isHighSuccess) {
-    sentiment = 'love';
-  } else {
-    const roll = (seed % 100) / 100;
-    if (roll < 0.65) {
-      sentiment = 'love';
-    } else {
-      sentiment = 'hate';
-    }
-  }
-
-  const shuffledStans = [...STAN_ACCOUNTS].sort((a, b) => {
-    const sA = getSeedNum(a.name + tweet.id);
-    const sB = getSeedNum(b.name + tweet.id);
-    return sA - sB;
-  });
-
-  const commentCount = 4 + (seed % 3); // 4 to 6 comments
-  const activeStans = shuffledStans.slice(0, commentCount);
-
-  const commentsList = activeStans.map((stan, idx) => {
-    const pools = {
-      Buffys: {
-        love: [
-          "OMG WE LITERALLY WON! Stream the lead single right now!",
-          "nobody is doing it like them right now. iconic.",
-          "420K OF US ARE CELEBRATING RIGHT NOW! 👑",
-          "deserved so much, the talent is undeniable!"
-        ],
-        hate: [
-          "let's talk about the album sales instead... 💀",
-          "oh that's not- we wanted stable numbers",
-          "this flopped so hard help- pack it up guys",
-          "not the radio silence from the timeline 💀💀💀"
-        ],
-        spicy: [
-          "OMG THE TEA IS SCALCHING... Buffys is sat! 🍿",
-          "oh the stans are about to go central-west, buffering...",
-          "exposing other artists is my favorite hobby period!"
-        ]
-      },
-      "agora hills": {
-        love: [
-          "the absolute queen bffr. agora hills did that! 💖",
-          "The chart run is so beautiful to watch 🥹",
-          "This is actually massive! PROUD OF YOU!",
-          "the longevity is unmatched, stream day & night!"
-        ],
-        hate: [
-          "agora hills could never flop but this is questionable",
-          "the fall off needs to be studied under a microscope",
-          "is this real or is it local stats 😭",
-          "pack it up, we're in the trenches today stg"
-        ],
-        spicy: [
-          "Wait, did they really just say that?! The girls are fighting!",
-          "oh we are about to get real spicy on here",
-          "agora hills stans are fully awake to witness this drama"
-        ]
-      },
-      laycoded: {
-        love: [
-          "another day, another classic. laycoded always knew this would smash!",
-          "Organic hit right here. No payola, just pure vibe!",
-          "absolutely cleared the competition. soty is locked in.",
-          "the blueprints of excellent music right here."
-        ],
-        hate: [
-          "laycoded going private after this disaster",
-          "who is listening to this? genuine question",
-          "this is tragic bffr... delete this",
-          "the budget was 2 dollars and a dream i fear 💀"
-        ],
-        spicy: [
-          "NOT THE RECEIPTS! laycoded has never been more entertained 😭",
-          "spilling the tea raw is crazy, laycoded feels fully fed",
-          "well some of your faves are going down today!"
-        ]
-      },
-      Laya: {
-        love: [
-          "this is so deserved, i'm literally crying stg 😭",
-          "YESSSS and we're not dropping anytime soon!",
-          "Already? OMG the power they hold!",
-          "laya heart is full! we ate and left no crumbs!"
-        ],
-        hate: [
-          "the playlisting fell off, we need to request on radio!",
-          "radio silence is deafening... we lost",
-          "is this supposed to be impressive? oh okay...",
-          "i'm trying so hard to defend you but you're not helping 😭"
-        ],
-        spicy: [
-          "oh my god they chose violence today and I am here for it!",
-          "the drama is feeding my soul, keep going!",
-          "Laya stans are grabbing the popcorn!"
-        ]
-      },
-      poppy: {
-        love: [
-          "period! we are eating so good today.",
-          "the numbers are insane wtf... we are so back!",
-          "we are literally witnessing legend behavior tonight.",
-          "poppy said she wanted a hit and she got a megahit! 😭❤️"
-        ],
-        hate: [
-          "maybe social media is not for everybody... packs it up",
-          "And they said they would flop... wait, they did flop today 💀",
-          "this is tragic oh my god... local hit i guess",
-          "let's delete and pretend this never happened"
-        ],
-        spicy: [
-          "the internet is going to break, i am screening this right now!",
-          "this shade is generational, poppy is logging off!",
-          "the receipts are printing in high definition wtf!!!"
-        ]
-      },
-      "amara ꕤ": {
-        love: [
-          "WE DID IT! ꕤ The growth is crazy, keep pushing!",
-          "Stability on the charts, we love to see it! ꕤ",
-          "A stream giant! ꕤ Deserved!",
-          "so proud of them ꕤ keep up the amazing vibes!"
-        ],
-        hate: [
-          "it's okay, we move! ꕤ (but silently crying)",
-          "the stats are a bit worrying but we keep streaming ꕤ",
-          "oh... this is not what we expected ꕤ",
-          "let us focus on the next era instead ꕤ"
-        ],
-        spicy: [
-          "drama is fully served. ꕤ my jaw dropped!",
-          "she's ꕤ spilling ꕤ the ꕤ whole ꕤ tea!",
-          "this shade is so fragrant ꕤ love the messiness!"
-        ]
-      },
-      "dion ꕤ": {
-        love: [
-          "oh this is a certified smash already. No one can touch them!",
-          "Exactly! Everyone go stream again right now.",
-          "The numbers don't lie. Absolutely stellar!",
-          "amara ꕤ is streaming, dion ꕤ is streaming, we are ALL streaming!"
-        ],
-        hate: [
-          "not the charts sabotaging us... we moving anyways.",
-          "stiffs on the timeline... wake up guys!",
-          "we're in the trenches",
-          "is this account hacked? 😭"
-        ],
-        spicy: [
-          "they are speaking nothing but pure absolute facts. period!",
-          "oh dion is eating this drama up, call them out again!",
-          "unproblematic faves getting drug into drama is so funny"
-        ]
-      },
-      "Mariah Carey": {
-        love: [
-          "a vocalist! the talent is actually insane 🦋",
-          "giving main pop girl energy, we have no choice but to stream!",
-          "absolutely gorgeous, Mariah Carey stans are fully sat!",
-          "the vocals actually cleared, this is beautiful!"
-        ],
-        hate: [
-          "she's sweet... i don't know her though 💀",
-          "not a whistle note or hit in sight, pack it up",
-          "cute local achievement, but the charts are in the trenches",
-          "let's leave the singing to the vocalists next time i fear..."
-        ],
-        spicy: [
-          "oh I don't know her but I know the drama is juicy today!",
-          "not the tea spilling in high frequency butterfly style 🦋",
-          "well someone had to tell the truth, we are listening!"
-        ]
-      }
-    };
-
-    let activeSentiment = sentiment;
-    const individualRoll = (getSeedNum(stan.name + tweet.id + '_sentiment') % 100) / 100;
-    
-    // Stans can be hateful even on high-success posts (milestones, gold, #1, etc.)
-    if (isHighSuccess) {
-      if (individualRoll < 0.35) {
-        activeSentiment = 'hate';
-      } else {
-        activeSentiment = 'love';
-      }
-    } else {
-      if (sentiment === 'love' && individualRoll > 0.85) {
-        activeSentiment = 'hate';
-      } else if (sentiment === 'hate' && individualRoll > 0.85) {
-        activeSentiment = 'love';
-      }
-    }
-
-    const pool = pools[stan.name as keyof typeof pools]?.[activeSentiment] || pools[stan.name as keyof typeof pools]?.love;
-    const textIdx = (seed + idx) % pool.length;
-    let content = pool[textIdx];
-
-    // Perfect context-matched hate replies to something good
-    if (activeSentiment === 'hate' && isHighSuccess) {
-      const positiveHates = [
-        "pure payola bffr, the label bought the whole top 10 💀",
-        "packaged with 15 different vinyl variants is crazy to brag about help-",
-        "not the filtered streams being in the trenches though 😭",
-        "funny because nobody in the real world is actually listening to this",
-        "it is freefalling next week anyway, pack it up!",
-        "local hit, let's talk about the global numbers instead i fear...",
-        "forced viral hit, the budget was 1 million dollars in playola 💀",
-        "is this supposed to be impressive? local stats honestly",
-        "your label is working overtime, stream real talent instead"
-      ];
-      content = positiveHates[(seed + idx) % positiveHates.length];
-    } else if (activeSentiment === 'love') {
-      if (contentLower.includes('surpassed') || contentLower.includes('fastest song')) {
-        const sleeperHitLoves = [
-          "The way everyone called it a flop on day 1 and now it’s literally everywhere on TikTok 😭",
-          "ORGANIC SLEEPER HIT! From day 1 doubts to 100M+ streams, you can't stop real talent!",
-          "fastest song to reach this milestone!! organic smash of the year 💖",
-          "the longevity and chart stability needs to be studied!",
-          "they doubted and now we're breaking records everyday 😭👑"
-        ];
-        content = sleeperHitLoves[(seed + idx) % sleeperHitLoves.length];
-      } else if (contentLower.includes('spotify daily charts in') || contentLower.includes('continents')) {
-        const globalDominanceLoves = [
-          "Global domination is actually insane, charting in 5+ countries simultaneously!! 🌍🔥",
-          "International superstar behavior! We are taking over every continent!",
-          "THE GLOBAL IMPACT!! Multilingual smash hit period 👑✨",
-          "top 10 across multiple continents... iconic milestone!"
-        ];
-        content = globalDominanceLoves[(seed + idx) % globalDominanceLoves.length];
-      } else if (contentLower.includes('consecutive days at #1')) {
-        const streakLoves = [
-          "Unstoppable run, literally the defined sound of the decade! 🔥",
-          "LONGEST-RUNNING #1 SMASH! The chart stability is unmatched 👑",
-          "blocking everyone effortlessly! a generational hit",
-          "history in the making every single day, nobody is touching this record!"
-        ];
-        content = streakLoves[(seed + idx) % streakLoves.length];
-      } else if (contentLower.includes('entire top')) {
-        const sweepLoves = [
-          "A TOTAL TAKEOVER! No skips on this project!! 💿🔥",
-          "Locking out the entire Top of the chart is insane superstar behavior 👑",
-          "the whole top belong to them!! iconic clean sweep",
-          "we really streamed every single track to the top 😭💖"
-        ];
-        content = sweepLoves[(seed + idx) % sweepLoves.length];
-      } else if (contentLower.includes('most listened to artist in the world') || contentLower.includes('monthly listeners on spotify')) {
-        const listenerLoves = [
-          "Top rank in the whole world... remember when they started? Tears in my eyes 🥹✨",
-          "Global domination is so real, everyone is listening to them!",
-          "Biggest artist in the world!! The growth has been historic 📈👑",
-          "deserves every single listener and stream! pure organic talent"
-        ];
-        content = listenerLoves[(seed + idx) % listenerLoves.length];
-      } else if (contentLower.includes('chart grand slam') || contentLower.includes('billboard 200') && contentLower.includes('artist 100')) {
-        const slamLoves = [
-          "DOMINATION ACROSS ALL BOARDS! Crown them right now 👑🔥",
-          "simultaneous #1 on hot 100 and bb200 is legendary!!",
-          "THE FOUR-CROWN ALL-KILL! We made history this week!",
-          "undisputed music royalty, nobody else is doing it like this!"
-        ];
-        content = slamLoves[(seed + idx) % slamLoves.length];
-      } else if (contentLower.includes('enters the top 20 on global spotify') || contentLower.includes('originally released as an album track')) {
-        const bsideLoves = [
-          "THE BEST TRACK ON THE ALBUM FINALLY GETTING ITS JUSTICE!! 😭✨",
-          "tiktok found the real masterpiece! single treatment immediately!",
-          "organic sleeper hit from the album! viral smash of the year",
-          "we always knew this b-side was a hit from day one!"
-        ];
-        content = bsideLoves[(seed + idx) % bsideLoves.length];
-      } else if (contentLower.includes('reaches #1 on us pop radio') || contentLower.includes('peak audience')) {
-        const radioLoves = [
-          "Radio finally caught up with the streams! Smashing everywhere on airwaves 📻🔥",
-          "POP RADIO #1 CROWN! Number one on both streaming and radio!!",
-          "The airplay dominance is unreal, every station has it on heavy rotation 👑",
-          "multi-format smash hit, everyone in the world is listening!"
-        ];
-        content = radioLoves[(seed + idx) % radioLoves.length];
-      } else if (contentLower.includes('touringdata') || contentLower.includes('sold-out shows')) {
-        const tourLoves = [
-          "Fighting for my life on Ticketmaster was so worth it!! Phenomenal performer 🎤✨",
-          "Highest grossing tour!! Stadium status achieved!",
-          "every single show sold out in seconds, true live superstar 🏟️🔥",
-          "the greatest live show of this generation hands down!"
-        ];
-        content = tourLoves[(seed + idx) % tourLoves.length];
-      }
-    }
-
-    const stanSeed = seed + idx * 17;
-    
-    // Scale comments so they never exceed the main post's stats (likes & views)
-    const statFactor = 0.05 + (stanSeed % 25) / 100; // 5% to 30% of the main post's stats
-    let likes = Math.floor(tweet.likes * statFactor);
-    if (likes >= tweet.likes) {
-      likes = Math.max(0, tweet.likes - 1);
-    }
-    if (tweet.likes <= 1) {
-      likes = 0;
-    }
-
-    let views = Math.floor(tweet.views * (statFactor + 0.05));
-    if (views >= tweet.views) {
-      views = Math.max(0, tweet.views - 1);
-    }
-    if (tweet.views <= 1) {
-      views = 0;
-    }
-
-    // Ensure views are greater than or equal to likes but capped by tweet views
-    if (views < likes) {
-      views = Math.min(tweet.views, likes + (stanSeed % 10));
-    }
-    if (views >= tweet.views) {
-      views = Math.max(0, tweet.views - 1);
-    }
-    if (likes >= tweet.likes) {
-      likes = Math.max(0, tweet.likes - 1);
-    }
-    if (likes > views) {
-      likes = views;
-    }
-
-    const retweets = likes > 0 ? Math.max(0, Math.floor(likes * 0.1)) : 0;
-    const replies = likes > 0 ? Math.max(0, Math.floor(likes * 0.05)) : 0;
-
-    return {
-      id: `comment-${tweet.id}-${stan.handle}-${idx}`,
-      name: stan.name,
-      handle: stan.handle,
-      avatar: stan.avatar,
-      content,
-      timestamp: '2m',
-      likes,
-      retweets,
-      replies,
-      views,
-      isVerified: stan.isVerified
-    };
-  });
-
-  return commentsList;
-};
-
-const TweetDetailView: React.FC<{
-  tweet: Tweet;
-  onBack: () => void;
-  onQuote?: (tweet: Tweet) => void;
-  isPremiumSubscribed?: boolean;
-  badgeColor?: 'blue' | 'gold' | 'grey';
-  tweetComments: Record<string, StanComment[]>;
-  setTweetComments: React.Dispatch<React.SetStateAction<Record<string, StanComment[]>>>;
-  artist: ArtistProfile;
-  activeAccount?: { name: string; handle: string; avatar: string | null };
-}> = ({ tweet, onBack, onQuote, isPremiumSubscribed = true, badgeColor = 'blue', tweetComments, setTweetComments, artist, activeAccount }) => {
-  const [replyInput, setReplyInput] = useState('');
-
-  const comments = useMemo(() => {
-    if (tweetComments[tweet.id]) return tweetComments[tweet.id];
-    const generated = generateTweetComments(tweet);
-    setTweetComments(prev => ({ ...prev, [tweet.id]: generated }));
-    return generated;
-  }, [tweet.id, tweetComments, setTweetComments, tweet]);
-
-  useEffect(() => {
-    const existingComments = tweetComments[tweet.id];
-    if (existingComments && existingComments.some(c => (c as any).isAI)) {
-      return;
-    }
-
-    let active = true;
-    const fetchAI = async () => {
-      try {
-        const rawAi = await generateAIComments(
-          tweet.content,
-          tweet.authorName,
-          { 
-            likes: tweet.likes, 
-            views: tweet.views, 
-            isSuccess: tweet.likes > 2000
-          },
-          artist.name,
-          artist.mainGenre
-        );
-        
-        if (!active) return;
-        if (rawAi && Array.isArray(rawAi) && rawAi.length > 0) {
-          const formatted: StanComment[] = rawAi.map((rawComment: any, idx: number) => {
-            const matchedStan = STAN_ACCOUNTS.find(
-              s => s.name.toLowerCase() === rawComment.name.toLowerCase() || 
-                   s.handle.toLowerCase() === rawComment.handle.toLowerCase()
-            ) || STAN_ACCOUNTS[idx % STAN_ACCOUNTS.length];
-
-            const stanSeed = getSeedNum(matchedStan.name + tweet.id) + idx * 23;
-            const factorNum = (stanSeed % 30) + 5; // 5% to 35% of the main post
-            let likes = Math.floor(tweet.likes * (factorNum / 100));
-            if (likes >= tweet.likes) {
-              likes = Math.max(0, tweet.likes - 1);
-            }
-            if (tweet.likes <= 1) {
-              likes = 0;
-            }
-
-            let views = Math.floor(tweet.views * ((factorNum + 5 + (stanSeed % 10)) / 100));
-            if (views >= tweet.views) {
-              views = Math.max(0, tweet.views - 1);
-            }
-            if (tweet.views <= 1) {
-              views = 0;
-            }
-
-            if (views < likes) {
-              views = Math.min(tweet.views, likes + (stanSeed % 15));
-            }
-            if (views >= tweet.views) {
-              views = Math.max(0, tweet.views - 1);
-            }
-            if (likes >= tweet.likes) {
-              likes = Math.max(0, tweet.likes - 1);
-            }
-            if (likes > views) {
-              likes = views;
-            }
-
-            const retweets = likes > 0 ? Math.max(0, Math.floor(likes * 0.1)) : 0;
-            const replies = likes > 0 ? Math.max(0, Math.floor(likes * 0.05)) : 0;
-
-            const com: any = {
-              id: `comment-${tweet.id}-${matchedStan.handle}-${idx}-ai`,
-              name: matchedStan.name,
-              handle: matchedStan.handle,
-              avatar: matchedStan.avatar,
-              content: rawComment.content,
-              timestamp: '2m',
-              likes,
-              retweets,
-              replies,
-              views,
-              isVerified: matchedStan.isVerified,
-              isAI: true
-            };
-            return com;
-          });
-
-          setTweetComments(prev => ({
-            ...prev,
-            [tweet.id]: formatted
-          }));
-        }
-      } catch (err) {
-        console.warn("AI dynamic comments generation failed/bypassed: ", err);
-      }
-    };
-
-    fetchAI();
-
-    return () => {
-      active = false;
-    };
-  }, [tweet.id, artist.name, artist.mainGenre, tweet.content, tweet.authorName, tweet.likes, tweet.views, setTweetComments]);
-
-  const handlePostReply = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replyInput.trim()) return;
-
-    const replyAuthorName = activeAccount?.name || artist.name;
-    const replyAuthorHandle = activeAccount?.handle || artist.name.replace(/\s+/g, '').toLowerCase();
-    const replyAuthorAvatar = activeAccount?.avatar || artist.profilePic || '';
-
-    const newUserReply: StanComment = {
-      id: `comment-user-${Date.now()}-${Math.random()}`,
-      name: replyAuthorName,
-      handle: replyAuthorHandle,
-      avatar: replyAuthorAvatar,
-      content: replyInput.trim(),
-      timestamp: 'Just now',
-      likes: 0,
-      retweets: 0,
-      replies: 0,
-      views: 1,
-      isVerified: isPremiumSubscribed
-    };
-
-    setTweetComments(prev => ({
-      ...prev,
-      [tweet.id]: [newUserReply, ...comments]
-    }));
-    setReplyInput('');
-  };
-
-  const isPlayer = !!tweet.isPlayerTweet;
-  const { resolveSecondPic, artistSongs, artistProfilePic } = React.useContext(TweetContext);
-  const secondPic = resolveSecondPic ? resolveSecondPic(tweet) : tweet.headerMedia;
-  const detailCollage = resolveChartCollage(tweet, artistSongs, artistProfilePic);
-
-  return (
-    <div className="flex-1 overflow-y-auto custom-scroll flex flex-col bg-black">
-      <div className="sticky top-0 z-20 backdrop-blur-md bg-black/80 flex items-center gap-4 px-3 py-2.5 border-b border-zinc-800 shrink-0">
-        <button type="button" onClick={onBack} className="p-1.5 hover:bg-zinc-900 rounded-full transition-colors text-zinc-400 hover:text-white">
-          <Icons.ArrowLeft />
-        </button>
-        <span className="text-lg font-bold text-white">Post</span>
-      </div>
-
-      <div className="p-3.5 border-b border-zinc-800">
-        <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-full bg-zinc-800 shrink-0 overflow-hidden">
-            <TweetAvatar avatar={tweet.authorAvatar} handle={tweet.authorHandle} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1">
-              <span className="font-extrabold text-white text-[15px] hover:underline cursor-pointer truncate">{tweet.authorName}</span>
-              {isPlayer ? (
-                isPremiumSubscribed && <ArtistVerifiedBadge color={badgeColor} size={15} />
-              ) : (
-                tweet.isVerified && <Icons.Verified />
-              )}
-            </div>
-            <p className="text-zinc-500 text-[13px] truncate">@{tweet.authorHandle}</p>
-          </div>
-        </div>
-
-        <div className="mt-3 text-white text-[17px] leading-snug font-normal whitespace-pre-wrap break-words">
-          {renderTweetContent(detailCollage ? detailCollage.headerText : tweet.content)}
-        </div>
-
-        {tweet.quotedTweet && (
-          <div className="mt-3">
-            <QuotedTweetBox tweet={tweet.quotedTweet} />
-          </div>
-        )}
-
-        {tweet.snapshotData ? (
-          <div className="mt-3">
-            <SnapshotCard data={tweet.snapshotData} tweetId={tweet.id} tweetContent={tweet.content} />
-          </div>
-        ) : tweet.femaleRapDebutData ? (
-          <FemaleRapLeadDebutCard data={tweet.femaleRapDebutData} artistProfilePic={artistProfilePic} />
-        ) : detailCollage ? (
-          <ChartCollageCard collage={detailCollage} artistProfilePic={artistProfilePic} />
-        ) : (
-          <TweetMediaFrame tweet={tweet} isDetail={true} />
-        )}
-
-        <div className="mt-3 py-2.5 border-b border-zinc-800/60 text-[13px] text-zinc-500 font-medium">
-          {tweet.timestamp} · <span className="text-white font-bold">{formatNumber(tweet.views)}</span> <span className="text-zinc-500">Views</span>
-        </div>
-
-        <div className="py-2.5 border-b border-zinc-800/60 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-          <div>
-            <span className="font-extrabold text-white">{formatNumber(tweet.retweets)}</span> <span className="text-zinc-500">Retweets</span>
-          </div>
-          <div>
-            <span className="font-extrabold text-white">{formatNumber(Math.floor(tweet.retweets * 0.4))}</span> <span className="text-zinc-500">Quotes</span>
-          </div>
-          <div>
-            <span className="font-extrabold text-white">{formatNumber(tweet.likes)}</span> <span className="text-zinc-500">Likes</span>
-          </div>
-          <div>
-            <span className="font-extrabold text-white">{formatNumber(Math.floor(tweet.likes * 0.12))}</span> <span className="text-zinc-500">Bookmarks</span>
-          </div>
-        </div>
-
-        <div className="flex justify-around py-1 border-b border-zinc-800/60 text-zinc-500">
-          <button type="button" className="p-2 hover:bg-blue-400/10 hover:text-blue-500 rounded-full transition-colors flex items-center justify-center">
-            <Icons.MessageCircle size={19} />
-          </button>
-          <button type="button" onClick={() => onQuote?.(tweet)} className="p-2 hover:bg-green-400/10 hover:text-green-500 rounded-full transition-colors flex items-center justify-center">
-            <Icons.Retweet size={19} />
-          </button>
-          <button type="button" className="p-2 hover:bg-pink-400/10 hover:text-pink-500 rounded-full transition-colors flex items-center justify-center">
-            <Icons.Heart size={19} />
-          </button>
-          <button type="button" className="p-2 hover:bg-blue-400/10 hover:text-blue-500 rounded-full transition-colors flex items-center justify-center">
-            <Icons.Bookmark size={19} />
-          </button>
-          <button type="button" className="p-2 hover:bg-blue-400/10 hover:text-blue-500 rounded-full transition-colors flex items-center justify-center">
-            <Icons.Share size={19} />
-          </button>
-        </div>
-
-        <form onSubmit={handlePostReply} className="flex gap-2.5 pt-3 items-start animate-fade-in">
-          <div className="w-9 h-9 rounded-full bg-zinc-800 overflow-hidden shrink-0">
-            {activeAccount?.avatar ? (
-              <img src={activeAccount.avatar} className="w-full h-full object-cover" />
-            ) : artist.profilePic ? (
-              <img src={artist.profilePic} className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center bg-zinc-700 text-white font-black text-sm">{(activeAccount?.name || artist.name)[0]}</div>
-            )}
-          </div>
-          <div className="flex-1 space-y-2 min-w-0">
-            <input 
-              type="text" 
-              value={replyInput}
-              onChange={e => setReplyInput(e.target.value)}
-              placeholder="Post your reply" 
-              className="w-full bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-600 font-sans"
-            />
-            {replyInput.trim() && (
-              <div className="flex justify-end">
-                <button type="submit" className="bg-[#1d9bf0] hover:bg-[#1a8cd8] text-white px-4 py-1 rounded-full font-bold text-[12px] transition-colors shadow">
-                  Reply
-                </button>
-              </div>
-            )}
-          </div>
-        </form>
-      </div>
-
-      <div className="divide-y divide-zinc-800">
-        {comments.map((comment) => (
-          <div key={comment.id} className="px-3.5 py-3 hover:bg-white/[0.01] transition-colors flex gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-zinc-800 shrink-0 overflow-hidden">
-              <img src={comment.avatar} className="w-full h-full object-cover" alt={comment.name} referrerPolicy="no-referrer" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1 text-[13px] min-w-0">
-                <span className="font-bold text-white hover:underline truncate">{comment.name}</span>
-                {comment.isVerified && <Icons.Verified />}
-                <span className="text-zinc-500 text-[12px] truncate max-w-[90px]">@{comment.handle}</span>
-                <span className="text-zinc-500 shrink-0">·</span>
-                <span className="text-zinc-500 text-[12px] hover:underline shrink-0">{comment.timestamp}</span>
-              </div>
-              <p className="text-white text-[14px] mt-0.5 leading-snug whitespace-pre-wrap break-words">
-                {comment.content}
-              </p>
-
-              <div className="flex justify-between mt-2 text-zinc-500 w-full pr-4">
-                <div className="flex items-center gap-1 group hover:text-blue-400 cursor-pointer transition-colors">
-                  <div className="p-1 group-hover:bg-blue-400/10 rounded-full"><Icons.MessageCircle size={14} /></div>
-                  <span className="text-[11px]">{formatNumber(comment.replies)}</span>
-                </div>
-                <div className="flex items-center gap-1 group hover:text-green-400 cursor-pointer transition-colors">
-                  <div className="p-1 group-hover:bg-green-400/10 rounded-full"><Icons.Retweet size={14} /></div>
-                  <span className="text-[11px]">{formatNumber(comment.retweets)}</span>
-                </div>
-                <div className="flex items-center gap-1 group hover:text-pink-400 cursor-pointer transition-colors">
-                  <div className="p-1 group-hover:bg-pink-400/10 rounded-full"><Icons.Heart size={14} /></div>
-                  <span className="text-[11px]">{formatNumber(comment.likes)}</span>
-                </div>
-                <div className="flex items-center gap-1 group hover:text-blue-400 cursor-pointer transition-colors">
-                  <div className="p-1 group-hover:bg-blue-400/10 rounded-full"><Icons.BarChart2 size={14} /></div>
-                  <span className="text-[11px]">{formatNumber(comment.views)}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
 const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack }) => {
   const [activeTab, setActiveTab] = useState<'Home' | 'Profile' | 'Premium' | 'Spaces'>('Home');
   const [profileSubTab, setProfileSubTab] = useState<'Posts' | 'Replies' | 'Media' | 'Insights'>('Posts');
@@ -2094,8 +1350,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
   const [appNotification, setAppNotification] = useState<string | null>(null);
   const [isTweeting, setIsTweeting] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [selectedTweet, setSelectedTweet] = useState<Tweet | null>(null);
-  const [tweetComments, setTweetComments] = useState<Record<string, StanComment[]>>({});
   
   // Perspective and author states for group vs member feeds
   const [currentPerspectiveId, setCurrentPerspectiveId] = useState<string | null>(artist.activeMemberPerspectiveId || null);
@@ -2155,8 +1409,17 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
     return saved !== null ? parseFloat(saved) : 0;
   });
 
+  const savedBio = activePerspectiveMember
+    ? (activePerspectiveMember.bio ?? `Solo Artist • Member of ${artist.name} 🎵`)
+    : (artist.twitterBio ?? `Recording Artist | ${artist.mainGenre} | Official Account 🎵`);
+
+  const joinedYear = artist.twitterJoinedYear ?? artist.startYear ?? artist.currentYear;
+  const joinedLabel = artist.twitterJoinedMonth != null
+    ? `${MONTHS[artist.twitterJoinedMonth]} ${joinedYear}`
+    : String(joinedYear);
+
   const [editName, setEditName] = useState(activeAccount.name);
-  const [editBio, setEditBio] = useState(`Recording Artist | ${artist.mainGenre} | Official Account 🎵`);
+  const [editBio, setEditBio] = useState(savedBio);
   const [editProfilePic, setEditProfilePic] = useState(activeAccount.avatar);
   const [editHeaderPic, setEditHeaderPic] = useState(activeAccount.header);
 
@@ -2164,13 +1427,13 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
     setEditName(activeAccount.name);
     setEditProfilePic(activeAccount.avatar);
     setEditHeaderPic(activeAccount.header);
-    setEditBio(activePerspectiveMember ? `Solo Artist • Member of ${artist.name} 🎵` : `Recording Artist | ${artist.mainGenre} | Official Account 🎵`);
-  }, [activeAccount, activePerspectiveMember, artist.name, artist.mainGenre]);
+    setEditBio(savedBio);
+  }, [activeAccount, savedBio]);
 
   const profileEditRef = useRef<HTMLInputElement>(null);
   const headerEditRef = useRef<HTMLInputElement>(null);
   const composerMediaInputRef = useRef<HTMLInputElement>(null);
-  const [attachProfileCard, setAttachProfileCard] = useState(true);
+  const [attachProfileCard, setAttachProfileCard] = useState(false);
   const [composerUploadedMedia, setComposerUploadedMedia] = useState<string | null>(null);
 
   const showAppNotification = (msg: string) => {
@@ -2193,7 +1456,14 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       if (match) return match;
     }
     
-    // 2. Author is a member
+    // 2. Group player tweets without a memberId always belong to the group (even if they mention a member)
+    const groupNameLower = String(artist.name || '').toLowerCase();
+    const groupHandleLower = groupNameLower.replace(/\s+/g, '');
+    if (t.isPlayerTweet && !t.memberId && (authorNameLower === groupNameLower || authorHandleLower === groupHandleLower)) {
+      return null;
+    }
+
+    // 3. Author is a member
     const authorMatch = artist.groupMembers.find(m => {
       if (!m || !m.name) return false;
       const mLower = String(m.name).toLowerCase();
@@ -2201,7 +1471,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
     });
     if (authorMatch) return authorMatch;
 
-    // 3. Check if tweet references a solo song by a member
+    // 4. Check if tweet references a solo song by a member
     const allSongs = artist.songs || [];
     for (const member of artist.groupMembers) {
       if (!member || !member.name) continue;
@@ -2222,9 +1492,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
         ) {
           return member;
         }
-      }
-      if ((memberNameLower && contentLower.includes(memberNameLower)) || (memberStageLower && contentLower.includes(memberStageLower))) {
-        return member;
       }
     }
 
@@ -2537,32 +1804,23 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       ? Math.floor(followers * (15.0 + Math.random() * 30.0) * extraViewsMultiplier * premiumVisibilityModifier * performanceMultiplier) + Math.round(Math.random() * 5000 + 10000)
       : Math.min(followers * 35, Math.floor(followers * (0.4 + Math.random() * 0.6) * extraViewsMultiplier * premiumVisibilityModifier * performanceMultiplier) + Math.round(Math.random() * 40 + 80));
 
-    let authorMember = artist.groupMembers?.find(m => m.id === (composerAuthorId || currentPerspectiveId));
-    if (!authorMember && artist.groupMembers && artist.groupMembers.length > 0) {
-      const contentLower = tweetContent.toLowerCase();
-      const mentioned = artist.groupMembers.filter(m => 
-        contentLower.includes(m.name.toLowerCase()) || 
-        contentLower.includes(m.name.replace(/\s+/g, '').toLowerCase())
-      );
-      if (mentioned.length === 1) {
-        authorMember = mentioned[0];
-      }
-    }
+    const resolvedAuthorId = composerAuthorId === 'group' ? null : (composerAuthorId ?? currentPerspectiveId);
+    const authorMember = resolvedAuthorId ? artist.groupMembers?.find(m => m.id === resolvedAuthorId) : undefined;
 
-    const postAuthorName = authorMember ? authorMember.name : (activeAccount.name || artist.name);
-    const postAuthorHandle = authorMember ? authorMember.name.replace(/\s+/g, '').toLowerCase() : (activeAccount.handle || artist.name.replace(/\s+/g, '').toLowerCase());
+    const postAuthorName = authorMember ? authorMember.name : artist.name;
+    const postAuthorHandle = authorMember ? authorMember.name.replace(/\s+/g, '').toLowerCase() : artist.name.replace(/\s+/g, '').toLowerCase();
     const postAuthorAvatar = authorMember 
       ? (authorMember.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500") 
-      : (activeAccount.avatar || artist.profilePic);
-    const postMemberId = authorMember ? authorMember.id : (activePerspectiveMember?.id || undefined);
+      : artist.profilePic;
+    const postMemberId = authorMember ? authorMember.id : undefined;
 
-    const resolvedPostHeader = (authorMember ? (authorMember.headerPic || artist.headerPic) : (artist.headerPic || activeAccount.header)) || "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1500&auto=format&fit=crop&q=80";
+    const resolvedPostHeader = (authorMember ? (authorMember.headerPic || artist.headerPic) : artist.headerPic) || "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1500&auto=format&fit=crop&q=80";
 
     let postMedia: string | string[] | undefined = composerUploadedMedia || undefined;
     let postHeaderMedia: string | undefined = undefined;
-    if (!composerUploadedMedia || attachProfileCard) {
-      postMedia = postAuthorAvatar;
-      postHeaderMedia = postAuthorAvatar;
+    if (attachProfileCard && !composerUploadedMedia) {
+      postMedia = postAuthorAvatar || undefined;
+      postHeaderMedia = resolvedPostHeader;
     }
 
     const newTweet: Tweet = {
@@ -2585,7 +1843,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       postedDay: (artist.currentYear * 365) + (artist.currentMonth * 30) + artist.currentDay
     };
 
-    setAttachProfileCard(true);
+    setAttachProfileCard(false);
     setComposerUploadedMedia(null);
 
     setTimeout(() => {
@@ -2624,9 +1882,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
           updatedStats.twitterFollowers += twitFolGain;
           toastMsg = (toastMsg ? toastMsg + "\n" : "") + `🔥 BRAG BUZZ: Gained +${twitFolGain.toLocaleString()} Twitter followers from keeping your confidence high!`;
         } else if (selectedQuoteStyle === 'humorous') {
-          const cashGain = Math.max(5000, Math.floor(artist.stats.money * 0.02));
-          updatedStats.money += cashGain;
-          toastMsg = (toastMsg ? toastMsg + "\n" : "") + `🤪 MEME VIRAL: Gained +$${cashGain.toLocaleString()} cash from viral support!`;
+          toastMsg = (toastMsg ? toastMsg + "\n" : "") + `🤪 MEME BUZZ: Your humorous quote tweet sparked extra timeline engagement!`;
         }
       }
 
@@ -2678,12 +1934,20 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
   };
 
   const handleSaveProfile = () => {
+    const joinedPatch = artist.twitterJoinedYear == null
+      ? {
+          twitterJoinedYear: artist.startYear ?? artist.currentYear,
+          ...(artist.currentYear === (artist.startYear ?? artist.currentYear) ? { twitterJoinedMonth: artist.currentMonth } : {})
+        }
+      : {};
+
     if (activePerspectiveMember) {
       const updatedMembers = (artist.groupMembers || []).map(m => {
         if (m.id === activePerspectiveMember.id) {
           return {
             ...m,
             name: editName,
+            bio: editBio,
             avatar: editProfilePic,
             headerPic: editHeaderPic
           };
@@ -2692,12 +1956,15 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       });
       onUpdateArtist({
         ...artist,
+        ...joinedPatch,
         groupMembers: updatedMembers
       });
     } else {
       onUpdateArtist({
         ...artist,
+        ...joinedPatch,
         name: editName,
+        twitterBio: editBio,
         profilePic: editProfilePic,
         headerPic: editHeaderPic
       });
@@ -2784,9 +2051,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       if (artist.groupMembers && artist.groupMembers.some(m => m.name.toLowerCase() === tweet.authorName?.toLowerCase() || m.name.replace(/\s+/g, '').toLowerCase() === tweet.authorHandle?.toLowerCase())) {
         return false;
       }
-      if (artist.groupMembers && artist.groupMembers.some(m => tweet.content.toLowerCase().includes(m.name.toLowerCase()))) {
-        return false;
-      }
       if (soloSongs.some(s => {
         const titleLower = s.title.toLowerCase();
         const contentLower = tweet.content.toLowerCase();
@@ -2813,26 +2077,12 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
   }, [artist.tweets, artist.currentYear, artist.currentMonth, artist.currentDay, isPlayerTweet, activePerspectiveMember, artist.groupMembers, artist.name, artist.songs]);
 
   return (
-    <TweetContext.Provider value={{ artistSongs: artist.songs, artistProfilePic: artist.profilePic, artistHeaderPic: artist.headerPic }}>
+    <TweetContext.Provider value={{ artistSongs: artist.songs, artistProfilePic: artist.profilePic, artistHeaderPic: artist.headerPic, resolveSecondPic: resolveTweetSecondPic }}>
       <div className="h-full w-full bg-black text-white flex justify-center font-sans overflow-hidden select-none relative">
       <div className="w-full max-w-[430px] h-full flex flex-col border-x border-[#2f3336] bg-black overflow-hidden relative">
 
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-        {selectedTweet ? (
-          <TweetDetailView 
-            tweet={activePerspectiveMember ? formatTweetForSoloPerspective(selectedTweet, activePerspectiveMember) : selectedTweet}
-            onBack={() => setSelectedTweet(null)}
-            onQuote={(t) => { setQuotingTweet(t); setSelectedTweet(null); setActiveTab('Home'); }}
-            isPremiumSubscribed={isPremiumSubscribed}
-            badgeColor={badgeColor}
-            tweetComments={tweetComments}
-            setTweetComments={setTweetComments}
-            artist={artist}
-            activeAccount={activeAccount}
-          />
-        ) : (
-          <>
-            {activeTab === 'Home' && (
+        {activeTab === 'Home' && (
           <div className="flex flex-col h-full">
             <div className="sticky top-0 z-20 backdrop-blur-md bg-black/90 border-b border-zinc-800 shrink-0">
                <div className="flex items-center justify-between px-3 py-2">
@@ -2886,13 +2136,14 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
               <div className="p-3 flex gap-2.5 border-b border-zinc-800">
                 <div className="w-9 h-9 rounded-full bg-zinc-800 shrink-0 overflow-hidden">
                   {(() => {
-                    const authorMem = artist.groupMembers?.find(m => m.id === (composerAuthorId || currentPerspectiveId));
-                    const currentAvatar = authorMem ? (authorMem.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500") : activeAccount.avatar;
+                    const resolvedAuthorId = composerAuthorId === 'group' ? null : (composerAuthorId ?? currentPerspectiveId);
+                    const authorMem = resolvedAuthorId ? artist.groupMembers?.find(m => m.id === resolvedAuthorId) : undefined;
+                    const currentAvatar = authorMem ? (authorMem.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500") : artist.profilePic;
                     return currentAvatar ? (
                       <img src={currentAvatar} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-zinc-700 text-white font-black text-xs">
-                        {(authorMem ? authorMem.name : activeAccount.name)[0]}
+                        {(authorMem ? authorMem.name : artist.name)[0]}
                       </div>
                     );
                   })()}
@@ -2914,7 +2165,8 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                           <span className="text-zinc-400 text-[10px]">Posting as:</span>
                           <span className="text-white font-black truncate max-w-[130px]">
                             {(() => {
-                              const authorMem = artist.groupMembers?.find(m => m.id === (composerAuthorId || currentPerspectiveId));
+                              const resolvedAuthorId = composerAuthorId === 'group' ? null : (composerAuthorId ?? currentPerspectiveId);
+                              const authorMem = resolvedAuthorId ? artist.groupMembers?.find(m => m.id === resolvedAuthorId) : undefined;
                               return authorMem ? authorMem.name : `${artist.name} (Group)`;
                             })()}
                           </span>
@@ -2927,11 +2179,11 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setComposerAuthorId(null);
+                                  setComposerAuthorId('group');
                                   setShowPosterPicker(false);
                                 }}
                                 className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs transition-colors ${
-                                  (composerAuthorId === null && currentPerspectiveId === null) || composerAuthorId === 'group' ? 'bg-[#1d9bf0]/20 text-[#1d9bf0] font-bold' : 'hover:bg-zinc-800 text-white'
+                                  composerAuthorId === 'group' || (composerAuthorId === null && currentPerspectiveId === null) ? 'bg-[#1d9bf0]/20 text-[#1d9bf0] font-bold' : 'hover:bg-zinc-800 text-white'
                                 }`}
                               >
                                 <div className="w-5 h-5 rounded-full overflow-hidden shrink-0 bg-zinc-800">
@@ -2948,7 +2200,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                                     setShowPosterPicker(false);
                                   }}
                                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs transition-colors ${
-                                    (composerAuthorId || currentPerspectiveId) === m.id ? 'bg-[#1d9bf0]/20 text-[#1d9bf0] font-bold' : 'hover:bg-zinc-800 text-white'
+                                    (composerAuthorId === 'group' ? null : (composerAuthorId ?? currentPerspectiveId)) === m.id ? 'bg-[#1d9bf0]/20 text-[#1d9bf0] font-bold' : 'hover:bg-zinc-800 text-white'
                                   }`}
                                 >
                                   <div className="w-5 h-5 rounded-full overflow-hidden shrink-0 bg-zinc-800">
@@ -3008,7 +2260,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                                 id: 'humorous',
                                 icon: '🤪',
                                 title: 'Humorous',
-                                boost: '+2% current Cash',
+                                boost: 'Viral meme buzz',
                                 defaultText: {
                                   chartdata: "Y'all please keep streaming my song so I can afford to buy treats for my cats and pay my high rent, I'm beg-tweetin'! 😭💀📈",
                                   PopBase: "Y'all sold out everything... Guess my cats are eating gourmet luxury caviar tonight! 🤪🐈💸",
@@ -3212,7 +2464,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
 
                       <button 
                         onClick={handlePostTweet}
-                        disabled={(!tweetContent.trim() && !quotingTweet) || tweetContent.length > 280 || isTweeting || (quotingTweet && !selectedQuoteStyle)}
+                        disabled={(!tweetContent.trim() && !quotingTweet) || tweetContent.length > 280 || isTweeting}
                         className="bg-[#1d9bf0] hover:bg-[#1a8cd8] disabled:opacity-50 text-white px-4 py-1.5 rounded-full font-black text-xs transition-colors shadow-md shadow-blue-500/10"
                       >
                         {isTweeting ? 'Posting...' : 'Post'}
@@ -3257,7 +2509,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                     key={tweet.id} 
                     tweet={tweet} 
                     onQuote={(t) => { setQuotingTweet(t); setActiveTab('Home'); }} 
-                    onSelect={(t) => setSelectedTweet(t)}
                     onSelectAuthor={handleSelectAuthor}
                     isPremiumSubscribed={isPremiumSubscribed}
                     badgeColor={badgeColor}
@@ -3316,9 +2567,9 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                    <h2 className="text-lg font-black flex items-center gap-1">{activeAccount.name} {isPremiumSubscribed && <ArtistVerifiedBadge color={badgeColor} size={16} />}</h2>
                    <p className="text-zinc-500 text-[13px]">@{activeAccount.handle}</p>
                 </div>
-                <p className="text-white text-[13px] leading-snug whitespace-pre-wrap">{editBio}</p>
+                <p className="text-white text-[13px] leading-snug whitespace-pre-wrap">{savedBio}</p>
                 <div className="flex items-center gap-3 text-zinc-500 text-xs">
-                   <div className="flex items-center gap-1"><Icons.Calendar size={14} /> Joined {MONTHS[artist.currentMonth]} {artist.currentYear}</div>
+                   <div className="flex items-center gap-1"><Icons.Calendar size={14} /> Joined {joinedLabel}</div>
                 </div>
                 <div className="flex gap-4 text-xs">
                    <div className="flex gap-1 hover:underline cursor-pointer"><span className="font-bold text-white">{formatNumber(activeAccount.following)}</span> <span className="text-zinc-500">Following</span></div>
@@ -3344,7 +2595,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                   {playerTweets.length > 0 ? (
                     playerTweets.map(tweet => (
                        <TweetItem 
-                         onSelect={(t) => setSelectedTweet(t)}
                          key={tweet.id} 
                          tweet={tweet} 
                          onQuote={(t) => { setQuotingTweet(t); setActiveTab('Home'); }} 
@@ -3367,7 +2617,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                   {playerReplies.length > 0 ? (
                     playerReplies.map(tweet => (
                        <TweetItem 
-                         onSelect={(t) => setSelectedTweet(t)}
                          key={tweet.id} 
                          tweet={tweet} 
                          onQuote={(t) => { setQuotingTweet(t); setActiveTab('Home'); }} 
@@ -3390,7 +2639,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                   {playerMedia.length > 0 ? (
                     playerMedia.map(tweet => (
                        <TweetItem 
-                         onSelect={(t) => setSelectedTweet(t)}
                          key={tweet.id} 
                          tweet={tweet} 
                          onQuote={(t) => { setQuotingTweet(t); setActiveTab('Home'); }} 
@@ -3479,8 +2727,6 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
             onBack={() => setActiveTab('Home')}
             showAppNotification={showAppNotification}
           />
-        )}
-          </>
         )}
 
         {false && (
@@ -3702,8 +2948,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
-      {!selectedTweet && (
-        <nav className="shrink-0 border-t border-zinc-800 bg-black/95 backdrop-blur-md grid grid-cols-7 px-1 py-1.5 z-30">
+      <nav className="shrink-0 border-t border-zinc-800 bg-black/95 backdrop-blur-md grid grid-cols-7 px-1 py-1.5 z-30">
           {[
             { id: 'Home', label: 'Home', icon: Icons.Home },
             { id: 'Spaces', label: 'Spaces', icon: Icons.Radio },
@@ -3737,8 +2982,7 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
               </button>
             );
           })}
-        </nav>
-      )}
+      </nav>
 
       {/* Group / Solo Account Switcher Modal Sheet */}
       {showAccountSwitcher && artist.groupMembers && artist.groupMembers.length > 0 && (

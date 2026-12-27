@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArtistProfile, Tweet } from '../types';
-import { Icons } from '../constants';
+import { Icons, CHART_DATA_AVATAR } from '../constants';
 
 interface TwitterSpacesProps {
   artist: ArtistProfile;
@@ -49,7 +49,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
   
   // Setup Options
   const [spaceTitle, setSpaceTitle] = useState('Answering rumors & Teasing upcoming album track 🔥');
-  const [guestSpeaker, setGuestSpeaker] = useState<'none' | 'mariah' | 'laycoded' | 'buffy'>('none');
+  const [guestSpeaker, setGuestSpeaker] = useState<'none' | 'laycoded' | 'buffy'>('none');
   const [ticketPrice, setTicketPrice] = useState<number>(0); // 0 = Free, 5 = Premium Super Space ($5 to listen)
   
   // Live State
@@ -105,20 +105,41 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
     return () => clearInterval(interval);
   }, [phase]);
 
-  // Listeners Counter Ticker + Time counter
+  const isGroupArtist = Boolean(artist.groupMembers && artist.groupMembers.length > 0);
+  const subj = isGroupArtist ? 'they' : artist.gender === 'Male' ? 'he' : artist.gender === 'Female' ? 'she' : 'they';
+  const subjCap = subj.charAt(0).toUpperCase() + subj.slice(1);
+  const subjUpper = subj.toUpperCase();
+  const isWord = subj === 'they' ? 'are' : 'is';
+  const verbLove = subj === 'they' ? 'love' : 'loves';
+  const baseAudience = Math.max(artist.stats.twitterFollowers || 0, Math.floor((artist.stats.followers || 0) * 0.25), 1000);
+  const maxListeners = Math.min(500000, Math.max(1500, Math.floor(baseAudience * (guestSpeaker !== 'none' ? 0.12 : 0.08))));
+  const actionBoostCooldownRef = useRef(0);
+
+  // Track peak listeners reliably without nested setState inside state updaters
+  useEffect(() => {
+    setPeakListeners((prev) => (listenersCount > prev ? listenersCount : prev));
+  }, [listenersCount]);
+
+  // Listeners Counter Ticker + Time counter (capped realistically around audience size)
   useEffect(() => {
     if (phase !== 'live') return;
 
     const timer = setInterval(() => {
       setSecondsElapsed((prev) => prev + 1);
 
-      // Increment listeners count randomly based on speaker and guests
-      const baseGrowth = guestSpeaker !== 'none' ? 450 : 150;
-      const ranMult = Math.floor(Math.random() * baseGrowth) + 80;
+      const now = Date.now();
+      const hasRecentBoost = now < actionBoostCooldownRef.current;
+
       setListenersCount((prev) => {
-        const next = prev + ranMult;
-        if (next > peakListeners) setPeakListeners(next);
-        return next;
+        if (prev >= maxListeners) {
+          // Gentle live fluctuation around the cap instead of climbing forever
+          const jitter = Math.floor(Math.random() * 81) - 45;
+          return Math.max(Math.floor(maxListeners * 0.85), Math.min(maxListeners, prev + jitter));
+        }
+        const remaining = maxListeners - prev;
+        const baseStep = Math.max(15, Math.floor(maxListeners * (hasRecentBoost ? 0.04 : 0.018)));
+        const step = Math.min(remaining, Math.floor(Math.random() * baseStep) + Math.max(10, Math.floor(baseStep * 0.35)));
+        return Math.min(maxListeners, prev + step);
       });
 
       // Periodic random reaction comments
@@ -128,7 +149,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [phase, guestSpeaker, peakListeners]);
+  }, [phase, guestSpeaker, maxListeners]);
 
   // Spawns floaties helper
   const spawnFloatingEmoji = (customEmoji?: string) => {
@@ -148,7 +169,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
       "not the buffering... am I the only one experiencing this or? 😭",
       "Screaming! They are speaking so fast I can barely tweet",
       "Host crown fits perfectly 👑",
-      "She really hopped on spaces to address the stans, she loves us",
+      `${subjCap} really hopped on Spaces to address the stans, ${subj} ${verbLove} us`,
       "GAGGED THEM EFFORTLESSLY",
       "Wait, are we getting snippet drops tonight or should I sleep?",
       "No backing tracks, no filters, just live vocals and spilled tea! 💅",
@@ -185,21 +206,20 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
       { name: artist.name, handle: artist.name.replace(/\s+/g, '').toLowerCase(), avatar: artist.profilePic || 'https://pbs.twimg.com/profile_images/1666990480935059457/XZM1G72W_400x400.jpg', role: 'Host', isMuted: false }
     ];
 
-    if (guestSpeaker === 'mariah') {
-      speakerList.push({ name: 'Mariah Carey', handle: 'MariahCarey_MWR', avatar: 'https://pbs.twimg.com/profile_images/2059261974832128000/Hnx4FJfV_400x400.jpg', role: 'Special Guest', isMuted: false });
-    } else if (guestSpeaker === 'laycoded') {
+    if (guestSpeaker === 'laycoded') {
       speakerList.push({ name: 'laycoded', handle: 'laycoded', avatar: 'https://pbs.twimg.com/profile_images/2028453475776929793/sRMIWVZl_400x400.jpg', role: 'Speaker', isMuted: false });
     } else if (guestSpeaker === 'buffy') {
       speakerList.push({ name: 'Buffys ꕤ', handle: 'buffys_stan', avatar: 'https://pbs.twimg.com/profile_images/1666990480935059457/XZM1G72W_400x400.jpg', role: 'Speaker', isMuted: false });
     }
 
+    const startListeners = Math.min(maxListeners, Math.max(120, Math.floor(maxListeners * (guestSpeaker !== 'none' ? 0.25 : 0.16))));
     setSpeakers(speakerList);
-    setListenersCount(guestSpeaker === 'mariah' ? 12000 : 800);
-    setPeakListeners(guestSpeaker === 'mariah' ? 12000 : 800);
+    setListenersCount(startListeners);
+    setPeakListeners(startListeners);
     setPhase('live');
     setSecondsElapsed(0);
     setActionsPerformed([]);
-    setHypePoints(0);
+    setHypePoints(guestSpeaker === 'laycoded' ? 15 : guestSpeaker === 'buffy' ? 10 : 0);
 
     // Initial warm-up greetings in feed
     setTweets([
@@ -207,7 +227,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
         id: 'init-1',
         author: 'chart data',
         handle: 'chartdata',
-        avatar: 'https://pbs.twimg.com/profile_images/2059261974832128000/Hnx4FJfV_400x400.jpg',
+        avatar: CHART_DATA_AVATAR,
         content: `🚨 RECORD LIVE STREAM: @${artist.name.replace(/\s+/g, '').toLowerCase()} has just launched a Live Twitter Space: "${spaceTitle}"! Tune in immediately!`,
         timestamp: 'now'
       }
@@ -223,36 +243,49 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
     let stateRewardHype = 10;
 
     switch (type) {
-      case 'lyrics':
-        speechText = "🎤 'I built a fortress out of broken mirrors / and now you say you wanna look closer...' How's that for the bridge of track 5 guys?";
-        reactions = [
-          "THE PEN IS ABSOLUTE GENIUS OMG LURICS 🤯",
-          "WHAT DID SHE JUST SAY?! fortress of mirrors?! SOTY IS SOTYING!",
-          "Wait, this bridge is going to devastate me on Spotify, I can tell.",
-          "genius! print the lyrics on a shirt right now",
-          "sing it and take my money already!"
-        ];
+      case 'lyrics': {
+        const teasedSong = (artist.songs || []).find((s) => s.title) || null;
+        if (teasedSong) {
+          speechText = `🎤 Giving everyone an exclusive preview of "${teasedSong.title}" right now — wait until you hear the bridge!`;
+          reactions = [
+            `THE "${teasedSong.title.toUpperCase()}" TEASER IS INSANE OMG LYRICS 🤯`,
+            `WHAT DID ${subjUpper} JUST PLAY?! "${teasedSong.title}" IS ABOUT TO SMASH!`,
+            `Wait, "${teasedSong.title}" is going to dominate my playlists, I can tell.`,
+            "genius! drop the full track right now",
+            "play it again and take my money already!"
+          ];
+        } else {
+          speechText = "🎤 Giving everyone an exclusive snippet preview of an upcoming track right now — wait until you hear the bridge!";
+          reactions = [
+            "THE PEN IS ABSOLUTE GENIUS OMG LYRICS 🤯",
+            `WHAT DID ${subjUpper} JUST PLAY?! SOTY IS COMING!`,
+            "Wait, this bridge is going to devastate me on Spotify, I can tell.",
+            "genius! print those lyrics on a shirt right now",
+            "drop it and take my money already!"
+          ];
+        }
         stateRewardHype = 15;
         break;
+      }
       case 'tea':
         speechText = "☕ Let me be real: some of these rival campaigns are straight payola. We see the numbers, we see truth. We represent authentic music around here!";
         reactions = [
           "NOT YOU CALLING OUT THE BUDGET AND THE PAYOLA 💀",
-          "OMGGGGG! The tea is dangerously hot! She didn't hold back single fact!",
+          `OMGGGGG! The tea is dangerously hot! ${subjCap} didn't hold back a single fact!`,
           "The drama, I am currently shaking and screaming!",
           "PopBase is drafting a headline as we speak 😭",
-          "Direct hit to the opposition! We stan transparent icon!"
+          "Direct hit to the opposition! We stan a transparent icon!"
         ];
         stateRewardHype = 25;
         break;
       case 'vocals':
-        speechText = "🎵 ~*Whistle note simulation*~ Ahhhhhhhh! Singing acapella just to remind everyone in the back what a real vocalist sounds like!";
+        speechText = "🎵 ~*Live acapella run*~ Singing straight into the mic to remind everyone what real vocals sound like!";
         reactions = [
-          "HER VOCAL CORDS ARE MADE OF PLATINUM AND GOLD ⭐",
-          "THE HIGHEST WHISTLE NOTE CLEARING THE CEILINGS! 😭😭",
-          "Mariah Carey is smiling right now, that was pure angelic perfection",
+          "THOSE VOCAL CORDS ARE MADE OF PLATINUM AND GOLD ⭐",
+          "THE HIGHEST NOTE CLEARING THE CEILINGS! 😭😭",
+          "Absolute studio-quality vocals live on Spaces, pure perfection",
           "Pitchfork review rating is going up by +1.5 points for this single acapella alone",
-          "SHE IS EATING THE INDUSTRY WHO NEEDS AUTO-TUNE???"
+          `${subjUpper} ${isWord.toUpperCase()} EATING THE INDUSTRY WHO NEEDS AUTO-TUNE???`
         ];
         stateRewardHype = 20;
         break;
@@ -281,8 +314,10 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
       if (burstCount > 6) clearInterval(interval);
     }, 200);
 
-    // Boost listeners significantly due to big announcement or action
-    setListenersCount((prev) => prev + Math.floor(Math.random() * 2500) + 1500);
+    // Boost listeners realistically and clamp to audience cap
+    actionBoostCooldownRef.current = Date.now() + 5000;
+    const boostStep = Math.max(50, Math.floor(maxListeners * 0.14));
+    setListenersCount((prev) => Math.min(maxListeners, prev + Math.floor(Math.random() * boostStep) + Math.floor(boostStep * 0.5)));
 
     // Delayed injection of reactions to resemble real chat typing
     setTimeout(() => {
@@ -320,7 +355,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
     const questions = [
       "Is the new track a ballad or high energy club anthem?",
       "How do you process the intense social media pressure from haters?",
-      "Can we expect a world stadium tour accompanying this next drops?"
+      "Can we expect a world stadium tour accompanying this next drop?"
     ];
     const chosenQuestion = questions[Math.floor(Math.random() * questions.length)];
     
@@ -328,8 +363,10 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
     setActionsPerformed((prev) => [...prev, `question-${fan.handle}`]);
     setHypePoints((prev) => prev + 15);
 
-    // Boost listeners
-    setListenersCount((prev) => prev + Math.floor(Math.random() * 1500) + 800);
+    // Boost listeners realistically and clamp to audience cap
+    actionBoostCooldownRef.current = Date.now() + 4000;
+    const qaBoost = Math.max(40, Math.floor(maxListeners * 0.08));
+    setListenersCount((prev) => Math.min(maxListeners, prev + Math.floor(Math.random() * qaBoost) + Math.floor(qaBoost * 0.4)));
 
     // Spawn hearts emojis of loyalty
     let burstCount = 0;
@@ -347,7 +384,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
           author: fan.name,
           handle: fan.handle,
           avatar: fan.avatar,
-          content: "OMG SHE ANSWERED ME DIRECTLY! MY SOUL LISTENING LIFE IS OFFIALLY COMPLETE!!! 😭😭😭😭❤️🏆",
+          content: `OMG ${subjUpper} ANSWERED ME DIRECTLY! MY LIFE IS OFFICIALLY COMPLETE!!! 😭😭😭😭❤️🏆`,
           timestamp: 'now'
         },
         {
@@ -355,7 +392,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
           author: 'poppy',
           handle: 'poppystan',
           avatar: 'https://pbs.twimg.com/profile_images/2018284599017672704/COjV2iUN_400x400.jpg',
-          content: "not laycoded getting exclusive interview space treatment, im so jealous but happy for you bestie!",
+          content: `not @${fan.handle} getting exclusive interview space treatment, im so jealous but happy for you bestie!`,
           timestamp: 'now'
         }
       ]);
@@ -430,7 +467,7 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
       id: `spaces-recap-${Date.now()}`,
       authorName: 'chart data',
       authorHandle: 'chartdata',
-      authorAvatar: 'https://pbs.twimg.com/profile_images/2059261974832128000/Hnx4FJfV_400x400.jpg',
+      authorAvatar: CHART_DATA_AVATAR,
       content: `📊 @${artist.name.replace(/\s+/g, '').toLowerCase()}'s Twitter Space "${spaceTitle}" peaked at an impressive ${(peakListeners).toLocaleString()} concurrent listeners! Gaining outstanding viral hype worldwide! ✨🎙️`,
       timestamp: postDateStr,
       likes: Math.floor(peakListeners * 0.15) + 400,
@@ -560,10 +597,9 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
               <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block">Invite a Special Guest Co-Host</label>
               <div className="grid grid-cols-1 gap-2">
                 {[
-                  { id: 'none', name: 'Host Solo (Focus on you)', desc: '1.0x listeners boost', icon: '👤' },
-                  { id: 'mariah', name: 'Mariah Carey (Vocal Queen) 🦋', desc: '12.0x starter listeners boost!', icon: '💅' },
+                  { id: 'none', name: 'Host Solo (Focus on you)', desc: '1.0x starter listeners', icon: '👤' },
                   { id: 'laycoded', name: 'laycoded (Sassy Power Stan) 👑', desc: '+15 Hype boost bonus', icon: '✨' },
-                  { id: 'buffy', name: 'Buffys ꕤ (Hype/Chaotic Hype)', desc: '+10 Hype points starter', icon: '🔥' }
+                  { id: 'buffy', name: 'Buffys ꕤ (Hype Co-Host)', desc: '+10 Hype points starter', icon: '🔥' }
                 ].map((item) => {
                   const isSelected = guestSpeaker === item.id;
                   return (

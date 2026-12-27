@@ -1347,6 +1347,9 @@ export interface ArtistProfile {
   dailyYoutubeMusicStreamGains?: number[];
   dailySoundCloudStreamGains?: number[];
   tweets: Tweet[];
+  twitterBio?: string;
+  twitterJoinedMonth?: number;
+  twitterJoinedYear?: number;
   billboardHistory: BillboardHistory[];
   billboard200History: Billboard200History[];
   billboardAlternativeHistory?: BillboardHistory[];
