@@ -29,6 +29,26 @@ import {
 import { sanitizeProfileForExport, safeJsonStringify, mergeArtistProfiles, restoreDeduplicatedImages, downloadSaveFile } from './src/utils/saveUtils';
 import { isAlbumReleased } from './src/utils/albumUtils';
 import { matchesGenreFilter } from './src/utils/chartFilterUtils';
+import {
+  canonicalizeAlbumTitle,
+  computeAlbumUnitsFromTiers,
+  computeTieredStreamsFromPlatforms,
+  findOfficialAlbumDebutUnits,
+  getAlbumChartId,
+  getCompletedTrackingWindow,
+  getFrontLoadProjectionFactor,
+  getGenreAlbumMarketScale,
+  getRegionalItunesShare,
+  getRegionalStreamShare,
+  getSongRegionalTieredStreams,
+  isAlbumEligibleForGenre,
+  isAlbumReleaseType,
+  isCanadaRadioStation,
+  isCountryGenre,
+  isUkRadioStation,
+  isUsRadioStation,
+  sumSlice,
+} from './src/utils/chartMath';
 import { saveSlotsToIDB, loadSlotsFromIDB, saveMetaToIDB, loadMetaFromIDB, markSlotsPersistedInIDB, clearPersistedRefForSlot } from './src/utils/indexedDBStorage';
 import { generatePopCraveGrammySubmissionsTweet } from './src/utils/awardTweets';
 import { generateAppleMusicChartData } from './src/utils/appleMusicCharts';
@@ -603,6 +623,11 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         dailyUsaSalesGains: toSafeNumArray(s.dailyUsaSalesGains),
         dailyUkSalesGains: toSafeNumArray(s.dailyUkSalesGains),
         dailyCanadaSalesGains: toSafeNumArray(s.dailyCanadaSalesGains),
+        dailyUsaStreamGains: toSafeNumArray(s.dailyUsaStreamGains),
+        dailyUkStreamGains: toSafeNumArray(s.dailyUkStreamGains),
+        dailyCanadaStreamGains: toSafeNumArray(s.dailyCanadaStreamGains),
+        dailyKoreaStreamGains: toSafeNumArray(s.dailyKoreaStreamGains),
+        dailyYoutubeVideoViewGains: toSafeNumArray(s.dailyYoutubeVideoViewGains),
         dailyBulkFilteredSales: toSafeNumArray(s.dailyBulkFilteredSales),
         dailyRadioSpins: toSafeNumArray(s.dailyRadioSpins),
         dailyPreSaveGains: toSafeNumArray(s.dailyPreSaveGains),
@@ -2189,14 +2214,23 @@ const App: React.FC = () => {
         const historical = getHistoricalData(s.id);
         const isDebutWeek = !historical && daysOut < 14;
         
-        // TRACKING WEEK LOGIC: Look back at the completed Friday-Thursday window (last 7 days before today)
-        const trackingWeekSpotify = (s.dailyStreamGains || []).slice(-8, -1).reduce((a, b) => a + b, 0);
-        const trackingWeekApple = (s.dailyAppleMusicStreamGains || []).slice(-8, -1).reduce((a, b) => a + b, 0);
-        const trackingWeekAmazon = (s.dailyAmazonMusicStreamGains || []).slice(-8, -1).reduce((a, b) => a + b, 0);
-        const trackingWeekYoutube = (s.dailyYoutubeMusicStreamGains || []).slice(-8, -1).reduce((a, b) => a + b, 0);
-        const trackingWeekSoundCloud = (s.dailySoundCloudStreamGains || []).slice(-8, -1).reduce((a, b) => a + b, 0);
+        // TRACKING WEEK LOGIC: Completed 7-day Friday-Thursday window aligned identically across streams, sales, and TEA
+        const streamWin = getCompletedTrackingWindow((s.dailyStreamGains || []).length, daysOut, isDebutWeek);
+        const salesWin = getCompletedTrackingWindow((s.dailySalesGains || []).length, daysOut, isDebutWeek);
 
-        // Remix / Multi-version combination rollup
+        const chartRegion = isGlobal
+          ? 'Global'
+          : isGlobalExclUs
+            ? 'GlobalExclUS'
+            : isUk
+              ? 'UK'
+              : isCanada
+                ? 'Canada'
+                : isKorea
+                  ? 'Korea'
+                  : 'USA';
+
+        // Remix / Multi-version combination rollup (tiered identically to main track)
         let remixWeeklyStreams = 0;
         let remixWeeklySales = 0;
         let remixPaidStreams = 0;
@@ -2207,197 +2241,170 @@ const App: React.FC = () => {
         if (Array.isArray(s.remixVersions) && s.remixVersions.length > 0) {
           s.remixVersions.forEach(r => {
             if (!r) return;
-            const rStreams = (r.dailyStreamGains || []).slice(-8, -1).reduce((a, b) => a + b, 0);
-            const rSales = (r.dailySalesGains || []).slice(-8, -1).reduce((a, b) => a + b, 0);
+            const rWin = getCompletedTrackingWindow((r.dailyStreamGains || []).length, daysOut, isDebutWeek);
+            const rSalesWin = getCompletedTrackingWindow((r.dailySalesGains || []).length, daysOut, isDebutWeek);
+            const rStreams = sumSlice(r.dailyStreamGains, rWin.start, rWin.end);
+            const rSales = sumSlice(r.dailySalesGains, rSalesWin.start, rSalesWin.end);
             remixWeeklyStreams += rStreams;
             remixWeeklySales += rSales;
-            remixPaidStreams += Math.round(rStreams * 0.60);
-            remixAdStreams += Math.round(rStreams * 0.30);
-            remixVideoStreams += Math.round(rStreams * 0.10);
+            remixPaidStreams += Math.round(rStreams * 0.65);
+            remixAdStreams += Math.round(rStreams * 0.35);
             activeRemixList.push(`${r.title || 'Remix'} (${r.versionType || 'Remix'})`);
           });
         }
 
-        // TIERED STREAMING MODEL (Billboard Weighted Points Model):
-        // Paid/Subscription: Apple Music (100%) + Spotify Premium (~65%) + Amazon (~50%)
-        const rawPaidAudio = trackingWeekApple + (trackingWeekSpotify * 0.65) + (trackingWeekAmazon * 0.50) + remixPaidStreams;
-        // Ad-Supported: Spotify Free (~35%) + Amazon Free (~50%)
-        const rawAdAudio = (trackingWeekSpotify * 0.35) + (trackingWeekAmazon * 0.50) + remixAdStreams;
-        // Programmed / Video: YouTube Music + SoundCloud (x0.8)
-        const rawVideoStreams = trackingWeekYoutube + (trackingWeekSoundCloud * 0.8) + remixVideoStreams;
-
-        let effectiveRegionMult = 0.27;
-        if (isCanada) {
-          effectiveRegionMult = getAdjustedPlayerFactor(s, 'Canada', 0.12, artist);
-          const hasHotHitsCanada = (artist.playlistPlacements || []).some(
-            p => p.songId === s.id && p.playlistName === 'Hot Hits Canada'
-          );
-          if (hasHotHitsCanada) {
-            effectiveRegionMult = Math.min(0.50, effectiveRegionMult * 1.18);
-          }
-        } else {
-          const isCountrySong = (s.genre as any) === Genre.COUNTRY || (s.genre as any) === 'Country' || (genreFilter as any) === Genre.COUNTRY;
-          let defaultRegionMult = isGlobal ? 1.0 : isGlobalExclUs ? 0.73 : isUk ? 0.12 : isKorea ? 0.08 : 0.27;
-          if (isCountrySong) {
-            if (!isGlobal && !isGlobalExclUs && !isUk && !isKorea) {
-              // Country music performs best in the USA! Massive 65% domestic streaming share
-              defaultRegionMult = 0.65;
-            } else if (isGlobalExclUs) {
-              defaultRegionMult = 0.35;
-            } else if (isUk) {
-              defaultRegionMult = 0.05;
-            } else if (isKorea) {
-              defaultRegionMult = 0.02;
-            }
-          }
-          effectiveRegionMult = defaultRegionMult;
-          if (!isGlobal && !isGlobalExclUs) {
-            const targetRegion = isUk ? 'UK' : isKorea ? 'South Korea' : 'USA';
-            const appliedBoostKeys = new Set<string>();
-            (artist.activeBoosts || []).forEach(b => {
-              const isSongMatch = b.songId && b.songId === s.id;
-              const isAlbumMatch = b.albumTitle && s.projectTitle && b.albumTitle.toLowerCase() === s.projectTitle.toLowerCase();
-              const isGeneralMatch = !b.songId && !b.albumTitle;
-              if ((isSongMatch || isAlbumMatch || isGeneralMatch) && (!b.type || b.type === 'Stream')) {
-                const bTarget = normalizeCountryName(b.targetCountry || b.country);
-                if (bTarget === targetRegion) {
-                  const dedupeKey = b.source ? `${b.source}-${bTarget}` : (b.songId || b.id);
-                  if (!appliedBoostKeys.has(dedupeKey)) {
-                    appliedBoostKeys.add(dedupeKey);
-                    effectiveRegionMult *= toSafeNum(b.multiplier, 1);
-                  }
-                }
-              }
-            });
-
-            // UK radio stations actively support streaming exposure for the UK singles chart
-            if (isUk) {
-              const hasUkRadio = (artist.activeAirplay || []).some(a => {
-                if (a.songId !== s.id) return false;
-                const st = RADIO_STATIONS.find(r => r.id === a.stationId);
-                return st ? (st.country === 'UK' || st.country === 'United Kingdom') : false;
-              });
-              if (hasUkRadio) {
-                effectiveRegionMult *= 1.25;
-              }
-            }
-          }
+        // Actual regional daily streams (when recorded) falling back to per-track genre/market ratio.
+        // Uses real platform tiers (Apple/Spotify Prem/Amazon Unlim = Paid; Spotify Free/Amazon Free/SoundCloud = Ad; YT Music + MV views = Video).
+        const baseRegionalTiered = getSongRegionalTieredStreams(s, chartRegion, streamWin.start, streamWin.end, artist);
+        const regionMult = getRegionalStreamShare(s, chartRegion, artist);
+        let ukRadioBoostMult = 1.0;
+        if (isUk) {
+          const hasUkRadio = (artist.activeAirplay || []).some(a => {
+            if (a.songId !== s.id) return false;
+            const st = RADIO_STATIONS.find(r => r.id === a.stationId);
+            return isUkRadioStation(st);
+          });
+          if (hasUkRadio) ukRadioBoostMult = 1.18;
         }
-        const regionMult = effectiveRegionMult;
-        const weeklyPaidStreams = Math.round(rawPaidAudio * effectiveRegionMult);
-        const weeklyAdStreams = Math.round(rawAdAudio * effectiveRegionMult);
-        const weeklyVideoStreams = Math.round(rawVideoStreams * effectiveRegionMult);
+
+        const weeklyPaidStreams = Math.round((baseRegionalTiered.paidAudio + remixPaidStreams * regionMult) * ukRadioBoostMult);
+        const weeklyAdStreams = Math.round((baseRegionalTiered.adAudio + remixAdStreams * regionMult) * ukRadioBoostMult);
+        const weeklyVideoStreams = Math.round((baseRegionalTiered.video + remixVideoStreams * regionMult) * ukRadioBoostMult);
         const weeklyStreamsForChart = weeklyPaidStreams + weeklyAdStreams + weeklyVideoStreams;
 
-        // Sales
+        // Sales — strictly aligned to the SAME completed 7-day window as streams
         let baseWeeklySales = 0;
+        let weeklyItunesForRegion = 0;
+        const itunesShare = getRegionalItunesShare(s, chartRegion, artist);
+        const itunesWin = getCompletedTrackingWindow((s.dailyItunesSalesGains || []).length, daysOut, isDebutWeek);
+        const globalItunesInWindow = sumSlice(s.dailyItunesSalesGains, itunesWin.start, itunesWin.end);
+
         if (isGlobalExclUs) {
-          const globalSalesList = s.dailySalesGains || [];
-          const usaSalesList = s.dailyUsaSalesGains || [];
-          const gSales = (isDebutWeek && daysOut < 14) ? globalSalesList.slice(0, -1).reduce((a, b) => a + b, 0) : globalSalesList.slice(-8, -1).reduce((a, b) => a + b, 0);
-          const uSales = (isDebutWeek && daysOut < 14) ? usaSalesList.slice(0, -1).reduce((a, b) => a + b, 0) : usaSalesList.slice(-8, -1).reduce((a, b) => a + b, 0);
+          const gSales = sumSlice(s.dailySalesGains, salesWin.start, salesWin.end);
+          const uWin = getCompletedTrackingWindow((s.dailyUsaSalesGains || []).length, daysOut, isDebutWeek);
+          const uSales = sumSlice(s.dailyUsaSalesGains, uWin.start, uWin.end);
+          // True Global Excl. U.S. sales — never fabricate 73% if 100% of sales were actually USA
           baseWeeklySales = Math.max(0, gSales - uSales);
-          if (baseWeeklySales === 0 && gSales > 0) {
-            baseWeeklySales = Math.round(gSales * 0.73);
-          }
+          const usaItunes = Math.round(globalItunesInWindow * getRegionalItunesShare(s, 'USA', artist));
+          weeklyItunesForRegion = Math.max(0, globalItunesInWindow - usaItunes);
         } else {
           const canadaSalesList = (s.dailyCanadaSalesGains && s.dailyCanadaSalesGains.length > 0)
             ? s.dailyCanadaSalesGains
-            : (s.dailySalesGains || []).map(g => Math.round(g * effectiveRegionMult));
-          const salesGainsList = isGlobal ? (s.dailySalesGains || []) : isUk ? (s.dailyUkSalesGains || []) : isCanada ? canadaSalesList : (s.dailyUsaSalesGains || []);
-          if (isDebutWeek && daysOut < 14) {
-            baseWeeklySales = salesGainsList.slice(0, -1).reduce((a, b) => a + b, 0);
-          } else {
-            baseWeeklySales = salesGainsList.slice(-8, -1).reduce((a, b) => a + b, 0);
-          }
+            : (s.dailySalesGains || []).map(g => Math.round(g * regionMult));
+          const salesGainsList = isGlobal
+            ? (s.dailySalesGains || [])
+            : isUk
+              ? (s.dailyUkSalesGains || [])
+              : isCanada
+                ? canadaSalesList
+                : (s.dailyUsaSalesGains || []);
+          const listWin = getCompletedTrackingWindow(salesGainsList.length, daysOut, isDebutWeek);
+          baseWeeklySales = sumSlice(salesGainsList, listWin.start, listWin.end);
+          weeklyItunesForRegion = Math.round(globalItunesInWindow * itunesShare);
         }
-        const rawWeeklySales = baseWeeklySales + Math.round(remixWeeklySales * regionMult);
+        const chartEligibleBeforeStatAudit = Math.max(0, baseWeeklySales + Math.round(remixWeeklySales * regionMult));
 
         // BULK-BUYING & FANDOM AUDIT FILTER:
-        // Billboard and Luminate filter out coordinated mass digital downloads (e.g., capping sales counted
-        // toward charts at 1 copy per customer/IP/card per week), meaning sudden stan buying sprees
-        // face chart decay or disqualification if not spread across distinct consumers.
-        const weeklyBulkFilteredDirect = (s.dailyBulkFilteredSales || [])
-          .slice(isDebutWeek && daysOut < 14 ? 0 : -8, -1)
-          .reduce((a, b) => a + b, 0);
+        // Note: ITunesApp & StationheadApp already exclude `dailyBulkFilteredSales` from dailySalesGains / dailyUsaSalesGains,
+        // so we do NOT subtract it a second time. Instead, we record it for audit visibility & reconstruct rawWeeklySales.
+        const bulkWin = getCompletedTrackingWindow((s.dailyBulkFilteredSales || []).length, daysOut, isDebutWeek);
+        const weeklyDirectFilteredGlobal = sumSlice(s.dailyBulkFilteredSales, bulkWin.start, bulkWin.end);
+        const weeklyBulkFilteredForRegion = Math.round(weeklyDirectFilteredGlobal * (isGlobal ? 1 : itunesShare));
+        const rawWeeklySales = chartEligibleBeforeStatAudit + weeklyBulkFilteredForRegion;
 
-        // In addition, if digital downloads are unnaturally concentrated relative to unique streaming listeners
-        // (the classic hallmark of coordinated mass fan download parties using VPNs/repeat cards):
-        // In the 2020s streaming era, legitimate digital sales rarely exceed 0.5% of total streams
-        // without heavy filtering, unless supported by authenticated physical single shipments.
+        // Statistical check for unnaturally concentrated downloads relative to unique streaming listeners
+        // Applied across all charts including Global 200 and Global Excl. U.S.
         let statisticalDisqualifiedBulk = 0;
-        if (!isGlobal && !isGlobalExclUs && rawWeeklySales > 300 && weeklyStreamsForChart > 30000) {
-          const maxExpectedUniqueDigitalBuyers = Math.max(250, Math.floor(weeklyStreamsForChart * (isUk ? 0.007 : 0.0045)));
-          if (rawWeeklySales > maxExpectedUniqueDigitalBuyers * 2) {
-            const excess = rawWeeklySales - Math.floor(maxExpectedUniqueDigitalBuyers * 1.5);
-            // Luminate filters out repetitive non-unique downloads
+        if (chartEligibleBeforeStatAudit > 300 && weeklyStreamsForChart > 30000) {
+          const buyerRatio = isUk ? 0.007 : isGlobal ? 0.005 : isGlobalExclUs ? 0.0045 : 0.0045;
+          const maxExpectedUniqueDigitalBuyers = Math.max(250, Math.floor(weeklyStreamsForChart * buyerRatio));
+          if (chartEligibleBeforeStatAudit > maxExpectedUniqueDigitalBuyers * 2) {
+            const excess = chartEligibleBeforeStatAudit - Math.floor(maxExpectedUniqueDigitalBuyers * 1.5);
             statisticalDisqualifiedBulk = Math.max(0, Math.floor(excess * 0.70));
           }
         }
 
-        const totalFilteredBulkSales = weeklyBulkFilteredDirect + statisticalDisqualifiedBulk;
-        const weeklySalesForChart = Math.max(1, rawWeeklySales - totalFilteredBulkSales);
+        const totalFilteredBulkSales = weeklyBulkFilteredForRegion + statisticalDisqualifiedBulk;
+        const weeklySalesForChart = Math.max(0, chartEligibleBeforeStatAudit - statisticalDisqualifiedBulk);
+        const actualItunesInBreakdown = Math.min(weeklySalesForChart, Math.max(0, weeklyItunesForRegion));
         const luminateAuditApplied = totalFilteredBulkSales > 0;
 
-        // Radio Audience Impressions
-        // UK radio stations strictly only help the UK singles chart. US charts (Hot 100) only count US stations.
+        // Radio Audience Impressions — strictly scoped by station country & weighted by real station audienceReach
         const matchingAirplay = (artist.activeAirplay || []).filter(a => a.songId === s.id);
-        const ukStations = matchingAirplay.filter(a => {
-          const st = RADIO_STATIONS.find(r => r.id === a.stationId);
-          return st ? (st.country === 'UK' || st.country === 'United Kingdom') : false;
-        });
-        const usStations = matchingAirplay.filter(a => {
-          const st = RADIO_STATIONS.find(r => r.id === a.stationId);
-          return st ? (st.country !== 'UK' && st.country !== 'United Kingdom') : false;
-        });
+        const ukStations = matchingAirplay.filter(a => isUkRadioStation(RADIO_STATIONS.find(r => r.id === a.stationId)));
+        const usStations = matchingAirplay.filter(a => isUsRadioStation(RADIO_STATIONS.find(r => r.id === a.stationId)));
+        const canadaStations = matchingAirplay.filter(a => isCanadaRadioStation(RADIO_STATIONS.find(r => r.id === a.stationId)));
+
+        const computeStationWeightedImpressions = (stations: ActiveAirplay[], scaleFactor: number): { spins: number; impressions: number } => {
+          if (stations.length === 0) return { spins: 0, impressions: 0 };
+          let spinsSum = 0;
+          let impSum = 0;
+          stations.forEach(a => {
+            const st = RADIO_STATIONS.find(r => r.id === a.stationId);
+            const avgDailySpins = a.totalSpins > 0 ? Math.min(80, Math.floor(a.totalSpins / Math.max(1, a.consecutiveDays))) : 12;
+            const weeklyStSpins = avgDailySpins * 7;
+            const reach = st ? st.audienceReach : 500000;
+            // SiriusXM reaches US (~89%) and Canada (~11%)
+            const isSirius = st ? st.name.toLowerCase().includes('siriusxm') : false;
+            const marketShare = isSirius && scaleFactor === 0.005 ? 0.11 : 1.0;
+            spinsSum += Math.round(weeklyStSpins * marketShare);
+            impSum += weeklyStSpins * reach * scaleFactor * marketShare;
+          });
+          return { spins: spinsSum, impressions: Math.round(impSum) };
+        };
 
         let weeklyRadioSpins = 0;
         let weeklyRadioImpressions = 0;
 
         if (isUk) {
-          // UK Singles Chart: ONLY UK radio stations help
-          if (ukStations.length > 0) {
-            weeklyRadioSpins = ukStations.reduce((sum, a) => {
-              const spins = a.totalSpins > 0 ? Math.min(80, Math.floor(a.totalSpins / Math.max(1, a.consecutiveDays))) : 20;
-              return sum + spins;
-            }, 0);
-            const totalUkAudience = ukStations.reduce((sum, a) => {
-              const st = RADIO_STATIONS.find(r => r.id === a.stationId);
-              return sum + (st ? st.audienceReach : 1500000);
-            }, 0);
-            weeklyRadioImpressions = Math.round(weeklyRadioSpins * (totalUkAudience / Math.max(1, ukStations.length)) * 0.035);
-          }
-        } else if (!isGlobal && !isGlobalExclUs && !isKorea && !isCanada) {
-          // US Billboard Hot 100 / US Genre Charts: ONLY US stations contribute (UK stations strictly excluded)
+          const ukRadio = computeStationWeightedImpressions(ukStations, 0.035);
+          weeklyRadioSpins = ukRadio.spins;
+          weeklyRadioImpressions = ukRadio.impressions;
+        } else if (isCanada) {
+          // Real Canadian Hot 100 counts Canadian / North American radio impressions
+          const caRadio = computeStationWeightedImpressions(canadaStations, 0.005);
+          weeklyRadioSpins = caRadio.spins;
+          weeklyRadioImpressions = caRadio.impressions;
+        } else if (!isGlobal && !isGlobalExclUs && !isKorea) {
+          // US Billboard Hot 100 / US Genre Charts: ONLY US stations (+ SiriusXM) contribute, weighted by audience reach
           if (usStations.length > 0) {
-            const trackingRadioSpins = (s.dailyRadioSpins || []).slice(-8, -1).reduce((a, b) => a + b, 0);
-            weeklyRadioSpins = trackingRadioSpins > 0 ? trackingRadioSpins : Math.min(45, Math.floor((s.radioSpins || 0) / 10));
-            const hasHighRadio = (weeklyRadioSpins >= 40);
-            weeklyRadioImpressions = Math.round(weeklyRadioSpins * 18500 * (hasHighRadio ? 1.25 : 1.0));
+            const radioWin = getCompletedTrackingWindow((s.dailyRadioSpins || []).length, daysOut, isDebutWeek);
+            const trackingRadioSpins = sumSlice(s.dailyRadioSpins, radioWin.start, radioWin.end);
+            const weighted = computeStationWeightedImpressions(usStations, 0.0085);
+            if (trackingRadioSpins > 0 && weighted.spins > 0) {
+              const ratio = Math.min(2.5, Math.max(0.25, trackingRadioSpins / weighted.spins));
+              weeklyRadioSpins = trackingRadioSpins;
+              weeklyRadioImpressions = Math.round(weighted.impressions * ratio);
+            } else {
+              weeklyRadioSpins = trackingRadioSpins > 0 ? trackingRadioSpins : weighted.spins;
+              weeklyRadioImpressions = weighted.impressions;
+            }
           }
         }
 
-        // 2. WEIGHTED MULTI-METRIC POINT SYSTEM (Billboard Hot 100 standard: ~50% Streaming, ~35% Radio, ~15% Track Sales)
-        // Paid Tier: 1,250 streams = 1 SEA weight
-        // Ad-Supported: 3,750 streams = 1 SEA weight
-        // Video: 3,750 streams = 1 SEA weight
-        const paidStreamPoints = isUk ? (weeklyPaidStreams / 51428) : ((weeklyPaidStreams / 1250) * 0.0070);
-        const adStreamPoints = isUk ? (weeklyAdStreams / 154284) : ((weeklyAdStreams / 3750) * 0.0070);
-        const videoStreamPoints = isUk ? (weeklyVideoStreams / 154284) : ((weeklyVideoStreams / 3750) * 0.0070);
-        const streamPoints = isUk ? (weeklyStreamsForChart / 51428) : (paidStreamPoints + adStreamPoints + videoStreamPoints);
+        // 2. WEIGHTED MULTI-METRIC POINT SYSTEM
+        // US/Global/Canada: Paid 1,250 = 1 unit; Ad/Video 3,750 = 1 unit
+        // UK Official Singles Chart: Paid 100:1 vs Ad-supported/Video 600:1 (exact 6:1 weighting!)
+        const paidStreamPoints = isUk ? (weeklyPaidStreams / 45000) : ((weeklyPaidStreams / 1250) * 0.0070);
+        const adStreamPoints = isUk ? (weeklyAdStreams / 270000) : ((weeklyAdStreams / 3750) * 0.0070);
+        const videoStreamPoints = isUk ? (weeklyVideoStreams / 270000) : ((weeklyVideoStreams / 3750) * 0.0070);
+        const streamPoints = paidStreamPoints + adStreamPoints + videoStreamPoints;
 
-        // Radio Airplay: Global 200, Global Excl. U.S., Korea, and Canada do not count radio.
-        // On Canadian Hot 100, ranking is strictly based on Canada streams and sales!
-        // On UK Singles Chart, UK radio airplay converts to official UK chart points.
-        // On US Hot 100, US radio impressions convert to points.
-        const radioPoints = (isGlobal || isGlobalExclUs || isKorea || isCanada) 
-          ? 0 
-          : isUk 
-            ? (weeklyRadioImpressions / 300000) 
-            : (weeklyRadioImpressions / 450000);
+        const radioPoints = (isGlobal || isGlobalExclUs || isKorea)
+          ? 0
+          : isUk
+            ? (weeklyRadioImpressions / 300000)
+            : isCanada
+              ? (weeklyRadioImpressions / 1200000)
+              : (weeklyRadioImpressions / 450000);
 
-        // Track Sales in 2020s streaming era (~3%–5% of points on Billboard Hot 100): ~10k sales = ~22 pts
-        const salePoints = isKorea ? (weeklySalesForChart / 250) : isUk ? (weeklySalesForChart / 350) : isCanada ? (weeklySalesForChart / 350) : (weeklySalesForChart / 450);
+        const salePoints = isKorea
+          ? (weeklySalesForChart / 250)
+          : isUk
+            ? (weeklySalesForChart / 350)
+            : isCanada
+              ? (weeklySalesForChart / 350)
+              : (weeklySalesForChart / 450);
 
         let points = streamPoints + salePoints + radioPoints;
         const totalPointsCalc = Math.max(0.1, points);
@@ -2414,7 +2421,7 @@ const App: React.FC = () => {
           weeklyRadioImpressions,
           weeklyRadioSpins,
           weeklySales: weeklySalesForChart,
-          itunesSales: Math.round(weeklySalesForChart * 0.4),
+          itunesSales: actualItunesInBreakdown,
           rawWeeklySales,
           filteredBulkSales: totalFilteredBulkSales,
           luminateAuditApplied,
@@ -2798,17 +2805,16 @@ const App: React.FC = () => {
     const projects: Record<string, Song[]> = {};
     albumSongs.forEach(s => {
       if (s.projectTitle) {
-        const canonicalTitle = s.projectTitle.replace(' (Deluxe)', '').replace(' (Re-Up)', '').trim();
+        const canonicalTitle = canonicalizeAlbumTitle(s.projectTitle);
         if (!projects[canonicalTitle]) projects[canonicalTitle] = [];
         projects[canonicalTitle].push(s);
       }
     });
 
     Object.entries(projects).forEach(([canonicalTitle, songs]) => {
-      // If genreFilter is specified, verify that the project matches this genre
-      if (genreFilter) {
-        const albumMatchesGenre = songs.some(s => matchesGenreFilter(s.genre, genreFilter)) || matchesGenreFilter(artist.mainGenre, genreFilter);
-        if (!albumMatchesGenre) return;
+      // Strict genre chart eligibility: at least 50% of the album's tracks must match the genre filter
+      if (genreFilter && !isAlbumEligibleForGenre(songs, genreFilter)) {
+        return;
       }
 
       // An album project CANNOT chart until the album itself has officially released and has at least 7 days of tracking!
@@ -2816,11 +2822,10 @@ const App: React.FC = () => {
         return;
       }
 
-      // The album's release date is the latest release date among all its base tracks, 
-      // which corresponds to the album's actual release day (since lead singles are released earlier).
+      // The album's release date is the latest release date among all its base tracks
       const allProjectTracks = (artist.songs || []).filter(s => {
         if (!s || !s.projectTitle) return false;
-        return s.projectTitle.replace(' (Deluxe)', '').replace(' (Re-Up)', '').trim().toLowerCase() === canonicalTitle.toLowerCase();
+        return canonicalizeAlbumTitle(s.projectTitle).toLowerCase() === canonicalTitle.toLowerCase();
       });
       const baseTracks = allProjectTracks.filter(s => s.releaseType !== ReleaseType.DELUXE && s.releaseType !== ReleaseType.RE_UP);
       const tracksToCheck = baseTracks.length > 0 ? baseTracks : allProjectTracks;
@@ -2847,123 +2852,86 @@ const App: React.FC = () => {
       // Must have at least 7 days of tracking (Friday to Thursday) to debut on the next Friday's chart.
       if (daysOut < 7) return;
 
-      // Consistent ID based on title to track history correctly across versions
-      const albumId = `player-proj-${canonicalTitle.replace(/\s+/g, '-').toLowerCase()}`;
+      const albumId = getAlbumChartId(canonicalTitle);
       const historical = getHistoricalData(albumId);
       const isDebutWeek = !historical && daysOut < 14;
+      const chartRegion = isUk ? 'UK' : isCanada ? 'Canada' : 'USA';
 
-      // TRACKING WEEK LOGIC: Tracking week ends Thursday.
-      // We look at indices -8 to -1 to capture the full Friday-Thursday window.
-      const getWeeklyStreams = (arr: number[]) => (Array.isArray(arr) ? arr : []).slice(-8, -1).reduce((a, b) => a + (Number(b) || 0), 0);
-      const totalWeeklyStreams = songs.reduce((sum, s) => {
-        const weekStreams = getWeeklyStreams(s.dailyStreamGains) + 
-                          getWeeklyStreams(s.dailyAppleMusicStreamGains || []) + 
-                          getWeeklyStreams(s.dailyAmazonMusicStreamGains || []) + 
-                          getWeeklyStreams(s.dailyYoutubeMusicStreamGains || []) + 
-                          (getWeeklyStreams(s.dailySoundCloudStreamGains || []) * 0.8);
-        let regionRatio = 0.27;
-        if (isCanada) {
-          regionRatio = getAdjustedPlayerFactor(s, 'Canada', 0.12, artist);
-          const hasHotHitsCanada = (artist.playlistPlacements || []).some(
-            p => p.songId === s.id && p.playlistName === 'Hot Hits Canada'
-          );
-          if (hasHotHitsCanada) {
-            regionRatio = Math.min(0.50, regionRatio * 1.18);
-          }
-        } else {
-          const isCountryTrack = (s.genre as any) === Genre.COUNTRY || (s.genre as any) === 'Country' || (genreFilter as any) === Genre.COUNTRY;
-          let defaultRegionRatio = isUk ? 0.12 : 0.27;
-          if (isCountryTrack) {
-            defaultRegionRatio = isUk ? 0.05 : 0.65; // Country album streams overwhelmingly dominate the USA!
-          }
-          regionRatio = defaultRegionRatio;
-          const targetRegion = isUk ? 'UK' : 'USA';
-          const appliedBoostKeys = new Set<string>();
-          (artist.activeBoosts || []).forEach(b => {
-            const isSongMatch = b.songId && b.songId === s.id;
-            const isAlbumMatch = b.albumTitle && canonicalTitle && b.albumTitle.toLowerCase() === canonicalTitle.toLowerCase();
-            const isGeneralMatch = !b.songId && !b.albumTitle;
-            if ((isSongMatch || isAlbumMatch || isGeneralMatch) && (!b.type || b.type === 'Stream')) {
-              const bTarget = normalizeCountryName(b.targetCountry || b.country);
-              if (bTarget === targetRegion) {
-                const dedupeKey = b.source ? `${b.source}-${bTarget}` : (b.songId || b.id);
-                if (!appliedBoostKeys.has(dedupeKey)) {
-                  appliedBoostKeys.add(dedupeKey);
-                  regionRatio *= toSafeNum(b.multiplier, 1);
-                }
-              }
-            }
-          });
-        }
-        return sum + (weekStreams * regionRatio);
-      }, 0);
-      
-      // Sales calculation (UK Sales if isUk, Canada Sales if isCanada, USA Sales otherwise)
-      const totalWeeklySales = songs.reduce((sum, s) => {
+      // Aggregate actual platform-tiered streams, combined regional sales, and regional iTunes downloads
+      // over the exact same aligned 7-day Friday–Thursday tracking window!
+      let paidStreams = 0;
+      let adStreams = 0;
+      let videoStreams = 0;
+      let combinedRegionalSales = 0;
+      let regionalTrackDownloads = 0;
+      let weeklyDirectFilteredAlbumBulk = 0;
+
+      songs.forEach(s => {
+        const streamWin = getCompletedTrackingWindow((s.dailyStreamGains || []).length, daysOut, isDebutWeek);
+        // Each track keeps its OWN true genre regional share (never force non-Country bonus tracks to 65%)
+        const tiered = getSongRegionalTieredStreams(s, chartRegion, streamWin.start, streamWin.end, artist);
+        paidStreams += tiered.paidAudio;
+        adStreams += tiered.adAudio;
+        videoStreams += tiered.video;
+
         const canadaSalesGains = (s.dailyCanadaSalesGains && s.dailyCanadaSalesGains.length > 0)
           ? s.dailyCanadaSalesGains
-          : (s.dailySalesGains || []).map(v => Math.round(v * getAdjustedPlayerFactor(s, 'Canada', 0.12, artist)));
-        const salesGains = isUk 
-          ? (s.dailyUkSalesGains || []) 
-          : isCanada 
+          : (s.dailySalesGains || []).map(v => Math.round(v * getRegionalStreamShare(s, 'Canada', artist)));
+        const salesGains = isUk
+          ? (s.dailyUkSalesGains || [])
+          : isCanada
             ? canadaSalesGains
             : (s.dailyUsaSalesGains || []);
-        
-        let sales = 0;
-        if (isDebutWeek && daysOut < 14) {
-          sales = salesGains.slice(0, -1).reduce((a, b) => a + b, 0);
-        } else {
-          sales = salesGains.slice(-8, -1).reduce((a, b) => a + b, 0);
-        }
-        return sum + sales;
-      }, 0);
+        const salesWin = getCompletedTrackingWindow(salesGains.length, daysOut, isDebutWeek);
+        combinedRegionalSales += sumSlice(salesGains, salesWin.start, salesWin.end);
 
-      // BILLBOARD 200 OFFICIAL POINTS MODEL: Pure Sales + SEA + TEA
-      // SEA (Streaming Equivalent Albums):
-      // - Paid Subscription Audio: 1,250 streams = 1 SEA unit (UK: 1,000)
-      // - Ad-Supported Audio: 3,750 streams = 1 SEA unit (UK: 2,500)
-      // - Programmed / Video Streams: 3,750 streams = 1 SEA unit (UK: 2,500)
-      // TEA (Track Equivalent Albums): 10 digital track downloads = 1 TEA album unit
-      // Pure Album Sales: 1 physical CD / vinyl / digital album download = 1 Pure Sales unit
-      const paidStreams = Math.round(totalWeeklyStreams * 0.65);
-      const adStreams = Math.round(totalWeeklyStreams * 0.25);
-      const videoStreams = Math.round(totalWeeklyStreams * 0.10);
-      const paidSea = Math.floor(paidStreams / (isUk ? 1000 : 1250));
-      const adSea = Math.floor(adStreams / (isUk ? 2500 : 3750));
-      const videoSea = Math.floor(videoStreams / (isUk ? 2500 : 3750));
-      const seaUnits = paidSea + adSea + videoSea;
-      
-      // TEA: 10 track downloads from album = 1 TEA album unit
-      const estimatedTrackDownloads = songs.reduce((sum, s) => sum + (s.itunesSales || 0), 0);
-      const teaUnits = Math.floor((isDebutWeek ? Math.max(1, Math.floor(estimatedTrackDownloads / 10)) : Math.floor(totalWeeklySales * 0.10))); 
-      
-      const rawPureSales = Math.max(0, totalWeeklySales);
+        const itunesWin = getCompletedTrackingWindow((s.dailyItunesSalesGains || []).length, daysOut, isDebutWeek);
+        const itunesShare = getRegionalItunesShare(s, chartRegion, artist);
+        regionalTrackDownloads += Math.floor(sumSlice(s.dailyItunesSalesGains, itunesWin.start, itunesWin.end) * itunesShare);
 
-      // Direct explicit bulk filtered copies recorded during the week:
-      const weeklyDirectFilteredAlbumBulk = songs.reduce((sum, s) => {
-        const filteredList = s.dailyBulkFilteredSales || [];
-        const f = (isDebutWeek && daysOut < 14)
-          ? filteredList.slice(0, -1).reduce((a, b) => a + b, 0)
-          : filteredList.slice(-8, -1).reduce((a, b) => a + b, 0);
-        return sum + f;
-      }, 0);
+        const bulkWin = getCompletedTrackingWindow((s.dailyBulkFilteredSales || []).length, daysOut, isDebutWeek);
+        weeklyDirectFilteredAlbumBulk += Math.round(sumSlice(s.dailyBulkFilteredSales, bulkWin.start, bulkWin.end) * itunesShare);
+      });
 
-      // Statistical check for repetitive multi-buy album campaigns disproportionate to listener volume:
+      const totalWeeklyStreams = paidStreams + adStreams + videoStreams;
+
+      // Preliminary SEA check for statistical bulk auditing
+      const preUnits = computeAlbumUnitsFromTiers({
+        tieredStreams: { paidAudio: paidStreams, adAudio: adStreams, video: videoStreams, total: totalWeeklyStreams },
+        rawCombinedRegionalSales: combinedRegionalSales,
+        regionalTrackDownloads,
+        region: chartRegion,
+      });
+
+      // Statistical check for repetitive multi-buy album campaigns disproportionate to listener volume
       let statisticalAlbumBulkDisqualified = 0;
-      if (rawPureSales > 400 && seaUnits > 50) {
+      if (preUnits.pureAlbumSales > 400 && preUnits.seaUnits > 50) {
         const naturalMaxPureRatio = isUk ? 1.2 : 0.9;
-        const maxExpectedUniqueBuyers = Math.max(300, Math.floor(seaUnits * naturalMaxPureRatio));
-        if (rawPureSales > maxExpectedUniqueBuyers * 2) {
-          const excess = rawPureSales - Math.floor(maxExpectedUniqueBuyers * 1.5);
+        const maxExpectedUniqueBuyers = Math.max(300, Math.floor(preUnits.seaUnits * naturalMaxPureRatio));
+        if (preUnits.pureAlbumSales > maxExpectedUniqueBuyers * 2) {
+          const excess = preUnits.pureAlbumSales - Math.floor(maxExpectedUniqueBuyers * 1.5);
           statisticalAlbumBulkDisqualified = Math.max(0, Math.floor(excess * 0.65));
         }
       }
 
+      // Note: ITunesApp & StationheadApp already exclude `dailyBulkFilteredSales` from dailyUsaSalesGains/dailySalesGains,
+      // so we only subtract `statisticalAlbumBulkDisqualified` here and report direct + statistical in filteredBulkSales.
+      const finalUnits = computeAlbumUnitsFromTiers({
+        tieredStreams: { paidAudio: paidStreams, adAudio: adStreams, video: videoStreams, total: totalWeeklyStreams },
+        rawCombinedRegionalSales: combinedRegionalSales,
+        regionalTrackDownloads,
+        region: chartRegion,
+        statisticalFilteredBulk: statisticalAlbumBulkDisqualified,
+      });
+
       const totalFilteredAlbumBulk = weeklyDirectFilteredAlbumBulk + statisticalAlbumBulkDisqualified;
-      const pureAlbumSales = Math.max(0, rawPureSales - totalFilteredAlbumBulk);
+      const rawPureSales = preUnits.pureAlbumSales + weeklyDirectFilteredAlbumBulk;
+      const pureAlbumSales = finalUnits.pureAlbumSales;
+      const teaUnits = finalUnits.teaUnits;
+      const seaUnits = finalUnits.seaUnits;
       const luminateAlbumAuditApplied = totalFilteredAlbumBulk > 0;
 
-      const activity = pureAlbumSales + teaUnits + seaUnits;
+      const activity = finalUnits.totalUnits;
       const totalUnits = Math.max(1, activity);
       
       const b200Breakdown: Billboard200ChartBreakdown = {
@@ -3032,7 +3000,8 @@ const App: React.FC = () => {
       if (!canonArtist || !tLower) return;
       const k = `${canonArtist}::${tLower}`;
       prevByArtistTitle.set(k, e);
-      if ((e.weeksOnChart || 0) >= 50) {
+      // Allow catalog albums to remain on Billboard 200 / UK / Canada charts for up to 260 weeks (~5 years)
+      if ((e.weeksOnChart || 0) >= 260) {
         excludedKeys.add(k);
       }
     });
@@ -3076,7 +3045,7 @@ const App: React.FC = () => {
 
       const albumId = `${albumRegionPrefix}-${normalizeSlug(item.artistName)}-${normalizeSlug(item.title)}`;
       const prevEntry = prevEntryMap.get(albumId) || prevByArtistTitle.get(itemKey);
-      if (prevEntry && (prevEntry.weeksOnChart || 0) >= 50) return;
+      if (prevEntry && (prevEntry.weeksOnChart || 0) >= 260) return;
 
       const titleHash = item.title.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
       const pos = i + 1;
@@ -3094,10 +3063,11 @@ const App: React.FC = () => {
         min = Math.floor(min * 0.115);
         max = Math.floor(max * 0.115);
         if (min < 350) min = 350;
-      } else if (isGenreChart) {
-        min = Math.floor(min * 0.75);
-        max = Math.floor(max * 0.75);
-        if (min < 2500) min = 2500;
+      } else if (isGenreChart && genreFilter) {
+        const genreScale = getGenreAlbumMarketScale(genreFilter);
+        min = Math.floor(min * genreScale);
+        max = Math.floor(max * genreScale);
+        if (min < 1500) min = 1500;
       }
 
       const bRange = Math.max(1, bEnd - bStart);
@@ -3134,7 +3104,7 @@ const App: React.FC = () => {
         rank: 0,
         lastWeek: isFreshOrComeback ? null : prevEntry.rank,
         peak: isFreshOrComeback ? limit : (prevEntry.peak || limit),
-        weeksOnChart: isFreshOrComeback ? 1 : Math.min(50, (prevEntry.weeksOnChart || 1) + 1),
+        weeksOnChart: isFreshOrComeback ? 1 : Math.min(260, (prevEntry.weeksOnChart || 1) + 1),
         albumId,
         title: item.title,
         artistName: item.artistName,
@@ -4770,18 +4740,33 @@ const App: React.FC = () => {
         nextShipped += units;
       }
 
-      if (chartCountedUnits > 0 && item.projectId) {
-        merchSalesByProject[item.projectId] = (merchSalesByProject[item.projectId] || 0) + chartCountedUnits;
-        merchUsaSalesByProject[item.projectId] = (merchUsaSalesByProject[item.projectId] || 0) + chartCountedUsa;
-        merchUkSalesByProject[item.projectId] = (merchUkSalesByProject[item.projectId] || 0) + chartCountedUk;
+      // Billboard / Luminate Physical Format, Bundle & 4-Copy-Per-Customer Rules:
+      // Standalone apparel/accessories do NOT count toward music charts unless explicitly flagged as a music-inclusive bundle.
+      // Music formats (Vinyl, CD, Cassingle, Digital Card) and eligible D2C album bundles count, subject to realistic 4-copy-per-customer limit filtering.
+      const isMusicFormat = item.type === 'Vinyl' || item.type === 'CD' || item.type === 'Cassingle' || item.type === 'Digital Card';
+      const isEligibleMusicBundle = Boolean(item.isBundle && item.bundleIncludesAlbum);
+      const isChartEligibleMerch = isMusicFormat || isEligibleMusicBundle;
+
+      if (chartCountedUnits > 0 && item.projectId && isChartEligibleMerch) {
+        // Apply Luminate 4-copy-per-customer chart cap realism (~8% filtered on large bundle spikes, ~3% on vinyl/CD drops)
+        const bulkCapRetention = isEligibleMusicBundle && chartCountedUnits > 500
+          ? 0.92
+          : (isMusicFormat && chartCountedUnits > 1000 ? 0.97 : 1.0);
+        const eligibleTotal = Math.floor(chartCountedUnits * bulkCapRetention);
+        const eligibleUsa = Math.floor(chartCountedUsa * bulkCapRetention);
+        const eligibleUk = Math.floor(chartCountedUk * bulkCapRetention);
+
+        merchSalesByProject[item.projectId] = (merchSalesByProject[item.projectId] || 0) + eligibleTotal;
+        merchUsaSalesByProject[item.projectId] = (merchUsaSalesByProject[item.projectId] || 0) + eligibleUsa;
+        merchUkSalesByProject[item.projectId] = (merchUkSalesByProject[item.projectId] || 0) + eligibleUk;
 
         const isPhysicalSingle = item.type === 'Vinyl' || item.type === 'CD' || item.type === 'Cassingle';
         if (isPhysicalSingle) {
           const prevSingle = merchSinglePhysicalSalesBySong[item.projectId] || { total: 0, usa: 0, uk: 0 };
           merchSinglePhysicalSalesBySong[item.projectId] = {
-            total: prevSingle.total + chartCountedUnits,
-            usa: prevSingle.usa + chartCountedUsa,
-            uk: prevSingle.uk + chartCountedUk
+            total: prevSingle.total + eligibleTotal,
+            usa: prevSingle.usa + eligibleUsa,
+            uk: prevSingle.uk + eligibleUk
           };
         }
       }
@@ -4931,6 +4916,12 @@ const App: React.FC = () => {
         const updatedDailySales = [...(song.dailySalesGains || []), validMerchSales];
         const updatedDailyUsaSales = [...(song.dailyUsaSalesGains || []), validUsaMerchSales];
         const updatedDailyUkSales = [...(song.dailyUkSalesGains || []), validUkMerchSales];
+        const validCanadaMerchSales = Math.floor(validMerchSales * getRegionalItunesShare(song, 'Canada', artist));
+        const updatedDailyCanadaSales = [...(song.dailyCanadaSalesGains || []), validCanadaMerchSales];
+        const updatedDailyUsaStreams = [...(song.dailyUsaStreamGains || []), 0];
+        const updatedDailyUkStreams = [...(song.dailyUkStreamGains || []), 0];
+        const updatedDailyCanadaStreams = [...(song.dailyCanadaStreamGains || []), 0];
+        const updatedDailyKoreaStreams = [...(song.dailyKoreaStreamGains || []), 0];
         const updatedDailyItunesSalesGains = [...(song.dailyItunesSalesGains || []), 0];
         const updatedDailyRadioSpins = [...(song.dailyRadioSpins || []), 0];
         return { 
@@ -4940,16 +4931,22 @@ const App: React.FC = () => {
           filteredStreams: song.filteredStreams || 0,
           dailyAppleMusicStreamGains: updatedDailyAppleMusicGains, 
           dailyAmazonMusicStreamGains: updatedDailyAmazonMusicGains, 
-          dailyYoutubeMusicStreamGains: updatedDailyYoutubeMusicGains,
+          dailyYoutubeMusicStreamGains: updatedDailyYoutubeMusicGains, 
           dailySoundCloudStreamGains: updatedDailySoundCloudGains,
           dailySalesGains: updatedDailySales, 
           dailyUsaSalesGains: updatedDailyUsaSales,
           dailyUkSalesGains: updatedDailyUkSales,
+          dailyCanadaSalesGains: updatedDailyCanadaSales,
+          dailyUsaStreamGains: updatedDailyUsaStreams,
+          dailyUkStreamGains: updatedDailyUkStreams,
+          dailyCanadaStreamGains: updatedDailyCanadaStreams,
+          dailyKoreaStreamGains: updatedDailyKoreaStreams,
           dailyItunesSalesGains: updatedDailyItunesSalesGains,
           dailyRadioSpins: updatedDailyRadioSpins, 
           sales: song.sales + validMerchSales,
           usaSales: (song.usaSales || 0) + validUsaMerchSales,
           ukSales: (song.ukSales || 0) + validUkMerchSales,
+          canadaSales: (song.canadaSales || 0) + validCanadaMerchSales,
           preSaves: (song.preSaves || 0) + addedPreSaves,
           dailyPreSaveGains: updatedDailyPreSaveGains,
           monthlyListeners: Math.floor(updatedDailyGains.slice(-28).reduce((a, b) => a + b, 0) / (5.2 + Math.min(3.5, ((song.streams || 0) / 150000000) * 2.0) + (Math.min(1.0, (artist.stats.loyalty || 50) / 100) * 1.5))) 
@@ -5548,12 +5545,26 @@ const App: React.FC = () => {
       const updatedDailySales = [...(song.dailySalesGains || []), dailyAddedSales];
       const updatedDailyUsaSales = [...(song.dailyUsaSalesGains || []), dailyAddedUsaSales];
       const updatedDailyUkSales = [...(song.dailyUkSalesGains || []), dailyAddedUkSales];
+      const canadaItunesShareToday = getRegionalItunesShare(song, 'Canada', artist);
+      const dailyAddedCanadaSales = Math.floor(dailyAddedSales * canadaItunesShareToday);
+      const updatedDailyCanadaSales = [...(song.dailyCanadaSalesGains || []), dailyAddedCanadaSales];
+
+      // Real daily regional stream tracking per song (USA, UK, Canada, Korea)
+      const globalDayTotalStreams = finalAddedStreams + finalAddedAppleMusic + finalAddedAmazon + finalAddedYoutube + finalAddedSoundCloud;
+      const dailyUsaStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'USA', artist));
+      const dailyUkStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'UK', artist));
+      const dailyCanadaStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'Canada', artist));
+      const dailyKoreaStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'Korea', artist));
+      const updatedDailyUsaStreams = [...(song.dailyUsaStreamGains || []), dailyUsaStreams];
+      const updatedDailyUkStreams = [...(song.dailyUkStreamGains || []), dailyUkStreams];
+      const updatedDailyCanadaStreams = [...(song.dailyCanadaStreamGains || []), dailyCanadaStreams];
+      const updatedDailyKoreaStreams = [...(song.dailyKoreaStreamGains || []), dailyKoreaStreams];
       const updatedDailyRadioSpins = [...(song.dailyRadioSpins || []), radioGains.spins];
       const streamSum = updatedDailyGains.slice(-28).reduce((a, b) => a + b, 0);
       const songRepeatFactor = 5.2 + Math.min(3.5, ((song.streams + finalAddedStreams) / 150000000) * 2.0) + (Math.min(1.0, (artist.stats.loyalty || 50) / 100) * 1.5);
       const songMonthlyListeners = Math.floor(streamSum / songRepeatFactor);
 
-      // Calculate first day/week streams and sales
+      // Calculate first day/week streams and sales aligned to the release's actual 7-day tracking window
       const firstNonZeroIdx = updatedDailyGains.findIndex(g => g > 0);
       const isFirstDay = isSongFirstDay || (firstNonZeroIdx === updatedDailyGains.length - 1);
       
@@ -5572,11 +5583,10 @@ const App: React.FC = () => {
         firstDayAmazonMusicStreams = finalAddedAmazon;
         firstDayYoutubeMusicStreams = finalAddedYoutube;
         firstDaySoundCloudStreams = finalAddedSoundCloud;
-        // Include all pre-orders in first day sales
-        firstDaySales = updatedDailySales.reduce((a, b) => a + b, 0);
-        firstDayUsaSales = updatedDailyUsaSales.reduce((a, b) => a + b, 0);
-        firstDayUkSales = updatedDailyUkSales.reduce((a, b) => a + b, 0);
-        firstDayItunesSales = updatedDailyItunesSalesGains.reduce((a, b) => a + b, 0);
+        firstDaySales = dailyAddedSales;
+        firstDayUsaSales = dailyAddedUsaSales;
+        firstDayUkSales = dailyAddedUkSales;
+        firstDayItunesSales = effectiveItunesSales;
       }
 
       let firstWeekStreams = song.firstWeekStreams;
@@ -5588,22 +5598,18 @@ const App: React.FC = () => {
       let firstWeekUsaSales = song.firstWeekUsaSales;
       let firstWeekUkSales = song.firstWeekUkSales;
       let firstWeekItunesSales = song.firstWeekItunesSales;
+      const fwEnd = firstNonZeroIdx !== -1 ? firstNonZeroIdx + 7 : -1;
       if (!firstWeekStreams && firstNonZeroIdx !== -1 && updatedDailyGains.length - firstNonZeroIdx >= 7) {
-        const weekSpotify = updatedDailyGains.slice(firstNonZeroIdx, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        const weekApple = updatedDailyAppleMusicGains.slice(firstNonZeroIdx, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        const weekAmazon = updatedDailyAmazonMusicGains.slice(firstNonZeroIdx, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        const weekYoutube = updatedDailyYoutubeMusicGains.slice(firstNonZeroIdx, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        const weekSoundCloud = updatedDailySoundCloudGains.slice(firstNonZeroIdx, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        firstWeekStreams = weekSpotify;
-        firstWeekAppleMusicStreams = weekApple;
-        firstWeekAmazonMusicStreams = weekAmazon;
-        firstWeekYoutubeMusicStreams = weekYoutube;
-        firstWeekSoundCloudStreams = weekSoundCloud;
-        // Include all pre-orders in first week sales
-        firstWeekSales = updatedDailySales.slice(0, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        firstWeekUsaSales = updatedDailyUsaSales.slice(0, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        firstWeekUkSales = updatedDailyUkSales.slice(0, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
-        firstWeekItunesSales = updatedDailyItunesSalesGains.slice(0, firstNonZeroIdx + 7).reduce((a, b) => a + b, 0);
+        firstWeekStreams = updatedDailyGains.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        firstWeekAppleMusicStreams = updatedDailyAppleMusicGains.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        firstWeekAmazonMusicStreams = updatedDailyAmazonMusicGains.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        firstWeekYoutubeMusicStreams = updatedDailyYoutubeMusicGains.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        firstWeekSoundCloudStreams = updatedDailySoundCloudGains.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        // Align first-week sales strictly to the exact same 7-day tracking window (pre-orders enter on ship day)
+        firstWeekSales = updatedDailySales.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        firstWeekUsaSales = updatedDailyUsaSales.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        firstWeekUkSales = updatedDailyUkSales.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
+        firstWeekItunesSales = updatedDailyItunesSalesGains.slice(firstNonZeroIdx, fwEnd).reduce((a, b) => a + b, 0);
       }
 
       return { 
@@ -5617,6 +5623,7 @@ const App: React.FC = () => {
         sales: song.sales + dailyAddedSales, 
         usaSales: (song.usaSales || 0) + dailyAddedUsaSales,
         ukSales: (song.ukSales || 0) + dailyAddedUkSales,
+        canadaSales: (song.canadaSales || 0) + dailyAddedCanadaSales,
         radioSpins: song.radioSpins + radioGains.spins, 
         dailyStreamGains: updatedDailyGains, 
         dailyFilteredStreamGains: updatedDailyFilteredGains,
@@ -5629,6 +5636,11 @@ const App: React.FC = () => {
         dailySalesGains: updatedDailySales, 
         dailyUsaSalesGains: updatedDailyUsaSales,
         dailyUkSalesGains: updatedDailyUkSales,
+        dailyCanadaSalesGains: updatedDailyCanadaSales,
+        dailyUsaStreamGains: updatedDailyUsaStreams,
+        dailyUkStreamGains: updatedDailyUkStreams,
+        dailyCanadaStreamGains: updatedDailyCanadaStreams,
+        dailyKoreaStreamGains: updatedDailyKoreaStreams,
         dailyRadioSpins: updatedDailyRadioSpins,
         monthlyListeners: songMonthlyListeners,
         firstDayStreams,
@@ -10234,120 +10246,87 @@ const App: React.FC = () => {
 
           if (entry.weeksOnChart === 1) { 
             const cdLikes = Math.floor(entry.activity / 50 + 500); 
-            
-            // Calculate pure sales for this album project
-            const albumSongs = processedSongs.filter(s => s.projectTitle?.toLowerCase() === entry.title.toLowerCase());
-            let albumPureSales = 0;
-            albumSongs.forEach(s => {
-              const firstNonZeroIdx = s.dailyStreamGains?.findIndex(g => g > 0) ?? -1;
-              if (firstNonZeroIdx !== -1) {
-                const getSliceSum = (arr: number[] | undefined, start: number, end: number) => (arr || []).slice(start, end).reduce((a, b) => a + b, 0);
-                if (s.dailyUsaSalesGains) {
-                  albumPureSales += getSliceSum(s.dailyUsaSalesGains, 0, firstNonZeroIdx + 7);
-                } else {
-                  const fwGlobalSales = getSliceSum(s.dailySalesGains, 0, firstNonZeroIdx + 7) + getSliceSum(s.dailyItunesSalesGains, 0, firstNonZeroIdx + 7);
-                  albumPureSales += fwGlobalSales * 0.27;
-                }
-              } else {
-                albumPureSales += (s.firstWeekSales || 0);
-              }
-            });
-            if (albumPureSales === 0) {
-              albumPureSales = Math.floor(entry.activity * 0.25);
-            }
+            // Use the official Billboard 200 entry breakdown directly (no recomputing or faking 25% pure sales)
+            const albumPureSales = entry.breakdown?.pureAlbumSales ?? entry.sales ?? 0;
 
             const bb200Content = `${albumArtistLabel}’s '${entry.title}' officially debuts at #${entry.rank} on the Billboard 200 with ${entry.activity.toLocaleString()} units (${Math.round(albumPureSales).toLocaleString()} pure sales).`;
 
             updatedTweets.unshift({ id: `cd-bb200-debut-${entry.albumId}-${totalDaysElapsed}`, authorHandle: 'chartdata', authorName: 'chart data', authorAvatar: CHART_DATA_AVATAR, content: bb200Content, timestamp: 'Just now', likes: cdLikes, retweets: Math.floor(cdLikes / 8), replies: Math.floor(cdLikes / 30), views: cdLikes * 20, isVerified: true, media: entry.coverArt, headerMedia: albumHeaderMedia, memberId: albumMember?.id }); 
 
             // Album Career First Week Sales Tweet (Triggers from 2nd album onwards)
-            const albumSalesMap = new Map<string, { title: string; firstWeekSales: number; coverArt: string }>();
+            const albumSongsByCanon = new Map<string, Song[]>();
             processedSongs.forEach(s => {
-              const sIsAlbum = s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.DELUXE || s.releaseType === ReleaseType.LIVE_ALBUM || s.releaseType === ReleaseType.COMPILATION || s.releaseType === ReleaseType.COLLAB_ALBUM;
-              if (sIsAlbum && s.projectTitle) {
-                const canonicalTitle = s.projectTitle.replace(' (Deluxe)', '').trim();
-                const current = albumSalesMap.get(canonicalTitle);
-                
-                // Calculate first week units for this song
-                const firstNonZeroIdx = s.dailyStreamGains?.findIndex(g => g > 0) ?? -1;
-                let songFwUnits = 0;
-                if (firstNonZeroIdx !== -1) {
-                  const getSliceSum = (arr: number[] | undefined, start: number, end: number) => (arr || []).slice(start, end).reduce((a, b) => a + b, 0);
-                  const fwGlobalStreams = getSliceSum(s.dailyStreamGains, firstNonZeroIdx, firstNonZeroIdx + 7) +
-                                         getSliceSum(s.dailyAppleMusicStreamGains, firstNonZeroIdx, firstNonZeroIdx + 7) +
-                                         getSliceSum(s.dailyAmazonMusicStreamGains, firstNonZeroIdx, firstNonZeroIdx + 7) +
-                                         getSliceSum(s.dailyYoutubeMusicStreamGains, firstNonZeroIdx, firstNonZeroIdx + 7) +
-                                         (getSliceSum(s.dailySoundCloudStreamGains, firstNonZeroIdx, firstNonZeroIdx + 7) * 0.8);
-                  let fwUsaSales = 0;
-                  if (s.dailyUsaSalesGains) {
-                    fwUsaSales = getSliceSum(s.dailyUsaSalesGains, 0, firstNonZeroIdx + 7);
-                  } else {
-                    const fwGlobalSales = getSliceSum(s.dailySalesGains, 0, firstNonZeroIdx + 7) +
-                                         getSliceSum(s.dailyItunesSalesGains, 0, firstNonZeroIdx + 7);
-                    fwUsaSales = fwGlobalSales * 0.27;
-                  }
-                  songFwUnits = ((fwGlobalStreams * 0.27) / 3000) + fwUsaSales;
-                } else {
-                  const streams = s.firstWeekStreams || 0;
-                  const sales = s.firstWeekSales || 0;
-                  songFwUnits = sales + ((streams * 0.27) / 3000);
-                }
-
-                const cover = s.coverArt || current?.coverArt || '';
-                if (current) {
-                  albumSalesMap.set(canonicalTitle, {
-                    title: canonicalTitle,
-                    firstWeekSales: current.firstWeekSales + songFwUnits,
-                    coverArt: cover
-                  });
-                } else {
-                  albumSalesMap.set(canonicalTitle, {
-                    title: canonicalTitle,
-                    firstWeekSales: songFwUnits,
-                    coverArt: cover
-                  });
-                }
+              if (isAlbumReleaseType(s.releaseType) && s.projectTitle) {
+                const canonicalTitle = canonicalizeAlbumTitle(s.projectTitle);
+                const list = albumSongsByCanon.get(canonicalTitle) || [];
+                list.push(s);
+                albumSongsByCanon.set(canonicalTitle, list);
               }
             });
 
-            // Override older projects with official debut units from history if available
-            albumSalesMap.forEach((albumData, canonicalTitle) => {
-              const albumId = `player-proj-${canonicalTitle.replace(/\s+/g, '-').toLowerCase()}`;
-              let officialDebutUnits = 0;
-              const historiesToSearch = [
-                artist.billboard200History || [],
-                artist.billboardAlternative200History || [],
-                artist.billboardRap200History || [],
-                artist.billboardCountry200History || []
-              ];
-              for (const history of historiesToSearch) {
-                const albumEntries = history
-                  .flatMap(h => h.entries)
-                  .filter(e => e.albumId === albumId);
-                
-                if (albumEntries.length > 0) {
-                  const debutEntry = albumEntries.find(e => e.weeksOnChart === 1) || albumEntries[0];
-                  if (debutEntry) {
-                    officialDebutUnits = debutEntry.activity;
-                    break;
-                  }
+            const albumSalesMap = new Map<string, { title: string; firstWeekSales: number; coverArt: string }>();
+            albumSongsByCanon.forEach((projSongs, canonicalTitle) => {
+              const officialDebut = findOfficialAlbumDebutUnits(artist, canonicalTitle);
+              const cover = projSongs.find(s => s.coverArt)?.coverArt || '';
+
+              if (officialDebut > 0) {
+                albumSalesMap.set(canonicalTitle, {
+                  title: canonicalTitle,
+                  firstWeekSales: officialDebut,
+                  coverArt: cover
+                });
+                return;
+              }
+
+              // Fallback aligned to the album's actual release date (latest base-track release date)
+              const baseTracks = projSongs.filter(s => s.releaseType !== ReleaseType.DELUXE && s.releaseType !== ReleaseType.RE_UP);
+              const tracksForDate = baseTracks.length > 0 ? baseTracks : projSongs;
+              const albumRelDay = tracksForDate
+                .map(s => s.releaseDate ? toRealCalendarDays(s.releaseDate) : 0)
+                .reduce((max, d) => Math.max(max, d), 0);
+              const albumDaysOut = albumRelDay > 0 ? Math.max(7, totalDaysElapsed - albumRelDay) : 7;
+
+              let paidAudio = 0;
+              let adAudio = 0;
+              let video = 0;
+              let rawCombinedUsaSales = 0;
+              let usaDownloads = 0;
+
+              projSongs.forEach(s => {
+                const win = getCompletedTrackingWindow((s.dailyStreamGains || []).length, albumDaysOut, true);
+                const tiered = getSongRegionalTieredStreams(s, 'USA', win.start, win.end, artist);
+                paidAudio += tiered.paidAudio;
+                adAudio += tiered.adAudio;
+                video += tiered.video;
+
+                const itunesShare = getRegionalItunesShare(s, 'USA', artist);
+                if (Array.isArray(s.dailyUsaSalesGains) && s.dailyUsaSalesGains.length > 0) {
+                  const sWin = getCompletedTrackingWindow(s.dailyUsaSalesGains.length, albumDaysOut, true);
+                  rawCombinedUsaSales += sumSlice(s.dailyUsaSalesGains, sWin.start, sWin.end);
+                } else {
+                  const sWin = getCompletedTrackingWindow((s.dailySalesGains || []).length, albumDaysOut, true);
+                  rawCombinedUsaSales += sumSlice(s.dailySalesGains, sWin.start, sWin.end) * itunesShare;
                 }
-              }
-              if (officialDebutUnits > 0) {
-                albumSalesMap.set(canonicalTitle, {
-                  ...albumData,
-                  firstWeekSales: officialDebutUnits
-                });
-              } else {
-                albumSalesMap.set(canonicalTitle, {
-                  ...albumData,
-                  firstWeekSales: Math.floor(albumData.firstWeekSales)
-                });
-              }
+                const iWin = getCompletedTrackingWindow((s.dailyItunesSalesGains || []).length, albumDaysOut, true);
+                usaDownloads += Math.floor(sumSlice(s.dailyItunesSalesGains, iWin.start, iWin.end) * itunesShare);
+              });
+
+              const units = computeAlbumUnitsFromTiers({
+                tieredStreams: { paidAudio, adAudio, video, total: paidAudio + adAudio + video },
+                rawCombinedRegionalSales: rawCombinedUsaSales,
+                regionalTrackDownloads: usaDownloads,
+                region: 'USA',
+              });
+
+              albumSalesMap.set(canonicalTitle, {
+                title: canonicalTitle,
+                firstWeekSales: units.totalUnits,
+                coverArt: cover
+              });
             });
 
             // Ensure the debuting album has its entry.activity value
-            const debutTitleCanonical = entry.title.replace(' (Deluxe)', '').trim();
+            const debutTitleCanonical = canonicalizeAlbumTitle(entry.title);
             const existing = albumSalesMap.get(debutTitleCanonical);
             if (existing) {
               if (existing.firstWeekSales < entry.activity) {
@@ -11326,6 +11305,7 @@ const App: React.FC = () => {
 
     const nextDateObj = { day: nextDay, month: nextMonth, year: nextYear };
     let dailyNewVideoViewsTotal = 0;
+    const dailyYtVideoViewsBySong: Record<string, number> = {};
 
     const updatedYouTubeVideos = (artist.youtubeVideos || []).map(video => {
       const song = processedSongs.find(s => s.id === video.songId) || artist.songs.find(s => s.id === video.songId);
@@ -11370,7 +11350,18 @@ const App: React.FC = () => {
         nextDateObj
       );
       const updatedViews = Math.max(prevViews, currentViews);
-      dailyNewVideoViewsTotal += Math.max(0, updatedViews - prevViews);
+      const videoDelta = Math.max(0, updatedViews - prevViews);
+      dailyNewVideoViewsTotal += videoDelta;
+      if (
+        video.songId &&
+        videoDelta > 0 &&
+        (video.type === 'Official Music Video' ||
+          video.type === 'Official Audio' ||
+          video.type === 'Official Visualizer' ||
+          video.type === 'Official Lyric Video')
+      ) {
+        dailyYtVideoViewsBySong[video.songId] = (dailyYtVideoViewsBySong[video.songId] || 0) + videoDelta;
+      }
 
       let fullDayDebutViews = video.debutViews;
 
@@ -11784,82 +11775,74 @@ const App: React.FC = () => {
         const hasTweetedMidweek = artist.tweets.some(t => t.id === tweetId);
 
         if (!hasTweetedMidweek) {
-          // Calculate days out
-          const relDate = recentlyReleasedProject.releaseDate!;
-          const relTotal = toRealCalendarDays(relDate);
-          const daysOut = Math.max(1, totalDaysElapsed - relTotal);
-
-          // Sum USA streams & pure sales for the album project
-          let cumulativeUsaStreams = 0;
-          let cumulativeUsaPureSales = 0;
-
-          const isAlbum = recentlyReleasedProject.releaseType === ReleaseType.ALBUM || recentlyReleasedProject.releaseType === ReleaseType.EP || recentlyReleasedProject.releaseType === ReleaseType.DELUXE || recentlyReleasedProject.releaseType === ReleaseType.LIVE_ALBUM || recentlyReleasedProject.releaseType === ReleaseType.COMPILATION || recentlyReleasedProject.releaseType === ReleaseType.COLLAB_ALBUM;
+          const isAlbum = isAlbumReleaseType(recentlyReleasedProject.releaseType);
           const currentProjectTitle = (isAlbum ? recentlyReleasedProject.projectTitle : recentlyReleasedProject.title) || recentlyReleasedProject.title;
+          const canonProjectTitle = canonicalizeAlbumTitle(currentProjectTitle);
 
-          if (isAlbum && recentlyReleasedProject.projectTitle) {
-            // It's an album project: sum up all songs belonging to this project title
-            const albumSongs = processedSongs.filter(s => s.projectTitle === recentlyReleasedProject.projectTitle);
-            albumSongs.forEach(s => {
-              const firstNonZeroIdx = s.dailyStreamGains.findIndex(g => g > 0);
-              if (firstNonZeroIdx !== -1) {
-                // Sum all platforms streams
-                const spGains = s.dailyStreamGains.slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-                const amGains = (s.dailyAppleMusicStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-                const azGains = (s.dailyAmazonMusicStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-                const ytGains = (s.dailyYoutubeMusicStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-                const scGains = (s.dailySoundCloudStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0) * 0.8;
-                
-                const songGlobalStreams = spGains + amGains + azGains + ytGains + scGains;
-                cumulativeUsaStreams += songGlobalStreams * 0.27; // 27% US share
-                
-                // Pure digital sales (iTunes)
-                const itunesSales = (s.dailyItunesSalesGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0) * 0.27;
-                cumulativeUsaPureSales += itunesSales;
-              }
-            });
-            
-            // Physical / Merch sales (D2C) in the US
-            const merchUsaSales = merchUsaSalesByProject[recentlyReleasedProject.projectTitle] || 
-                                  merchUsaSalesByProject[recentlyReleasedProject.id] || 0;
-            cumulativeUsaPureSales += merchUsaSales;
-          } else {
-            // It's a single
-            const firstNonZeroIdx = recentlyReleasedProject.dailyStreamGains.findIndex(g => g > 0);
-            if (firstNonZeroIdx !== -1) {
-              const spGains = recentlyReleasedProject.dailyStreamGains.slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-              const amGains = (recentlyReleasedProject.dailyAppleMusicStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-              const azGains = (recentlyReleasedProject.dailyAmazonMusicStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-              const ytGains = (recentlyReleasedProject.dailyYoutubeMusicStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0);
-              const scGains = (recentlyReleasedProject.dailySoundCloudStreamGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0) * 0.8;
-              
-              const songGlobalStreams = spGains + amGains + azGains + ytGains + scGains;
-              cumulativeUsaStreams = songGlobalStreams * 0.27;
-              
-              const itunesSales = (recentlyReleasedProject.dailyItunesSalesGains || []).slice(firstNonZeroIdx).reduce((a, b) => a + b, 0) * 0.27;
-              cumulativeUsaPureSales = itunesSales;
+          // Use the album's actual release date (latest base-track release date), never pre-release singles
+          const matchingAlbumSongs = isAlbum && recentlyReleasedProject.projectTitle
+            ? processedSongs.filter(s => s.status === 'Released' && s.projectTitle && canonicalizeAlbumTitle(s.projectTitle).toLowerCase() === canonProjectTitle.toLowerCase())
+            : [recentlyReleasedProject];
+          const baseAlbumSongs = matchingAlbumSongs.filter(s => s.releaseType !== ReleaseType.DELUXE && s.releaseType !== ReleaseType.RE_UP);
+          const dateSongs = baseAlbumSongs.length > 0 ? baseAlbumSongs : matchingAlbumSongs;
+          const latestRelTotal = dateSongs
+            .map(s => s.releaseDate ? toRealCalendarDays(s.releaseDate) : 0)
+            .reduce((max, d) => Math.max(max, d), 0);
+          const daysOut = Math.max(1, Math.min(6, totalDaysElapsed - latestRelTotal));
+
+          // Sum REAL USA tiered streams, physical/combined sales, and iTunes track downloads strictly from the album release day
+          let cumPaid = 0;
+          let cumAd = 0;
+          let cumVideo = 0;
+          let cumRawUsaSales = 0;
+          let cumUsaTrackDownloads = 0;
+
+          matchingAlbumSongs.forEach(s => {
+            const len = (s.dailyStreamGains || []).length;
+            const winStart = Math.max(0, len - daysOut);
+            const tiered = getSongRegionalTieredStreams(s, 'USA', winStart, len, artist);
+            cumPaid += tiered.paidAudio;
+            cumAd += tiered.adAudio;
+            cumVideo += tiered.video;
+
+            const itunesShare = getRegionalItunesShare(s, 'USA', artist);
+            const iLen = (s.dailyItunesSalesGains || []).length;
+            const iStart = Math.max(0, iLen - daysOut);
+            const songUsaDownloads = Math.floor(sumSlice(s.dailyItunesSalesGains, iStart, iLen) * itunesShare);
+            cumUsaTrackDownloads += songUsaDownloads;
+
+            if (Array.isArray(s.dailyUsaSalesGains) && s.dailyUsaSalesGains.length > 0) {
+              const sLen = s.dailyUsaSalesGains.length;
+              const sStart = Math.max(0, sLen - daysOut);
+              cumRawUsaSales += sumSlice(s.dailyUsaSalesGains, sStart, sLen);
+            } else {
+              cumRawUsaSales += songUsaDownloads;
             }
-            const merchUsaSales = merchUsaSalesByProject[recentlyReleasedProject.id] || 0;
-            cumulativeUsaPureSales += merchUsaSales;
-          }
+          });
 
-          // Project streams and pure sales to 7 days
-          const projectedUsaStreams = Math.max(1000, Math.floor(cumulativeUsaStreams * (7 / daysOut)));
-          
-          let projectedUsaPureSales = Math.floor(cumulativeUsaPureSales * (7 / daysOut));
-          
-          // Realistic modern era Billboard 200 formula:
-          // SEA: Paid Audio Streams (65%) / 1250 + Ad-Supported Streams (35%) / 3750
-          const paidStreams = Math.round(projectedUsaStreams * 0.65);
-          const adStreams = Math.round(projectedUsaStreams * 0.35);
-          const projectedSEA = Math.floor(paidStreams / 1250) + Math.floor(adStreams / 3750);
-          
-          // Pure sales baseline (if no US vinyls/CDs pressed, pure sales comes from digital downloads + modest organic baseline)
-          const organicPureSalesBaseline = Math.max(10, Math.floor(projectedSEA * (0.005 + Math.random() * 0.015)));
-          if (projectedUsaPureSales < organicPureSalesBaseline) {
-            projectedUsaPureSales = organicPureSalesBaseline;
-          }
-          
-          const projectedTotalUnits = projectedUsaPureSales + projectedSEA;
+          // Apply front-loaded real-world first-week projection curve (Day 1 ≈ 26%, not flat 1/7 linear!)
+          const projFactor = getFrontLoadProjectionFactor(daysOut);
+          const projectedTiered = {
+            paidAudio: Math.round(cumPaid * projFactor),
+            adAudio: Math.round(cumAd * projFactor),
+            video: Math.round(cumVideo * projFactor),
+            total: Math.round((cumPaid + cumAd + cumVideo) * projFactor),
+          };
+          const projectedCombinedSales = Math.floor(cumRawUsaSales * projFactor);
+          const projectedDownloads = Math.floor(cumUsaTrackDownloads * projFactor);
+
+          // Exact same Billboard 200 formula (real SEA tiers + real TEA, zero double-counting, zero fake random baseline)
+          const projectedUnitsObj = computeAlbumUnitsFromTiers({
+            tieredStreams: projectedTiered,
+            rawCombinedRegionalSales: projectedCombinedSales,
+            regionalTrackDownloads: projectedDownloads,
+            region: 'USA',
+          });
+
+          const projectedUsaStreams = projectedTiered.total;
+          const projectedUsaPureSales = projectedUnitsObj.pureAlbumSales;
+          const projectedSEA = projectedUnitsObj.seaUnits;
+          const projectedTotalUnits = projectedUnitsObj.totalUnits;
 
           const projMemberId = recentlyReleasedProject ? (getMemberIdForSong(recentlyReleasedProject.title) || recentlyReleasedProject.memberId) : undefined;
           const projMember = (artist.groupMembers || []).find(m => m.id === projMemberId || m.name === recentlyReleasedProject?.artistName);
@@ -13097,7 +13080,17 @@ const App: React.FC = () => {
       morganWallenInvitePending,
       demiLovatoOfferReceived,
       demiLovatoInvitePending,
-      songs: finalSongs,
+      songs: finalSongs.map(s => {
+        const gain = Math.max(0, Math.round(dailyYtVideoViewsBySong[s.id] || 0));
+        const prevYtArr = Array.isArray(s.dailyYoutubeVideoViewGains) ? s.dailyYoutubeVideoViewGains : [];
+        const targetLen = (s.dailyStreamGains || []).length;
+        const padCount = Math.max(0, targetLen - 1 - prevYtArr.length);
+        const padded = padCount > 0 ? [...prevYtArr, ...new Array(padCount).fill(0)] : prevYtArr;
+        return {
+          ...s,
+          dailyYoutubeVideoViewGains: [...padded, gain],
+        };
+      }),
       youtubeVideos: [...festivalYouTubeVideos, ...updatedYouTubeVideos],
       emails: updatedEmails.slice(0, 100),
       bookedFestivals: updatedBookedFestivals,

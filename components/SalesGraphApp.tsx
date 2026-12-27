@@ -1,6 +1,19 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { ArtistProfile, ReleaseType } from '../types';
+import { ArtistProfile, ReleaseType, Song } from '../types';
 import { Icons } from '../constants';
+import {
+  canonicalizeAlbumTitle,
+  computeAlbumUnitsFromTiers,
+  computeTieredStreamsFromPlatforms,
+  findOfficialAlbumDebutUnits,
+  getCompletedTrackingWindow,
+  getRegionalItunesShare,
+  getRegionalStreamShare,
+  getSongRegionalTieredStreams,
+  isAlbumReleaseType,
+  sumSlice,
+} from '../src/utils/chartMath';
+import { toRealCalendarDays } from '../src/utils/dateUtils';
 
 interface SalesGraphAppProps {
   artist: ArtistProfile;
@@ -267,170 +280,193 @@ const SalesGraphApp: React.FC<SalesGraphAppProps> = ({
   }, [metric]);
 
   const rawProjects = useMemo((): ProjectData[] => {
-    const data: Record<
-      string,
-      {
-        id: string;
-        title: string;
-        cover: string | undefined;
-        streams: number;
-        apple: number;
-        amazon: number;
-        youtube: number;
-        soundcloudRaw: number;
-        soundcloudWeighted: number;
-        sales: number;
-        itunes: number;
-        usaSales: number;
-        firstWeekUsaUnits: number;
-      }
-    > = {};
+    // Merge Standard, Deluxe, and Re-Up editions into ONE canonical project entry (Billboard 200 rule)
+    const grouped: Record<string, { canonicalTitle: string; displayTitle: string; cover: string | undefined; songs: Song[] }> = {};
 
     artist.songs.forEach((song) => {
-      const isAlbumProject =
-        song.releaseType === ReleaseType.EP ||
-        song.releaseType === ReleaseType.ALBUM ||
-        song.releaseType === ReleaseType.DELUXE ||
-        song.releaseType === ReleaseType.RE_UP ||
-        song.releaseType === ReleaseType.MIXTAPE ||
-        song.releaseType === ReleaseType.LIVE_ALBUM ||
-        song.releaseType === ReleaseType.COMPILATION ||
-        song.releaseType === ReleaseType.COLLAB_ALBUM;
-
-      if (song.status === 'Released' && isAlbumProject) {
-        const key = song.projectTitle || 'Untitled Project';
-        if (!data[key]) {
-          data[key] = {
-            id: song.id,
-            title: key,
-            cover: song.coverArt,
-            streams: 0,
-            apple: 0,
-            amazon: 0,
-            youtube: 0,
-            soundcloudRaw: 0,
-            soundcloudWeighted: 0,
-            sales: 0,
-            itunes: 0,
-            usaSales: 0,
-            firstWeekUsaUnits: 0,
+      if (song.status === 'Released' && isAlbumReleaseType(song.releaseType)) {
+        const canonicalTitle = canonicalizeAlbumTitle(song.projectTitle);
+        if (!grouped[canonicalTitle]) {
+          grouped[canonicalTitle] = {
+            canonicalTitle,
+            displayTitle: canonicalTitle,
+            cover: song.coverArt || undefined,
+            songs: [],
           };
-        } else if (!data[key].cover && song.coverArt) {
-          data[key].cover = song.coverArt;
         }
-
-        data[key].streams += song.streams || 0;
-        data[key].apple += song.appleMusicStreams || 0;
-        data[key].amazon += song.amazonMusicStreams || 0;
-        data[key].youtube += song.youtubeMusicStreams || 0;
-        data[key].soundcloudRaw += song.soundCloudStreams || 0;
-        data[key].soundcloudWeighted += (song.soundCloudStreams || 0) * 0.8;
-        data[key].sales += song.sales || 0;
-        data[key].itunes += song.itunesSales || 0;
-        data[key].usaSales +=
-          song.usaSales || (song.sales + (song.itunesSales || 0)) * 0.27;
-
-        const firstNonZeroIdx = song.dailyStreamGains?.findIndex((g) => g > 0) ?? -1;
-        if (firstNonZeroIdx !== -1) {
-          const getSliceSum = (
-            arr: number[] | undefined,
-            start: number,
-            end: number
-          ) => (arr || []).slice(start, end).reduce((a, b) => a + b, 0);
-
-          const fwGlobalStreams =
-            getSliceSum(song.dailyStreamGains, firstNonZeroIdx, firstNonZeroIdx + 7) +
-            getSliceSum(
-              song.dailyAppleMusicStreamGains,
-              firstNonZeroIdx,
-              firstNonZeroIdx + 7
-            ) +
-            getSliceSum(
-              song.dailyAmazonMusicStreamGains,
-              firstNonZeroIdx,
-              firstNonZeroIdx + 7
-            ) +
-            getSliceSum(
-              song.dailyYoutubeMusicStreamGains,
-              firstNonZeroIdx,
-              firstNonZeroIdx + 7
-            ) +
-            getSliceSum(
-              song.dailySoundCloudStreamGains,
-              firstNonZeroIdx,
-              firstNonZeroIdx + 7
-            ) *
-              0.8;
-
-          let fwUsaSales = 0;
-          if (song.dailyUsaSalesGains) {
-            fwUsaSales = getSliceSum(song.dailyUsaSalesGains, 0, firstNonZeroIdx + 7);
-          } else {
-            const fwGlobalSales =
-              getSliceSum(song.dailySalesGains, 0, firstNonZeroIdx + 7) +
-              getSliceSum(song.dailyItunesSalesGains, 0, firstNonZeroIdx + 7);
-            fwUsaSales = fwGlobalSales * 0.27;
-          }
-
-          const fwUsaUnits = (fwGlobalStreams * 0.27) / 3000 + fwUsaSales;
-          data[key].firstWeekUsaUnits += fwUsaUnits;
+        grouped[canonicalTitle].songs.push(song);
+        if (song.releaseType === ReleaseType.DELUXE) {
+          grouped[canonicalTitle].displayTitle = `${canonicalTitle} (Deluxe)`;
+          if (song.coverArt) grouped[canonicalTitle].cover = song.coverArt;
+        } else if (!grouped[canonicalTitle].cover && song.coverArt) {
+          grouped[canonicalTitle].cover = song.coverArt;
         }
       }
     });
 
-    return Object.values(data).map((proj) => {
-      const canonicalTitle = proj.title.replace(' (Deluxe)', '').trim();
-      const albumId = `player-proj-${canonicalTitle.replace(/\s+/g, '-').toLowerCase()}`;
-      let officialDebutUnits = 0;
+    const todayTotal = toRealCalendarDays({
+      year: artist.currentYear,
+      month: artist.currentMonth,
+      day: artist.currentDay,
+    });
 
-      const historiesToSearch = [
-        artist.billboard200History || [],
-        artist.billboardAlternative200History || [],
-        artist.billboardRap200History || [],
-      ];
+    return Object.values(grouped).map((proj) => {
+      let totalSpotify = 0;
+      let totalPaidUsa = 0;
+      let totalAdUsa = 0;
+      let totalVideoUsa = 0;
+      let totalCombinedUsaSales = 0;
+      let totalUsaDownloads = 0;
 
-      for (const history of historiesToSearch) {
-        const albumEntries = history
-          .flatMap((h) => h.entries)
-          .filter((e) => e.albumId === albumId);
+      let totalGlobalPaid = 0;
+      let totalGlobalAd = 0;
+      let totalGlobalVideo = 0;
+      let totalCombinedGlobalSales = 0;
+      let totalGlobalDownloads = 0;
 
-        if (albumEntries.length > 0) {
-          const debutEntry =
-            albumEntries.find((e) => e.weeksOnChart === 1) || albumEntries[0];
-          if (debutEntry) {
-            officialDebutUnits = debutEntry.activity;
-            break;
-          }
+      proj.songs.forEach((song) => {
+        totalSpotify += song.streams || 0;
+
+        // Real platform-tiered streams (includes YouTube Music + actual video views; no SoundCloud × 0.8)
+        const globalLifetimeTiered = computeTieredStreamsFromPlatforms({
+          spotify: song.streams || 0,
+          appleMusic: song.appleMusicStreams || 0,
+          amazonMusic: song.amazonMusicStreams || 0,
+          youtubeMusic: song.youtubeMusicStreams || 0,
+          soundCloud: song.soundCloudStreams || 0,
+          youtubeVideoViews: sumSlice(song.dailyYoutubeVideoViewGains, 0),
+        });
+
+        totalGlobalPaid += globalLifetimeTiered.paidAudio;
+        totalGlobalAd += globalLifetimeTiered.adAudio;
+        totalGlobalVideo += globalLifetimeTiered.video;
+
+        const usaStreamShare = getRegionalStreamShare(song, 'USA', artist);
+        const usaItunesShare = getRegionalItunesShare(song, 'USA', artist);
+
+        // Prefer stored daily regional streams when populated
+        if (Array.isArray(song.dailyUsaStreamGains) && song.dailyUsaStreamGains.some((v) => v > 0) && globalLifetimeTiered.total > 0) {
+          const usaTotalRecorded = sumSlice(song.dailyUsaStreamGains, 0);
+          const ratio = Math.max(0, Math.min(1, usaTotalRecorded / Math.max(1, globalLifetimeTiered.total)));
+          totalPaidUsa += Math.round(globalLifetimeTiered.paidAudio * ratio);
+          totalAdUsa += Math.round(globalLifetimeTiered.adAudio * ratio);
+          totalVideoUsa += Math.round(globalLifetimeTiered.video * ratio);
+        } else {
+          totalPaidUsa += Math.round(globalLifetimeTiered.paidAudio * usaStreamShare);
+          totalAdUsa += Math.round(globalLifetimeTiered.adAudio * usaStreamShare);
+          totalVideoUsa += Math.round(globalLifetimeTiered.video * usaStreamShare);
+        }
+
+        // Combined sales (physical + iTunes) — DO NOT double-count iTunes or fabricate 27% when usaSales === 0!
+        const songGlobalSales = song.sales || 0;
+        const songGlobalItunes = song.itunesSales || 0;
+        const songUsaSales = typeof song.usaSales === 'number' ? song.usaSales : Math.floor(songGlobalSales * usaItunesShare);
+
+        totalCombinedUsaSales += songUsaSales;
+        totalUsaDownloads += Math.floor(songGlobalItunes * usaItunesShare);
+
+        // Global chart-eligible sales exclude already-logged bulk filtered copies
+        const globalBulkLogged = song.bulkFilteredSalesCount || 0;
+        totalCombinedGlobalSales += Math.max(0, songGlobalSales - globalBulkLogged);
+        totalGlobalDownloads += Math.max(0, songGlobalItunes - globalBulkLogged);
+      });
+
+      // Statistical bulk-audit alignment for US total
+      const preUsUnits = computeAlbumUnitsFromTiers({
+        tieredStreams: { paidAudio: totalPaidUsa, adAudio: totalAdUsa, video: totalVideoUsa, total: totalPaidUsa + totalAdUsa + totalVideoUsa },
+        rawCombinedRegionalSales: totalCombinedUsaSales,
+        regionalTrackDownloads: totalUsaDownloads,
+        region: 'USA',
+      });
+      let statUsBulk = 0;
+      if (preUsUnits.pureAlbumSales > 400 && preUsUnits.seaUnits > 50) {
+        const maxExpected = Math.max(300, Math.floor(preUsUnits.seaUnits * 0.9));
+        if (preUsUnits.pureAlbumSales > maxExpected * 2) {
+          statUsBulk = Math.max(0, Math.floor((preUsUnits.pureAlbumSales - Math.floor(maxExpected * 1.5)) * 0.65));
         }
       }
+      const usUnits = computeAlbumUnitsFromTiers({
+        tieredStreams: { paidAudio: totalPaidUsa, adAudio: totalAdUsa, video: totalVideoUsa, total: totalPaidUsa + totalAdUsa + totalVideoUsa },
+        rawCombinedRegionalSales: totalCombinedUsaSales,
+        regionalTrackDownloads: totalUsaDownloads,
+        region: 'USA',
+        statisticalFilteredBulk: statUsBulk,
+      });
 
-      const firstWeekSales =
-        officialDebutUnits > 0
-          ? officialDebutUnits
-          : Math.floor(proj.firstWeekUsaUnits);
+      // Global IFPI-style blended units (1,500 paid / 4,500 ad & video + real TEA, zero double-counting)
+      const globalUnits = computeAlbumUnitsFromTiers({
+        tieredStreams: { paidAudio: totalGlobalPaid, adAudio: totalGlobalAd, video: totalGlobalVideo, total: totalGlobalPaid + totalGlobalAd + totalGlobalVideo },
+        rawCombinedRegionalSales: totalCombinedGlobalSales,
+        regionalTrackDownloads: totalGlobalDownloads,
+        region: 'Global',
+      });
 
-      const totalStreams = Math.floor(proj.streams || 0);
+      // Official debut lookup checks BB200, Country, Rap, and Alternative (strictly weeksOnChart === 1 / earliest)
+      const officialDebutUnits = findOfficialAlbumDebutUnits(artist, proj.canonicalTitle);
 
-      const weightedGlobalStreams =
-        proj.streams + proj.apple + proj.amazon + proj.youtube + proj.soundcloudWeighted;
+      let firstWeekSales = officialDebutUnits;
+      if (firstWeekSales <= 0) {
+        // Fallback aligned to the album's actual release date (latest base-track release date)
+        const baseTracks = proj.songs.filter(
+          (s) => s.releaseType !== ReleaseType.DELUXE && s.releaseType !== ReleaseType.RE_UP
+        );
+        const dateTracks = baseTracks.length > 0 ? baseTracks : proj.songs;
+        const albumRelDay = dateTracks
+          .map((s) => (s.releaseDate ? toRealCalendarDays(s.releaseDate) : 0))
+          .reduce((max, d) => Math.max(max, d), 0);
+        const daysSinceAlbumRelease = albumRelDay > 0 ? Math.max(1, todayTotal - albumRelDay) : 7;
+
+        let fwPaid = 0;
+        let fwAd = 0;
+        let fwVideo = 0;
+        let fwCombinedUsaSales = 0;
+        let fwUsaDownloads = 0;
+
+        proj.songs.forEach((s) => {
+          const streamLen = (s.dailyStreamGains || []).length;
+          const win = getCompletedTrackingWindow(streamLen, daysSinceAlbumRelease, true);
+          const tiered = getSongRegionalTieredStreams(s, 'USA', win.start, win.end, artist);
+          fwPaid += tiered.paidAudio;
+          fwAd += tiered.adAudio;
+          fwVideo += tiered.video;
+
+          const itunesShare = getRegionalItunesShare(s, 'USA', artist);
+          if (Array.isArray(s.dailyUsaSalesGains) && s.dailyUsaSalesGains.length > 0) {
+            const sWin = getCompletedTrackingWindow(s.dailyUsaSalesGains.length, daysSinceAlbumRelease, true);
+            fwCombinedUsaSales += sumSlice(s.dailyUsaSalesGains, sWin.start, sWin.end);
+          } else {
+            const sWin = getCompletedTrackingWindow((s.dailySalesGains || []).length, daysSinceAlbumRelease, true);
+            fwCombinedUsaSales += Math.floor(sumSlice(s.dailySalesGains, sWin.start, sWin.end) * itunesShare);
+          }
+          const iWin = getCompletedTrackingWindow((s.dailyItunesSalesGains || []).length, daysSinceAlbumRelease, true);
+          fwUsaDownloads += Math.floor(sumSlice(s.dailyItunesSalesGains, iWin.start, iWin.end) * itunesShare);
+        });
+
+        firstWeekSales = computeAlbumUnitsFromTiers({
+          tieredStreams: { paidAudio: fwPaid, adAudio: fwAd, video: fwVideo, total: fwPaid + fwAd + fwVideo },
+          rawCombinedRegionalSales: fwCombinedUsaSales,
+          regionalTrackDownloads: fwUsaDownloads,
+          region: 'USA',
+        }).totalUnits;
+      }
 
       return {
-        id: proj.id,
-        title: proj.title,
+        id: proj.songs[0].id,
+        title: proj.displayTitle,
         cover: proj.cover || null,
-        totalStreams,
-        totalSales: Math.floor((weightedGlobalStreams * 0.27) / 3000 + proj.usaSales),
+        totalStreams: Math.floor(totalSpotify),
+        totalSales: usUnits.totalUnits,
         firstWeekSales,
-        globalTotalSales: Math.floor(
-          weightedGlobalStreams / 3000 + proj.sales + proj.itunes
-        ),
+        globalTotalSales: globalUnits.totalUnits,
       };
     });
   }, [
+    artist,
     artist.songs,
     artist.billboard200History,
     artist.billboardAlternative200History,
     artist.billboardRap200History,
+    artist.billboardCountry200History,
   ]);
 
   // Extract dominant bar colors from project covers

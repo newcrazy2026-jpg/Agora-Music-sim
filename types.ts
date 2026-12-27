@@ -741,6 +741,11 @@ export interface Song {
   dailyUkSalesGains?: number[];
   dailyCanadaSalesGains?: number[];
   canadaSales?: number;
+  dailyUsaStreamGains?: number[];
+  dailyUkStreamGains?: number[];
+  dailyCanadaStreamGains?: number[];
+  dailyKoreaStreamGains?: number[];
+  dailyYoutubeVideoViewGains?: number[];
   dailyRadioSpins?: number[];
   monthlyListeners: number;
   preSaves?: number;
