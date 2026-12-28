@@ -1584,23 +1584,43 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     return count;
   };
 
+  const mediaSegmentLimit = appearanceType === 'Performance' ? 1 : 2;
+
   const selectedMediaCapBlocked = useMemo(() => {
     if (!selectedShow) return false;
+    if (appearanceType === 'Performance' && appearanceAlbumTitle) return true;
     if (appearanceAlbumTitle) {
-      return getMediaPieceUsageCount(selectedShow, appearanceType, { albumTitle: appearanceAlbumTitle }) >= 2;
+      return getMediaPieceUsageCount(selectedShow, appearanceType, { albumTitle: appearanceAlbumTitle }) >= mediaSegmentLimit;
     }
     return appearanceSongIds.some(sid => {
       const s = artist.songs.find(x => x.id === sid);
-      return getMediaPieceUsageCount(selectedShow, appearanceType, { songId: sid, songTitle: s?.title }) >= 2;
+      return getMediaPieceUsageCount(selectedShow, appearanceType, { songId: sid, songTitle: s?.title }) >= mediaSegmentLimit;
     });
-  }, [selectedShow, appearanceType, appearanceAlbumTitle, appearanceSongIds, artist.mediaAppearances, artist.youtubeVideos, artist.songs]);
+  }, [selectedShow, appearanceType, appearanceAlbumTitle, appearanceSongIds, mediaSegmentLimit, artist.mediaAppearances, artist.youtubeVideos, artist.songs]);
 
   const handleBookTalkShow = () => {
     if (!selectedShow || (!appearanceAlbumTitle && appearanceSongIds.length === 0)) return;
+    if (appearanceType === 'Performance' && appearanceAlbumTitle) {
+      setAppearanceResult({
+        success: false,
+        message: `${selectedShow.name} only books 1–3 individual songs for live performances, not full albums.`
+      });
+      return;
+    }
+    if (appearanceType === 'Performance' && appearanceSongIds.length > 3) {
+      setAppearanceResult({
+        success: false,
+        message: `You can only perform up to 3 songs per appearance.`
+      });
+      return;
+    }
     if (selectedMediaCapBlocked) {
       setAppearanceResult({
         success: false,
-        message: `${selectedShow.name} won't let you back on to ${appearanceType === 'Performance' ? 'perform' : 'promote'} this again — you've already reached the 2x limit at this network.`
+        message:
+          appearanceType === 'Performance'
+            ? `${selectedShow.name} only allows performing each song 1x per show (you can still perform it once on other shows).`
+            : `${selectedShow.name} won't let you back on to promote this again — you've already reached the 2x limit at this network.`
       });
       return;
     }
@@ -2689,7 +2709,10 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                         disabled={isLocked} 
                         onClick={() => {
                           setSelectedShow(show);
-                          if (show.onlyPerformance) setAppearanceType('Performance');
+                          if (show.onlyPerformance) {
+                            setAppearanceType('Performance');
+                            setAppearanceAlbumTitle('');
+                          }
                         }} 
                         className={`w-full group relative rounded-2xl overflow-hidden border transition-all text-left flex flex-col p-3.5 ${
                           isLocked ? 'opacity-40 grayscale pointer-events-none' : 
@@ -2745,11 +2768,25 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                     <div className="space-y-5">
                        <div className="space-y-4">
                           <div className="space-y-2.5">
-                             <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">STEP 1: SELECT PIECE</h3>
+                             <div className="flex items-center justify-between gap-2">
+                               <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
+                                 {appearanceType === 'Performance' ? 'STEP 1: SELECT 1–3 SONGS (1X PER SHOW)' : 'STEP 1: SELECT PIECE'}
+                               </h3>
+                               {appearanceType === 'Performance' && (
+                                 <span className="text-[9px] font-bold text-zinc-400">
+                                   {appearanceSongIds.length}/3 selected
+                                 </span>
+                               )}
+                             </div>
+                             {appearanceType === 'Performance' && releasedAlbums.length > 0 && (
+                               <p className="text-[10px] text-zinc-500 leading-snug">
+                                 TV and talk shows book individual songs only (max 3 per set), not full albums. Switch to <span className="text-zinc-300 font-semibold">Sit Down</span> to promote a full album.
+                               </p>
+                             )}
                              <div className="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto pr-1 custom-scroll">
-                                {releasedAlbums.map(album => {
+                                {appearanceType === 'Sit Down' && releasedAlbums.map(album => {
                                   const usedCount = getMediaPieceUsageCount(selectedShow, appearanceType, { albumTitle: album });
-                                  const isMaxed = usedCount >= 2;
+                                  const isMaxed = usedCount >= mediaSegmentLimit;
                                   return (
                                     <button 
                                       key={`album-${album}`} 
@@ -2770,12 +2807,12 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                       <div className="flex-1 min-w-0">
                                         <p className="text-sm font-black text-white truncate uppercase italic tracking-tight leading-none mb-1">{album}</p>
                                         <p className="text-[9px] font-black text-indigo-400 uppercase tracking-wider italic">
-                                          FULL ALBUM · {usedCount}/2 {appearanceType === 'Performance' ? 'PERFORMED' : 'PROMOTED'}
+                                          FULL ALBUM · {usedCount}/{mediaSegmentLimit} PROMOTED
                                         </p>
                                       </div>
                                       {isMaxed && (
                                         <span className="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-black text-red-400 uppercase shrink-0">
-                                          MAXED 2/2
+                                          MAXED {mediaSegmentLimit}/{mediaSegmentLimit}
                                         </span>
                                       )}
                                     </button>
@@ -2784,7 +2821,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                 {releasedSongs.map(s => {
                                   const isSelected = appearanceSongIds.includes(s.id);
                                   const usedCount = getMediaPieceUsageCount(selectedShow, appearanceType, { songId: s.id, songTitle: s.title });
-                                  const isMaxed = usedCount >= 2;
+                                  const isMaxed = usedCount >= mediaSegmentLimit;
                                   
                                   return (
                                     <button 
@@ -2796,10 +2833,10 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                         if (appearanceSongIds.includes(s.id)) {
                                           setAppearanceSongIds(appearanceSongIds.filter(id => id !== s.id));
                                         } else {
-                                          if (appearanceSongIds.length < 2) {
+                                          if (appearanceSongIds.length < 3) {
                                             setAppearanceSongIds([...appearanceSongIds, s.id]);
                                           } else {
-                                            setAppearanceSongIds([appearanceSongIds[1], s.id]);
+                                            setAppearanceSongIds([...appearanceSongIds.slice(1), s.id]);
                                           }
                                         }
                                       }} 
@@ -2814,12 +2851,12 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                       <div className="flex-1 min-w-0 pr-16">
                                         <p className="text-sm font-black text-white truncate uppercase italic tracking-tight leading-none mb-1">{s.title}</p>
                                         <p className="text-[9px] font-black text-zinc-500 uppercase tracking-wider italic">
-                                          {s.status} · {usedCount}/2 {appearanceType === 'Performance' ? 'Performed' : 'Promoted'}
+                                          {s.status} · {usedCount}/{mediaSegmentLimit} {appearanceType === 'Performance' ? 'Performed' : 'Promoted'}
                                         </p>
                                       </div>
                                       {isMaxed ? (
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-black text-red-400 uppercase">
-                                          MAXED 2/2
+                                          {appearanceType === 'Performance' ? 'DONE 1/1' : 'MAXED 2/2'}
                                         </span>
                                       ) : appearanceSongIds.includes(s.id) ? (
                                         <div className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center text-[10px] font-black text-white shadow-lg">
@@ -2838,7 +2875,10 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                 {['Sit Down', 'Performance'].map(type => (
                                   <button 
                                     key={type} 
-                                    onClick={() => setAppearanceType(type as any)} 
+                                    onClick={() => {
+                                      setAppearanceType(type as any);
+                                      if (type === 'Performance') setAppearanceAlbumTitle('');
+                                    }} 
                                     disabled={selectedShow?.onlyPerformance && type === 'Sit Down'}
                                     className={`py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
                                       appearanceType === type ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'text-zinc-500 hover:text-white'
@@ -2899,7 +2939,9 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                           <div className="pt-2 border-t border-white/5 space-y-2">
                              {selectedMediaCapBlocked && (
                                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-[11px] font-bold text-red-400">
-                                 {selectedShow.name} won&apos;t book the same {appearanceAlbumTitle ? 'album' : 'song'} to {appearanceType === 'Performance' ? 'perform' : 'promote'} more than 2x.
+                                 {appearanceType === 'Performance'
+                                   ? `${selectedShow.name} only allows performing each song 1x per show (you can perform it once on other shows).`
+                                   : `${selectedShow.name} won't book the same ${appearanceAlbumTitle ? 'album' : 'song'} to promote more than 2x.`}
                                </div>
                              )}
                              <button 
@@ -2907,7 +2949,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                                 disabled={isProcessing || (!appearanceAlbumTitle && appearanceSongIds.length === 0) || selectedMediaCapBlocked} 
                                 className="w-full h-12 bg-white text-black hover:bg-zinc-200 disabled:opacity-20 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl transition-all flex items-center justify-center gap-2 active:scale-95"
                              >
-                                {isProcessing ? "NEGOTIATING..." : selectedMediaCapBlocked ? "LIMIT REACHED (2/2)" : "PITCH PRODUCERS"}
+                                {isProcessing ? "NEGOTIATING..." : selectedMediaCapBlocked ? `LIMIT REACHED (${mediaSegmentLimit}/${mediaSegmentLimit})` : "PITCH PRODUCERS"}
                              </button>
                           </div>
                        </div>

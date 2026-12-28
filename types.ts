@@ -1521,6 +1521,11 @@ export interface ArtistProfile {
   salesGraphColors?: Record<string, string>;
   stationheadData?: StationheadData;
   mediaAppearances?: MediaAppearanceRecord[];
+  activeManagerContract?: ActiveManagerContract | null;
+  managerLedger?: ManagerLedgerEntry[];
+  managerSuggestions?: ManagerSuggestion[];
+  managerCampaignHistory?: ManagerCampaignRecord[];
+  lastManagerSuggestionDay?: number;
 }
 
 export interface PatreonTier {
@@ -2275,4 +2280,116 @@ export interface MediaAppearanceRecord {
   date?: { day: number; month: number; year: number };
 }
 
+export type ManagerTier = 1 | 2 | 3 | 4;
 
+export type ManagerSpecialty =
+  | 'Street Team & Buzz'
+  | 'Editorial & Press'
+  | 'Streaming & Charts'
+  | 'Live & Touring'
+  | 'Global & Crossover'
+  | 'Award Campaigns';
+
+export interface ManagerCatalogEntry {
+  id: string;
+  name: string;
+  agencyName: string;
+  tier: ManagerTier;
+  tierLabel: string;
+  specialty: ManagerSpecialty;
+  city: string;
+  initials: string;
+  bio: string;
+  trackRecord: string;
+  baseCommissionPct: number;
+  baseRetainer: number;
+  defaultTermMonths: number;
+  followerRequirement: number;
+  promoDiscountPct: number;
+  pitchBonusPct: number;
+  maxSuggestionsPerWeek: number;
+}
+
+export interface ManagerDate {
+  day: number;
+  month: number;
+  year: number;
+}
+
+export interface ActiveManagerContract {
+  managerId: string;
+  managerName: string;
+  agencyName: string;
+  tier: ManagerTier;
+  tierLabel: string;
+  specialty: ManagerSpecialty;
+  initials: string;
+  commissionPct: number;
+  monthlyRetainer: number;
+  termMonths: number;
+  startDate: ManagerDate;
+  endDate: ManagerDate;
+  startDayTotal: number;
+  endDayTotal: number;
+  lastBillingMonthKey: string;
+  totalCommissionPaid: number;
+  totalRetainerPaid: number;
+  totalDiscountSaved: number;
+  promoDiscountPct: number;
+  pitchBonusPct: number;
+  maxSuggestionsPerWeek: number;
+  autoRenew: boolean;
+  status: 'active' | 'expiring' | 'grace' | 'terminated';
+  graceStrikes: number;
+}
+
+export interface ManagerLedgerEntry {
+  id: string;
+  date: ManagerDate;
+  kind: 'commission' | 'retainer' | 'buyout' | 'discount_saved' | 'signing';
+  amount: number;
+  description: string;
+}
+
+export type ManagerSuggestionType =
+  | 'talk_show'
+  | 'playlist_pitch'
+  | 'listening_party'
+  | 'single_promo'
+  | 'reaction_video';
+
+export interface ManagerSuggestion {
+  id: string;
+  createdDate: ManagerDate;
+  expiresDayTotal: number;
+  type: ManagerSuggestionType;
+  title: string;
+  rationale: string;
+  estimatedLift: string;
+  targetSongIds?: string[];
+  targetAlbumTitle?: string;
+  showId?: string;
+  showName?: string;
+  segmentType?: 'Sit Down' | 'Performance';
+  playlistId?: string;
+  playlistName?: string;
+  venueId?: string;
+  venueName?: string;
+  originalCost: number;
+  discountedCost: number;
+  discountSaved: number;
+  successOddsPct: number;
+  status: 'pending' | 'approved' | 'passed' | 'expired';
+}
+
+export interface ManagerCampaignRecord {
+  id: string;
+  suggestionId: string;
+  date: ManagerDate;
+  type: ManagerSuggestionType;
+  title: string;
+  costPaid: number;
+  discountSaved: number;
+  outcome: 'success' | 'passed' | 'declined';
+  resultSummary: string;
+}

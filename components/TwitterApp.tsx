@@ -46,13 +46,11 @@ const isMediaLogo = (src: string, tweetId?: string, tweetContent?: string): bool
     s.includes('1358813_720') ||
     s.includes('totbarcelona') ||
     s.includes('event-logos') ||
-    s.includes('wp-content/uploads') ||
+    s.includes('3399771-youtube-icon') ||
+    s.includes('billboard-logo') ||
     s.includes('logo') ||
     s.includes('svg')
   ) {
-    return true;
-  }
-  if (tweetId && (tweetId.includes('booking') || tweetId.includes('talk-show') || tweetId.includes('pop-base-booking'))) {
     return true;
   }
   return false;
@@ -241,7 +239,7 @@ const TweetMediaItem: React.FC<{
   className?: string; 
   isArtistPhoto?: boolean;
 }> = ({ src, artistName, tweetContent, tweetId, className = 'w-full h-full object-cover', isArtistPhoto = false }) => {
-  const { artistProfilePic, artistHeaderPic } = React.useContext(TweetContext);
+  const { artistProfilePic, artistHeaderPic, artistSongs, artistMemberPics } = React.useContext(TweetContext);
   if (!src) return null;
 
   if (isVideoMedia(src)) {
@@ -287,7 +285,16 @@ const TweetMediaItem: React.FC<{
     return <MerchMockup item={mockItem} artistName={artistName} projectName={extractedProjectName} className="w-full h-full" />;
   }
 
-  const isKnownArtistPic = isArtistPhoto || (Boolean(artistProfilePic) && src === artistProfilePic) || (Boolean(artistHeaderPic) && src === artistHeaderPic);
+  const isSongCoverArt = Boolean(
+    artistSongs?.some((s) => s.coverArt === src || s.originalCoverArt === src)
+  );
+  const isMemberPic = Boolean(artistMemberPics?.includes(src));
+  const isKnownArtistPic =
+    isArtistPhoto ||
+    isSongCoverArt ||
+    isMemberPic ||
+    (Boolean(artistProfilePic) && src === artistProfilePic) ||
+    (Boolean(artistHeaderPic) && src === artistHeaderPic);
 
   if (!isKnownArtistPic && isMediaLogo(src, tweetId, tweetContent)) {
     return (
@@ -389,6 +396,7 @@ const TweetContext = React.createContext<{
   artistSongs?: Song[];
   artistProfilePic?: string;
   artistHeaderPic?: string;
+  artistMemberPics?: string[];
 }>({});
 
 const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet, isDetail = false }) => {
@@ -510,7 +518,7 @@ const TweetMediaFrame: React.FC<{ tweet: Tweet; isDetail?: boolean }> = ({ tweet
               tweetContent={tweet.content}
               tweetId={tweet.id}
               className="w-full h-full object-cover"
-              isArtistPhoto={rightPic === fallbackProfile || rightPic === fallbackHeader || rightPic === tweet.headerMedia}
+              isArtistPhoto={rightPic === fallbackProfile || rightPic === fallbackHeader}
             />
           </div>
         </div>
@@ -2077,7 +2085,13 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
   }, [artist.tweets, artist.currentYear, artist.currentMonth, artist.currentDay, isPlayerTweet, activePerspectiveMember, artist.groupMembers, artist.name, artist.songs]);
 
   return (
-    <TweetContext.Provider value={{ artistSongs: artist.songs, artistProfilePic: artist.profilePic, artistHeaderPic: artist.headerPic, resolveSecondPic: resolveTweetSecondPic }}>
+    <TweetContext.Provider value={{
+      artistSongs: artist.songs,
+      artistProfilePic: artist.profilePic,
+      artistHeaderPic: artist.headerPic,
+      artistMemberPics: (artist.groupMembers || []).flatMap((m) => [m.avatar, m.headerPic]).filter((p): p is string => Boolean(p)),
+      resolveSecondPic: resolveTweetSecondPic
+    }}>
       <div className="h-full w-full bg-black text-white flex justify-center font-sans overflow-hidden select-none relative">
       <div className="w-full max-w-[430px] h-full flex flex-col border-x border-[#2f3336] bg-black overflow-hidden relative">
 

@@ -29,6 +29,7 @@ import {
 import { sanitizeProfileForExport, safeJsonStringify, mergeArtistProfiles, restoreDeduplicatedImages, downloadSaveFile } from './src/utils/saveUtils';
 import { isAlbumReleased } from './src/utils/albumUtils';
 import { matchesGenreFilter } from './src/utils/chartFilterUtils';
+import { applyDailyManagerTick } from './src/utils/managementUtils';
 import {
   canonicalizeAlbumTitle,
   computeAlbumUnitsFromTiers,
@@ -13024,6 +13025,23 @@ const App: React.FC = () => {
       );
     }
 
+    const grossEarnedToday = Math.max(
+      0,
+      newMoney + dailyEvergreenRoyaltiesTotal + concertFilmRevenueToday - (artist.stats.money || 0)
+    );
+    const managerTick = applyDailyManagerTick(
+      artist,
+      grossEarnedToday,
+      nextYear,
+      nextMonth,
+      nextDay,
+      totalDaysElapsed
+    );
+    const emailsWithManager =
+      managerTick.newEmails.length > 0
+        ? [...managerTick.newEmails, ...updatedEmails]
+        : updatedEmails;
+
     const updatedProfile: ArtistProfile = {
       ...artist,
       taxLedgerYTD: updatedTaxLedgerYTD,
@@ -13062,7 +13080,7 @@ const App: React.FC = () => {
         };
       }),
       youtubeVideos: [...festivalYouTubeVideos, ...updatedYouTubeVideos],
-      emails: updatedEmails.slice(0, 100),
+      emails: emailsWithManager.slice(0, 100),
       bookedFestivals: updatedBookedFestivals,
       festivalHistory: updatedFestivalHistory,
       ...(updatedCountryPopularity ? { countryPopularity: updatedCountryPopularity } : {}),
@@ -13119,6 +13137,10 @@ const App: React.FC = () => {
       trendingBrandGenre: newTrendingBrandGenre,
       officeTier: artist.officeTier || 'Home Office',
       contract: updatedContract,
+      activeManagerContract: managerTick.activeManagerContract,
+      managerLedger: managerTick.managerLedger,
+      managerSuggestions: managerTick.managerSuggestions,
+      lastManagerSuggestionDay: managerTick.lastManagerSuggestionDay,
       myspaceData: artist.myspaceData ? {
         ...artist.myspaceData,
         totalPlays: artist.myspaceData.totalPlays + Math.floor((artist.myspaceData.undergroundHype || 40) * 15 + Math.random() * 80 + 120),
@@ -13136,7 +13158,7 @@ const App: React.FC = () => {
         youtubeMusicStreams: (artist.stats.youtubeMusicStreams || 0) + dailyYoutubeMusicStreamsTotal, 
         soundCloudStreams: (artist.stats.soundCloudStreams || 0) + dailySoundCloudStreamsTotal, 
         sales: artist.stats.sales + dailySalesTotal, 
-        money: newMoney + dailyEvergreenRoyaltiesTotal + concertFilmRevenueToday, 
+        money: Math.max(0, newMoney + dailyEvergreenRoyaltiesTotal + concertFilmRevenueToday + managerTick.moneyDelta), 
         followers: newFollowers, 
         youtubeSubscribers: newYoutubeSubs, 
         instagramFollowers: newInstagramFollowers, 

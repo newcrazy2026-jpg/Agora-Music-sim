@@ -54,6 +54,8 @@ const SpotifyAlbumImporter = React.lazy(() => import('./SpotifyAlbumImporter').t
 
 const WikipediaApp = React.lazy(() => import('./WikipediaApp'));
 const AOTYApp = React.lazy(() => import('./AOTYApp'));
+const ManagersApp = React.lazy(() => import('./ManagersApp'));
+const ManagementApp = React.lazy(() => import('./ManagementApp'));
 import { getCreativeSuggestions } from '../src/services/geminiService';
 import EvergreenHiatusModal from './EvergreenHiatusModal';
 
@@ -248,7 +250,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'touring_history' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
-  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | 'era_vs_era' | null>(null);
+  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | 'era_vs_era' | 'managers' | 'management' | null>(null);
   const [hasUnreadServerNews, setHasUnreadServerNews] = useState<boolean>(false);
   const [showBlindNewsAlert, setShowBlindNewsAlert] = useState<boolean>(false);
   const lastSeenNewsMsRef = useRef<number | null>(null);
@@ -317,7 +319,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     };
   }, [challengeServerCode]);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
-  const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'other'>('hub');
+  const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'team' | 'other'>('hub');
   const [awardReturnTab, setAwardReturnTab] = useState<'dashboard' | 'distribution'>('dashboard');
   const [showEvergreenModal, setShowEvergreenModal] = useState<boolean>(false);
   const [evergreenInitialTab, setEvergreenInitialTab] = useState<'catalog' | 'hiatus'>('catalog');
@@ -1782,6 +1784,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   if (openApp === 'server_news') return <LazySubApp label="Server Wire" onBack={() => setOpenApp(null)}><ChallengeNewsApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'twitter_2') return <LazySubApp label="Twitter 2.0" onBack={() => setOpenApp(null)}><Twitter2App artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'era_vs_era') return <LazySubApp label="Era vs. Era" onBack={() => setOpenApp(null)}><EraVsEraApp artist={artist} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'managers') return <LazySubApp label="Managers" onBack={() => setOpenApp(null)}><ManagersApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} onOpenManagement={() => setOpenApp('management')} /></LazySubApp>;
+  if (openApp === 'management') return <LazySubApp label="Management" onBack={() => setOpenApp(null)}><ManagementApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} onOpenManagers={() => setOpenApp('managers')} /></LazySubApp>;
 
 
   const isCoreHomeTab =
@@ -3607,6 +3611,109 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                           <span>Open</span>
                           <span>→</span>
                         </div>
+                      </button>
+
+                      {/* 7. Team & Representation Gateway */}
+                      <button
+                        onClick={() => setAppsCategory('team')}
+                        className="group relative text-left p-4 rounded-2xl bg-[#FBF9F5] border border-[#E5E1D8] hover:border-[#0A0A0A] transition-all flex flex-col justify-between min-h-[144px] cursor-pointer col-span-2"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-mono uppercase tracking-wider text-[#78716C]">
+                              2 Standalone Apps · Representation
+                            </p>
+                            <h3
+                              className="text-lg font-bold text-[#0A0A0A] tracking-tight leading-tight"
+                              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                            >
+                              Managers &amp; Management
+                            </h3>
+                            <p className="text-xs text-[#57534E] leading-snug">
+                              Hire tiered managers on real contracts, track retainers and commissions, view your release calendar, and approve rollout proposals.
+                            </p>
+                          </div>
+                          <span className="text-xs font-semibold text-[#0A0A0A] border border-[#0A0A0A]/25 px-3 py-1.5 whitespace-nowrap shrink-0 group-hover:bg-[#0A0A0A] group-hover:text-[#FBF9F5] transition-colors">
+                            Open →
+                          </span>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* ===================== VIEW: TEAM & REPRESENTATION ===================== */}
+                {appsCategory === 'team' && (
+                  <div className="space-y-4 animate-in fade-in duration-300">
+                    <div className="p-5 bg-[#FBF9F5] border border-[#E5E1D8] text-[#0A0A0A]">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-[#78716C] mb-1">
+                        Representation Desk
+                      </p>
+                      <h2
+                        className="text-2xl font-bold tracking-tight"
+                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                      >
+                        Managers &amp; Management
+                      </h2>
+                      <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
+                        Two separate workspaces: sign and manage your contract in Managers, and run your calendar and promo proposals in Management.
+                      </p>
+                    </div>
+
+                    <div className="space-y-3">
+                      <button
+                        onClick={() => setOpenApp('managers')}
+                        className="w-full text-left bg-[#FBF9F5] border border-[#E5E1D8] hover:border-[#0A0A0A] p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-4 min-w-0">
+                          <div
+                            className="w-12 h-12 shrink-0 bg-[#0A0A0A] text-[#FBF9F5] flex items-center justify-center text-lg font-bold"
+                            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                          >
+                            M
+                          </div>
+                          <div className="min-w-0">
+                            <h3
+                              className="text-lg font-bold text-[#0A0A0A] truncate"
+                              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                            >
+                              Managers
+                            </h3>
+                            <p className="text-xs text-[#57534E] truncate">
+                              Roster, tiers, contracts, negotiation &amp; payout ledger
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-xs font-semibold text-[#0A0A0A] shrink-0 group-hover:translate-x-0.5 transition-transform">
+                          Open →
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => setOpenApp('management')}
+                        className="w-full text-left bg-white border border-[#E5E1D8] hover:border-[#0A0A0A] p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-4 min-w-0">
+                          <div
+                            className="w-12 h-12 shrink-0 border-2 border-[#0A0A0A] text-[#0A0A0A] flex items-center justify-center text-sm font-mono font-bold"
+                          >
+                            CAL
+                          </div>
+                          <div className="min-w-0">
+                            <h3
+                              className="text-lg font-bold text-[#0A0A0A] truncate"
+                              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                            >
+                              Management
+                            </h3>
+                            <p className="text-xs text-[#57534E] truncate">
+                              Release calendar, upcoming drops &amp; one-tap promo proposals
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-xs font-semibold text-[#0A0A0A] shrink-0 group-hover:translate-x-0.5 transition-transform">
+                          Open →
+                        </span>
                       </button>
                     </div>
                   </div>
