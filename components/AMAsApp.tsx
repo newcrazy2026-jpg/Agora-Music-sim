@@ -5,6 +5,7 @@ import { Icons, AMA_CATEGORIES, MONTHS, AMA_LOGO, POP_BASE_AVATAR } from '../con
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, generateAwardWinsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
 import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
+import { InAppToast, useInAppToast } from './InAppToast';
 
 interface AMAsAppProps {
   artist: ArtistProfile;
@@ -16,6 +17,7 @@ const AMAsApp: React.FC<AMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
   const [view, setView] = useState<'TrophyRoom' | 'Ceremony' | 'Categories' | 'Submissions' | 'CeremonySimulation'>('TrophyRoom');
   const [expandedYear, setExpandedYear] = useState<number | null>(null);
   const [selectedSubmissionWork, setSelectedSubmissionWork] = useState<{ id: string; title: string; cover: string | null; type: 'Song' | 'Album' | 'Video'; genre: string } | null>(null);
+  const { toast, showToast, dismissToast } = useInAppToast();
   
   // Ceremony Simulation states
   const [ceremonyIndex, setCeremonyIndex] = useState(0);
@@ -92,12 +94,12 @@ const AMAsApp: React.FC<AMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     if (!cat) return;
 
     if (cat.genre !== 'General' && cat.genre !== selectedSubmissionWork.genre) {
-      alert(`This work does not match the required genre (${cat.genre}) for this category.`);
+      showToast(`This work does not match the required genre (${cat.genre}) for this category.`, 'warning');
       return;
     }
 
     if (existing.some(s => s.categoryId === categoryId && s.year === activeAmaYear)) {
-      alert("You can only submit 1 work per category each year.");
+      showToast("You can only submit 1 work per category each year.", 'warning');
       return;
     }
 
@@ -117,13 +119,13 @@ const AMAsApp: React.FC<AMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     if (!isNominationsPeriod) return;
     
     if (artist.amaNominationsRevealedYear === activeAmaYear) {
-      alert("The American Music Awards have already revealed nominations for this year.");
+      showToast("The American Music Awards have already revealed nominations for this year.", 'info');
       return;
     }
 
     const submissions = (artist.amaSubmissions || []).filter(s => s.year === activeAmaYear);
     if (submissions.length === 0) {
-      alert("No works were submitted for AMA consideration this cycle.");
+      showToast("No works were submitted for AMA consideration this cycle.", 'warning');
       return;
     }
 
@@ -191,13 +193,13 @@ const AMAsApp: React.FC<AMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
         tweets: [...awardTweets, ...(artist.tweets || [])],
         amaNominationsRevealedYear: activeAmaYear
       });
-      alert(`CONGRATULATIONS! You received ${newNoms.length} American Music Award nomination(s)!`);
+      showToast(`CONGRATULATIONS! You received ${newNoms.length} American Music Award nomination(s)!`, 'success', 5500);
     } else {
       onUpdateArtist({
         ...artist,
         amaNominationsRevealedYear: activeAmaYear
       });
-      alert("The American Music Awards nominations have been revealed. Unfortunately, none of your submissions made the final list this year.");
+      showToast("The American Music Awards nominations have been revealed. Unfortunately, none of your submissions made the final list this year.", 'info', 5500);
     }
     setView('TrophyRoom');
   };
@@ -686,6 +688,7 @@ const AMAsApp: React.FC<AMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
           )}
         </div>
       </div>
+      <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 };

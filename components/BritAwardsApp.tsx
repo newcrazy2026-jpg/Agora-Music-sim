@@ -5,6 +5,7 @@ import { Icons, BRIT_CATEGORIES, MONTHS, BRIT_LOGO, POP_BASE_AVATAR } from '../c
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, generateAwardWinsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
 import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
+import { InAppToast, useInAppToast } from './InAppToast';
 
 interface BritAwardsAppProps {
   artist: ArtistProfile;
@@ -16,6 +17,7 @@ const BritAwardsApp: React.FC<BritAwardsAppProps> = ({ artist, onUpdateArtist, o
   const [view, setView] = useState<'TrophyRoom' | 'Ceremony' | 'Categories' | 'Submissions' | 'CeremonySimulation'>('TrophyRoom');
   const [expandedYear, setExpandedYear] = useState<number | null>(null);
   const [selectedSubmissionWork, setSelectedSubmissionWork] = useState<{ id: string; title: string; cover: string | null; type: 'Song' | 'Album' | 'Video'; genre: string } | null>(null);
+  const { toast, showToast, dismissToast } = useInAppToast();
   
   // Ceremony Simulation states
   const [ceremonyIndex, setCeremonyIndex] = useState(0);
@@ -111,22 +113,22 @@ const BritAwardsApp: React.FC<BritAwardsAppProps> = ({ artist, onUpdateArtist, o
     if (!cat) return;
 
     if (cat.genre !== 'General' && cat.genre !== selectedSubmissionWork.genre) {
-      alert(`This work does not match the required genre (${cat.genre}) for this category.`);
+      showToast(`This work does not match the required genre (${cat.genre}) for this category.`, 'warning');
       return;
     }
 
     if (existing.some(s => s.categoryId === categoryId && s.year === activeBritYear)) {
-      alert("You can only submit 1 work per category each year.");
+      showToast("You can only submit 1 work per category each year.", 'warning');
       return;
     }
 
     if (categoryId === 'brit_bna') {
       if (existing.some(s => s.categoryId === 'brit_bna')) {
-        alert("You can only submit for Best New Artist once in your career.");
+        showToast("You can only submit for Best New Artist once in your career.", 'warning');
         return;
       }
       if (artist.currentYear - (artist.startYear || 2024) > 3) {
-        alert("You are only eligible for Best New Artist in your first 3 years.");
+        showToast("You are only eligible for Best New Artist in your first 3 years.", 'warning');
         return;
       }
     }
@@ -147,13 +149,13 @@ const BritAwardsApp: React.FC<BritAwardsAppProps> = ({ artist, onUpdateArtist, o
     if (!isNominationsPeriod) return;
     
     if (artist.britNominationsRevealedYear === activeBritYear) {
-      alert("The BRIT Voting Academy has already revealed the nominations for this year.");
+      showToast("The BRIT Voting Academy has already revealed the nominations for this year.", 'info');
       return;
     }
 
     const submissions = (artist.britSubmissions || []).filter(s => s.year === activeBritYear);
     if (submissions.length === 0) {
-      alert("No works were submitted for BRIT consideration this cycle.");
+      showToast("No works were submitted for BRIT consideration this cycle.", 'warning');
       return;
     }
 
@@ -223,13 +225,13 @@ const BritAwardsApp: React.FC<BritAwardsAppProps> = ({ artist, onUpdateArtist, o
         tweets: [...awardTweets, ...(artist.tweets || [])],
         britNominationsRevealedYear: activeBritYear
       });
-      alert(`CONGRATULATIONS! You received ${newNoms.length} BRIT Award nomination(s)!`);
+      showToast(`CONGRATULATIONS! You received ${newNoms.length} BRIT Award nomination(s)!`, 'success', 5500);
     } else {
       onUpdateArtist({
         ...artist,
         britNominationsRevealedYear: activeBritYear
       });
-      alert("The BRIT Awards nominations have been revealed. Unfortunately, none of your submissions made the final shortlist this year.");
+      showToast("The BRIT Awards nominations have been revealed. Unfortunately, none of your submissions made the final shortlist this year.", 'info', 5500);
     }
     setView('TrophyRoom');
   };
@@ -804,6 +806,7 @@ const BritAwardsApp: React.FC<BritAwardsAppProps> = ({ artist, onUpdateArtist, o
           )}
         </div>
       </div>
+      <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 };

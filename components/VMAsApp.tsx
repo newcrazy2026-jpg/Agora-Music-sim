@@ -4,6 +4,7 @@ import { Icons, VMA_CATEGORIES, MONTHS, VMA_LOGO, POP_BASE_AVATAR } from '../con
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
 import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
+import { InAppToast, useInAppToast } from './InAppToast';
 
 interface VMAsAppProps {
   artist: ArtistProfile;
@@ -15,6 +16,7 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
   const [view, setView] = useState<'TrophyRoom' | 'Ceremony' | 'Categories' | 'Submissions'>('TrophyRoom');
   const [expandedYear, setExpandedYear] = useState<number | null>(null);
   const [selectedSubmissionWork, setSelectedSubmissionWork] = useState<{ id: string; title: string; cover: string | null; type: 'Song' | 'Album' | 'Video'; genre: string } | null>(null);
+  const { toast, showToast, dismissToast } = useInAppToast();
 
   const winsCount = useMemo(() => artist.vmaHistory?.filter(h => h.isWinner).length || 0, [artist.vmaHistory]);
   const nominationsCount = useMemo(() => artist.vmaHistory?.length || 0, [artist.vmaHistory]);
@@ -114,22 +116,22 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     if (!cat) return;
 
     if (cat.genre !== 'General' && cat.genre !== selectedSubmissionWork.genre) {
-      alert(`This work does not match the required genre (${cat.genre}) for this category.`);
+      showToast(`This work does not match the required genre (${cat.genre}) for this category.`, 'warning');
       return;
     }
 
     if (existing.some(s => s.categoryId === categoryId && s.year === activeVmaYear)) {
-      alert("You can only submit 1 work per category each year.");
+      showToast("You can only submit 1 work per category each year.", 'warning');
       return;
     }
 
     if (categoryId === 'bna_vma') {
       if (existing.some(s => s.categoryId === 'bna_vma')) {
-        alert("You can only submit for Best New Artist once in your career.");
+        showToast("You can only submit for Best New Artist once in your career.", 'warning');
         return;
       }
       if (artist.currentYear - (artist.startYear || 2024) > 3) {
-        alert("You are only eligible for Best New Artist in your first 3 years.");
+        showToast("You are only eligible for Best New Artist in your first 3 years.", 'warning');
         return;
       }
     }
@@ -138,11 +140,11 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     if (categoryId === 'voty' || categoryId === 'direction_vma') {
       const video = artist.youtubeVideos?.find(v => v.songId === selectedSubmissionWork.id && v.type === 'Official Music Video');
       if (!video) {
-        alert("This category requires an Official Music Video.");
+        showToast("This category requires an Official Music Video.", 'warning');
         return;
       }
       if (video.views < 50000000) {
-        alert("The music video must have at least 50 million views to be eligible.");
+        showToast("The music video must have at least 50 million views to be eligible.", 'warning');
         return;
       }
     }
@@ -163,13 +165,13 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
     if (!isNominationsPeriod) return;
     
     if (artist.vmaNominationsRevealedYear === activeVmaYear) {
-      alert("MTV has already revealed the nominations for this year.");
+      showToast("MTV has already revealed the nominations for this year.", 'info');
       return;
     }
 
     const submissions = (artist.vmaSubmissions || []).filter(s => s.year === activeVmaYear);
     if (submissions.length === 0) {
-      alert("No works were submitted for consideration this cycle.");
+      showToast("No works were submitted for consideration this cycle.", 'warning');
       return;
     }
 
@@ -255,13 +257,13 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
         tweets: [...awardTweets, ...(artist.tweets || [])],
         vmaNominationsRevealedYear: activeVmaYear
       });
-      alert(`CONGRATULATIONS! You received ${newNoms.length} VMA nominations!`);
+      showToast(`CONGRATULATIONS! You received ${newNoms.length} VMA nominations!`, 'success', 5500);
     } else {
       onUpdateArtist({
         ...artist,
         vmaNominationsRevealedYear: activeVmaYear
       });
-      alert("MTV has revealed the nominations. Unfortunately, none of your submissions made the final cut.");
+      showToast("MTV has revealed the nominations. Unfortunately, none of your submissions made the final cut.", 'info', 5500);
     }
     setView('TrophyRoom');
   };
@@ -672,6 +674,7 @@ const VMAsApp: React.FC<VMAsAppProps> = ({ artist, onUpdateArtist, onBack }) => 
 
         </div>
       </div>
+      <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 };

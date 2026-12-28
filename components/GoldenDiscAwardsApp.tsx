@@ -4,6 +4,7 @@ import { Icons, GOLDEN_DISC_LOGO, GOLDEN_DISC_CATEGORIES, MONTHS, POP_BASE_AVATA
 import { KoreanAwardsCeremony } from './KoreanAwardsCeremony';
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, generateAwardWinsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
+import { InAppToast, useInAppToast } from './InAppToast';
 
 interface GoldenDiscAwardsAppProps {
   artist: ArtistProfile;
@@ -14,6 +15,7 @@ interface GoldenDiscAwardsAppProps {
 export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist, onUpdateArtist, onBack }) => {
   const [view, setView] = useState<'TrophyRoom' | 'Ceremony' | 'Categories' | 'Submissions' | 'CeremonySimulation'>('TrophyRoom');
   const [selectedSubmissionWork, setSelectedSubmissionWork] = useState<{ id: string; title: string; cover: string | null; type: 'Song' | 'Album'; genre: string } | null>(null);
+  const { toast, showToast, dismissToast } = useInAppToast();
 
   const awardHistory = artist.goldenDiscHistory || [];
   const submissions = artist.goldenDiscSubmissions || [];
@@ -72,7 +74,7 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
 
   const handleAddSubmission = (catId: string) => {
     if (!isKpopArtist) {
-      alert('Only K-Pop artists, songs, and albums are eligible for the Golden Disc Awards.');
+      showToast('Only K-Pop artists, songs, and albums are eligible for the Golden Disc Awards.', 'warning');
       return;
     }
     if (!selectedSubmissionWork || !isKpopGenre(selectedSubmissionWork.genre)) return;
@@ -81,7 +83,7 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
 
     const existingSubs = artist.goldenDiscSubmissions || [];
     if (existingSubs.some(s => s.category === cat.name && s.year === artist.currentYear)) {
-      alert(`Already submitted for ${cat.name} this year!`);
+      showToast(`Already submitted for ${cat.name} this year!`, 'warning');
       return;
     }
 
@@ -97,12 +99,12 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
       ...artist,
       goldenDiscSubmissions: [...existingSubs, newSub]
     });
-    alert(`Successfully submitted "${selectedSubmissionWork.title}" for ${cat.name} at the Golden Disc Awards!`);
+    showToast(`Successfully submitted "${selectedSubmissionWork.title}" for ${cat.name} at the Golden Disc Awards!`, 'success');
   };
 
   const handleRevealNominations = () => {
     if (!isKpopArtist) {
-      alert('Only K-Pop artists, songs, and albums can be nominated at the Golden Disc Awards.');
+      showToast('Only K-Pop artists, songs, and albums can be nominated at the Golden Disc Awards.', 'warning');
       return;
     }
     const subs = artist.goldenDiscSubmissions || [];
@@ -171,7 +173,13 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
       tweets: [...awardTweets, ...(artist.tweets || [])]
     });
 
-    alert(newNoms.length > 0 ? `Congratulations! You received ${newNoms.length} Golden Disc Awards nomination(s)!` : "Golden Disc nominations announced. None of your submissions made the shortlist this year.");
+    showToast(
+      newNoms.length > 0
+        ? `Congratulations! You received ${newNoms.length} Golden Disc Awards nomination(s)!`
+        : "Golden Disc nominations announced. None of your submissions made the shortlist this year.",
+      newNoms.length > 0 ? 'success' : 'info',
+      5500
+    );
     setView('TrophyRoom');
   };
 
@@ -483,6 +491,7 @@ export const GoldenDiscAwardsApp: React.FC<GoldenDiscAwardsAppProps> = ({ artist
           )}
         </div>
       </div>
+      <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 };

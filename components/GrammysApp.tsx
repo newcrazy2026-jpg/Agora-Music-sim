@@ -6,6 +6,7 @@ import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
 import { computeAwardMetrics, computeAwardNominationChance } from '../src/utils/awardScoring';
 import { GrammyNomineeVideoPlayer } from './GrammyNomineeVideoPlayer';
+import { InAppToast, useInAppToast } from './InAppToast';
 import {
   buildAllCategoryNominationsForYear,
   buildGrammyCategoryBundles,
@@ -122,6 +123,7 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
   const [trophyVideoModal, setTrophyVideoModal] = useState<{ year: number; categoryIndex: number; winnerMode: boolean; scope?: 'trophy' | 'all' } | null>(null);
   const [selectedNomYear, setSelectedNomYear] = useState<number | null>(null);
   const [nomFieldFilter, setNomFieldFilter] = useState<string>('All');
+  const { toast, showToast, dismissToast } = useInAppToast();
 
   const handlePostTrophyVideoTweet = (payload: {
     videoDataUrl: string;
@@ -399,24 +401,24 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
 
     // Genre Validation
     if (cat.genre !== 'General' && cat.genre !== selectedSubmissionWork.genre) {
-      alert(`This work does not match the required genre (${cat.genre}) for this category.`);
+      showToast(`This work does not match the required genre (${cat.genre}) for this category.`, 'warning');
       return;
     }
 
     // Category Limit Validation (1 per category per year)
     if (existing.some(s => s.categoryId === categoryId && s.year === activeGrammyYear)) {
-      alert("You can only submit 1 work per category each year.");
+      showToast("You can only submit 1 work per category each year.", 'warning');
       return;
     }
 
     // Best New Artist Validation
     if (categoryId === 'bna') {
       if (existing.some(s => s.categoryId === 'bna' && s.year !== activeGrammyYear)) {
-        alert("You can only submit for Best New Artist once in your career.");
+        showToast("You can only submit for Best New Artist once in your career.", 'warning');
         return;
       }
       if (artist.currentYear - (artist.startYear || 2024) > 3) {
-        alert("You are only eligible for Best New Artist in your first 3 years.");
+        showToast("You are only eligible for Best New Artist in your first 3 years.", 'warning');
         return;
       }
     }
@@ -425,11 +427,11 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
     if (categoryId === 'music_video') {
       const video = artist.youtubeVideos?.find(v => v.songId === selectedSubmissionWork.id && v.type === 'Official Music Video');
       if (!video) {
-        alert("This song does not have an Official Music Video.");
+        showToast("This song does not have an Official Music Video.", 'warning');
         return;
       }
       if (video.views < 50000000) {
-        alert("The music video must have at least 50 million views to be eligible.");
+        showToast("The music video must have at least 50 million views to be eligible.", 'warning');
         return;
       }
     }
@@ -444,7 +446,7 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
                        Boolean(artist.groupType) ||
                        Boolean(artist.members && artist.members.length > 1);
       if (!isCollab) {
-        alert("Best Rap Duo or Group Performance / Best Rap Collaboration requires a featured artist or collaboration.");
+        showToast("Best Rap Duo or Group Performance / Best Rap Collaboration requires a featured artist or collaboration.", 'warning');
         return;
       }
     }
@@ -457,7 +459,7 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
                       song?.releaseType === ReleaseType.DELUXE ||
                       song?.releaseType === ReleaseType.RE_UP;
       if (!isRemix) {
-        alert("Best Remixed Recording requires a song with an official remix version or a title containing 'Remix'.");
+        showToast("Best Remixed Recording requires a song with an official remix version or a title containing 'Remix'.", 'warning');
         return;
       }
     }
@@ -1536,6 +1538,7 @@ const GrammysApp: React.FC<GrammysAppProps> = ({ artist, onUpdateArtist, onBack 
         </div>
       )}
       </div>
+      <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 };

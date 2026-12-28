@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ArtistProfile, Tour, TourType, TourVenue, VenueSettings, TourShow, Tweet, Genre } from '../types';
 import { Icons, TOUR_VENUES, POP_BASE_AVATAR, TOURING_DATA_AVATAR, MONTHS, CHART_DATA_AVATAR, MORGAN_WALLEN_TOUR_POSTER, DEMI_LOVATO_TOUR_POSTER } from '../constants';
+import { InAppToast, useInAppToast } from './InAppToast';
 
 interface TouringAppProps {
   artist: ArtistProfile;
@@ -123,6 +124,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
   const [builderStep, setBuilderStep] = useState<'Logistics' | 'Production' | 'Setlist'>('Logistics');
   const [activeConsoleTour, setActiveConsoleTour] = useState<Tour | null>(null);
   const [expandedShowId, setExpandedShowId] = useState<string | null>(null);
+  const { toast, showToast, dismissToast } = useInAppToast();
 
   // Demi Lovato Supporting Act Evaluation
   // "ok so add demis tour It's Not That Deep Tour Start date April 13, 2026 End date May 25, 2026 No. of shows 19 here is its poster ... and this is a pop singer only who opens so demi ask pop singers only to open and she asks 3 months before tour starts ok only do this do nothing else"
@@ -530,12 +532,12 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
 
   const handleLaunchTour = () => {
     if (artist.activeFilmShoot && artist.activeFilmShoot.daysRemaining > 0) {
-      alert(`You are currently in the middle of shooting "${artist.activeFilmShoot.movieTitle}" in Hollywood! You cannot tour until the film wraps.`);
+      showToast(`You are currently in the middle of shooting "${artist.activeFilmShoot.movieTitle}" in Hollywood! You cannot tour until the film wraps.`, 'warning', 5000);
       return;
     }
     if (selectedVenues.length === 0) return;
     if (artist.stats.money < totalCost) {
-      alert("Insufficient operational budget. Secure more funds via distribution or merch.");
+      showToast("Insufficient operational budget. Secure more funds via distribution or merch.", 'warning');
       return;
     }
 
@@ -550,7 +552,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
         const d = new Date(sYear, sMonth, sDay);
         const dateStr = isNaN(d.getTime()) ? `Date-${i}` : d.toDateString();
         if (occupiedDates.has(dateStr)) {
-          alert(`Schedule Conflict: Multiple shows on ${dateStr}. Logistics only support one venue per night.`);
+          showToast(`Schedule Conflict: Multiple shows on ${dateStr}. Logistics only support one venue per night.`, 'warning', 5000);
           return;
         }
         occupiedDates.add(dateStr);
@@ -846,7 +848,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
     const multiplier = type === 'radio' ? 1.15 : 1.35;
 
     if (artist.stats.money < cost) {
-      alert("Insufficient funds for this press run!");
+      showToast("Insufficient funds for this press run!", 'warning');
       return;
     }
 
@@ -1200,7 +1202,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
             <button 
               onClick={() => {
                 if (artist.activeFilmShoot && artist.activeFilmShoot.daysRemaining > 0) {
-                  alert(`You are currently in the middle of shooting "${artist.activeFilmShoot.movieTitle}" in Hollywood! You cannot tour until the film wraps.`);
+                  showToast(`You are currently in the middle of shooting "${artist.activeFilmShoot.movieTitle}" in Hollywood! You cannot tour until the film wraps.`, 'warning', 5000);
                 } else {
                   setView('Builder');
                 }
@@ -3192,6 +3194,7 @@ const TouringApp: React.FC<TouringAppProps> = ({ artist, onUpdateArtist, onBack 
            </div>
         </div>
       )}
+    <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
     </div>
   );

@@ -5375,11 +5375,8 @@ const App: React.FC = () => {
       }
 
       // Pure Sales = Physical Merch/Vinyl/CD + Digital Downloads (iTunes)
-      // Strictly separated by region: USA physical + USA digital, UK physical + UK digital
-      // Country digital sales are concentrated heavily in the USA (~85%)
-      const isCountryDigital = (song.genre as any) === Genre.COUNTRY || (song.genre as any) === 'Country';
-      const usaItunesShare = isCountryDigital ? 0.85 : 0.27;
-      const ukItunesShare = isCountryDigital ? 0.04 : 0.14;
+      const usaItunesShare = getRegionalItunesShare(song, 'USA', artist);
+      const ukItunesShare = getRegionalItunesShare(song, 'UK', artist);
       // Platform Exclusivity & Bonus Track Rules
       const isSpotifyExclusive = song.exclusivePlatform === 'Spotify' || (song.isBonusTrack && song.bonusTrackPlatform === 'Spotify');
       const isAppleMusicExclusive = song.exclusivePlatform === 'Apple Music' || (song.isBonusTrack && song.bonusTrackPlatform === 'Apple Music');
@@ -5445,9 +5442,8 @@ const App: React.FC = () => {
           );
         });
         filmAlbumBonusSales = Math.min(8500, Math.max(0, rawFilmAlbumCopies));
-        const isCountryCatalog = (song.genre as any) === Genre.COUNTRY || (song.genre as any) === 'Country';
-        filmAlbumBonusUsa = Math.floor(filmAlbumBonusSales * (isCountryCatalog ? 0.78 : 0.42));
-        filmAlbumBonusUk = Math.floor(filmAlbumBonusSales * (isCountryCatalog ? 0.05 : 0.14));
+        filmAlbumBonusUsa = Math.floor(filmAlbumBonusSales * usaItunesShare);
+        filmAlbumBonusUk = Math.floor(filmAlbumBonusSales * ukItunesShare);
         filmCatalogAlbumSalesToday += filmAlbumBonusSales;
       }
 
@@ -6974,7 +6970,7 @@ const App: React.FC = () => {
 
         // 2. US Spotify Debut Tweet
         if (usRank) {
-          const usStreams = Math.floor(filteredStreams * 0.27);
+          const usStreams = Math.floor(filteredStreams * getRegionalStreamShare(song, 'USA', artist));
           const cdLikes = Math.floor(usStreams / 3000 + 10000);
           updatedTweets.unshift({
             id: `cd-debut-us-${song.id}-${totalDaysElapsed}`,
@@ -7083,7 +7079,7 @@ const App: React.FC = () => {
         }
 
         let debutContent = `“${song.title}” by ${songArtistName} debuts at ${globalRank ? `#${globalRank}` : 'outside the Top 200'} on the Global Spotify chart with ${formatDetailedStreams(streams)} streams.\n\n`;
-        if (usRank) debutContent += `It also debuts at #${usRank} on the US Spotify chart with ${formatDetailedStreams(streams * 0.27)} streams.`;
+        if (usRank) debutContent += `It also debuts at #${usRank} on the US Spotify chart with ${formatDetailedStreams(streams * getRegionalStreamShare(song, 'USA', artist))} streams.`;
         else debutContent += `It failed to debut on the US Spotify chart.`;
 
         updatedTweets.push({
@@ -7163,7 +7159,7 @@ const App: React.FC = () => {
       albumSongsForReport.forEach(song => {
         const ukRank = getSpotifyRankActual(song.id, nextDay, nextMonth, nextYear, 'UK', processedSongs);
         if (ukRank) {
-          chartingSongsUK.push({ title: song.title, rank: ukRank, streams: Math.floor((song.dailyStreamGains[song.dailyStreamGains.length - 1] || 0) * 0.12) });
+          chartingSongsUK.push({ title: song.title, rank: ukRank, streams: Math.floor((song.dailyStreamGains[song.dailyStreamGains.length - 1] || 0) * getRegionalStreamShare(song, 'UK', artist)) });
         }
       });
 
@@ -7276,7 +7272,13 @@ const App: React.FC = () => {
         });
 
         // 4. “{Album Title}” by {Artist} debuts at #1 on the Weekly Top Albums UK Spotify chart with {Total Streams} first-week streams.
-        const albumTotalUkFirstWeekStreams = Math.floor(albumTotalFilteredFirstDay * 0.12 * 5.8);
+        const albumTotalUkFilteredFirstDay = albumSongsForReport.reduce((sum, s) => {
+          const sFiltered = (s.dailyFilteredStreamGains && s.dailyFilteredStreamGains.length > 0)
+            ? s.dailyFilteredStreamGains[s.dailyFilteredStreamGains.length - 1]
+            : Math.floor((s.dailyStreamGains[s.dailyStreamGains.length - 1] || 0) * 0.92);
+          return sum + Math.floor(sFiltered * getRegionalStreamShare(s, 'UK', artist));
+        }, 0);
+        const albumTotalUkFirstWeekStreams = Math.floor(albumTotalUkFilteredFirstDay * 5.8);
         updatedTweets.unshift({
           id: `cd-weekly-uk-albums-no1-${albumTitle.replace(/\s+/g, '-')}-${totalDaysElapsed}`,
           authorHandle: 'chartdata',
@@ -7312,7 +7314,7 @@ const App: React.FC = () => {
       albumSongsForReport.forEach(song => {
         const usRank = getSpotifyRankActual(song.id, nextDay, nextMonth, nextYear, 'USA', processedSongs);
         if (usRank) {
-          chartingSongsUS.push({ title: song.title, rank: usRank, streams: (song.dailyStreamGains[song.dailyStreamGains.length-1] || 0) * 0.27 });
+          chartingSongsUS.push({ title: song.title, rank: usRank, streams: (song.dailyStreamGains[song.dailyStreamGains.length - 1] || 0) * getRegionalStreamShare(song, 'USA', artist) });
         }
       });
       if (chartingSongsUS.length > 0) {
@@ -8155,7 +8157,12 @@ const App: React.FC = () => {
     }
 
     // UK Daily Top Artists Peak
-    const dailyUkStreams = Math.floor(dailyStreamsTotal * 0.12);
+    const dailyUkStreams = processedSongs
+      .filter(s => s.status === 'Released')
+      .reduce((sum, s) => {
+        const latestDay = s.dailyStreamGains?.[s.dailyStreamGains.length - 1] || 0;
+        return sum + Math.floor(latestDay * getRegionalStreamShare(s, 'UK', artist));
+      }, 0);
     const calcDailyUkTopArtistRank = (ukDailyStreams: number) => {
       if (ukDailyStreams >= 3500000) return 1;
       if (ukDailyStreams >= 2500000) return 2;
@@ -8494,7 +8501,7 @@ const App: React.FC = () => {
       });
 
       // UK Exclusively Stream Velocity Milestones (5M, 10M, 25M, 50M, 100M)
-      const ukStreamTotal = Math.floor(totalStreams * 0.12);
+      const ukStreamTotal = Math.floor(totalStreams * getRegionalStreamShare(song, 'UK', artist));
       const ukMilestoneThresholds = [5000000, 10000000, 25000000, 50000000, 100000000];
       ukMilestoneThresholds.forEach(t => {
         const mId = `uk-stream-milestone-${song.id}-${t}`;
@@ -8527,9 +8534,9 @@ const App: React.FC = () => {
       // Regional Markets & Multi-Country #1 Tracking
       const isCountryMarketSong = (song.genre as any) === Genre.COUNTRY || (song.genre as any) === 'Country';
       const regionalMarkets = [
-        { name: 'USA', continent: 'North America', streamRatio: isCountryMarketSong ? 0.65 : 0.27 },
-        { name: 'Canada', continent: 'North America', streamRatio: isCountryMarketSong ? 0.10 : 0.06 },
-        { name: 'UK', continent: 'Europe', streamRatio: isCountryMarketSong ? 0.04 : 0.12 },
+        { name: 'USA', continent: 'North America', streamRatio: getRegionalStreamShare(song, 'USA', artist) },
+        { name: 'Canada', continent: 'North America', streamRatio: getRegionalStreamShare(song, 'Canada', artist) },
+        { name: 'UK', continent: 'Europe', streamRatio: getRegionalStreamShare(song, 'UK', artist) },
         { name: 'Australia', continent: 'Oceania', streamRatio: isCountryMarketSong ? 0.06 : 0.05 },
         { name: 'Germany', continent: 'Europe', streamRatio: isCountryMarketSong ? 0.03 : 0.08 },
         { name: 'Brazil', continent: 'South America', streamRatio: isCountryMarketSong ? 0.02 : 0.11 },

@@ -5,6 +5,7 @@ import { Icons, BBMA_CATEGORIES, MONTHS, BBMA_LOGO, POP_BASE_AVATAR } from '../c
 import BillboardCeremony from './BillboardCeremony';
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, generateAwardWinsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
+import { InAppToast, useInAppToast } from './InAppToast';
 
 interface BillboardMusicAwardsAppProps {
   artist: ArtistProfile;
@@ -16,6 +17,7 @@ const BillboardMusicAwardsApp: React.FC<BillboardMusicAwardsAppProps> = ({ artis
   const [view, setView] = useState<'TrophyRoom' | 'Ceremony' | 'Categories' | 'Submissions' | 'CeremonySimulation'>('TrophyRoom');
   const [expandedYear, setExpandedYear] = useState<number | null>(null);
   const [selectedSubmissionWork, setSelectedSubmissionWork] = useState<{ id: string; title: string; cover: string | null; type: 'Song' | 'Album' | 'Video'; genre: string } | null>(null);
+  const { toast, showToast, dismissToast } = useInAppToast();
 
   const winsCount = useMemo(() => artist.bbmaHistory?.filter(h => h.isWinner).length || 0, [artist.bbmaHistory]);
   const nominationsCount = useMemo(() => artist.bbmaHistory?.length || 0, [artist.bbmaHistory]);
@@ -88,12 +90,12 @@ const BillboardMusicAwardsApp: React.FC<BillboardMusicAwardsAppProps> = ({ artis
     if (!cat) return;
 
     if (cat.genre !== 'General' && cat.genre !== selectedSubmissionWork.genre) {
-      alert(`This work does not match the required genre (${cat.genre}) for this category.`);
+      showToast(`This work does not match the required genre (${cat.genre}) for this category.`, 'warning');
       return;
     }
 
     if (existing.some(s => s.categoryId === categoryId && s.year === activeBbmaYear)) {
-      alert("You can only submit 1 work per category each year.");
+      showToast("You can only submit 1 work per category each year.", 'warning');
       return;
     }
 
@@ -113,13 +115,13 @@ const BillboardMusicAwardsApp: React.FC<BillboardMusicAwardsAppProps> = ({ artis
     if (!isNominationsPeriod) return;
     
     if (artist.bbmaNominationsRevealedYear === activeBbmaYear) {
-      alert("Billboard has already revealed the nominations for this year.");
+      showToast("Billboard has already revealed the nominations for this year.", 'info');
       return;
     }
 
     const submissions = (artist.bbmaSubmissions || []).filter(s => s.year === activeBbmaYear);
     if (submissions.length === 0) {
-      alert("No works were submitted for consideration this cycle.");
+      showToast("No works were submitted for consideration this cycle.", 'warning');
       return;
     }
 
@@ -190,13 +192,13 @@ const BillboardMusicAwardsApp: React.FC<BillboardMusicAwardsAppProps> = ({ artis
         tweets: [...awardTweets, ...(artist.tweets || [])],
         bbmaNominationsRevealedYear: activeBbmaYear
       });
-      alert(`CONGRATULATIONS! You received ${newNoms.length} BBMA nominations!`);
+      showToast(`CONGRATULATIONS! You received ${newNoms.length} BBMA nominations!`, 'success', 5500);
     } else {
       onUpdateArtist({
         ...artist,
         bbmaNominationsRevealedYear: activeBbmaYear
       });
-      alert("Billboard has revealed the nominations. Unfortunately, none of your submissions made the final cut.");
+      showToast("Billboard has revealed the nominations. Unfortunately, none of your submissions made the final cut.", 'info', 5500);
     }
     setView('TrophyRoom');
   };
@@ -776,6 +778,7 @@ const BillboardMusicAwardsApp: React.FC<BillboardMusicAwardsAppProps> = ({ artis
            </AnimatePresence>
         </div>
       </div>
+      <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 };

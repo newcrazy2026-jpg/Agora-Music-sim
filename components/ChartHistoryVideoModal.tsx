@@ -1259,7 +1259,8 @@ export const ChartHistoryVideoModal: React.FC<ChartHistoryVideoModalProps> = ({
       setIsRecording(false);
       isRecordingRef.current = false;
       mediaRecorderRef.current = null;
-      alert('Unable to capture video file directly. Downloading snapshot instead!');
+      setShareToast('Unable to capture video file directly. Downloading snapshot instead!');
+      setTimeout(() => setShareToast(null), 5000);
       handleDownloadSnapshot();
     }
   };
@@ -1295,7 +1296,8 @@ export const ChartHistoryVideoModal: React.FC<ChartHistoryVideoModalProps> = ({
 
   const handlePostToTwitter = async () => {
     if (!onUpdateArtist) {
-      alert("Twitter integration is available from Dashboard.");
+      setShareToast("Twitter integration is available from Dashboard.");
+      setTimeout(() => setShareToast(null), 4000);
       return;
     }
     if (recordedBlob) {

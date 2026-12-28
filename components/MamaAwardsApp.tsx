@@ -4,6 +4,7 @@ import { Icons, MAMA_LOGO, MAMA_CATEGORIES, MONTHS, POP_BASE_AVATAR } from '../c
 import { KoreanAwardsCeremony } from './KoreanAwardsCeremony';
 import { AwardScheduleBanner } from './AwardScheduleBanner';
 import { generateAwardNominationsTweets, generateAwardWinsTweets, AWARD_SHOW_CONFIGS } from '../src/utils/awardTweets';
+import { InAppToast, useInAppToast } from './InAppToast';
 
 interface MamaAwardsAppProps {
   artist: ArtistProfile;
@@ -14,6 +15,7 @@ interface MamaAwardsAppProps {
 export const MamaAwardsApp: React.FC<MamaAwardsAppProps> = ({ artist, onUpdateArtist, onBack }) => {
   const [view, setView] = useState<'TrophyRoom' | 'Ceremony' | 'Categories' | 'Submissions' | 'CeremonySimulation'>('TrophyRoom');
   const [selectedSubmissionWork, setSelectedSubmissionWork] = useState<{ id: string; title: string; cover: string | null; type: 'Song' | 'Album'; genre: string } | null>(null);
+  const { toast, showToast, dismissToast } = useInAppToast();
 
   const awardHistory = artist.mamaHistory || [];
   const submissions = artist.mamaSubmissions || [];
@@ -72,7 +74,7 @@ export const MamaAwardsApp: React.FC<MamaAwardsAppProps> = ({ artist, onUpdateAr
 
   const handleAddSubmission = (catId: string) => {
     if (!isKpopArtist) {
-      alert('Only K-Pop artists, songs, and albums are eligible for the MAMA Awards.');
+      showToast('Only K-Pop artists, songs, and albums are eligible for the MAMA Awards.', 'warning');
       return;
     }
     if (!selectedSubmissionWork || !isKpopGenre(selectedSubmissionWork.genre)) return;
@@ -81,7 +83,7 @@ export const MamaAwardsApp: React.FC<MamaAwardsAppProps> = ({ artist, onUpdateAr
 
     const existingSubs = artist.mamaSubmissions || [];
     if (existingSubs.some(s => s.category === cat.name && s.year === artist.currentYear)) {
-      alert(`Already submitted for ${cat.name} this year!`);
+      showToast(`Already submitted for ${cat.name} this year!`, 'warning');
       return;
     }
 
@@ -97,12 +99,12 @@ export const MamaAwardsApp: React.FC<MamaAwardsAppProps> = ({ artist, onUpdateAr
       ...artist,
       mamaSubmissions: [...existingSubs, newSub]
     });
-    alert(`Successfully submitted "${selectedSubmissionWork.title}" for ${cat.name} at the MAMA Awards!`);
+    showToast(`Successfully submitted "${selectedSubmissionWork.title}" for ${cat.name} at the MAMA Awards!`, 'success');
   };
 
   const handleRevealNominations = () => {
     if (!isKpopArtist) {
-      alert('Only K-Pop artists, songs, and albums can be nominated at the MAMA Awards.');
+      showToast('Only K-Pop artists, songs, and albums can be nominated at the MAMA Awards.', 'warning');
       return;
     }
     const subs = artist.mamaSubmissions || [];
@@ -171,7 +173,13 @@ export const MamaAwardsApp: React.FC<MamaAwardsAppProps> = ({ artist, onUpdateAr
       tweets: [...awardTweets, ...(artist.tweets || [])]
     });
 
-    alert(newNoms.length > 0 ? `Congratulations! You received ${newNoms.length} MAMA Awards nomination(s)!` : "MAMA nominations announced. None of your submissions made the shortlist this year.");
+    showToast(
+      newNoms.length > 0
+        ? `Congratulations! You received ${newNoms.length} MAMA Awards nomination(s)!`
+        : "MAMA nominations announced. None of your submissions made the shortlist this year.",
+      newNoms.length > 0 ? 'success' : 'info',
+      5500
+    );
     setView('TrophyRoom');
   };
 
@@ -481,6 +489,7 @@ export const MamaAwardsApp: React.FC<MamaAwardsAppProps> = ({ artist, onUpdateAr
           )}
         </div>
       </div>
+      <InAppToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 };

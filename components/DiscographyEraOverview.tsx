@@ -11,6 +11,7 @@ import {
   TrendingUp,
   Palette,
 } from 'lucide-react';
+import { getRIAAAlbumUnits, getRIAASingleUnits } from '../src/utils/riaaUtils';
 
 export interface EraOverviewProps {
   artist: ArtistProfile;
@@ -543,10 +544,7 @@ export const DiscographyEraOverview: React.FC<EraOverviewProps> = ({ artist }) =
           const uk =
             chartStats.songUk.get(s.id) ||
             chartStats.songUk.get(normalizeTitle(s.title));
-          const sUnits =
-            (s.sales || 0) +
-            (s.itunesSales || 0) +
-            Math.floor((s.streams || 0) / 1500);
+          const sUnits = getRIAASingleUnits(s, artist);
           return {
             songId: s.id,
             title: s.title,
@@ -590,14 +588,7 @@ export const DiscographyEraOverview: React.FC<EraOverviewProps> = ({ artist }) =
           (s.soundCloudStreams || 0),
         0
       );
-      const totalUnits = projSongs.reduce(
-        (sum, s) =>
-          sum +
-          (s.sales || 0) +
-          (s.itunesSales || 0) +
-          Math.floor((s.streams || 0) / 1500),
-        0
-      );
+      const totalUnits = getRIAAAlbumUnits(projSongs, artist);
 
       // Grammys & Awards tied to the album OR any track on the album
       const eraTitleSet = new Set<string>([
@@ -703,8 +694,8 @@ export const DiscographyEraOverview: React.FC<EraOverviewProps> = ({ artist }) =
         (s.youtubeMusicStreams || 0) +
         (s.amazonMusicStreams || 0) +
         (s.soundCloudStreams || 0);
-      const pureSales = (s.sales || 0) + (s.itunesSales || 0);
-      const totalUnits = pureSales + Math.floor((s.streams || 0) / 1500);
+      const pureSales = Math.max(0, Math.floor(Number(s.sales) || 0));
+      const totalUnits = getRIAASingleUnits(s, artist);
 
       const versions = ['Original Version'];
       (s.remixVersions || []).forEach((rv) => {

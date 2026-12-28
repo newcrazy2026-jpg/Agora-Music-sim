@@ -10,6 +10,7 @@ import {
   YouTubeShortComment
 } from "../types";
 import { Icons, MONTHS, POP_BASE_AVATAR } from "../constants";
+import { InAppToast, useInAppToast } from "./InAppToast";
 import {
   computeRealisticShortStats,
   computeYouTubeVideoViews,
@@ -365,6 +366,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
   const [filter, setFilter] = useState<"Latest" | "Popular" | "Oldest">(
     "Latest",
   );
+  const { toast, showToast, dismissToast } = useInAppToast();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [channelSearchQuery, setChannelSearchQuery] = useState("");
   const [showAboutSheet, setShowAboutSheet] = useState(false);
@@ -867,7 +869,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
             : 5000;
 
     if (artist.stats.money < cost) {
-      alert("Insufficient funds to produce this YouTube Short.");
+      showToast("Insufficient funds to produce this YouTube Short.", "warning");
       return;
     }
 
@@ -882,7 +884,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         artist.songs?.find((s) => s.id === shortSelectedSongId) ||
         artist.songs?.[0];
       if (!chosenSong) {
-        alert("Please select a song from your discography.");
+        showToast("Please select a song from your discography.", "warning");
         return;
       }
       soundTitle = chosenSong.title;
@@ -1128,7 +1130,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     const totalCost = directorCost;
 
     if (artist.stats.money < totalCost) {
-      alert(`Not enough cash! You need $${totalCost.toLocaleString()} to fund this video (${selectedDirectorType} Director: $${directorCost.toLocaleString()}).`);
+      showToast(`Not enough cash! You need $${totalCost.toLocaleString()} to fund this video (${selectedDirectorType} Director: $${directorCost.toLocaleString()}).`, "warning");
       return;
     }
 
@@ -1161,8 +1163,9 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         (v) => v.songId === song.id && v.type === "MV Teaser",
       );
       if (existingTeasers.length >= 3) {
-        alert(
+        showToast(
           "You have already uploaded the maximum of 3 teasers for this song!",
+          "warning"
         );
         return;
       }
@@ -1173,8 +1176,9 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         (v) => v.songId === song.id && v.type === "Official Music Video",
       );
       if (!hasMV) {
-        alert(
+        showToast(
           "You can only release Behind The Scenes for songs that already have an Official Music Video!",
+          "warning"
         );
         return;
       }
@@ -1182,8 +1186,9 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         (v) => v.songId === song.id && v.type === "Behind The Scenes",
       );
       if (existingBTS.length >= 2) {
-        alert(
+        showToast(
           "You have already uploaded the maximum of 2 BTS parts for this music video!",
+          "warning"
         );
         return;
       }
@@ -1194,8 +1199,9 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         (v) => v.songId === song.id && v.type === "Official Music Video",
       );
       if (!hasMV) {
-        alert(
+        showToast(
           "You can only release a Choreography Version for songs that already have an Official Music Video!",
+          "warning"
         );
         return;
       }
@@ -1203,8 +1209,9 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         (v) => v.songId === song.id && v.type === "Choreography Version",
       );
       if (existingChoreo) {
-        alert(
+        showToast(
           "You have already uploaded the Choreography Version for this music video!",
+          "warning"
         );
         return;
       }
@@ -1214,8 +1221,9 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
         (v) => v.songId === song.id && v.type === "Performance Video",
       );
       if (existingPerf) {
-        alert(
+        showToast(
           "You have already uploaded a Performance Video for this single!",
+          "warning"
         );
         return;
       }
@@ -5334,6 +5342,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
           <span className="truncate">YouTube Shorts link copied to clipboard!</span>
         </div>
       )}
+      <InAppToast toast={toast} onDismiss={dismissToast} />
       </div>
     </div>
   );
