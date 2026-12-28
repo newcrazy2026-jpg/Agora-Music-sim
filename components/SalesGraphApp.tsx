@@ -281,25 +281,40 @@ const SalesGraphApp: React.FC<SalesGraphAppProps> = ({
 
   const rawProjects = useMemo((): ProjectData[] => {
     // Merge Standard, Deluxe, and Re-Up editions into ONE canonical project entry (Billboard 200 rule)
-    const grouped: Record<string, { canonicalTitle: string; displayTitle: string; cover: string | undefined; songs: Song[] }> = {};
+    const grouped: Record<string, { canonicalKey: string; canonicalTitle: string; displayTitle: string; cover: string | undefined; songs: Song[] }> = {};
+    // Track ALL released songs linked to a project (including ALBUM_SINGLE and SINGLE with matching projectTitle)
+    const allReleasedByProject: Record<string, Song[]> = {};
 
-    artist.songs.forEach((song) => {
-      if (song.status === 'Released' && isAlbumReleaseType(song.releaseType)) {
+    (artist.songs || []).forEach((song) => {
+      if (song.status !== 'Released') return;
+
+      const trimmedProjectTitle = song.projectTitle?.trim();
+      if (trimmedProjectTitle) {
+        const projKey = canonicalizeAlbumTitle(trimmedProjectTitle).toLowerCase();
+        if (!allReleasedByProject[projKey]) {
+          allReleasedByProject[projKey] = [];
+        }
+        allReleasedByProject[projKey].push(song);
+      }
+
+      if (isAlbumReleaseType(song.releaseType)) {
         const canonicalTitle = canonicalizeAlbumTitle(song.projectTitle);
-        if (!grouped[canonicalTitle]) {
-          grouped[canonicalTitle] = {
+        const canonicalKey = canonicalTitle.toLowerCase();
+        if (!grouped[canonicalKey]) {
+          grouped[canonicalKey] = {
+            canonicalKey,
             canonicalTitle,
             displayTitle: canonicalTitle,
             cover: song.coverArt || undefined,
             songs: [],
           };
         }
-        grouped[canonicalTitle].songs.push(song);
+        grouped[canonicalKey].songs.push(song);
         if (song.releaseType === ReleaseType.DELUXE) {
-          grouped[canonicalTitle].displayTitle = `${canonicalTitle} (Deluxe)`;
-          if (song.coverArt) grouped[canonicalTitle].cover = song.coverArt;
-        } else if (!grouped[canonicalTitle].cover && song.coverArt) {
-          grouped[canonicalTitle].cover = song.coverArt;
+          grouped[canonicalKey].displayTitle = `${canonicalTitle} (Deluxe)`;
+          if (song.coverArt) grouped[canonicalKey].cover = song.coverArt;
+        } else if (!grouped[canonicalKey].cover && song.coverArt) {
+          grouped[canonicalKey].cover = song.coverArt;
         }
       }
     });
@@ -311,7 +326,20 @@ const SalesGraphApp: React.FC<SalesGraphAppProps> = ({
     });
 
     return Object.values(grouped).map((proj) => {
+      // All-time Spotify album streams include every released track on the album,
+      // including lead/pre-release/post-release singles (ALBUM_SINGLE / SINGLE) and Deluxe/Re-Up tracks.
+      const spotifySongMap = new Map<string, Song>();
+      proj.songs.forEach((s) => spotifySongMap.set(s.id, s));
+      if (proj.canonicalKey !== 'untitled project') {
+        (allReleasedByProject[proj.canonicalKey] || []).forEach((s) => {
+          spotifySongMap.set(s.id, s);
+        });
+      }
       let totalSpotify = 0;
+      spotifySongMap.forEach((song) => {
+        totalSpotify += Math.max(0, Number(song.streams) || 0);
+      });
+
       let totalPaidUsa = 0;
       let totalAdUsa = 0;
       let totalVideoUsa = 0;
@@ -325,8 +353,6 @@ const SalesGraphApp: React.FC<SalesGraphAppProps> = ({
       let totalGlobalDownloads = 0;
 
       proj.songs.forEach((song) => {
-        totalSpotify += song.streams || 0;
-
         // Real platform-tiered streams (includes YouTube Music + actual video views; no SoundCloud × 0.8)
         const globalLifetimeTiered = computeTieredStreamsFromPlatforms({
           spotify: song.streams || 0,

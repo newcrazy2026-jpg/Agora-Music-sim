@@ -1293,6 +1293,21 @@ export interface AOTYUserReview {
   replies?: { id: string; author: string; text: string; timestamp: string }[];
 }
 
+export interface CertificationAuditEntry {
+  id: string;
+  body: 'RIAA' | 'BPI';
+  targetId: string;
+  format: 'SINGLE' | 'ALBUM' | 'EP';
+  title: string;
+  tierThreshold: number;
+  tierLabel: string;
+  unitsAtSubmission: number;
+  submittedDay: number;
+  auditCompleteDay: number;
+  status: 'pending' | 'certified';
+  certifiedDate?: { day: number; month: number; year: number };
+}
+
 export interface ArtistProfile {
   _mediaMap?: Record<string, string>;
   __mediaMap?: Record<string, string>;
@@ -1350,6 +1365,7 @@ export interface ArtistProfile {
   twitterBio?: string;
   twitterJoinedMonth?: number;
   twitterJoinedYear?: number;
+  certificationAuditQueue?: Record<string, CertificationAuditEntry>;
   billboardHistory: BillboardHistory[];
   billboard200History: Billboard200History[];
   billboardAlternativeHistory?: BillboardHistory[];

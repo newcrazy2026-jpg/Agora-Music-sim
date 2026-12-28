@@ -3342,7 +3342,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           {activeTab === 'billboard200_rap' && <div className="h-full w-full"><Billboard200App artist={effectiveArtist} genreFilter={Genre.RAP} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'canadian_albums' && <div className="h-full w-full"><Billboard200App artist={effectiveArtist} defaultView="canadianAlbums" onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'history' && <div className="h-full w-full"><ChartHistoryApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
-          {activeTab === 'riaa' && <div className="h-full w-full"><RIAAScreen artist={effectiveArtist} onBack={() => setActiveTab(awardReturnTab)} /></div>}
+          {activeTab === 'riaa' && <div className="h-full w-full"><RIAAScreen artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
           {activeTab === 'merch' && <div className="h-full w-full"><MerchStoreApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}
 
           {activeTab === 'sales_graph' && <div className="h-full w-full"><SalesGraphApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab(awardReturnTab)} /></div>}

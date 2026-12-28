@@ -1358,6 +1358,7 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     snapchatStories: Array.isArray(raw.snapchatStories) ? raw.snapchatStories.filter((x: any) => x && typeof x === 'object') : [],
     snapchatRevenueHistory: Array.isArray(raw.snapchatRevenueHistory) ? raw.snapchatRevenueHistory : [],
     achievedMilestones: Array.isArray(raw.achievedMilestones) ? raw.achievedMilestones : [],
+    certificationAuditQueue: (raw.certificationAuditQueue && typeof raw.certificationAuditQueue === 'object') ? raw.certificationAuditQueue : {},
     activeBoosts: Array.isArray(raw.activeBoosts) ? raw.activeBoosts.filter((b: any) => {
       if (!b || typeof b !== 'object') return false;
       const bId = String(b.id || '');
@@ -2462,15 +2463,41 @@ const App: React.FC = () => {
         if (isGlobal && points < 95) return null;
         if (isGlobalExclUs && points < 60) return null;
 
-        // Realistic Billboard recurrent rule thresholds
-        // 20-week rule (recurrent if below #50, ~75 points in US, ~10 points in Canada)
-        // 52-week rule (recurrent if below #25, ~135 points in US, ~18 points in Canada)
-        const recurrentThreshold = genreFilter === Genre.ALTERNATIVE ? 2.5 : isGlobal ? 220 : isGlobalExclUs ? 140 : isCanada ? 10.0 : 75; 
-        const recurrentThresholdYear = genreFilter === Genre.ALTERNATIVE ? 4.0 : isGlobal ? 380 : isGlobalExclUs ? 245 : isCanada ? 18.0 : 135; 
+        // Realistic Billboard recurrent rule thresholds (applies to Hot 100, Global, Canada, AND Genre charts!)
+        // 20-week rule (recurrent if below #50 on main / below #25 equivalent on genre charts)
+        // 52-week rule (recurrent if below #25 on main / below #10 equivalent on genre charts)
+        const recurrentThreshold =
+          genreFilter === Genre.ALTERNATIVE
+            ? 2.5
+            : genreFilter === Genre.COUNTRY
+              ? 42
+              : genreFilter === Genre.RAP
+                ? 48
+                : isGlobal
+                  ? 220
+                  : isGlobalExclUs
+                    ? 140
+                    : isCanada
+                      ? 10.0
+                      : 75;
+        const recurrentThresholdYear =
+          genreFilter === Genre.ALTERNATIVE
+            ? 4.0
+            : genreFilter === Genre.COUNTRY
+              ? 75
+              : genreFilter === Genre.RAP
+                ? 85
+                : isGlobal
+                  ? 380
+                  : isGlobalExclUs
+                    ? 245
+                    : isCanada
+                      ? 18.0
+                      : 135;
 
-        // STRICT RECURRENT FILTERING
-        if (weeksOnChart >= 20 && points < recurrentThreshold && !isGenreChart) return null;
-        if (weeksOnChart >= 52 && points < recurrentThresholdYear && !isGenreChart) return null;
+        // STRICT RECURRENT FILTERING (including Country, Rap, and Alternative genre charts)
+        if (weeksOnChart >= 20 && points < recurrentThreshold) return null;
+        if (weeksOnChart >= 52 && points < recurrentThresholdYear) return null;
 
         const isAlbumTrack = s.releaseType !== ReleaseType.SINGLE && !s.wasSingle;
         let albumTrackFilter = genreFilter === Genre.ALTERNATIVE ? 0.5 : isGlobal ? 85 : isGlobalExclUs ? 55 : isCanada ? 3.0 : 25;
@@ -8245,31 +8272,55 @@ const App: React.FC = () => {
 
     const albumProjects: Record<string, { streams: number, appleMusicStreams: number, amazonMusicStreams: number, youtubeMusicStreams: number, sales: number, cover: string | null, songs: Song[] }> = {};
     processedSongs.forEach(song => { if (song.status === 'Released' && (song.releaseType === ReleaseType.EP || song.releaseType === ReleaseType.ALBUM || song.releaseType === ReleaseType.DELUXE || song.releaseType === ReleaseType.RE_UP || song.releaseType === ReleaseType.MIXTAPE || song.releaseType === ReleaseType.LIVE_ALBUM || song.releaseType === ReleaseType.COMPILATION || song.releaseType === ReleaseType.COLLAB_ALBUM)) { const key = song.projectTitle?.replace(' (Deluxe)', '')?.replace(' (Re-Up)', '') || "Unknown"; if (!albumProjects[key]) albumProjects[key] = { streams: 0, appleMusicStreams: 0, amazonMusicStreams: 0, youtubeMusicStreams: 0, sales: 0, cover: song.coverArt, songs: [] }; albumProjects[key].streams += song.streams; albumProjects[key].appleMusicStreams += (song.appleMusicStreams || 0); albumProjects[key].amazonMusicStreams += (song.amazonMusicStreams || 0); albumProjects[key].youtubeMusicStreams += (song.youtubeMusicStreams || 0); albumProjects[key].sales += song.sales; albumProjects[key].songs.push(song); } });
-    Object.entries(albumProjects).forEach(([title, data]) => { 
-      const units = getRIAAAlbumUnits(data.songs); 
-      const thresholds = [500000, 1000000, 2000000, 5000000, 10000000]; 
-      thresholds.forEach(t => { 
-        const mId = `riaa-album-${title}-${t}`; 
-        if (units >= t && !milestones.includes(mId)) { 
-          newAchievedMilestones.push(mId); 
-          const label = t === 10000000 ? 'Diamond' : t >= 1000000 ? `${t/1000000}x Platinum` : 'Gold'; 
-          const cdLikes = Math.floor(units / 500 + 1000); 
-          updatedTweets.unshift({ id: `cd-riaa-album-${mId}`, authorHandle: 'chartdata', authorName: 'chart data', authorAvatar: CHART_DATA_AVATAR, content: `RIAA Certifications: ${getArtistLabelForAlbum(title)}, "${title}" (Album) ${label}.`, timestamp: 'Just now', likes: cdLikes, retweets: Math.floor(cdLikes / 8), replies: Math.floor(cdLikes / 30), views: cdLikes * 20, isVerified: true, media: data.cover, headerMedia: artist.profilePic }); 
-        } 
-      }); 
+    // Resolve submitted RIAA / BPI certification audits (7-day label audit cycle — no instant auto-certifications!)
+    // Covers ALL tiers including Gold, Platinum, 2x, 3x, 4x, 5x, 6x, 7x, 8x, 9x Platinum, and Diamond.
+    const updatedCertAuditQueue = { ...(artist.certificationAuditQueue || {}) };
+    Object.entries(updatedCertAuditQueue).forEach(([auditId, entry]) => {
+      if (!entry || entry.status !== 'pending') return;
+      if (totalDaysElapsed < entry.auditCompleteDay) return;
 
-      // BPI (UK) Album Certifications: 60k Silver, 100k Gold, 300k Platinum
-      const ukAlbumUnits = getBPIAlbumUnits(data.songs);
-      const bpiAlbumThresholds = [60000, 100000, 300000, 600000, 900000];
-      bpiAlbumThresholds.forEach(t => {
-        const mId = `bpi-album-${title}-${t}`;
-        if (ukAlbumUnits >= t && !milestones.includes(mId)) {
-          newAchievedMilestones.push(mId);
-          const label = t >= 600000 ? `${t/300000}x Platinum` : t >= 300000 ? 'Platinum' : t >= 100000 ? 'Gold' : 'Silver';
-          const cdLikes = Math.floor(ukAlbumUnits / 800 + 600);
-          updatedTweets.unshift({ id: `cd-bpi-album-${mId}`, authorHandle: 'chartdata', authorName: 'chart data', authorAvatar: CHART_DATA_AVATAR, content: `BRIT Certified: ${getArtistLabelForAlbum(title)}, "${title}" (Album) is now certified ${label} in the UK.`, timestamp: 'Just now', likes: cdLikes, retweets: Math.floor(cdLikes / 8), replies: Math.floor(cdLikes / 30), views: cdLikes * 20, isVerified: true, media: data.cover, headerMedia: artist.profilePic });
-        }
-      }); 
+      updatedCertAuditQueue[auditId] = {
+        ...entry,
+        status: 'certified',
+        certifiedDate: { day: nextDay, month: nextMonth, year: nextYear },
+      };
+
+      if (!newAchievedMilestones.includes(auditId)) {
+        newAchievedMilestones.push(auditId);
+      }
+
+      const isAlbumAudit = entry.format === 'ALBUM' || entry.format === 'EP';
+      const cdLikes = Math.floor(Math.max(entry.unitsAtSubmission, entry.tierThreshold) / (entry.body === 'BPI' ? 1000 : 1200) + 600);
+      const albumInfo = isAlbumAudit ? albumProjects[entry.targetId] : undefined;
+      const singleSong = !isAlbumAudit ? processedSongs.find(s => s.id === entry.targetId) : undefined;
+      const mediaCover = isAlbumAudit
+        ? (albumInfo?.cover || artist.profilePic)
+        : (singleSong?.originalCoverArt || singleSong?.coverArt || artist.profilePic);
+      const artistLabel = isAlbumAudit ? getArtistLabelForAlbum(entry.title) : getArtistLabelForSong(entry.title);
+      const contentText = entry.body === 'RIAA'
+        ? `RIAA Certifications: ${artistLabel}, "${entry.title}"${isAlbumAudit ? ' (Album)' : ''} is now certified ${entry.tierLabel} (${entry.tierThreshold.toLocaleString()} units).`
+        : `BRIT Certified: ${artistLabel}, "${entry.title}"${isAlbumAudit ? ' (Album)' : ''} is now certified ${entry.tierLabel} in the UK.`;
+
+      updatedTweets.unshift({
+        id: `cd-${entry.body.toLowerCase()}-audit-${auditId}`,
+        authorHandle: 'chartdata',
+        authorName: 'chart data',
+        authorAvatar: CHART_DATA_AVATAR,
+        content: contentText,
+        timestamp: 'Just now',
+        likes: cdLikes,
+        retweets: Math.floor(cdLikes / 8),
+        replies: Math.floor(cdLikes / 30),
+        views: cdLikes * 20,
+        isVerified: true,
+        media: mediaCover,
+        headerMedia: artist.profilePic,
+        memberId: singleSong?.memberId,
+        postedDay: totalDaysElapsed,
+      });
+    });
+
+    Object.entries(albumProjects).forEach(([title, data]) => {
       
       const albumStreamThresholds = [500000000, 750000000, 1000000000, 2000000000, 3000000000, 4000000000, 5000000000, 6000000000, 7000000000, 8000000000, 9000000000, 10000000000];
       albumStreamThresholds.forEach(t => {
@@ -8377,7 +8428,7 @@ const App: React.FC = () => {
         ? songMember.headerPic
         : ((artist.headerPic && artist.headerPic !== artist.profilePic) ? artist.headerPic : DEFAULT_ARTIST_BANNER);
       const totalStreams = song.streams;
-      const units = getRIAASingleUnits(song);
+      const units = getRIAASingleUnits(song, artist);
       const songCover = song.originalCoverArt || song.coverArt || getSongCoverArt(song);
       const artistHandle = (song.isPlayerFeature && song.primaryArtist) ? songArtistHandle : (songArtistName || '').replace(/\s+/g, '');
       const daysTaken = Math.max(1, (song.dailyStreamGains || []).length);
@@ -8471,60 +8522,7 @@ const App: React.FC = () => {
         }
       });
 
-      // RIAA Certifications
-      const riaaMilestoneThresholds = [500000, 1000000, 2000000, 3000000, 5000000, 10000000];
-      riaaMilestoneThresholds.forEach(t => {
-        const mId = `riaa-${song.id}-${t}`;
-        if (units >= t && !milestones.includes(mId)) {
-          newAchievedMilestones.push(mId);
-          const label = t === 10000000 ? 'Diamond' : t >= 1000000 ? `${t/1000000}x Platinum` : 'Gold';
-          const cdLikes = Math.floor(t / 2000 + 500);
-          updatedTweets.unshift({
-            id: `cd-riaa-${mId}`,
-            authorHandle: 'chartdata',
-            authorName: 'chart data',
-            authorAvatar: CHART_DATA_AVATAR,
-            content: `RIAA Certifications: ${getArtistLabelForSong(song.title)}, ${song.title} ${label}.`,
-            timestamp: 'Just now',
-            likes: cdLikes,
-            retweets: Math.floor(cdLikes / 8),
-            replies: Math.floor(cdLikes / 30),
-            views: cdLikes * 20,
-            isVerified: true,
-            media: songCover,
-            headerMedia: songHeaderMedia,
-            memberId: songMemberId
-          });
-        }
-      });
-
-      // BPI (UK) Single Certifications: 200k Silver, 400k Gold, 600k Platinum, 1.2M 2x Platinum
-      const ukSingleUnits = getBPISingleUnits(song);
-      const bpiSingleThresholds = [200000, 400000, 600000, 1200000, 1800000];
-      bpiSingleThresholds.forEach(t => {
-        const mId = `bpi-single-${song.id}-${t}`;
-        if (ukSingleUnits >= t && !milestones.includes(mId)) {
-          newAchievedMilestones.push(mId);
-          const label = t >= 1200000 ? `${t/600000}x Platinum` : t >= 600000 ? 'Platinum' : t >= 400000 ? 'Gold' : 'Silver';
-          const cdLikes = Math.floor(ukSingleUnits / 1200 + 400);
-          updatedTweets.unshift({
-            id: `cd-bpi-single-${mId}`,
-            authorHandle: 'chartdata',
-            authorName: 'chart data',
-            authorAvatar: CHART_DATA_AVATAR,
-            content: `BRIT Certified: ${getArtistLabelForSong(song.title)}, "${song.title}" is now certified ${label} in the UK.`,
-            timestamp: 'Just now',
-            likes: cdLikes,
-            retweets: Math.floor(cdLikes / 8),
-            replies: Math.floor(cdLikes / 30),
-            views: cdLikes * 20,
-            isVerified: true,
-            media: songCover,
-            headerMedia: songHeaderMedia,
-            memberId: songMemberId
-          });
-        }
-      });
+      // RIAA & BPI single certifications require label submission/audit in RIAA Certs screen (no instant auto-certification).
 
       // Regional Markets & Multi-Country #1 Tracking
       const isCountryMarketSong = (song.genre as any) === Genre.COUNTRY || (song.genre as any) === 'Country';
@@ -12201,45 +12199,7 @@ const App: React.FC = () => {
         }
       }
 
-      // 4. RIAA / Certification Milestone (unified with riaaUtils.ts)
-      const totalUnits = getRIAASingleUnits(song);
-      const certMilestones = [
-        { threshold: 10000000, label: "DIAMOND", unitsText: "10,000,000" },
-        { threshold: 5000000, label: "5x PLATINUM", unitsText: "5,000,000" },
-        { threshold: 4000000, label: "4x PLATINUM", unitsText: "4,000,000" },
-        { threshold: 3000000, label: "3x PLATINUM", unitsText: "3,000,000" },
-        { threshold: 2000000, label: "2x PLATINUM", unitsText: "2,000,000" },
-        { threshold: 1000000, label: "PLATINUM", unitsText: "1,000,000" },
-        { threshold: 500000, label: "GOLD", unitsText: "500,000" }
-      ];
-
-      for (const cert of certMilestones) {
-        if (totalUnits >= cert.threshold) {
-          const certTweetId = `cd-riaa-${cert.label.toLowerCase().replace(/\s+/g, '')}-${song.id}`;
-          const unifiedMilestoneId = `riaa-${song.id}-${cert.threshold}`;
-          if (!updatedTweets.some(t => t.id === certTweetId) && !(artist.tweets || []).some(t => t.id === certTweetId) && !(newAchievedMilestones || []).includes(certTweetId) && !milestones.includes(unifiedMilestoneId)) {
-            newAchievedMilestones.push(certTweetId);
-            const likes = Math.floor(totalUnits / 120 + 3000);
-            updatedTweets.unshift({
-              id: certTweetId,
-              authorHandle: 'chartdata',
-              authorName: 'chart data',
-              authorAvatar: CHART_DATA_AVATAR,
-              content: `US Certifications (@RIAA):\n${artistName}, "${song.title}" ${cert.label} (${cert.unitsText} units).`,
-              timestamp: 'Just now',
-              likes,
-              retweets: Math.floor(likes / 7),
-              replies: Math.floor(likes / 28),
-              views: likes * 20,
-              isVerified: true,
-              media: song.originalCoverArt || song.coverArt || songAvatar,
-              headerMedia: songHeader,
-              memberId: songMemberId
-            });
-            break;
-          }
-        }
-      }
+      // 4. RIAA / BPI certifications now require label submission & 7-day audit in RIAA Certs screen (no instant auto-cert).
 
       // 5. Radio & Airplay Milestones
       // Pop Radio Impact (Week 1)
@@ -13145,6 +13105,7 @@ const App: React.FC = () => {
       ].slice(-30),
       peakMonthlyListeners: newPeakListeners,
       achievedMilestones: Array.from(new Set(newAchievedMilestones)),
+      certificationAuditQueue: updatedCertAuditQueue,
       tours: updatedTours,
       concertFilms: updatedConcertFilms,
       staffMorale: newMorale,
