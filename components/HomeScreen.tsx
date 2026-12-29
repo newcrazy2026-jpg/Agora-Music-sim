@@ -3616,27 +3616,29 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                       {/* 7. Team & Representation Gateway */}
                       <button
                         onClick={() => setAppsCategory('team')}
-                        className="group relative text-left p-4 rounded-2xl bg-[#FBF9F5] border border-[#E5E1D8] hover:border-[#0A0A0A] transition-all flex flex-col justify-between min-h-[144px] cursor-pointer col-span-2"
+                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-amber-950/40 via-zinc-900/85 to-[#141008] border border-amber-500/30 hover:border-amber-400/60 shadow-xl transition-all flex items-center justify-between gap-4 cursor-pointer col-span-2 overflow-hidden"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-mono uppercase tracking-wider text-[#78716C]">
-                              2 Standalone Apps · Representation
-                            </p>
-                            <h3
-                              className="text-lg font-bold text-[#0A0A0A] tracking-tight leading-tight"
-                              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                            >
-                              Managers &amp; Management
-                            </h3>
-                            <p className="text-xs text-[#57534E] leading-snug">
-                              Hire tiered managers on real contracts, track retainers and commissions, view your release calendar, and approve rollout proposals.
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-black font-black text-base shadow-md shrink-0">
+                            M
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-sm font-black text-white uppercase italic tracking-tight truncate">
+                                Managers &amp; Management
+                              </h3>
+                              <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                                2 Apps
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-zinc-400 mt-0.5 truncate">
+                              Hire managers, run your calendar &amp; approve promo ideas.
                             </p>
                           </div>
-                          <span className="text-xs font-semibold text-[#0A0A0A] border border-[#0A0A0A]/25 px-3 py-1.5 whitespace-nowrap shrink-0 group-hover:bg-[#0A0A0A] group-hover:text-[#FBF9F5] transition-colors">
-                            Open →
-                          </span>
                         </div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 shrink-0">
+                          Open →
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -3644,76 +3646,54 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
 
                 {/* ===================== VIEW: TEAM & REPRESENTATION ===================== */}
                 {appsCategory === 'team' && (
-                  <div className="space-y-4 animate-in fade-in duration-300">
-                    <div className="p-5 bg-[#FBF9F5] border border-[#E5E1D8] text-[#0A0A0A]">
-                      <p className="text-[10px] font-mono uppercase tracking-wider text-[#78716C] mb-1">
-                        Representation Desk
+                  <div className="space-y-3 animate-in fade-in duration-300">
+                    <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-950/40 via-zinc-900 to-orange-950/30 border border-amber-500/30">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-amber-400 mb-0.5">
+                        Your Team
                       </p>
-                      <h2
-                        className="text-2xl font-bold tracking-tight"
-                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                      >
+                      <h2 className="text-base font-black text-white tracking-tight">
                         Managers &amp; Management
                       </h2>
-                      <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
-                        Two separate workspaces: sign and manage your contract in Managers, and run your calendar and promo proposals in Management.
+                      <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                        Sign your manager in Managers, then get promo ideas and view your calendar in Management.
                       </p>
                     </div>
 
-                    <div className="space-y-3">
+                    <div className="space-y-2.5">
                       <button
                         onClick={() => setOpenApp('managers')}
-                        className="w-full text-left bg-[#FBF9F5] border border-[#E5E1D8] hover:border-[#0A0A0A] p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/10 hover:border-amber-500/40 cursor-pointer"
                       >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div
-                            className="w-12 h-12 shrink-0 bg-[#0A0A0A] text-[#FBF9F5] flex items-center justify-center text-lg font-bold"
-                            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                          >
-                            M
-                          </div>
-                          <div className="min-w-0">
-                            <h3
-                              className="text-lg font-bold text-[#0A0A0A] truncate"
-                              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                            >
-                              Managers
-                            </h3>
-                            <p className="text-xs text-[#57534E] truncate">
-                              Roster, tiers, contracts, negotiation &amp; payout ledger
-                            </p>
-                          </div>
+                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg text-black font-black text-lg shrink-0">
+                          M
                         </div>
-                        <span className="text-xs font-semibold text-[#0A0A0A] shrink-0 group-hover:translate-x-0.5 transition-transform">
-                          Open →
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-black text-white group-hover:text-amber-300 truncate">
+                            Managers
+                          </h3>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                            Hire, Tiers, Contracts &amp; Payouts
+                          </p>
+                        </div>
+                        <span className="text-xs font-bold text-amber-400 shrink-0">→</span>
                       </button>
 
                       <button
                         onClick={() => setOpenApp('management')}
-                        className="w-full text-left bg-white border border-[#E5E1D8] hover:border-[#0A0A0A] p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/10 hover:border-indigo-500/40 cursor-pointer"
                       >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div
-                            className="w-12 h-12 shrink-0 border-2 border-[#0A0A0A] text-[#0A0A0A] flex items-center justify-center text-sm font-mono font-bold"
-                          >
-                            CAL
-                          </div>
-                          <div className="min-w-0">
-                            <h3
-                              className="text-lg font-bold text-[#0A0A0A] truncate"
-                              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                            >
-                              Management
-                            </h3>
-                            <p className="text-xs text-[#57534E] truncate">
-                              Release calendar, upcoming drops &amp; one-tap promo proposals
-                            </p>
-                          </div>
+                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg text-white font-black text-xs shrink-0">
+                          CAL
                         </div>
-                        <span className="text-xs font-semibold text-[#0A0A0A] shrink-0 group-hover:translate-x-0.5 transition-transform">
-                          Open →
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-black text-white group-hover:text-indigo-300 truncate">
+                            Management
+                          </h3>
+                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
+                            Promo Ideas, Calendar &amp; History
+                          </p>
+                        </div>
+                        <span className="text-xs font-bold text-indigo-400 shrink-0">→</span>
                       </button>
                     </div>
                   </div>

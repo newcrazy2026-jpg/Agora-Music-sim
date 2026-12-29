@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Lock, ShieldCheck, X } from 'lucide-react';
 import { ArtistProfile, ManagerCatalogEntry, ManagerLedgerEntry, ManagerTier } from '../types';
 import {
   MANAGER_ROSTER,
@@ -26,6 +26,13 @@ interface ManagersAppProps {
 type ManagersTab = 'roster' | 'deal' | 'ledger';
 
 const TERM_OPTIONS = [6, 12, 18, 24] as const;
+
+const TIER_ACCENT: Record<ManagerTier, { badge: string; avatar: string }> = {
+  1: { badge: 'text-zinc-200 bg-white/10 border-white/15', avatar: 'from-zinc-500 to-zinc-700 text-white' },
+  2: { badge: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30', avatar: 'from-emerald-400 to-teal-600 text-black' },
+  3: { badge: 'text-indigo-300 bg-indigo-500/15 border-indigo-500/30', avatar: 'from-indigo-400 to-violet-600 text-white' },
+  4: { badge: 'text-amber-300 bg-amber-500/15 border-amber-500/30', avatar: 'from-amber-300 to-orange-500 text-black' }
+};
 
 export const ManagersApp: React.FC<ManagersAppProps> = ({
   artist,
@@ -80,15 +87,15 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
   const handleSignContract = () => {
     if (!selectedManager || !negotiated) return;
     if (activeContract) {
-      showToast(`Terminate your agreement with ${activeContract.managerName} before signing new representation.`, 'error');
+      showToast(`End your deal with ${activeContract.managerName} before signing someone new.`, 'error');
       return;
     }
     if (followers < selectedManager.followerRequirement) {
-      showToast(`Requires ${selectedManager.followerRequirement.toLocaleString()} followers to sign ${selectedManager.name}.`, 'error');
+      showToast(`Need ${selectedManager.followerRequirement.toLocaleString()} followers to unlock ${selectedManager.name}.`, 'error');
       return;
     }
     if (cash < negotiated.monthlyRetainer) {
-      showToast(`Need ${formatMoneyFull(negotiated.monthlyRetainer)} for the first month's retainer.`, 'error');
+      showToast(`Need ${formatMoneyFull(negotiated.monthlyRetainer)} for month 1.`, 'error');
       return;
     }
 
@@ -123,7 +130,7 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
 
     setSelectedManager(null);
     setTab('deal');
-    showToast(`Signed ${selectedManager.name} · ${negotiated.commissionPct}% commission + ${formatMoneyFull(negotiated.monthlyRetainer)}/mo.`);
+    showToast(`Signed ${selectedManager.name}! Check Management for your first promo ideas.`, 'success');
   };
 
   const handleToggleAutoRenew = () => {
@@ -136,7 +143,7 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
         autoRenew: nextRenew
       }
     });
-    showToast(nextRenew ? 'Auto-renew enabled for end of term.' : 'Auto-renew turned off.');
+    showToast(nextRenew ? 'Auto-renew turned on.' : 'Auto-renew turned off.', 'info');
   };
 
   const handleRenewNow = () => {
@@ -151,14 +158,14 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
         status: 'active'
       }
     });
-    showToast(`Extended agreement with ${activeContract.managerName} through ${formatMgmtDate(nextEnd)}.`);
+    showToast(`Deal extended through ${formatMgmtDate(nextEnd)}.`, 'success');
   };
 
   const handleConfirmTerminate = () => {
     if (!activeContract) return;
     const { buyoutFee } = buyoutInfo;
     if (cash < buyoutFee) {
-      showToast(`Need ${formatMoneyFull(buyoutFee)} to cover the early buyout fee.`, 'error');
+      showToast(`Need ${formatMoneyFull(buyoutFee)} to cover the buyout fee.`, 'error');
       setShowBuyoutConfirm(false);
       return;
     }
@@ -168,7 +175,7 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
       date: today,
       kind: 'buyout',
       amount: buyoutFee,
-      description: `Early contract buyout — ${activeContract.managerName} (${buyoutInfo.remainingMonths} mo remaining)`
+      description: `Early buyout — ${activeContract.managerName} (${buyoutInfo.remainingMonths} mo left)`
     };
 
     onUpdateArtist({
@@ -189,7 +196,7 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
 
     setShowBuyoutConfirm(false);
     setTab('roster');
-    showToast(`Agreement terminated. Buyout of ${formatMoneyFull(buyoutFee)} settled.`);
+    showToast(`Contract ended. Paid ${formatMoneyFull(buyoutFee)} buyout.`, 'info');
   };
 
   const totals = useMemo(() => {
@@ -206,167 +213,127 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
     : 0;
 
   return (
-    <div className="min-h-screen w-full bg-[#FBF9F5] text-[#0A0A0A] flex flex-col font-sans overflow-y-auto custom-scroll">
+    <div className="h-full w-full bg-[#070709] text-white flex flex-col overflow-hidden">
       <InAppToast toast={toast} onDismiss={dismissToast} />
 
-      {/* Top Bar Contract — 3 clean zones */}
-      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-[#E5E1D8] px-5 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
-        <button
-          onClick={onBack}
-          className="text-lg sm:text-xl font-bold tracking-tight whitespace-nowrap shrink-0 flex items-center gap-2 hover:opacity-70 transition-opacity cursor-pointer"
-          style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-        >
-          Managers
-        </button>
-
-        <nav className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-[#57534E]">
-          {(
-            [
-              { id: 'roster', label: 'Roster' },
-              { id: 'deal', label: 'Active Deal' },
-              { id: 'ledger', label: 'Ledger' }
-            ] as const
-          ).map(item => (
+      {/* Header */}
+      <header className="shrink-0 bg-[#0b0b10]/95 backdrop-blur-md border-b border-white/10 px-4 py-3">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
-              key={item.id}
-              onClick={() => {
-                setSelectedManager(null);
-                setTab(item.id);
-              }}
-              className={`relative py-5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                tab === item.id && !selectedManager
-                  ? 'text-[#0A0A0A] font-semibold'
-                  : 'text-[#78716C] hover:text-[#0A0A0A]'
-              }`}
+              onClick={selectedManager ? () => setSelectedManager(null) : onBack}
+              className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-center text-zinc-200 transition-colors cursor-pointer shrink-0"
+              aria-label="Back"
             >
-              {item.label}
-              {tab === item.id && !selectedManager && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#0A0A0A]" />
-              )}
+              <ArrowLeft size={16} />
             </button>
-          ))}
-        </nav>
+            <div className="min-w-0">
+              <h1 className="text-base font-black tracking-tight truncate leading-tight">
+                {selectedManager ? selectedManager.name : 'Managers'}
+              </h1>
+              <p className="text-[11px] text-zinc-400 truncate font-mono tabular-nums">
+                Cash: {formatMoneyCompact(cash)} · {formatMoneyCompact(followers).replace('$', '')} followers
+              </p>
+            </div>
+          </div>
 
-        <button
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A0A0A] border border-[#0A0A0A]/20 hover:border-[#0A0A0A] px-3.5 py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <ArrowLeft size={14} />
-          <span className="hidden sm:inline">Apps</span>
-        </button>
+          {onOpenManagement && (
+            <button
+              onClick={onOpenManagement}
+              className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Ideas &amp; Calendar
+            </button>
+          )}
+        </div>
+
+        {!selectedManager && (
+          <div className="max-w-3xl mx-auto mt-3 grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/10">
+            {(
+              [
+                { id: 'roster', label: 'Hire' },
+                { id: 'deal', label: 'My Deal' },
+                { id: 'ledger', label: 'Payouts' }
+              ] as const
+            ).map(item => (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  tab === item.id ? 'bg-white text-black shadow-md' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
-      <main className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-12 flex-1">
-        {/* DOSSIER DETAIL VIEW */}
-        {selectedManager && negotiated ? (
-          <div className="space-y-10">
-            <button
-              onClick={() => setSelectedManager(null)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] hover:text-[#0A0A0A] transition-colors cursor-pointer"
-            >
-              <ArrowLeft size={14} />
-              Back to Roster
-            </button>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-              {/* Left Profile Column */}
-              <div className="lg:col-span-7 space-y-8">
-                <div className="flex items-start gap-5">
+      <main className="flex-1 overflow-y-auto custom-scroll px-4 py-5 pb-12">
+        <div className="max-w-3xl mx-auto space-y-5">
+          {/* NEGOTIATION / CONTRACT VIEW */}
+          {selectedManager && negotiated && (
+            <div className="space-y-4">
+              <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-5 space-y-4">
+                <div className="flex items-start gap-4">
                   <div
-                    className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 bg-[#0A0A0A] text-[#FBF9F5] flex items-center justify-center text-2xl sm:text-3xl font-bold tracking-tight"
-                    style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                    className={`w-16 h-16 rounded-2xl bg-gradient-to-br flex items-center justify-center text-xl font-black shrink-0 ${TIER_ACCENT[selectedManager.tier].avatar}`}
                   >
                     {selectedManager.initials}
                   </div>
-                  <div className="space-y-2 min-w-0">
-                    <p className="text-xs text-[#78716C] tracking-wide">
-                      Tier {selectedManager.tier} · {selectedManager.tierLabel} · {selectedManager.city}
-                    </p>
-                    <h1
-                      className="text-3xl sm:text-4xl font-bold leading-tight text-[#0A0A0A]"
-                      style={{ fontFamily: "'Playfair Display', Georgia, serif", textWrap: 'balance' }}
-                    >
-                      {selectedManager.name}
-                    </h1>
-                    <p className="text-sm font-medium text-[#44403C]">
-                      {selectedManager.agencyName} — {selectedManager.specialty}
+                  <div className="min-w-0 space-y-1">
+                    <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${TIER_ACCENT[selectedManager.tier].badge}`}>
+                      Tier {selectedManager.tier} · {TIER_LABELS[selectedManager.tier]}
+                    </span>
+                    <h2 className="text-xl font-black leading-tight">{selectedManager.name}</h2>
+                    <p className="text-xs text-zinc-400">
+                      {selectedManager.agencyName} · {selectedManager.specialty} · {selectedManager.city}
                     </p>
                   </div>
                 </div>
 
-                <p className="text-[15px] leading-relaxed text-[#44403C] max-w-prose">
-                  {selectedManager.bio}
-                </p>
+                <p className="text-sm text-zinc-300 leading-relaxed">{selectedManager.bio}</p>
+                <p className="text-xs text-emerald-300 font-medium">{selectedManager.trackRecord}</p>
 
-                <div className="border-t border-[#E5E1D8] pt-6 space-y-4">
-                  <h2 className="text-sm font-semibold text-[#0A0A0A]">Track Record</h2>
-                  <p className="text-sm text-[#44403C] leading-relaxed">{selectedManager.trackRecord}</p>
-                </div>
-
-                <div className="border-t border-[#E5E1D8] pt-6 grid grid-cols-2 sm:grid-cols-3 gap-6">
-                  <div>
-                    <p className="text-xs text-[#78716C]">Campaign Discount</p>
-                    <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                      {selectedManager.promoDiscountPct}%
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-black/35 border border-white/5 p-3 text-center">
+                    <p className="text-[10px] text-zinc-400">Promo Discount</p>
+                    <p className="text-lg font-mono font-black tabular-nums text-emerald-400 mt-0.5">
+                      -{selectedManager.promoDiscountPct}%
                     </p>
                   </div>
-                  <div>
-                    <p className="text-xs text-[#78716C]">Pitch Success Lift</p>
-                    <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#14532D]">
+                  <div className="rounded-xl bg-black/35 border border-white/5 p-3 text-center">
+                    <p className="text-[10px] text-zinc-400">Pitch Odds</p>
+                    <p className="text-lg font-mono font-black tabular-nums text-indigo-300 mt-0.5">
                       +{selectedManager.pitchBonusPct}%
                     </p>
                   </div>
-                  <div>
-                    <p className="text-xs text-[#78716C]">Weekly Proposals</p>
-                    <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
+                  <div className="rounded-xl bg-black/35 border border-white/5 p-3 text-center">
+                    <p className="text-[10px] text-zinc-400">Weekly Ideas</p>
+                    <p className="text-lg font-mono font-black tabular-nums text-white mt-0.5">
                       {selectedManager.maxSuggestionsPerWeek}
                     </p>
                   </div>
                 </div>
-
-                <div className="border-t border-[#E5E1D8] pt-6">
-                  <div className="flex items-center justify-between text-xs text-[#78716C]">
-                    <span>Minimum Requirement</span>
-                    <span className="font-mono tabular-nums text-[#0A0A0A] font-medium">
-                      {selectedManager.followerRequirement === 0
-                        ? 'Open to all artists'
-                        : `${selectedManager.followerRequirement.toLocaleString()} followers`}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-[#78716C] mt-3">
-                    <span>Your Current Reach</span>
-                    <span
-                      className={`font-mono tabular-nums font-medium ${
-                        followers >= selectedManager.followerRequirement ? 'text-[#14532D]' : 'text-[#9A3412]'
-                      }`}
-                    >
-                      {followers.toLocaleString()} followers
-                    </span>
-                  </div>
-                </div>
               </div>
 
-              {/* Right Contract Negotiation Sheet */}
-              <div className="lg:col-span-5 bg-white border border-[#E5E1D8] p-6 sm:p-7 space-y-6">
-                <div className="border-b border-[#E5E1D8] pb-4">
-                  <p className="text-xs text-[#78716C]">Management Agreement</p>
-                  <h2
-                    className="text-xl font-bold text-[#0A0A0A] mt-1"
-                    style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                  >
-                    Negotiate Terms
-                  </h2>
+              {/* Simple Negotiator */}
+              <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-5 space-y-5">
+                <div>
+                  <h3 className="text-base font-black">Make Your Deal</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">Slide left for a lower % cut (higher monthly fee), or right for a cheaper monthly fee.</p>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#44403C] font-medium">Commission vs. Retainer</span>
-                    <span className="font-mono tabular-nums text-[#78716C]">
+                    <span className="text-zinc-300 font-semibold">Pay Split</span>
+                    <span className="font-mono font-bold text-indigo-300">
                       {commissionOffset === 0
                         ? 'Standard'
                         : commissionOffset < 0
-                        ? 'Lower cut / Higher fee'
-                        : 'Higher cut / Lower fee'}
+                        ? 'Lower % cut'
+                        : 'Lower monthly fee'}
                     </span>
                   </div>
                   <input
@@ -376,9 +343,9 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
                     step={1}
                     value={commissionOffset}
                     onChange={e => setCommissionOffset(Number(e.target.value))}
-                    className="w-full accent-[#0A0A0A] cursor-pointer"
+                    className="w-full accent-indigo-500 cursor-pointer"
                   />
-                  <div className="flex justify-between text-[11px] font-mono tabular-nums text-[#78716C]">
+                  <div className="flex justify-between text-[11px] font-mono text-zinc-500">
                     <span>-3% cut</span>
                     <span>Base</span>
                     <span>+3% cut</span>
@@ -386,16 +353,16 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-xs font-medium text-[#44403C]">Contract Length</p>
-                  <div className="grid grid-cols-4 border border-[#E5E1D8] divide-x divide-[#E5E1D8]">
+                  <p className="text-xs font-semibold text-zinc-300">Contract Length</p>
+                  <div className="grid grid-cols-4 gap-1.5">
                     {TERM_OPTIONS.map(m => (
                       <button
                         key={m}
                         onClick={() => setTermMonths(m)}
-                        className={`py-2.5 text-xs font-mono tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`py-2.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
                           termMonths === m
-                            ? 'bg-[#0A0A0A] text-[#FBF9F5] font-semibold'
-                            : 'bg-white text-[#44403C] hover:bg-[#F5F2EC]'
+                            ? 'bg-white text-black border-white'
+                            : 'bg-white/[0.04] text-zinc-300 border-white/10 hover:bg-white/[0.08]'
                         }`}
                       >
                         {m} mo
@@ -404,458 +371,323 @@ export const ManagersApp: React.FC<ManagersAppProps> = ({
                   </div>
                 </div>
 
-                <dl className="divide-y divide-[#E5E1D8] border-y border-[#E5E1D8] text-sm">
-                  <div className="py-3 flex items-center justify-between">
-                    <dt className="text-[#57534E]">Earnings Commission</dt>
-                    <dd className="font-mono tabular-nums font-bold text-[#0A0A0A]">{negotiated.commissionPct}%</dd>
+                <div className="rounded-xl bg-black/40 border border-white/10 divide-y divide-white/10 text-sm">
+                  <div className="px-4 py-3 flex items-center justify-between">
+                    <span className="text-zinc-400">Cut of daily earnings</span>
+                    <span className="font-mono font-black tabular-nums text-white">{negotiated.commissionPct}%</span>
                   </div>
-                  <div className="py-3 flex items-center justify-between">
-                    <dt className="text-[#57534E]">Monthly Retainer</dt>
-                    <dd className="font-mono tabular-nums font-bold text-[#0A0A0A]">
-                      {formatMoneyFull(negotiated.monthlyRetainer)}
-                    </dd>
-                  </div>
-                  <div className="py-3 flex items-center justify-between">
-                    <dt className="text-[#57534E]">Annual Retainer Total</dt>
-                    <dd className="font-mono tabular-nums text-[#44403C]">
-                      {formatMoneyFull(negotiated.estimatedAnnualRetainer)}
-                    </dd>
-                  </div>
-                  <div className="py-3 flex items-center justify-between">
-                    <dt className="text-[#57534E]">Contract Ends</dt>
-                    <dd className="font-mono tabular-nums text-[#44403C]">
-                      {formatMgmtDate(addMonthsToMgmtDate(today, termMonths))}
-                    </dd>
-                  </div>
-                  <div className="py-3 flex items-center justify-between">
-                    <dt className="text-[#57534E]">Early Buyout Clause</dt>
-                    <dd className="text-xs text-[#78716C] text-right">50% of remaining retainers</dd>
-                  </div>
-                </dl>
-
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs text-[#78716C]">
-                    <span>Due at Signing (Month 1)</span>
-                    <span className="font-mono tabular-nums font-semibold text-[#0A0A0A]">
+                  <div className="px-4 py-3 flex items-center justify-between">
+                    <span className="text-zinc-400">Monthly retainer (due 1st)</span>
+                    <span className="font-mono font-black tabular-nums text-white">
                       {formatMoneyFull(negotiated.monthlyRetainer)}
                     </span>
                   </div>
-                  <button
-                    onClick={handleSignContract}
-                    disabled={
-                      Boolean(activeContract) ||
-                      followers < selectedManager.followerRequirement ||
-                      cash < negotiated.monthlyRetainer
-                    }
-                    className="w-full py-3.5 px-6 bg-[#0A0A0A] text-[#FBF9F5] text-sm font-semibold tracking-tight hover:bg-[#292524] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                  >
-                    {activeContract
-                      ? 'Already Represented'
-                      : followers < selectedManager.followerRequirement
-                      ? 'Reach Requirement Not Met'
-                      : cash < negotiated.monthlyRetainer
-                      ? 'Insufficient Cash for Retainer'
-                      : 'Sign Agreement'}
-                  </button>
-                  <p className="text-xs text-[#78716C] leading-relaxed">
-                    Your available cash: <span className="font-mono tabular-nums text-[#0A0A0A]">{formatMoneyFull(cash)}</span>.
-                    Commission applies only to positive daily earnings.
-                  </p>
+                  <div className="px-4 py-3 flex items-center justify-between">
+                    <span className="text-zinc-400">Ends on</span>
+                    <span className="font-mono tabular-nums text-zinc-200">
+                      {formatMgmtDate(addMonthsToMgmtDate(today, termMonths))}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </div>
-          </div>
-        ) : null}
 
-        {/* ROSTER TAB */}
-        {!selectedManager && tab === 'roster' && (
-          <div className="space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#0A0A0A] pb-6">
-              <div className="space-y-2 max-w-xl">
-                <p className="text-xs text-[#78716C]">Representation Desk · {formatMgmtDate(today)}</p>
-                <h1
-                  className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-[#0A0A0A]"
-                  style={{ fontFamily: "'Playfair Display', Georgia, serif", textWrap: 'balance' }}
-                >
-                  Choose the team behind your next era.
-                </h1>
-              </div>
-              <div className="text-left sm:text-right shrink-0">
-                <p className="text-xs text-[#78716C]">Available Balance</p>
-                <p className="text-xl font-bold font-mono tabular-nums text-[#0A0A0A] mt-0.5">
-                  {formatMoneyFull(cash)}
-                </p>
-              </div>
-            </div>
-
-            {/* Interactive Tier Filter Controls */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {([0, 1, 2, 3, 4] as const).map(t => (
                 <button
-                  key={t}
-                  onClick={() => setTierFilter(t)}
-                  className={`px-3.5 py-2 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    tierFilter === t
-                      ? 'bg-[#0A0A0A] text-[#FBF9F5] border-[#0A0A0A]'
-                      : 'bg-transparent text-[#44403C] border-[#D6D1C7] hover:border-[#0A0A0A] hover:text-[#0A0A0A]'
-                  }`}
+                  onClick={handleSignContract}
+                  disabled={
+                    Boolean(activeContract) ||
+                    followers < selectedManager.followerRequirement ||
+                    cash < negotiated.monthlyRetainer
+                  }
+                  className="w-full py-3.5 rounded-xl bg-white text-black hover:bg-zinc-200 disabled:opacity-35 disabled:cursor-not-allowed text-sm font-black transition-all cursor-pointer"
                 >
-                  {t === 0 ? 'All Tiers' : `Tier ${t}`}
+                  {activeContract
+                    ? 'End current deal first'
+                    : followers < selectedManager.followerRequirement
+                    ? `Need ${formatMoneyCompact(selectedManager.followerRequirement).replace('$', '')} followers`
+                    : cash < negotiated.monthlyRetainer
+                    ? `Need ${formatMoneyFull(negotiated.monthlyRetainer)} for month 1`
+                    : `Sign Deal · Pay ${formatMoneyCompact(negotiated.monthlyRetainer)} Today`}
                 </button>
-              ))}
+              </div>
             </div>
+          )}
 
-            {/* Editorial Roster Rows */}
-            <div className="divide-y divide-[#E5E1D8] border-y border-[#E5E1D8]">
-              {filteredRoster.map((mgr, idx) => {
-                const isSigned = activeContract?.managerId === mgr.id;
-                const isUnlocked = followers >= mgr.followerRequirement;
-                return (
-                  <div
-                    key={mgr.id}
-                    className="py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 group"
+          {/* HIRE / ROSTER TAB */}
+          {!selectedManager && tab === 'roster' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([0, 1, 2, 3, 4] as const).map(t => (
+                  <button
+                    key={t}
+                    onClick={() => setTierFilter(t)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                      tierFilter === t
+                        ? 'bg-indigo-500 text-white border-indigo-400'
+                        : 'bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white'
+                    }`}
                   >
-                    <div className="flex items-start gap-4 min-w-0 flex-1">
-                      <div
-                        className={`w-12 h-12 shrink-0 flex items-center justify-center text-sm font-bold tracking-tight ${
-                          isSigned ? 'bg-[#14532D] text-[#FBF9F5]' : 'bg-[#0A0A0A] text-[#FBF9F5]'
-                        }`}
-                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                      >
-                        {mgr.initials}
-                      </div>
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                          <span className="text-xs font-mono tabular-nums text-[#78716C]">
-                            {String(idx + 1).padStart(2, '0')}.
-                          </span>
-                          <h3
-                            className="text-xl font-bold text-[#0A0A0A]"
-                            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                          >
-                            {mgr.name}
-                          </h3>
-                          <span className="text-xs text-[#78716C]">
-                            Tier {mgr.tier} · {TIER_LABELS[mgr.tier]}
-                          </span>
-                          {isSigned && (
-                            <span className="text-xs font-semibold text-[#14532D]">· Current Representative</span>
+                    {t === 0 ? 'All Tiers' : `Tier ${t}`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                {filteredRoster.map(mgr => {
+                  const isSigned = activeContract?.managerId === mgr.id;
+                  const isUnlocked = followers >= mgr.followerRequirement;
+                  const accent = TIER_ACCENT[mgr.tier];
+
+                  return (
+                    <button
+                      key={mgr.id}
+                      onClick={() => openDossier(mgr)}
+                      className="w-full text-left rounded-2xl bg-zinc-900/80 hover:bg-zinc-900 border border-white/10 hover:border-white/25 p-4 transition-all cursor-pointer group"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div
+                          className={`w-12 h-12 rounded-xl bg-gradient-to-br flex items-center justify-center text-sm font-black shrink-0 ${accent.avatar}`}
+                        >
+                          {mgr.initials}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm sm:text-base font-black text-white truncate">{mgr.name}</h3>
+                            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${accent.badge}`}>
+                              Tier {mgr.tier}
+                            </span>
+                            {isSigned && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+                                <ShieldCheck size={12} /> Signed
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-zinc-400 truncate">
+                            {mgr.specialty} · {mgr.agencyName}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] font-mono tabular-nums text-zinc-300">
+                            <span>{mgr.baseCommissionPct}% cut</span>
+                            <span>{formatMoneyCompact(mgr.baseRetainer)}/mo</span>
+                            <span className="text-emerald-400">-{mgr.promoDiscountPct}% promo</span>
+                            <span className="text-indigo-300">+{mgr.pitchBonusPct}% odds</span>
+                          </div>
+                        </div>
+                        <div className="shrink-0 self-center">
+                          {isUnlocked ? (
+                            <span className="w-8 h-8 rounded-lg bg-white/[0.06] group-hover:bg-white text-zinc-300 group-hover:text-black flex items-center justify-center transition-colors">
+                              <ArrowRight size={15} />
+                            </span>
+                          ) : (
+                            <div className="flex flex-col items-end text-[10px] text-amber-400 font-mono tabular-nums gap-0.5">
+                              <Lock size={14} />
+                              <span>{formatMoneyCompact(mgr.followerRequirement).replace('$', '')}</span>
+                            </div>
                           )}
                         </div>
-                        <p className="text-sm text-[#44403C]">
-                          {mgr.agencyName} · {mgr.specialty} · {mgr.city}
-                        </p>
-                        <p className="text-xs font-mono tabular-nums text-[#57534E] pt-0.5">
-                          {mgr.baseCommissionPct}% commission · {formatMoneyCompact(mgr.baseRetainer)}/mo ·{' '}
-                          {mgr.defaultTermMonths}-month term · {mgr.promoDiscountPct}% promo discount · +{mgr.pitchBonusPct}% pitch lift
-                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* MY DEAL TAB */}
+          {!selectedManager && tab === 'deal' && (
+            <>
+              {!activeContract ? (
+                <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-10 text-center space-y-3">
+                  <p className="text-base font-black text-white">No active manager contract</p>
+                  <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
+                    You&apos;re independent right now. Hire a manager to get promo discounts, better booking odds, and weekly rollout ideas.
+                  </p>
+                  <button
+                    onClick={() => setTab('roster')}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-black hover:bg-zinc-200 transition-colors cursor-pointer"
+                  >
+                    Browse Managers
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="rounded-2xl bg-gradient-to-br from-zinc-900 to-[#0e1017] border border-white/10 p-5 space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div
+                          className={`w-14 h-14 rounded-2xl bg-gradient-to-br flex items-center justify-center text-lg font-black shrink-0 ${TIER_ACCENT[activeContract.tier].avatar}`}
+                        >
+                          {activeContract.initials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-zinc-400">Tier {activeContract.tier} · {activeContract.tierLabel}</p>
+                          <h2 className="text-xl font-black truncate">{activeContract.managerName}</h2>
+                          <p className="text-xs text-zinc-400">{activeContract.agencyName} · {activeContract.specialty}</p>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-xs font-bold shrink-0 ${
+                          activeContract.status === 'grace' || activeContract.status === 'expiring'
+                            ? 'text-amber-400'
+                            : 'text-emerald-400'
+                        }`}
+                      >
+                        {activeContract.status === 'grace' ? 'Past Due' : `${contractDaysLeft}d left`}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-[11px] font-mono tabular-nums text-zinc-400">
+                        <span>{formatMgmtDate(activeContract.startDate)}</span>
+                        <span>{formatMgmtDate(activeContract.endDate)}</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400"
+                          style={{ width: `${contractProgress}%` }}
+                        />
                       </div>
                     </div>
 
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                      {!isUnlocked && (
-                        <span className="text-xs text-[#9A3412] font-mono tabular-nums">
-                          Needs {formatMoneyCompact(mgr.followerRequirement).replace('$', '')} followers
-                        </span>
-                      )}
-                      <button
-                        onClick={() => openDossier(mgr)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A0A0A] border border-[#0A0A0A] px-4 py-2 hover:bg-[#0A0A0A] hover:text-[#FBF9F5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {isSigned ? 'View Terms' : 'Review Dossier'}
-                        <ArrowRight size={13} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ACTIVE DEAL TAB */}
-        {!selectedManager && tab === 'deal' && (
-          <div className="space-y-10">
-            {!activeContract ? (
-              <div className="py-16 border-y border-[#E5E1D8] text-center space-y-5 max-w-xl mx-auto">
-                <p className="text-xs text-[#78716C]">Unsigned</p>
-                <h1
-                  className="text-3xl sm:text-4xl font-bold text-[#0A0A0A]"
-                  style={{ fontFamily: "'Playfair Display', Georgia, serif", textWrap: 'balance' }}
-                >
-                  You currently represent yourself.
-                </h1>
-                <p className="text-sm text-[#57534E] leading-relaxed">
-                  Sign a manager on a real commission and monthly retainer deal to unlock campaign discounts, stronger playlist and TV odds, and weekly rollout proposals.
-                </p>
-                <button
-                  onClick={() => setTab('roster')}
-                  className="inline-flex items-center gap-2 bg-[#0A0A0A] text-[#FBF9F5] px-6 py-3 text-sm font-semibold hover:bg-[#292524] transition-colors cursor-pointer"
-                >
-                  Browse Manager Roster
-                  <ArrowRight size={14} />
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 border-b border-[#0A0A0A] pb-6">
-                  <div className="flex items-start gap-4">
-                    <div
-                      className="w-16 h-16 shrink-0 bg-[#0A0A0A] text-[#FBF9F5] flex items-center justify-center text-xl font-bold"
-                      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                    >
-                      {activeContract.initials}
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-xs text-[#78716C]">
-                        Active Representation · Tier {activeContract.tier} · {activeContract.tierLabel}
-                      </p>
-                      <h1
-                        className="text-3xl sm:text-4xl font-bold text-[#0A0A0A]"
-                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                      >
-                        {activeContract.managerName}
-                      </h1>
-                      <p className="text-sm text-[#44403C]">
-                        {activeContract.agencyName} — {activeContract.specialty}
-                      </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="rounded-xl bg-black/35 border border-white/5 p-3">
+                        <p className="text-[10px] text-zinc-400">Earnings Cut</p>
+                        <p className="text-lg font-mono font-black tabular-nums mt-0.5">{activeContract.commissionPct}%</p>
+                      </div>
+                      <div className="rounded-xl bg-black/35 border border-white/5 p-3">
+                        <p className="text-[10px] text-zinc-400">Monthly Fee</p>
+                        <p className="text-lg font-mono font-black tabular-nums mt-0.5">{formatMoneyCompact(activeContract.monthlyRetainer)}</p>
+                      </div>
+                      <div className="rounded-xl bg-black/35 border border-white/5 p-3">
+                        <p className="text-[10px] text-zinc-400">Paid Total</p>
+                        <p className="text-lg font-mono font-black tabular-nums mt-0.5">{formatMoneyCompact(totals.paid)}</p>
+                      </div>
+                      <div className="rounded-xl bg-black/35 border border-white/5 p-3">
+                        <p className="text-[10px] text-zinc-400">Saved</p>
+                        <p className="text-lg font-mono font-black tabular-nums text-emerald-400 mt-0.5">{formatMoneyCompact(totals.saved)}</p>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:items-end gap-1">
-                    <span
-                      className={`text-xs font-semibold ${
-                        activeContract.status === 'grace'
-                          ? 'text-[#9A3412]'
-                          : activeContract.status === 'expiring'
-                          ? 'text-[#9A3412]'
-                          : 'text-[#14532D]'
-                      }`}
-                    >
-                      {activeContract.status === 'grace'
-                        ? 'Grace Period — Retainer Past Due'
-                        : activeContract.status === 'expiring'
-                        ? `Expiring Soon · ${contractDaysLeft} days left`
-                        : `In Good Standing · ${contractDaysLeft} days left`}
-                    </span>
-                    {onOpenManagement && (
-                      <button
-                        onClick={onOpenManagement}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-4 text-[#0A0A0A] hover:opacity-70 transition-opacity cursor-pointer"
-                      >
-                        Open Management Desk
-                        <ArrowRight size={12} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Key Contract Figures */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 pb-8 border-b border-[#E5E1D8]">
-                  <div>
-                    <p className="text-xs text-[#78716C]">Commission Rate</p>
-                    <p className="text-3xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                      {activeContract.commissionPct}%
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#78716C]">Monthly Retainer</p>
-                    <p className="text-3xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                      {formatMoneyCompact(activeContract.monthlyRetainer)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#78716C]">Total Paid to Date</p>
-                    <p className="text-3xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                      {formatMoneyCompact(totals.paid)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#78716C]">Discounts Saved</p>
-                    <p className="text-3xl font-bold font-mono tabular-nums mt-1 text-[#14532D]">
-                      {formatMoneyCompact(totals.saved)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Contract Timeline */}
-                <div className="space-y-3 border-b border-[#E5E1D8] pb-8">
-                  <div className="flex items-center justify-between text-xs text-[#57534E]">
-                    <span>Term Start: <span className="font-mono tabular-nums text-[#0A0A0A]">{formatMgmtDate(activeContract.startDate)}</span></span>
-                    <span>Term End: <span className="font-mono tabular-nums text-[#0A0A0A]">{formatMgmtDate(activeContract.endDate)}</span></span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#E5E1D8]">
-                    <div
-                      className="h-full bg-[#0A0A0A] transition-all duration-300"
-                      style={{ width: `${contractProgress}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-[#78716C]">
-                    Next monthly retainer of <span className="font-mono tabular-nums text-[#0A0A0A]">{formatMoneyFull(activeContract.monthlyRetainer)}</span> bills automatically on the 1st of next month.
-                  </p>
-                </div>
-
-                {/* Contract Controls */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
-                  <div className="bg-white border border-[#E5E1D8] p-6 space-y-4">
-                    <h3 className="text-sm font-semibold text-[#0A0A0A]">Renewal & Continuity</h3>
-                    <label className="flex items-center justify-between gap-4 cursor-pointer text-sm text-[#44403C]">
-                      <span>Auto-renew for another {activeContract.termMonths} months</span>
-                      <button
-                        type="button"
-                        onClick={handleToggleAutoRenew}
-                        className={`w-11 h-6 transition-colors relative shrink-0 cursor-pointer ${
-                          activeContract.autoRenew ? 'bg-[#0A0A0A]' : 'bg-[#D6D1C7]'
-                        }`}
-                        aria-pressed={activeContract.autoRenew}
-                      >
-                        <span
-                          className={`absolute top-1 w-4 h-4 bg-[#FBF9F5] transition-transform ${
-                            activeContract.autoRenew ? 'left-6' : 'left-1'
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-4 space-y-3">
+                      <h3 className="text-sm font-black">Keep Your Manager</h3>
+                      <label className="flex items-center justify-between gap-3 text-xs text-zinc-300 cursor-pointer">
+                        <span>Auto-renew when deal ends</span>
+                        <button
+                          type="button"
+                          onClick={handleToggleAutoRenew}
+                          className={`w-11 h-6 rounded-full transition-colors relative shrink-0 cursor-pointer ${
+                            activeContract.autoRenew ? 'bg-emerald-500' : 'bg-white/15'
                           }`}
-                        />
-                      </button>
-                    </label>
-                    <button
-                      onClick={handleRenewNow}
-                      className="w-full py-2.5 px-4 border border-[#0A0A0A] text-[#0A0A0A] text-xs font-semibold hover:bg-[#0A0A0A] hover:text-[#FBF9F5] transition-colors cursor-pointer"
-                    >
-                      Extend Contract +{activeContract.termMonths} Months
-                    </button>
-                  </div>
-
-                  <div className="bg-white border border-[#E5E1D8] p-6 space-y-4">
-                    <h3 className="text-sm font-semibold text-[#0A0A0A]">Early Termination</h3>
-                    <p className="text-xs text-[#57534E] leading-relaxed">
-                      Breaking this deal early requires settling 50% of remaining retainers ({buyoutInfo.remainingMonths} months left).
-                    </p>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-[#57534E]">Buyout Fee</span>
-                      <span className="font-mono tabular-nums font-bold text-[#9A3412]">
-                        {formatMoneyFull(buyoutInfo.buyoutFee)}
-                      </span>
-                    </div>
-                    {!showBuyoutConfirm ? (
+                          aria-pressed={activeContract.autoRenew}
+                        >
+                          <span
+                            className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${
+                              activeContract.autoRenew ? 'left-6' : 'left-1'
+                            }`}
+                          />
+                        </button>
+                      </label>
                       <button
-                        onClick={() => setShowBuyoutConfirm(true)}
-                        className="w-full py-2.5 px-4 border border-[#9A3412] text-[#9A3412] text-xs font-semibold hover:bg-[#9A3412] hover:text-white transition-colors cursor-pointer"
+                        onClick={handleRenewNow}
+                        className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white transition-colors cursor-pointer"
                       >
-                        Terminate Representation
+                        Extend +{activeContract.termMonths} Months
                       </button>
-                    ) : (
-                      <div className="border-t border-[#E5E1D8] pt-4 space-y-3">
-                        <p className="text-xs font-medium text-[#9A3412]">
-                          Confirm buyout of {formatMoneyFull(buyoutInfo.buyoutFee)}?
-                        </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-zinc-900/80 border border-rose-500/20 p-4 space-y-3">
+                      <h3 className="text-sm font-black text-rose-300">End Deal Early</h3>
+                      <p className="text-xs text-zinc-400">
+                        Buyout is 50% of remaining retainers ({buyoutInfo.remainingMonths} mo left):{' '}
+                        <span className="font-mono font-bold text-rose-300">{formatMoneyFull(buyoutInfo.buyoutFee)}</span>
+                      </p>
+                      {!showBuyoutConfirm ? (
+                        <button
+                          onClick={() => setShowBuyoutConfirm(true)}
+                          className="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-bold text-rose-200 transition-colors cursor-pointer"
+                        >
+                          Terminate Contract
+                        </button>
+                      ) : (
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             onClick={handleConfirmTerminate}
-                            className="py-2 bg-[#9A3412] text-white text-xs font-semibold hover:opacity-90 flex items-center justify-center gap-1 cursor-pointer"
+                            className="py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <Check size={13} /> Confirm
                           </button>
                           <button
                             onClick={() => setShowBuyoutConfirm(false)}
-                            className="py-2 border border-[#D6D1C7] text-[#44403C] text-xs font-semibold hover:border-[#0A0A0A] flex items-center justify-center gap-1 cursor-pointer"
+                            className="py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <X size={13} /> Cancel
                           </button>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 </div>
-              </>
-            )}
-          </div>
-        )}
+              )}
+            </>
+          )}
 
-        {/* LEDGER TAB */}
-        {!selectedManager && tab === 'ledger' && (
-          <div className="space-y-8">
-            <div className="border-b border-[#0A0A0A] pb-6 space-y-2">
-              <p className="text-xs text-[#78716C]">Financial Record</p>
-              <h1
-                className="text-3xl sm:text-4xl font-bold text-[#0A0A0A]"
-                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-              >
-                Representation Ledger
-              </h1>
+          {/* PAYOUTS / LEDGER TAB */}
+          {!selectedManager && tab === 'ledger' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-3.5 text-center">
+                  <p className="text-[11px] text-zinc-400">Cuts</p>
+                  <p className="text-lg font-mono font-black tabular-nums mt-0.5">{formatMoneyCompact(totals.commission)}</p>
+                </div>
+                <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-3.5 text-center">
+                  <p className="text-[11px] text-zinc-400">Retainers</p>
+                  <p className="text-lg font-mono font-black tabular-nums mt-0.5">{formatMoneyCompact(totals.retainer)}</p>
+                </div>
+                <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-3.5 text-center">
+                  <p className="text-[11px] text-zinc-400">Buyouts</p>
+                  <p className="text-lg font-mono font-black tabular-nums text-rose-300 mt-0.5">{formatMoneyCompact(totals.buyout)}</p>
+                </div>
+                <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-3.5 text-center">
+                  <p className="text-[11px] text-zinc-400">Saved</p>
+                  <p className="text-lg font-mono font-black tabular-nums text-emerald-400 mt-0.5">{formatMoneyCompact(totals.saved)}</p>
+                </div>
+              </div>
+
+              {ledger.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-10 text-center space-y-2">
+                  <p className="text-sm font-bold text-white">No payouts yet</p>
+                  <p className="text-xs text-zinc-400">Daily cuts, retainers, and discounts show up here after you sign a manager.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {ledger.map(entry => {
+                    const isCredit = entry.kind === 'discount_saved';
+                    return (
+                      <div
+                        key={entry.id}
+                        className="rounded-xl bg-zinc-900/75 border border-white/10 px-4 py-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">{entry.description}</p>
+                          <p className="text-[11px] font-mono tabular-nums text-zinc-500 mt-0.5">
+                            {formatMgmtDate(entry.date)} · {entry.kind.replace('_', ' ')}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-xs font-mono font-black tabular-nums shrink-0 ${
+                            isCredit ? 'text-emerald-400' : 'text-zinc-200'
+                          }`}
+                        >
+                          {isCredit ? `+${formatMoneyFull(entry.amount)}` : `-${formatMoneyFull(entry.amount)}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 border-b border-[#E5E1D8] pb-8">
-              <div>
-                <p className="text-xs text-[#78716C]">Commissions</p>
-                <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                  {formatMoneyCompact(totals.commission)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[#78716C]">Retainers</p>
-                <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                  {formatMoneyCompact(totals.retainer)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[#78716C]">Buyouts</p>
-                <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#9A3412]">
-                  {formatMoneyCompact(totals.buyout)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[#78716C]">Discounts Saved</p>
-                <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#14532D]">
-                  {formatMoneyCompact(totals.saved)}
-                </p>
-              </div>
-            </div>
-
-            {ledger.length === 0 ? (
-              <div className="py-16 text-center space-y-3 border-b border-[#E5E1D8]">
-                <p className="text-sm font-medium text-[#44403C]">No representation charges recorded yet.</p>
-                <p className="text-xs text-[#78716C]">
-                  Once you sign a manager, every daily commission, monthly retainer, and agency discount appears here.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-[#0A0A0A] text-xs font-semibold text-[#57534E]">
-                      <th className="py-3 pr-4">Date</th>
-                      <th className="py-3 pr-4">Type</th>
-                      <th className="py-3 pr-4">Description</th>
-                      <th className="py-3 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E1D8] text-sm">
-                    {ledger.map(entry => {
-                      const isCredit = entry.kind === 'discount_saved';
-                      return (
-                        <tr key={entry.id} className="hover:bg-white/70 transition-colors">
-                          <td className="py-3.5 pr-4 font-mono tabular-nums text-xs text-[#57534E] whitespace-nowrap">
-                            {formatMgmtDate(entry.date)}
-                          </td>
-                          <td className="py-3.5 pr-4 text-xs capitalize text-[#44403C] whitespace-nowrap">
-                            {entry.kind.replace('_', ' ')}
-                          </td>
-                          <td className="py-3.5 pr-4 text-[#0A0A0A]">{entry.description}</td>
-                          <td
-                            className={`py-3.5 text-right font-mono tabular-nums font-semibold whitespace-nowrap ${
-                              isCredit ? 'text-[#14532D]' : 'text-[#0A0A0A]'
-                            }`}
-                          >
-                            {isCredit ? `+${formatMoneyFull(entry.amount)}` : `-${formatMoneyFull(entry.amount)}`}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </main>
     </div>
   );

@@ -1,6 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
-import { ArtistProfile, ManagerSuggestion } from '../types';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Disc3,
+  Headphones,
+  Megaphone,
+  RefreshCw,
+  Tv,
+  Users,
+  XCircle
+} from 'lucide-react';
+import { ArtistProfile, ManagerSuggestion, ManagerSuggestionType } from '../types';
 import { MONTHS } from '../constants';
 import {
   executeApprovedSuggestion,
@@ -19,19 +34,48 @@ interface ManagementAppProps {
   onOpenManagers?: () => void;
 }
 
-type ManagementTab = 'desk' | 'calendar' | 'campaigns';
+type ManagementTab = 'home' | 'calendar' | 'history';
+type ProposalFilter = 'all' | 'free' | 'paid';
 
 interface CalendarEvent {
   id: string;
   day: number;
   month: number;
   year: number;
-  kind: 'Release' | 'Media' | 'Tour' | 'Festival' | 'Billing' | 'Contract' | 'Suggestion';
+  kind: 'Release' | 'Media' | 'Tour' | 'Festival' | 'Bill' | 'Contract';
   title: string;
   detail: string;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const getProposalMeta = (type: ManagerSuggestionType) => {
+  switch (type) {
+    case 'talk_show':
+      return { label: 'Live TV Set', icon: Tv, accent: 'text-indigo-300 bg-indigo-500/15 border-indigo-500/30' };
+    case 'playlist_pitch':
+      return { label: 'Playlist Pitch', icon: Headphones, accent: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30' };
+    case 'listening_party':
+      return { label: 'Listening Event', icon: Users, accent: 'text-amber-300 bg-amber-500/15 border-amber-500/30' };
+    default:
+      return { label: 'Promo Push', icon: Megaphone, accent: 'text-sky-300 bg-sky-500/15 border-sky-500/30' };
+  }
+};
+
+const getEventStyle = (kind: CalendarEvent['kind']) => {
+  switch (kind) {
+    case 'Release':
+      return { dot: 'bg-emerald-400', text: 'text-emerald-300', row: 'bg-emerald-500/10 border-emerald-500/25' };
+    case 'Media':
+      return { dot: 'bg-indigo-400', text: 'text-indigo-300', row: 'bg-indigo-500/10 border-indigo-500/25' };
+    case 'Tour':
+    case 'Festival':
+      return { dot: 'bg-amber-400', text: 'text-amber-300', row: 'bg-amber-500/10 border-amber-500/25' };
+    case 'Bill':
+    case 'Contract':
+      return { dot: 'bg-rose-400', text: 'text-rose-300', row: 'bg-rose-500/10 border-rose-500/25' };
+  }
+};
 
 export const ManagementApp: React.FC<ManagementAppProps> = ({
   artist,
@@ -39,7 +83,8 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
   onBack,
   onOpenManagers
 }) => {
-  const [tab, setTab] = useState<ManagementTab>('desk');
+  const [tab, setTab] = useState<ManagementTab>('home');
+  const [proposalFilter, setProposalFilter] = useState<ProposalFilter>('all');
   const [calYear, setCalYear] = useState<number>(artist.currentYear);
   const [calMonth, setCalMonth] = useState<number>(artist.currentMonth);
   const [selectedDay, setSelectedDay] = useState<number>(artist.currentDay);
@@ -56,19 +101,32 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
   );
   const todayTotal = useMemo(() => toMgmtDayTotal(today), [today]);
 
+  const cash = artist.stats?.money || 0;
+  const campaigns = artist.managerCampaignHistory || [];
+
   const pendingSuggestions = useMemo(
     () => (artist.managerSuggestions || []).filter(s => s.status === 'pending'),
     [artist.managerSuggestions]
   );
 
-  const campaigns = artist.managerCampaignHistory || [];
+  const visibleSuggestions = useMemo(() => {
+    if (proposalFilter === 'free') return pendingSuggestions.filter(s => s.discountedCost === 0);
+    if (proposalFilter === 'paid') return pendingSuggestions.filter(s => s.discountedCost > 0);
+    return pendingSuggestions;
+  }, [pendingSuggestions, proposalFilter]);
 
-  // Aggregate real upcoming releases across Scheduled songs & projects
+  const songsById = useMemo(() => {
+    const map = new Map<string, (typeof artist.songs)[number]>();
+    (artist.songs || []).forEach(s => map.set(s.id, s));
+    return map;
+  }, [artist.songs]);
+
   const upcomingReleases = useMemo(() => {
     const items: Array<{
       id: string;
       title: string;
       subtitle: string;
+      coverArt?: string | null;
       day: number;
       month: number;
       year: number;
@@ -88,7 +146,8 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
         items.push({
           id: `rel-proj-${song.id}`,
           title: song.projectTitle,
-          subtitle: `${song.releaseType || 'Album'} Release`,
+          subtitle: `${song.releaseType || 'Album'}`,
+          coverArt: song.coverArt,
           day: rd.day,
           month: rd.month,
           year: rd.year,
@@ -98,7 +157,8 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
         items.push({
           id: `rel-song-${song.id}`,
           title: song.title,
-          subtitle: 'Single Release',
+          subtitle: 'Single',
+          coverArt: song.coverArt,
           day: rd.day,
           month: rd.month,
           year: rd.year,
@@ -111,17 +171,11 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
   }, [artist.songs, todayTotal]);
 
   const nextRelease = upcomingReleases[0] || null;
-  const suggestedBudget = useMemo(
-    () => pendingSuggestions.reduce((sum, s) => sum + (s.discountedCost || 0), 0),
-    [pendingSuggestions]
-  );
 
-  // Build synchronized calendar events from actual career data
   const calendarEvents = useMemo<CalendarEvent[]>(() => {
     const events: CalendarEvent[] = [];
-
-    // Scheduled & Released songs/albums
     const seenProj = new Set<string>();
+
     (artist.songs || []).forEach(s => {
       if (!s.releaseDate) return;
       const isProj = Boolean(s.projectTitle && s.projectTitle !== s.title && !s.wasSingle);
@@ -145,13 +199,12 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
           month: s.releaseDate.month,
           year: s.releaseDate.year,
           kind: 'Release',
-          title: `"${s.title}"`,
+          title: s.title,
           detail: `${s.status} Single`
         });
       }
     });
 
-    // Media & TV appearances
     (artist.mediaAppearances || []).forEach(m => {
       if (!m.date) return;
       events.push({
@@ -165,7 +218,6 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
       });
     });
 
-    // Booked festivals
     (artist.bookedFestivals || []).forEach(f => {
       if (typeof f.day !== 'number' || typeof f.month !== 'number' || typeof f.year !== 'number') return;
       events.push({
@@ -174,12 +226,11 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
         month: f.month,
         year: f.year,
         kind: 'Festival',
-        title: f.name || 'Festival Appearance',
-        detail: f.location || 'Confirmed festival slot'
+        title: f.name || 'Festival Set',
+        detail: f.location || 'Confirmed slot'
       });
     });
 
-    // Active tours (show start dates)
     (artist.tours || []).forEach(t => {
       const start = (t as any).startDate || (t as any).dates?.[0]?.date;
       if (start && typeof start.day === 'number' && typeof start.month === 'number' && typeof start.year === 'number') {
@@ -195,15 +246,14 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
       }
     });
 
-    // Manager retainer due on the 1st of viewed month + contract end date
     if (activeContract) {
       events.push({
         id: `cal-bill-${calYear}-${calMonth}`,
         day: 1,
         month: calMonth,
         year: calYear,
-        kind: 'Billing',
-        title: 'Manager Retainer Due',
+        kind: 'Bill',
+        title: 'Manager Retainer',
         detail: `${formatMoneyFull(activeContract.monthlyRetainer)} · ${activeContract.managerName}`
       });
       events.push({
@@ -212,7 +262,7 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
         month: activeContract.endDate.month,
         year: activeContract.endDate.year,
         kind: 'Contract',
-        title: 'Contract Term Ends',
+        title: 'Contract Ends',
         detail: `${activeContract.managerName} · ${activeContract.autoRenew ? 'Auto-renew on' : 'Manual renewal'}`
       });
     }
@@ -233,6 +283,13 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
   const daysInCalMonth = new Date(calYear, calMonth + 1, 0).getDate();
   const firstDayOffset = new Date(calYear, calMonth, 1).getDay();
 
+  const historyStats = useMemo(() => {
+    const wins = campaigns.filter(c => c.outcome === 'success').length;
+    const saved = campaigns.reduce((sum, c) => sum + (c.discountSaved || 0), 0);
+    const spent = campaigns.reduce((sum, c) => sum + (c.costPaid || 0), 0);
+    return { wins, saved, spent };
+  }, [campaigns]);
+
   const shiftMonth = (delta: number) => {
     const dt = new Date(calYear, calMonth + delta, 1);
     setCalYear(dt.getFullYear());
@@ -240,15 +297,23 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
     setSelectedDay(1);
   };
 
+  const jumpToNextRelease = () => {
+    if (!nextRelease) return;
+    setCalYear(nextRelease.year);
+    setCalMonth(nextRelease.month);
+    setSelectedDay(nextRelease.day);
+    setTab('calendar');
+  };
+
   const handleRefreshSuggestions = () => {
     if (!activeContract) return;
     if (activeContract.status === 'grace') {
-      showToast('Suggestions are paused until your monthly retainer is current.', 'error');
+      showToast('Suggestions are paused until your monthly retainer is paid.', 'error');
       return;
     }
     const fresh = generateManagerSuggestions(artist, todayTotal);
     if (fresh.length === 0) {
-      showToast('All current recommendations are already in your queue.');
+      showToast('No new moves yet — check back after releasing or advancing days.', 'info');
       return;
     }
     onUpdateArtist({
@@ -256,7 +321,7 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
       managerSuggestions: [...fresh, ...(artist.managerSuggestions || [])].slice(0, 40),
       lastManagerSuggestionDay: todayTotal
     });
-    showToast(`${fresh.length} new proposal${fresh.length === 1 ? '' : 's'} added by ${activeContract.managerName.split(' ')[0]}.`);
+    showToast(`${fresh.length} new idea${fresh.length === 1 ? '' : 's'} ready from ${activeContract.managerName.split(' ')[0]}!`, 'success');
   };
 
   const handleApprove = (suggestion: ManagerSuggestion) => {
@@ -283,356 +348,474 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
           costPaid: 0,
           discountSaved: 0,
           outcome: 'passed' as const,
-          resultSummary: 'Passed on proposal.'
+          resultSummary: 'Skipped — no money spent.'
         },
         ...(artist.managerCampaignHistory || [])
       ].slice(0, 80)
     });
-    showToast(`Passed on "${suggestion.title}".`);
+    showToast(`Skipped "${suggestion.title}".`, 'info');
   };
 
-  const kindColorClass = (kind: CalendarEvent['kind']) => {
-    switch (kind) {
-      case 'Release':
-        return 'text-[#0A0A0A] font-semibold';
-      case 'Media':
-        return 'text-[#14532D]';
-      case 'Billing':
-      case 'Contract':
-        return 'text-[#9A3412]';
-      default:
-        return 'text-[#44403C]';
-    }
-  };
+  const daysLeftOnDeal = activeContract ? Math.max(0, activeContract.endDayTotal - todayTotal) : 0;
 
   return (
-    <div className="min-h-screen w-full bg-[#FBF9F5] text-[#0A0A0A] flex flex-col font-sans overflow-y-auto custom-scroll">
+    <div className="h-full w-full bg-[#070709] text-white flex flex-col overflow-hidden">
       <InAppToast toast={toast} onDismiss={dismissToast} />
 
-      {/* Top Bar Contract — 3 clean zones */}
-      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-[#E5E1D8] px-5 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
-        <button
-          onClick={onBack}
-          className="text-lg sm:text-xl font-bold tracking-tight whitespace-nowrap shrink-0 hover:opacity-70 transition-opacity cursor-pointer"
-          style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-        >
-          Management
-        </button>
+      {/* Header */}
+      <header className="shrink-0 bg-[#0b0b10]/95 backdrop-blur-md border-b border-white/10 px-4 py-3">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={onBack}
+              className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-center text-zinc-200 transition-colors cursor-pointer shrink-0"
+              aria-label="Back to Apps"
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base font-black tracking-tight truncate leading-tight">Management</h1>
+              <p className="text-[11px] text-zinc-400 truncate font-mono tabular-nums">
+                {formatMgmtDate(today)} · {formatMoneyCompact(cash)}
+              </p>
+            </div>
+          </div>
 
-        <nav className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-[#57534E]">
+          {activeContract && onOpenManagers && (
+            <button
+              onClick={onOpenManagers}
+              className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              My Manager
+            </button>
+          )}
+        </div>
+
+        {/* Simple 3-Tab Bar */}
+        <div className="max-w-3xl mx-auto mt-3 grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/10">
           {(
             [
-              { id: 'desk', label: 'Desk' },
+              { id: 'home', label: pendingSuggestions.length > 0 ? `Ideas (${pendingSuggestions.length})` : 'Ideas' },
               { id: 'calendar', label: 'Calendar' },
-              { id: 'campaigns', label: 'Campaigns' }
+              { id: 'history', label: 'History' }
             ] as const
           ).map(item => (
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`relative py-5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                tab === item.id ? 'text-[#0A0A0A] font-semibold' : 'text-[#78716C] hover:text-[#0A0A0A]'
+              className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                tab === item.id
+                  ? 'bg-white text-black shadow-md'
+                  : 'text-zinc-400 hover:text-white'
               }`}
             >
               {item.label}
-              {tab === item.id && <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#0A0A0A]" />}
             </button>
           ))}
-        </nav>
-
-        <button
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A0A0A] border border-[#0A0A0A]/20 hover:border-[#0A0A0A] px-3.5 py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <ArrowLeft size={14} />
-          <span className="hidden sm:inline">Apps</span>
-        </button>
+        </div>
       </header>
 
-      <main className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-12 flex-1">
-        {/* DESK TAB */}
-        {tab === 'desk' && (
-          <div className="space-y-10">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 border-b border-[#0A0A0A] pb-6">
-              <div className="space-y-2">
-                <p className="text-xs text-[#78716C]">{formatMgmtDate(today)}</p>
-                <h1
-                  className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-[#0A0A0A]"
-                  style={{ fontFamily: "'Playfair Display', Georgia, serif", textWrap: 'balance' }}
-                >
-                  Executive Desk
-                </h1>
-              </div>
+      {/* Main Scroll Area */}
+      <main className="flex-1 overflow-y-auto custom-scroll px-4 py-5 pb-12">
+        <div className="max-w-3xl mx-auto space-y-5">
+          {/* ===================== HOME / IDEAS TAB ===================== */}
+          {tab === 'home' && (
+            <>
+              {/* Active Manager Card OR Easy Onboarding Card */}
+              {!activeContract ? (
+                <div className="rounded-2xl bg-gradient-to-br from-indigo-950/70 via-zinc-900 to-zinc-950 border border-indigo-500/30 p-5 space-y-4">
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-indigo-300">No manager yet</p>
+                    <h2 className="text-xl font-black tracking-tight">Get a manager to help push your music.</h2>
+                    <p className="text-sm text-zinc-300 leading-relaxed">
+                      Hire someone in Managers and they will drop weekly promo ideas right here — you just tap Approve or Pass.
+                    </p>
+                  </div>
 
-              {activeContract ? (
-                <div className="sm:text-right space-y-0.5 shrink-0">
-                  <p className="text-xs text-[#78716C]">Represented by</p>
-                  <p className="text-sm font-bold text-[#0A0A0A]">
-                    {activeContract.managerName} · Tier {activeContract.tier}
-                  </p>
-                  <p className="text-xs font-mono tabular-nums text-[#57534E]">
-                    {activeContract.promoDiscountPct}% off promo · +{activeContract.pitchBonusPct}% pitch lift
-                  </p>
-                </div>
-              ) : (
-                <div className="sm:text-right">
-                  <p className="text-xs text-[#9A3412] font-medium">No active manager signed</p>
-                </div>
-              )}
-            </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="rounded-xl bg-black/35 border border-white/10 p-3 space-y-1">
+                      <p className="font-bold text-white">1. Hire a manager</p>
+                      <p className="text-zinc-400">Pick a tier that fits your budget.</p>
+                    </div>
+                    <div className="rounded-xl bg-black/35 border border-white/10 p-3 space-y-1">
+                      <p className="font-bold text-white">2. Get weekly ideas</p>
+                      <p className="text-zinc-400">TV sets, playlists, and promo pushes.</p>
+                    </div>
+                    <div className="rounded-xl bg-black/35 border border-white/10 p-3 space-y-1">
+                      <p className="font-bold text-white">3. Tap Approve</p>
+                      <p className="text-zinc-400">Nothing spends money unless you say yes.</p>
+                    </div>
+                  </div>
 
-            {/* Unsigned Empty State */}
-            {!activeContract ? (
-              <div className="py-12 border-b border-[#E5E1D8] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                <div className="space-y-2 max-w-lg">
-                  <h2
-                    className="text-2xl font-bold text-[#0A0A0A]"
-                    style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                  >
-                    Sign a manager to unlock weekly rollout suggestions.
-                  </h2>
-                  <p className="text-sm text-[#57534E] leading-relaxed">
-                    Your release calendar is live below, and once you sign representation in the Managers app you will receive one-tap promotional recommendations tailored to your catalog.
-                  </p>
-                </div>
-                {onOpenManagers && (
-                  <button
-                    onClick={onOpenManagers}
-                    className="inline-flex items-center gap-2 bg-[#0A0A0A] text-[#FBF9F5] px-6 py-3 text-sm font-semibold hover:bg-[#292524] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Browse Managers
-                    <ArrowRight size={14} />
-                  </button>
-                )}
-              </div>
-            ) : (
-              /* Summary Row */
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 border-b border-[#E5E1D8] pb-8">
-                <div className="space-y-1.5">
-                  <p className="text-xs text-[#78716C]">Next Upcoming Release</p>
-                  {nextRelease ? (
-                    <>
-                      <p
-                        className="text-2xl font-bold text-[#0A0A0A]"
-                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                      >
-                        {nextRelease.title}
-                      </p>
-                      <p className="text-sm font-mono tabular-nums text-[#44403C]">
-                        {nextRelease.subtitle} ·{' '}
-                        {nextRelease.daysAway > 0
-                          ? `Drops in ${nextRelease.daysAway} day${nextRelease.daysAway === 1 ? '' : 's'}`
-                          : nextRelease.daysAway === 0
-                          ? 'Drops today'
-                          : formatMgmtDate(nextRelease)}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-lg font-semibold text-[#44403C]">No releases scheduled yet</p>
-                      <p className="text-xs text-[#78716C]">Schedule a single or album to align your rollout calendar.</p>
-                    </>
+                  {onOpenManagers && (
+                    <button
+                      onClick={onOpenManagers}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white text-black text-sm font-black hover:bg-zinc-200 transition-colors cursor-pointer"
+                    >
+                      Pick a Manager
+                      <ArrowRight size={15} />
+                    </button>
                   )}
                 </div>
-
-                <div className="grid grid-cols-2 gap-6">
-                  <div>
-                    <p className="text-xs text-[#78716C]">Open Proposals</p>
-                    <p className="text-3xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                      {pendingSuggestions.length}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#78716C]">Est. Queue Budget</p>
-                    <p className="text-3xl font-bold font-mono tabular-nums mt-1 text-[#0A0A0A]">
-                      {formatMoneyCompact(suggestedBudget)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Manager Suggestions Queue */}
-            {activeContract && (
-              <section className="space-y-6">
-                <div className="flex items-center justify-between gap-4">
-                  <h2 className="text-sm font-semibold text-[#0A0A0A]">Manager Suggestions</h2>
-                  <button
-                    onClick={handleRefreshSuggestions}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] hover:text-[#0A0A0A] transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <RefreshCw size={13} />
-                    Check for Proposals
-                  </button>
-                </div>
-
-                {activeContract.status === 'grace' && (
-                  <div className="bg-white border border-[#9A3412]/40 p-4 text-sm text-[#9A3412]">
-                    Proposals and agency discounts are paused while your monthly retainer is past due. Ensure funds are ready before the 1st of next month.
-                  </div>
-                )}
-
-                {pendingSuggestions.length === 0 ? (
-                  <div className="py-12 border-y border-[#E5E1D8] text-center space-y-2">
-                    <p className="text-sm font-medium text-[#44403C]">All caught up for now.</p>
-                    <p className="text-xs text-[#78716C]">
-                      {activeContract.managerName} prepares new proposals weekly as your songs release and chart.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[#E5E1D8] border-y border-[#E5E1D8]">
-                    {pendingSuggestions.map(sug => {
-                      const canAfford = (artist.stats?.money || 0) >= sug.discountedCost;
-                      return (
-                        <div
-                          key={sug.id}
-                          className="py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
-                        >
-                          <div className="space-y-1.5 min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#78716C]">
-                              <span className="font-medium text-[#44403C] capitalize">
-                                {sug.type.replace('_', ' ')}
-                              </span>
-                              <span>·</span>
-                              <span className="font-mono tabular-nums">{sug.successOddsPct}% est. odds</span>
-                              {sug.discountSaved > 0 && (
-                                <>
-                                  <span>·</span>
-                                  <span className="text-[#14532D] font-mono tabular-nums">
-                                    Save {formatMoneyFull(sug.discountSaved)}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            <h3
-                              className="text-xl font-bold text-[#0A0A0A]"
-                              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                            >
-                              {sug.title}
-                            </h3>
-                            <p className="text-sm text-[#44403C] leading-relaxed max-w-2xl">{sug.rationale}</p>
-                            <p className="text-xs font-mono tabular-nums text-[#57534E] pt-0.5">
-                              {sug.estimatedLift} ·{' '}
-                              {sug.discountedCost === 0 ? 'No booking fee' : formatMoneyFull(sug.discountedCost)}
-                              {sug.originalCost > sug.discountedCost && (
-                                <span className="line-through text-[#A8A29E] ml-2">
-                                  {formatMoneyFull(sug.originalCost)}
-                                </span>
-                              )}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2.5 shrink-0">
-                            <button
-                              onClick={() => handleApprove(sug)}
-                              disabled={!canAfford}
-                              className="px-5 py-2.5 bg-[#0A0A0A] text-[#FBF9F5] text-xs font-semibold hover:bg-[#292524] disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              {canAfford ? 'Approve' : 'Short on Cash'}
-                            </button>
-                            <button
-                              onClick={() => handlePass(sug)}
-                              className="px-4 py-2.5 border border-[#D6D1C7] text-[#44403C] text-xs font-semibold hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              Pass
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
-
-            {/* Upcoming Releases Quick Preview */}
-            {upcomingReleases.length > 0 && (
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-[#0A0A0A]">Upcoming Release Slate</h2>
-                  <button
-                    onClick={() => setTab('calendar')}
-                    className="text-xs font-medium text-[#57534E] underline underline-offset-4 hover:text-[#0A0A0A] cursor-pointer"
-                  >
-                    Full Calendar
-                  </button>
-                </div>
-                <div className="divide-y divide-[#E5E1D8] border-y border-[#E5E1D8]">
-                  {upcomingReleases.slice(0, 5).map(rel => (
-                    <div key={rel.id} className="py-3.5 flex items-center justify-between gap-4 text-sm">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#0A0A0A] truncate">{rel.title}</p>
-                        <p className="text-xs text-[#78716C]">{rel.subtitle}</p>
+              ) : (
+                <div className="rounded-2xl bg-gradient-to-br from-zinc-900 via-[#121218] to-[#0b0d14] border border-white/10 p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-black flex items-center justify-center text-base font-black shrink-0">
+                        {activeContract.initials}
                       </div>
-                      <div className="text-right shrink-0 font-mono tabular-nums">
-                        <p className="text-xs text-[#0A0A0A]">{formatMgmtDate(rel)}</p>
-                        <p className="text-xs text-[#78716C]">
-                          {rel.daysAway > 0 ? `in ${rel.daysAway}d` : rel.daysAway === 0 ? 'today' : ''}
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-zinc-400 truncate">
+                          Your manager · Tier {activeContract.tier}
                         </p>
+                        <h2 className="text-lg font-black truncate leading-tight">{activeContract.managerName}</h2>
+                        <p className="text-xs text-zinc-400 truncate">{activeContract.specialty}</p>
                       </div>
                     </div>
-                  ))}
+
+                    <div className="text-right shrink-0">
+                      <p className="text-[11px] text-zinc-400">Deal left</p>
+                      <p
+                        className={`text-sm font-mono font-bold tabular-nums ${
+                          activeContract.status === 'grace' || activeContract.status === 'expiring'
+                            ? 'text-amber-400'
+                            : 'text-emerald-400'
+                        }`}
+                      >
+                        {daysLeftOnDeal}d
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Easy-to-scan perk strip */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-xl bg-white/[0.04] border border-white/5 p-2.5 text-center">
+                      <p className="text-[10px] text-zinc-400">Promo Off</p>
+                      <p className="text-sm font-mono font-bold tabular-nums text-emerald-400 mt-0.5">
+                        -{activeContract.promoDiscountPct}%
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.04] border border-white/5 p-2.5 text-center">
+                      <p className="text-[10px] text-zinc-400">Pitch Boost</p>
+                      <p className="text-sm font-mono font-bold tabular-nums text-indigo-300 mt-0.5">
+                        +{activeContract.pitchBonusPct}%
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.04] border border-white/5 p-2.5 text-center">
+                      <p className="text-[10px] text-zinc-400">Pay</p>
+                      <p className="text-sm font-mono font-bold tabular-nums text-white mt-0.5">
+                        {activeContract.commissionPct}% + {formatMoneyCompact(activeContract.monthlyRetainer)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {activeContract.status === 'grace' && (
+                    <div className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-200 font-medium">
+                      Your monthly retainer ({formatMoneyFull(activeContract.monthlyRetainer)}) was past due. Perks and new ideas are paused until you have enough cash on the 1st.
+                    </div>
+                  )}
                 </div>
-              </section>
-            )}
-          </div>
-        )}
+              )}
 
-        {/* CALENDAR TAB */}
-        {tab === 'calendar' && (
-          <div className="space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#0A0A0A] pb-6">
-              <div className="space-y-1">
-                <p className="text-xs text-[#78716C]">Rollout & Representation Schedule</p>
-                <h1
-                  className="text-3xl sm:text-4xl font-bold text-[#0A0A0A]"
-                  style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              {/* Next Release Banner */}
+              {nextRelease && (
+                <button
+                  onClick={jumpToNextRelease}
+                  className="w-full text-left rounded-2xl bg-zinc-900/75 hover:bg-zinc-900 border border-white/10 hover:border-emerald-500/40 p-3.5 flex items-center gap-3.5 transition-all cursor-pointer group"
                 >
-                  {MONTHS[calMonth]} {calYear}
-                </h1>
+                  <div className="w-12 h-12 rounded-xl bg-zinc-800 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                    {nextRelease.coverArt ? (
+                      <img src={nextRelease.coverArt} alt={nextRelease.title} className="w-full h-full object-cover" />
+                    ) : (
+                      <Disc3 size={20} className="text-emerald-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[11px] font-semibold text-emerald-400">
+                      Next release · {nextRelease.subtitle}
+                    </p>
+                    <p className="text-sm font-black text-white truncate">{nextRelease.title}</p>
+                    <p className="text-xs text-zinc-400 font-mono tabular-nums">
+                      {formatMgmtDate(nextRelease)}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-white bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
+                      <Clock size={12} className="text-emerald-400" />
+                      {nextRelease.daysAway > 0 ? `${nextRelease.daysAway}d` : nextRelease.daysAway === 0 ? 'Today' : 'Out'}
+                    </span>
+                  </div>
+                </button>
+              )}
+
+              {/* Promo Ideas Queue */}
+              {activeContract && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-black text-white">Manager Ideas</h3>
+                      <p className="text-xs text-zinc-400">Tap Approve to launch it right away, or Pass to skip.</p>
+                    </div>
+                    <button
+                      onClick={handleRefreshSuggestions}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw size={12} />
+                      New Ideas
+                    </button>
+                  </div>
+
+                  {/* Quick filter */}
+                  {pendingSuggestions.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'all', label: `All (${pendingSuggestions.length})` },
+                          { id: 'free', label: `Free (${pendingSuggestions.filter(s => s.discountedCost === 0).length})` },
+                          { id: 'paid', label: `Paid (${pendingSuggestions.filter(s => s.discountedCost > 0).length})` }
+                        ] as const
+                      ).map(f => (
+                        <button
+                          key={f.id}
+                          onClick={() => setProposalFilter(f.id)}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                            proposalFilter === f.id
+                              ? 'bg-indigo-500 text-white border-indigo-400'
+                              : 'bg-white/[0.03] text-zinc-400 border-white/10 hover:text-white'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {visibleSuggestions.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center space-y-2.5">
+                      <p className="text-sm font-bold text-white">You&apos;re all caught up!</p>
+                      <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
+                        {pendingSuggestions.length > 0
+                          ? 'No ideas match that filter right now. Switch back to All.'
+                          : `${activeContract.managerName.split(' ')[0]} brings fresh promo ideas every week as you release songs and advance days.`}
+                      </p>
+                      {pendingSuggestions.length === 0 && (
+                        <button
+                          onClick={handleRefreshSuggestions}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition-colors cursor-pointer"
+                        >
+                          <RefreshCw size={12} />
+                          Check for Ideas Now
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {visibleSuggestions.map(sug => {
+                        const meta = getProposalMeta(sug.type);
+                        const Icon = meta.icon;
+                        const targetSong = (sug.targetSongIds || []).map(id => songsById.get(id)).find(Boolean);
+                        const canAfford = cash >= sug.discountedCost;
+                        const isFree = sug.discountedCost === 0;
+
+                        return (
+                          <div
+                            key={sug.id}
+                            className="rounded-2xl bg-zinc-900/80 border border-white/10 hover:border-white/20 p-4 space-y-3.5 transition-colors"
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className="w-12 h-12 rounded-xl bg-zinc-800 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                                {targetSong?.coverArt ? (
+                                  <img
+                                    src={targetSong.coverArt}
+                                    alt={targetSong.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <Icon size={20} className="text-zinc-300" />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${meta.accent}`}>
+                                    <Icon size={10} />
+                                    {meta.label}
+                                  </span>
+                                  {isFree ? (
+                                    <span className="text-[11px] font-bold text-emerald-400">Free</span>
+                                  ) : (
+                                    <span className="text-[11px] font-mono font-bold tabular-nums text-white">
+                                      {formatMoneyFull(sug.discountedCost)}
+                                    </span>
+                                  )}
+                                  {sug.discountSaved > 0 && (
+                                    <span className="text-[10px] font-mono tabular-nums text-emerald-400">
+                                      (saved {formatMoneyCompact(sug.discountSaved)})
+                                    </span>
+                                  )}
+                                </div>
+                                <h4 className="text-sm sm:text-base font-black text-white leading-snug">
+                                  {sug.title}
+                                </h4>
+                                <p className="text-xs text-zinc-400 leading-relaxed">{sug.rationale}</p>
+                              </div>
+                            </div>
+
+                            {/* Visual odds + reward strip */}
+                            <div className="rounded-xl bg-black/40 border border-white/5 p-3 space-y-2">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-zinc-400">Chance to land</span>
+                                <span className="font-mono font-bold tabular-nums text-white">
+                                  {sug.successOddsPct}%
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    sug.successOddsPct >= 70
+                                      ? 'bg-emerald-400'
+                                      : sug.successOddsPct >= 40
+                                      ? 'bg-amber-400'
+                                      : 'bg-indigo-400'
+                                  }`}
+                                  style={{ width: `${Math.max(8, Math.min(100, sug.successOddsPct))}%` }}
+                                />
+                              </div>
+                              <p className="text-[11px] text-emerald-300 font-medium">
+                                Reward: {sug.estimatedLift}
+                              </p>
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div className="grid grid-cols-3 gap-2">
+                              <button
+                                onClick={() => handleApprove(sug)}
+                                disabled={!canAfford}
+                                className="col-span-2 py-2.5 rounded-xl bg-white text-black hover:bg-zinc-200 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-black transition-all active:scale-[0.99] cursor-pointer"
+                              >
+                                {canAfford
+                                  ? isFree
+                                    ? 'Approve (Free)'
+                                    : `Approve · ${formatMoneyCompact(sug.discountedCost)}`
+                                  : `Need ${formatMoneyCompact(sug.discountedCost - cash)} more`}
+                              </button>
+                              <button
+                                onClick={() => handlePass(sug)}
+                                className="py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                Pass
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Upcoming Release List */}
+              {upcomingReleases.length > 0 && (
+                <section className="space-y-2.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-black text-white">Upcoming Drops</h3>
+                    <button
+                      onClick={() => setTab('calendar')}
+                      className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                    >
+                      Open Calendar →
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {upcomingReleases.slice(0, 4).map(rel => (
+                      <div
+                        key={rel.id}
+                        className="rounded-xl bg-zinc-900/60 border border-white/5 p-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-zinc-800 overflow-hidden shrink-0 flex items-center justify-center">
+                            {rel.coverArt ? (
+                              <img src={rel.coverArt} alt={rel.title} className="w-full h-full object-cover" />
+                            ) : (
+                              <Disc3 size={15} className="text-zinc-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-white truncate">{rel.title}</p>
+                            <p className="text-[11px] text-zinc-400">{rel.subtitle}</p>
+                          </div>
+                        </div>
+                        <p className="text-xs font-mono tabular-nums text-zinc-300 shrink-0">
+                          {formatMgmtDate(rel)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
+          {/* ===================== CALENDAR TAB ===================== */}
+          {tab === 'calendar' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-black tracking-tight">
+                    {MONTHS[calMonth]} {calYear}
+                  </h2>
+                  <p className="text-xs text-zinc-400">
+                    {monthEvents.length} scheduled event{monthEvents.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => shiftMonth(-1)}
+                    className="w-9 h-9 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-center cursor-pointer"
+                    aria-label="Previous month"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setCalYear(artist.currentYear);
+                      setCalMonth(artist.currentMonth);
+                      setSelectedDay(artist.currentDay);
+                    }}
+                    className="px-3 h-9 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-bold cursor-pointer"
+                  >
+                    Today
+                  </button>
+                  <button
+                    onClick={() => shiftMonth(1)}
+                    className="w-9 h-9 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-center cursor-pointer"
+                    aria-label="Next month"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => shiftMonth(-1)}
-                  className="p-2 border border-[#D6D1C7] hover:border-[#0A0A0A] transition-colors cursor-pointer"
-                  aria-label="Previous month"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <button
-                  onClick={() => {
-                    setCalYear(artist.currentYear);
-                    setCalMonth(artist.currentMonth);
-                    setSelectedDay(artist.currentDay);
-                  }}
-                  className="px-3.5 py-2 border border-[#D6D1C7] hover:border-[#0A0A0A] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  Today
-                </button>
-                <button
-                  onClick={() => shiftMonth(1)}
-                  className="p-2 border border-[#D6D1C7] hover:border-[#0A0A0A] transition-colors cursor-pointer"
-                  aria-label="Next month"
-                >
-                  <ChevronRight size={16} />
-                </button>
+              {/* Color Legend */}
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400" />Releases</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-indigo-400" />TV / Media</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" />Shows</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-400" />Bills & Deal</span>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Monthly Broadsheet Grid */}
-              <div className="lg:col-span-8 border border-[#E5E1D8] bg-white">
-                <div className="grid grid-cols-7 border-b border-[#E5E1D8] text-[11px] font-semibold text-[#78716C]">
+              {/* Dark Month Grid */}
+              <div className="rounded-2xl bg-zinc-900/80 border border-white/10 overflow-hidden">
+                <div className="grid grid-cols-7 border-b border-white/10 text-[11px] font-bold text-zinc-400 bg-white/[0.02]">
                   {WEEKDAYS.map(d => (
-                    <div key={d} className="py-2.5 px-2 text-center">
+                    <div key={d} className="py-2.5 text-center">
                       {d}
                     </div>
                   ))}
                 </div>
                 <div className="grid grid-cols-7">
                   {Array.from({ length: firstDayOffset }).map((_, i) => (
-                    <div key={`pad-${i}`} className="min-h-[68px] sm:min-h-[82px] border-r border-b border-[#F1EDE5] bg-[#FBF9F5]/60" />
+                    <div key={`pad-${i}`} className="min-h-[58px] sm:min-h-[70px] border-r border-b border-white/5 bg-black/20" />
                   ))}
                   {Array.from({ length: daysInCalMonth }).map((_, idx) => {
                     const dayNum = idx + 1;
@@ -647,44 +830,31 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
                       <button
                         key={dayNum}
                         onClick={() => setSelectedDay(dayNum)}
-                        className={`min-h-[68px] sm:min-h-[82px] p-1.5 sm:p-2 border-r border-b border-[#F1EDE5] text-left flex flex-col justify-between transition-colors cursor-pointer ${
-                          isSelected ? 'bg-[#0A0A0A] text-[#FBF9F5]' : 'hover:bg-[#F5F2EC]'
+                        className={`min-h-[58px] sm:min-h-[70px] p-1.5 sm:p-2 border-r border-b border-white/5 text-left flex flex-col justify-between transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-indigo-600 text-white'
+                            : isToday
+                            ? 'bg-white/[0.08] hover:bg-white/[0.12]'
+                            : 'hover:bg-white/[0.04]'
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full">
-                          <span
-                            className={`text-xs font-mono tabular-nums ${
-                              isSelected
-                                ? 'text-[#FBF9F5] font-bold'
-                                : isToday
-                                ? 'text-[#0A0A0A] font-bold underline underline-offset-2'
-                                : 'text-[#57534E]'
-                            }`}
-                          >
-                            {dayNum}
-                          </span>
-                          {dayEvents.length > 0 && (
-                            <span
-                              className={`text-[10px] font-mono tabular-nums ${
-                                isSelected ? 'text-[#D6D1C7]' : 'text-[#78716C]'
-                              }`}
-                            >
-                              {dayEvents.length}
-                            </span>
-                          )}
-                        </div>
-                        <div className="space-y-0.5 w-full overflow-hidden">
-                          {dayEvents.slice(0, 2).map(ev => (
-                            <p
-                              key={ev.id}
-                              className={`text-[10px] truncate leading-tight ${
-                                isSelected ? 'text-[#FBF9F5]/90' : kindColorClass(ev.kind)
-                              }`}
-                            >
-                              {ev.title}
-                            </p>
-                          ))}
-                        </div>
+                        <span
+                          className={`text-xs font-mono tabular-nums ${
+                            isSelected ? 'font-black text-white' : isToday ? 'font-black text-emerald-400' : 'text-zinc-300'
+                          }`}
+                        >
+                          {dayNum}
+                        </span>
+                        {dayEvents.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {dayEvents.slice(0, 4).map(ev => (
+                              <span
+                                key={ev.id}
+                                className={`w-2 h-2 rounded-full ${isSelected ? 'bg-white' : getEventStyle(ev.kind).dot}`}
+                              />
+                            ))}
+                          </div>
+                        )}
                       </button>
                     );
                   })}
@@ -692,120 +862,111 @@ export const ManagementApp: React.FC<ManagementAppProps> = ({
               </div>
 
               {/* Selected Day Agenda */}
-              <div className="lg:col-span-4 space-y-4">
-                <div className="border-b border-[#0A0A0A] pb-3">
-                  <p className="text-xs text-[#78716C]">Selected Date</p>
-                  <h2
-                    className="text-2xl font-bold text-[#0A0A0A] mt-0.5"
-                    style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                  >
-                    {MONTHS[calMonth]} {selectedDay}
-                  </h2>
+              <div className="rounded-2xl bg-zinc-900/75 border border-white/10 p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <CalendarDays size={16} className="text-indigo-400" />
+                  <h3 className="text-sm font-black">
+                    {MONTHS[calMonth]} {selectedDay}, {calYear}
+                  </h3>
                 </div>
 
                 {selectedDayEvents.length === 0 ? (
-                  <p className="text-sm text-[#78716C] py-6 border-b border-[#E5E1D8]">
-                    No scheduled releases, appearances, or billing dates on this day.
-                  </p>
+                  <p className="text-xs text-zinc-400 py-2">Nothing scheduled for this day.</p>
                 ) : (
-                  <div className="divide-y divide-[#E5E1D8] border-b border-[#E5E1D8]">
-                    {selectedDayEvents.map(ev => (
-                      <div key={ev.id} className="py-4 space-y-1">
-                        <p className={`text-xs font-medium ${kindColorClass(ev.kind)}`}>{ev.kind}</p>
-                        <p className="text-sm font-bold text-[#0A0A0A]">{ev.title}</p>
-                        <p className="text-xs text-[#57534E]">{ev.detail}</p>
-                      </div>
-                    ))}
+                  <div className="space-y-2">
+                    {selectedDayEvents.map(ev => {
+                      const style = getEventStyle(ev.kind);
+                      return (
+                        <div key={ev.id} className={`rounded-xl border p-3 flex items-start justify-between gap-3 ${style.row}`}>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-white truncate">{ev.title}</p>
+                            <p className="text-xs text-zinc-300 mt-0.5">{ev.detail}</p>
+                          </div>
+                          <span className={`text-[10px] font-bold shrink-0 ${style.text}`}>{ev.kind}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
 
-                <div className="pt-2 space-y-2">
-                  <p className="text-xs font-semibold text-[#57534E]">Month Highlights ({monthEvents.length})</p>
-                  <div className="space-y-1.5 max-h-60 overflow-y-auto custom-scroll">
-                    {monthEvents
-                      .slice()
-                      .sort((a, b) => a.day - b.day)
-                      .map(ev => (
-                        <button
-                          key={`list-${ev.id}`}
-                          onClick={() => setSelectedDay(ev.day)}
-                          className="w-full text-left flex items-baseline justify-between gap-3 py-1.5 text-xs hover:text-[#0A0A0A] text-[#44403C] cursor-pointer"
-                        >
-                          <span className="truncate">
-                            <span className="font-mono tabular-nums text-[#78716C] mr-2">
-                              {String(ev.day).padStart(2, '0')}
-                            </span>
-                            {ev.title}
-                          </span>
-                          <span className="text-[#78716C] shrink-0">{ev.kind}</span>
-                        </button>
-                      ))}
-                  </div>
+          {/* ===================== HISTORY TAB ===================== */}
+          {tab === 'history' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-3.5 text-center">
+                  <p className="text-[11px] text-zinc-400">Landed</p>
+                  <p className="text-xl font-mono font-black tabular-nums text-white mt-0.5">{historyStats.wins}</p>
+                </div>
+                <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-3.5 text-center">
+                  <p className="text-[11px] text-zinc-400">Saved</p>
+                  <p className="text-xl font-mono font-black tabular-nums text-emerald-400 mt-0.5">
+                    {formatMoneyCompact(historyStats.saved)}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-zinc-900/80 border border-white/10 p-3.5 text-center">
+                  <p className="text-[11px] text-zinc-400">Spent</p>
+                  <p className="text-xl font-mono font-black tabular-nums text-zinc-200 mt-0.5">
+                    {formatMoneyCompact(historyStats.spent)}
+                  </p>
                 </div>
               </div>
-            </div>
-          </div>
-        )}
 
-        {/* CAMPAIGNS TAB */}
-        {tab === 'campaigns' && (
-          <div className="space-y-8">
-            <div className="border-b border-[#0A0A0A] pb-6 space-y-2">
-              <p className="text-xs text-[#78716C]">Action History</p>
-              <h1
-                className="text-3xl sm:text-4xl font-bold text-[#0A0A0A]"
-                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-              >
-                Campaigns & Decisions
-              </h1>
-            </div>
-
-            {campaigns.length === 0 ? (
-              <div className="py-16 text-center space-y-2 border-b border-[#E5E1D8]">
-                <p className="text-sm font-medium text-[#44403C]">No campaign decisions logged yet.</p>
-                <p className="text-xs text-[#78716C]">
-                  Approve or pass proposals on the Executive Desk to track outcomes and agency savings here.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-[#E5E1D8] border-y border-[#E5E1D8]">
-                {campaigns.map(c => (
-                  <div key={c.id} className="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#78716C]">
-                        <span className="font-mono tabular-nums">{formatMgmtDate(c.date)}</span>
-                        <span>·</span>
-                        <span className="capitalize">{c.type.replace('_', ' ')}</span>
-                        <span>·</span>
-                        <span
-                          className={`font-semibold capitalize ${
-                            c.outcome === 'success'
-                              ? 'text-[#14532D]'
-                              : c.outcome === 'declined'
-                              ? 'text-[#9A3412]'
-                              : 'text-[#57534E]'
-                          }`}
-                        >
-                          {c.outcome}
-                        </span>
+              {campaigns.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-10 text-center space-y-2">
+                  <p className="text-sm font-bold text-white">No moves logged yet</p>
+                  <p className="text-xs text-zinc-400">
+                    When you approve or skip ideas on the Ideas tab, the results show up here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {campaigns.map(c => {
+                    const isWin = c.outcome === 'success';
+                    const isDeclined = c.outcome === 'declined';
+                    return (
+                      <div
+                        key={c.id}
+                        className="rounded-2xl bg-zinc-900/75 border border-white/10 p-4 flex items-start justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="mt-0.5 shrink-0">
+                            {isWin ? (
+                              <CheckCircle2 size={18} className="text-emerald-400" />
+                            ) : isDeclined ? (
+                              <XCircle size={18} className="text-rose-400" />
+                            ) : (
+                              <Clock size={18} className="text-zinc-500" />
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-sm font-bold text-white leading-snug">{c.title}</p>
+                            <p className="text-xs text-zinc-400 leading-relaxed">{c.resultSummary}</p>
+                            <p className="text-[11px] font-mono tabular-nums text-zinc-500">
+                              {formatMgmtDate(c.date)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right font-mono tabular-nums shrink-0 text-xs space-y-0.5">
+                          <p className="font-bold text-white">
+                            {c.costPaid === 0 ? 'Free' : `-${formatMoneyCompact(c.costPaid)}`}
+                          </p>
+                          {c.discountSaved > 0 && (
+                            <p className="text-[11px] text-emerald-400">
+                              +{formatMoneyCompact(c.discountSaved)} saved
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-base font-bold text-[#0A0A0A]">{c.title}</p>
-                      <p className="text-xs text-[#44403C] leading-relaxed">{c.resultSummary}</p>
-                    </div>
-                    <div className="sm:text-right font-mono tabular-nums shrink-0 text-xs space-y-0.5">
-                      <p className="text-[#0A0A0A] font-semibold">
-                        {c.costPaid === 0 ? 'No fee' : `-${formatMoneyFull(c.costPaid)}`}
-                      </p>
-                      {c.discountSaved > 0 && (
-                        <p className="text-[#14532D]">Saved {formatMoneyFull(c.discountSaved)}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );
