@@ -145,16 +145,45 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
       groups[key].push(s);
     });
 
-    return Object.entries(groups).map(([title, songs]) => ({
-      id: songs[0].id,
-      title,
-      songs: songs.sort((a, b) => (a.trackNumber || 0) - (b.trackNumber || 0)),
-      coverArt: songs[0].coverArt || songs[0].originalCoverArt || getSongCoverArt(songs[0].title, undefined, artist.name),
-      releaseDate: songs[0].releaseDate,
-      releaseType: songs[0].releaseType
-    })).sort((a, b) => {
-      const dateA = a.releaseDate ? a.releaseDate.year * 10000 + a.releaseDate.month * 100 + a.releaseDate.day : 0;
-      const dateB = b.releaseDate ? b.releaseDate.year * 10000 + b.releaseDate.month * 100 + b.releaseDate.day : 0;
+    const toDateVal = (d?: { day: number; month: number; year: number }) =>
+      d ? d.year * 10000 + d.month * 100 + d.day : 0;
+
+    return Object.entries(groups).map(([title, songs]) => {
+      const sortedTracks = [...songs].sort((a, b) => (a.trackNumber || 0) - (b.trackNumber || 0));
+      const albumTracks = sortedTracks.filter(
+        s => !s.wasSingle && s.releaseType !== ReleaseType.SINGLE && s.releaseType !== ReleaseType.ALBUM_SINGLE
+      );
+      const isMultiTrack = sortedTracks.length > 1;
+      // For albums/multi-track projects, use the non-single album track drop date (or latest track date)
+      // rather than songs[0], which is often an earlier pre-release lead single.
+      let projectReleaseDate = sortedTracks[0].releaseDate;
+      if (isMultiTrack) {
+        const datedAlbumTracks = albumTracks.filter(s => Boolean(s.releaseDate));
+        if (datedAlbumTracks.length > 0) {
+          projectReleaseDate = datedAlbumTracks.reduce((latest, s) =>
+            toDateVal(s.releaseDate) > toDateVal(latest.releaseDate) ? s : latest
+          ).releaseDate;
+        } else {
+          const allDated = sortedTracks.filter(s => Boolean(s.releaseDate));
+          if (allDated.length > 0) {
+            projectReleaseDate = allDated.reduce((latest, s) =>
+              toDateVal(s.releaseDate) > toDateVal(latest.releaseDate) ? s : latest
+            ).releaseDate;
+          }
+        }
+      }
+      const primaryAlbumTrack = albumTracks[0] || sortedTracks[0];
+      return {
+        id: sortedTracks[0].id,
+        title,
+        songs: sortedTracks,
+        coverArt: primaryAlbumTrack.coverArt || primaryAlbumTrack.originalCoverArt || sortedTracks[0].coverArt || sortedTracks[0].originalCoverArt || getSongCoverArt(sortedTracks[0].title, undefined, artist.name),
+        releaseDate: projectReleaseDate,
+        releaseType: primaryAlbumTrack.releaseType
+      };
+    }).sort((a, b) => {
+      const dateA = toDateVal(a.releaseDate);
+      const dateB = toDateVal(b.releaseDate);
       return dateB - dateA;
     });
   }, [releasedSongs, artist.name]);
@@ -645,11 +674,37 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                           <span className="truncate">{song.title}</span>
                           {song.isExplicit && <Icons.Explicit size={11} className="text-zinc-500 shrink-0" />}
                         </h4>
-                        {(song.featuredArtists?.length || song.primaryArtist) && (
-                          <p className="text-[11px] text-zinc-500 truncate font-medium">
-                            feat. {song.featuredArtists?.length ? song.featuredArtists.join(', ') : song.primaryArtist}
-                          </p>
-                        )}
+                        {(() => {
+                          const ownNames = new Set(
+                            [artist.name, ...(artist.groupMembers || []).map(m => m.name)]
+                              .filter(Boolean)
+                              .map(n => n.trim().toLowerCase())
+                          );
+                          const realFeatures = (song.featuredArtists || []).filter(
+                            f => f && !ownNames.has(f.trim().toLowerCase())
+                          );
+                          const otherPrimary =
+                            song.isPlayerFeature &&
+                            song.primaryArtist &&
+                            !ownNames.has(song.primaryArtist.trim().toLowerCase())
+                              ? song.primaryArtist.trim()
+                              : '';
+                          if (realFeatures.length > 0) {
+                            return (
+                              <p className="text-[11px] text-zinc-500 truncate font-medium">
+                                feat. {realFeatures.join(', ')}
+                              </p>
+                            );
+                          }
+                          if (otherPrimary) {
+                            return (
+                              <p className="text-[11px] text-zinc-500 truncate font-medium">
+                                {otherPrimary}
+                              </p>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
                     </div>
 
@@ -1277,7 +1332,17 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         <div>
                           <p className="text-xs font-bold text-white truncate">{collab.title}</p>
                           <p className="text-[11px] font-semibold text-zinc-500 truncate">
-                            {collab.featuredArtists?.length ? `feat. ${collab.featuredArtists.join(', ')}` : (collab.primaryArtist || 'Collaboration')}
+                            {(() => {
+                              const ownName = (artist.name || '').trim().toLowerCase();
+                              const feats = (collab.featuredArtists || []).filter(
+                                f => f && f.trim().toLowerCase() !== ownName
+                              );
+                              if (feats.length > 0) return `feat. ${feats.join(', ')}`;
+                              if (collab.primaryArtist && collab.primaryArtist.trim().toLowerCase() !== ownName) {
+                                return collab.primaryArtist;
+                              }
+                              return 'Collaboration';
+                            })()}
                           </p>
                         </div>
                       </div>
