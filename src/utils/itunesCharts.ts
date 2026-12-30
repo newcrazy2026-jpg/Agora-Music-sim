@@ -1047,3 +1047,13 @@ export function evaluateDailyItunesChartUpdates(params: {
   return { tweets: generatedTweets, nextChartRanks };
 }
 
+export function getRealArtistGenre(artistName: string): string {
+  const canonical =
+    artistName === 'Sexxy Red'
+      ? 'Sexyy Red'
+      : artistName === 'Chxrry22'
+      ? 'Chxrry'
+      : artistName;
+  return ARTIST_GENRE_HINTS[canonical] || ARTIST_GENRE_HINTS[artistName] || 'Pop';
+}
+
