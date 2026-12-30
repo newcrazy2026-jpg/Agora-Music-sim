@@ -3396,8 +3396,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Platforms',
               category: 'streaming',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-[#1DB954] flex items-center justify-center text-black shrink-0">
-                  <Icons.Spotify size={19} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#191414] border border-white/[0.06] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="11" fill="#1DB954" />
+                    <path d="M16.9 10.6c-2.9-1.7-7.7-1.9-10.5-1-.4.1-.9-.1-1.1-.5-.1-.4.1-.9.5-1.1 3.2-1 8.5-.8 11.9 1.2.4.2.5.8.3 1.2-.2.3-.7.4-1.1.2zm-.1 2.7c-.2.3-.6.4-1 .2-2.4-1.5-6.1-1.9-9-1-.3.1-.7-.1-.8-.4-.1-.3.1-.7.4-.8 3.3-1 7.4-.5 10.2 1.2.3.1.4.5.2.8zm-1.1 2.5c-.2.2-.5.3-.7.2-2.1-1.3-4.7-1.6-7.8-.9-.3.1-.5-.1-.6-.4-.1-.3.1-.5.4-.6 3.4-.8 6.3-.4 8.6 1 .2.1.3.5.1.7z" fill="#191414" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('spotify'),
@@ -3409,8 +3412,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Platforms',
               category: 'streaming',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-white flex items-center justify-center text-black shrink-0">
-                  <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M17.05 20.28c-.96.95-2.22 1.48-3.53 1.48-1.32 0-2.58-.53-3.53-1.48-1.95-1.95-1.95-5.11 0-7.06.96-.96 2.22-1.48 3.53-1.48s2.58.53 3.53 1.48c1.95 1.95 1.95 5.11 0 7.06zM13.52 13.06c-.94 0-1.83.37-2.51 1.05-.68.68-1.05 1.57-1.05 2.51s.37 1.83 1.05 2.51c.68.68 1.57 1.05 2.51 1.05s1.83-.37 2.51-1.05c.68-.68 1.05-1.57 1.05-2.51s-.37-1.83-1.05-2.51c-.68-.68-1.57-1.05-2.51-1.05zM12.44 2.25l-.22.22c-.1.1-.15.24-.15.38v8.32c0 .28.22.5.5.5h.31c.28 0 .5-.22.5-.5V2.85c0-.14-.05-.28-.15-.38l-.22-.22c-.19-.19-.51-.19-.7 0z"/></svg>
+                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-b from-[#FB5C74] to-[#FA243C] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="21" height="21" fill="white" aria-hidden="true">
+                    <path d="M17.5 4.2L9.8 5.75c-.55.11-.95.59-.95 1.15v8.16c-.48-.19-1.06-.22-1.65-.06-1.31.36-2.15 1.41-1.88 2.34.27.93 1.56 1.39 2.87 1.03 1.09-.3 1.84-1.09 1.93-1.88l.03-.18V9.25l6.8-1.37v5.72c-.48-.19-1.06-.22-1.65-.06-1.31.36-2.15 1.41-1.88 2.34.27.93 1.56 1.39 2.87 1.03 1.11-.31 1.86-1.11 1.93-1.91l.02-.17V5.15c0-.6-.54-1.07-1.14-.95z" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('applemusic'),
@@ -3422,8 +3427,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Platforms',
               category: 'streaming',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-[#FF0000] flex items-center justify-center text-white shrink-0">
-                  <Icons.Play size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#111111] border border-white/[0.08] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="11" fill="#FF0000" />
+                    <circle cx="12" cy="12" r="6.4" fill="none" stroke="#FFFFFF" strokeWidth="1.35" />
+                    <path d="M10.4 9.2l5 2.8-5 2.8V9.2z" fill="#FFFFFF" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('youtubemusic'),
@@ -3435,8 +3444,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Stores & Airplay',
               category: 'streaming',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-tr from-fuchsia-500 via-pink-500 to-orange-400 flex items-center justify-center text-white shrink-0">
-                  <Icons.Music size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-tr from-[#5E5CE6] via-[#C13584] to-[#FF3B7F] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.4" fill="none" stroke="white" strokeOpacity="0.92" strokeWidth="1.35" />
+                    <path d="M14.7 7.1l-4.9 1.05c-.38.08-.65.41-.65.8v5.1c-.31-.12-.68-.13-1.06-.02-.86.24-1.42.93-1.24 1.54.18.61 1.02.91 1.88.67.72-.2 1.21-.72 1.27-1.25V10.4l4.3-.92v3.62c-.31-.12-.68-.13-1.06-.02-.86.24-1.42.93-1.24 1.54.18.61 1.02.91 1.88.67.73-.2 1.23-.74 1.27-1.27V7.73c0-.4-.36-.71-.75-.63z" fill="white" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('itunes'),
@@ -3448,8 +3460,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Stores & Airplay',
               category: 'streaming',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-tr from-pink-500 to-violet-600 flex items-center justify-center text-white shrink-0">
-                  <Icons.Headphones size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#0B0B10] border border-white/[0.1] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.2" fill="none" stroke="#FF2E88" strokeWidth="2.1" />
+                    <circle cx="12" cy="12" r="5" fill="none" stroke="#FFFFFF" strokeWidth="1.7" />
+                    <circle cx="12" cy="12" r="2.2" fill="#00E5FF" />
+                  </svg>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('stationhead'); },
@@ -3461,7 +3477,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Stores & Airplay',
               category: 'streaming',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-sky-400 shrink-0">
+                <div className="w-9 h-9 rounded-[10px] bg-[#C6002B] flex items-center justify-center text-white shrink-0">
                   <Icons.Radio size={18} />
                 </div>
               ),
@@ -3476,8 +3492,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'United States',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#00eb9c] shrink-0">
-                  <Icons.BarChart size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/[0.14] flex flex-col items-center justify-center shrink-0 leading-none">
+                  <span className="text-[16px] font-black tracking-tighter text-white leading-none font-sans">b</span>
+                  <span className="text-[6.5px] font-extrabold tracking-tight text-[#00D1FF] -mt-0.5">100</span>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('billboard'); },
@@ -3489,8 +3506,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'United States',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#00eb9c] shrink-0">
-                  <Icons.BarChart2 size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/[0.14] flex flex-col items-center justify-center shrink-0 leading-none">
+                  <span className="text-[16px] font-black tracking-tighter text-white leading-none font-sans">b</span>
+                  <span className="text-[6.5px] font-extrabold tracking-tight text-[#FF4D4D] -mt-0.5">200</span>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('billboard200'); },
@@ -3502,8 +3520,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'United States',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#00eb9c] shrink-0">
-                  <Icons.History size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/[0.14] flex flex-col items-center justify-center shrink-0 leading-none">
+                  <span className="text-[15px] font-black tracking-tighter text-[#00EB9C] leading-none font-sans">b</span>
+                  <svg viewBox="0 0 18 6" width="16" height="5" fill="none" aria-hidden="true">
+                    <path d="M1 5L6 2.5L10.5 4L17 1" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('history'); },
@@ -3515,8 +3536,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Canada',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-red-400 shrink-0">
-                  <Icons.BarChart size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-white flex flex-col items-center justify-center shrink-0 leading-none border border-white/20">
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="#D80621" aria-hidden="true">
+                    <path d="M12 1.8l1.6 4.4 2.4-1.2-.8 4.2 3.4-.6-.9 2.3 2.5 1.1-3.3 2.7.5 1.6-4.4-.5.3 4.8h-2.6l.3-4.8-4.4.5.5-1.6L3.8 12l2.5-1.1-.9-2.3 3.4.6L8 5l2.4 1.2L12 1.8z" />
+                  </svg>
+                  <span className="text-[6px] font-black tracking-tight text-black -mt-0.5">100</span>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('canadian_hot100'); },
@@ -3528,8 +3552,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Canada',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-red-400 shrink-0">
-                  <Icons.BarChart2 size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#D80621] flex flex-col items-center justify-center shrink-0 leading-none">
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="#FFFFFF" aria-hidden="true">
+                    <path d="M12 1.8l1.6 4.4 2.4-1.2-.8 4.2 3.4-.6-.9 2.3 2.5 1.1-3.3 2.7.5 1.6-4.4-.5.3 4.8h-2.6l.3-4.8-4.4.5.5-1.6L3.8 12l2.5-1.1-.9-2.3 3.4.6L8 5l2.4 1.2L12 1.8z" />
+                  </svg>
+                  <span className="text-[6px] font-black tracking-tight text-white -mt-0.5">200</span>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('canadian_albums'); },
@@ -3541,8 +3568,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'United Kingdom',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-blue-400 shrink-0">
-                  <Icons.BarChart size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#0038A8] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                    <path d="M12 3.5a8.5 8.5 0 1 1-6.9 3.5" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
+                    <path d="M9.6 9.1L12.6 7v10h-2.3V9.9l-.7.5V9.1z" fill="#FFEB00" />
+                  </svg>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('uk_singles_chart'); },
@@ -3554,8 +3584,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'United Kingdom',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-blue-400 shrink-0">
-                  <Icons.BarChart2 size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#002B7F] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.5" fill="none" stroke="#FF2B4F" strokeWidth="2.2" />
+                    <circle cx="12" cy="12" r="2.7" fill="#FFFFFF" />
+                    <path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+                  </svg>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('uk_albums_chart'); },
@@ -3567,8 +3601,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'United Kingdom',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-blue-400 shrink-0">
-                  <Icons.History size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#012169] border border-white/[0.12] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                    <rect width="24" height="24" rx="5" fill="#012169" />
+                    <path d="M0 0l24 24M24 0L0 24" stroke="#FFFFFF" strokeWidth="4" />
+                    <path d="M0 0l24 24M24 0L0 24" stroke="#C8102E" strokeWidth="1.8" />
+                    <path d="M12 0v24M0 12h24" stroke="#FFFFFF" strokeWidth="6" />
+                    <path d="M12 0v24M0 12h24" stroke="#C8102E" strokeWidth="3.2" />
+                  </svg>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('uk_chart_history'); },
@@ -3580,8 +3620,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Streaming & Sales',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#1DB954] shrink-0">
-                  <Icons.Spotify size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-[#1DB954] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10.2" fill="#121212" />
+                    <path d="M16.1 10.7c-2.5-1.5-6.6-1.6-9-.9-.4.1-.8-.1-.9-.5-.1-.4.1-.8.5-.9 2.8-.8 7.3-.7 10.2 1 .3.2.5.7.2 1-.1.3-.6.5-1 .3zm-.1 2.4c-.2.3-.5.4-.8.2-2.1-1.3-5.2-1.6-7.7-.9-.3.1-.6-.1-.7-.4-.1-.3.1-.6.4-.7 2.8-.9 6.3-.5 8.7 1 .2.1.3.5.1.8zm-.9 2.2c-.1.2-.4.3-.6.1-1.8-1.1-4-1.3-6.7-.7-.2.1-.5-.1-.5-.3-.1-.2.1-.5.3-.5 2.9-.7 5.4-.4 7.4.8.2.1.3.4.1.6z" fill="#1DB954" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('spotify_charts'),
@@ -3593,8 +3636,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Streaming & Sales',
               category: 'charts',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#fa233b] shrink-0">
-                  <Icons.AppleMusic size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-b from-[#FFFFFF] to-[#F2F2F7] border border-white/20 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="#FA243C" aria-hidden="true">
+                    <path d="M17.5 4.2L9.8 5.75c-.55.11-.95.59-.95 1.15v8.16c-.48-.19-1.06-.22-1.65-.06-1.31.36-2.15 1.41-1.88 2.34.27.93 1.56 1.39 2.87 1.03 1.09-.3 1.84-1.09 1.93-1.88l.03-.18V9.25l6.8-1.37v5.72c-.48-.19-1.06-.22-1.65-.06-1.31.36-2.15 1.41-1.88 2.34.27.93 1.56 1.39 2.87 1.03 1.11-.31 1.86-1.11 1.93-1.91l.02-.17V5.15c0-.6-.54-1.07-1.14-.95z" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('apple_music_charts'),
@@ -3613,7 +3658,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('sales_graph'); },
             },
 
-            // Awards (7)
+            // Awards (7) — real award show logos filling edge-to-edge without black padding
             ...[
               { id: 'grammys', name: 'GRAMMYs™', description: 'The Recording Academy', logo: GRAMMY_LOGO, section: 'Major Ceremonies' },
               { id: 'vmas', name: 'MTV VMAs', description: 'Video Music Awards', logo: VMA_LOGO, section: 'Major Ceremonies' },
@@ -3629,8 +3674,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: show.section,
               category: 'awards',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-950 border border-white/10 overflow-hidden flex items-center justify-center p-1.5 shrink-0">
-                  <img src={show.logo} alt={show.name} className="w-full h-full object-contain" />
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-900 border border-white/10 overflow-hidden shrink-0">
+                  <img src={show.logo} alt={show.name} className="w-full h-full object-cover" />
                 </div>
               ),
               onClick: () => {
@@ -3649,7 +3694,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               meta: formatCompact(followers),
               icon: (
                 <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white shrink-0">
-                  <Icons.Twitter size={17} />
+                  <Icons.Twitter size={18} />
                 </div>
               ),
               onClick: () => setOpenApp('twitter'),
@@ -3662,8 +3707,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               category: 'socials',
               meta: formatCompact(Math.round(followers * 1.4)),
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 flex items-center justify-center text-white shrink-0">
-                  <Icons.Instagram size={18} />
+                <div className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 bg-[radial-gradient(circle_at_30%_107%,#FDF497_0%,#FDF497_5%,#FD5949_45%,#D6249F_60%,#285AEB_90%)]">
+                  <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="5" />
+                    <circle cx="12" cy="12" r="4" />
+                    <circle cx="17.2" cy="6.8" r="1.15" fill="white" stroke="none" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('instagram'),
@@ -3676,8 +3725,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               category: 'socials',
               meta: formatCompact(Math.round(followers * 0.8)),
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-[#FF0000] flex items-center justify-center text-white shrink-0">
-                  <Icons.Play size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-white border border-white/20 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
+                    <path d="M22.5 7.4a2.9 2.9 0 0 0-2-2C18.7 4.9 12 4.9 12 4.9s-6.7 0-8.5.5a2.9 2.9 0 0 0-2 2C1 9.2 1 12 1 12s0 2.8.5 4.6a2.9 2.9 0 0 0 2 2c1.8.5 8.5.5 8.5.5s6.7 0 8.5-.5a2.9 2.9 0 0 0 2-2C23 14.8 23 12 23 12s0-2.8-.5-4.6z" fill="#FF0000" />
+                    <path d="M9.75 15.1V8.9L15.4 12l-5.65 3.1z" fill="#FFFFFF" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('youtube'),
@@ -3690,9 +3742,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               category: 'socials',
               meta: formatCompact(Math.round(followers * 1.8)),
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white relative overflow-hidden shrink-0">
-                  <div className="absolute inset-0 bg-gradient-to-br from-cyan-400/20 via-transparent to-rose-500/20" />
-                  <Icons.Music size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path d="M16.6 5.82A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z" fill="#25F4EE" transform="translate(-0.8 -0.6)" />
+                    <path d="M16.6 5.82A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z" fill="#FE2C55" transform="translate(0.8 0.6)" />
+                    <path d="M16.6 5.82A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z" fill="#FFFFFF" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('tiktok'),
@@ -3816,8 +3871,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                     category: 'other' as const,
                     meta: `#${serverCode}`,
                     icon: (
-                      <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white shrink-0">
-                        <Icons.Twitter size={16} />
+                      <div className="w-9 h-9 rounded-[10px] bg-black border border-sky-500/50 flex items-center justify-center text-white shrink-0">
+                        <Icons.Twitter size={17} />
                       </div>
                     ),
                     onClick: () => setOpenApp('twitter_2'),
@@ -3872,8 +3927,13 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Career & Live',
               category: 'other',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-yellow-400 shrink-0">
-                  <Icons.Award size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-950 border border-amber-400/40 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+                    <circle cx="14" cy="14" r="12" fill="none" stroke="#EAB308" strokeWidth="1.6" />
+                    <circle cx="14" cy="14" r="9.3" fill="none" stroke="#CA8A04" strokeWidth="0.9" />
+                    <circle cx="14" cy="14" r="7" fill="#18181B" stroke="#FACC15" strokeWidth="0.8" />
+                    <text x="14" y="16" textAnchor="middle" fill="#FDE047" fontSize="6.1" fontWeight="900" fontFamily="Arial, sans-serif">RIAA</text>
+                  </svg>
                 </div>
               ),
               onClick: () => { setAwardReturnTab('distribution'); setActiveTab('riaa'); },
@@ -3901,8 +3961,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Reviews & Catalog',
               category: 'other',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white shrink-0">
-                  <Icons.Pitchfork size={18} />
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/20 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path d="M12 2L20 10L12 22L4 10L12 2Z" fill="#FFFFFF" />
+                    <path d="M12 5.4L17 10.4L12 18L7 10.4L12 5.4Z" fill="#000000" />
+                    <path d="M10.7 8.2h2.8c1.1 0 1.8.6 1.8 1.6s-.7 1.6-1.8 1.6h-1.4v3.4h-1.4V8.2zm1.4 2.1h1.2c.4 0 .7-.2.7-.5s-.3-.5-.7-.5h-1.2v1z" fill="#FFFFFF" />
+                  </svg>
                 </div>
               ),
               onClick: () => setOpenApp('pitchfork'),
@@ -3945,7 +4009,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               section: 'Reviews & Catalog',
               category: 'other',
               icon: (
-                <div className="w-9 h-9 rounded-[10px] bg-[#F8F9FA] flex items-center justify-center text-[#202122] font-serif font-bold text-lg shrink-0">
+                <div className="w-9 h-9 rounded-[10px] bg-[#F8F9FA] flex items-center justify-center text-[#111111] font-serif font-bold text-[19px] tracking-tighter shrink-0">
                   W
                 </div>
               ),

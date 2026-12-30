@@ -83,12 +83,34 @@ const ARTIST_GENRE_HINTS: Record<string, string> = {
   'Bebe Rexha': 'Pop',
   'Conan Gray': 'Pop',
   'ROSÉ & Bruno Mars': 'Pop',
+  'Lady Gaga': 'Pop',
+  'Justin Bieber': 'Pop',
+  'Tate McRae': 'Pop',
+  'Harry Styles': 'Pop',
+  'Gracie Abrams': 'Pop',
+  'Adele': 'Pop',
+  'Elton John': 'Pop',
+  'Kylie Minogue': 'Pop',
+  'Gwen Stefani': 'Pop',
+  'Madonna': 'Pop',
+  'Angèle': 'Pop',
+  'Troye Sivan': 'Pop',
+  'Demi Lovato': 'Pop',
+  'Lizzo': 'Pop',
+  'pinkpantheress': 'Pop',
   'Kendrick Lamar': 'Hip-Hop/Rap',
   'Drake': 'Hip-Hop/Rap',
   'Future & Metro Boomin': 'Hip-Hop/Rap',
+  'Future': 'Hip-Hop/Rap',
+  '21 Savage': 'Hip-Hop/Rap',
+  'Lil Baby': 'Hip-Hop/Rap',
+  'Gunna': 'Hip-Hop/Rap',
+  'Travis Scott': 'Hip-Hop/Rap',
+  'Playboi Carti': 'Hip-Hop/Rap',
+  'Tyler, The Creator': 'Hip-Hop/Rap',
+  'Nicki Minaj': 'Hip-Hop/Rap',
   'Cardi B': 'Hip-Hop/Rap',
   'Megan Thee Stallion': 'Hip-Hop/Rap',
-  'Lizzo': 'Pop',
   'Doja Cat': 'Hip-Hop/Rap',
   'Ice Spice': 'Hip-Hop/Rap',
   'GloRilla': 'Hip-Hop/Rap',
@@ -97,6 +119,16 @@ const ARTIST_GENRE_HINTS: Record<string, string> = {
   'Tommy Richman': 'Hip-Hop/Rap',
   'Missy Elliott': 'Hip-Hop/Rap',
   'City Girls': 'Hip-Hop/Rap',
+  'Yung Miami': 'Hip-Hop/Rap',
+  'JT': 'Hip-Hop/Rap',
+  'Monaleo': 'Hip-Hop/Rap',
+  'Central Cee': 'Hip-Hop/Rap',
+  'BigXthaPlug': 'Hip-Hop/Rap',
+  'DaBaby': 'Hip-Hop/Rap',
+  'Young Thug': 'Hip-Hop/Rap',
+  'Wale': 'Hip-Hop/Rap',
+  'BROCKHAMPTON': 'Hip-Hop/Rap',
+  'TRIM': 'Hip-Hop/Rap',
   'SZA': 'R&B/Soul',
   'The Weeknd': 'R&B/Soul',
   'Chris Brown': 'R&B/Soul',
@@ -104,22 +136,54 @@ const ARTIST_GENRE_HINTS: Record<string, string> = {
   'Kehlani': 'R&B/Soul',
   'Kali Uchis': 'R&B/Soul',
   'Chxrry': 'R&B/Soul',
-  'pinkpantheress': 'Pop',
-  'Post Malone': 'Country',
-  'Hozier': 'Alternative',
-  'Noah Kahan': 'Alternative',
+  'Rihanna': 'R&B/Soul',
+  'Frank Ocean': 'R&B/Soul',
+  'Tinashe': 'R&B/Soul',
+  'Miguel': 'R&B/Soul',
+  'Gallant': 'R&B/Soul',
+  'Wizkid': 'R&B/Soul',
   'Teddy Swims': 'R&B/Soul',
-  'Linkin Park': 'Rock',
-  'Twenty One Pilots': 'Alternative',
+  'Post Malone': 'Country',
   'Morgan Wallen': 'Country',
   'Luke Combs': 'Country',
   'Zach Bryan': 'Country',
   'Shaboozey': 'Country',
   'Jelly Roll': 'Country',
+  'Ella Langley': 'Country',
+  'Riley Green': 'Country',
+  'HARDY': 'Country',
+  'Koe Wetzel': 'Country',
+  'Kameron Marlowe': 'Country',
+  'Miranda Lambert': 'Country',
+  'Tanner Usrey': 'Country',
+  'Gretchen Wilson': 'Country',
+  'Jamey Johnson': 'Country',
+  'Elle King': 'Country',
+  'Hozier': 'Alternative',
+  'Noah Kahan': 'Alternative',
+  'Lana Del Rey': 'Alternative',
+  'Lorde': 'Alternative',
+  'FKA twigs': 'Alternative',
+  'Tame Impala': 'Alternative',
+  'Twenty One Pilots': 'Alternative',
+  'Linkin Park': 'Rock',
+  'Coldplay': 'Rock',
+  'Chris Martin': 'Rock',
   'Beyoncé': 'Pop',
   'Bad Bunny': 'Latin',
   'Karol G': 'Latin',
   'Shakira': 'Latin',
+  'Rosalía': 'Latin',
+  'Peso Pluma': 'Latin',
+  'J Balvin': 'Latin',
+  'Tainy': 'Latin',
+  'Sean Paul': 'Latin',
+  'Calvin Harris': 'Electronic',
+  'Martin Garrix': 'Electronic',
+  'Mark Ronson': 'Electronic',
+  'Diplo': 'Electronic',
+  'Major Lazer': 'Electronic',
+  'BLACKPINK': 'K-Pop',
 };
 
 const ARTIST_POPULARITY_BOOST: Record<string, number> = {
@@ -142,14 +206,87 @@ const ARTIST_POPULARITY_BOOST: Record<string, number> = {
   'Dua Lipa': 86,
   'Charli XCX': 87,
   'Morgan Wallen': 96,
+  'Zach Bryan': 93,
+  'Ella Langley': 89,
+  'Riley Green': 89,
+  'HARDY': 84,
+  'Miranda Lambert': 83,
   'Tyla': 85,
   'Chris Brown': 85,
+  'Rihanna': 92,
+  'Beyoncé': 93,
+  'Lady Gaga': 92,
+  'Justin Bieber': 91,
+  'Harry Styles': 90,
+  'Tate McRae': 89,
+  'Gracie Abrams': 88,
+  'Adele': 91,
+  'Travis Scott': 92,
+  'Future': 90,
+  '21 Savage': 88,
+  'Lil Baby': 87,
+  'Gunna': 88,
+  'Playboi Carti': 89,
+  'Tyler, The Creator': 90,
+  'Nicki Minaj': 88,
+  'Central Cee': 87,
+  'BigXthaPlug': 86,
   'Megan Thee Stallion': 84,
   'Cardi B': 84,
   'GloRilla': 83,
   'Miley Cyrus': 85,
   'Noah Kahan': 84,
+  'Lana Del Rey': 90,
+  'Coldplay': 91,
+  'Linkin Park': 88,
+  'Tame Impala': 84,
+  'Lorde': 84,
+  'Bad Bunny': 95,
+  'Peso Pluma': 91,
+  'Rosalía': 87,
+  'J Balvin': 85,
+  'Calvin Harris': 89,
+  'Martin Garrix': 85,
+  'Major Lazer': 82,
+  'Diplo': 82,
+  'BLACKPINK': 92,
+  'Frank Ocean': 89,
+  'Demi Lovato': 83,
+  'Kylie Minogue': 82,
+  'Elton John': 84,
 };
+
+function getItunesChartFloor(
+  category: 'songs' | 'albums',
+  region: ItunesRegion,
+  genreFilter: string
+): number {
+  const isAll = genreFilter === 'All';
+  const isMajorGenre =
+    genreFilter === 'Pop' ||
+    genreFilter === 'Hip-Hop/Rap' ||
+    genreFilter === 'Country' ||
+    genreFilter === 'R&B/Soul';
+
+  if (category === 'songs') {
+    if (isAll) {
+      return region === 'Worldwide' ? 140 : region === 'USA' ? 45 : 22;
+    }
+    if (isMajorGenre) {
+      return region === 'Worldwide' ? 85 : region === 'USA' ? 38 : 18;
+    }
+    return region === 'Worldwide' ? 55 : region === 'USA' ? 28 : 14;
+  }
+
+  // Albums
+  if (isAll) {
+    return region === 'Worldwide' ? 45 : region === 'USA' ? 18 : 9;
+  }
+  if (isMajorGenre) {
+    return region === 'Worldwide' ? 28 : region === 'USA' ? 14 : 7;
+  }
+  return region === 'Worldwide' ? 18 : region === 'USA' ? 10 : 5;
+}
 
 function deterministicHash(seed: string): number {
   let h = 2166136261;
@@ -352,15 +489,18 @@ export function buildItunesTopCharts(
         ? 0.82
         : 1.0;
 
-      // Tiny real-time streaming awareness tie-breaker (does not buy chart spots alone)
+      // Require real daily iTunes downloads so tiny low-stream songs can't chart on zero/near-zero sales
       const latestStreams =
         song.dailyStreamGains && song.dailyStreamGains.length > 0
           ? Math.max(0, Number(song.dailyStreamGains[song.dailyStreamGains.length - 1]) || 0)
           : 0;
       const regionalStreamShare = region === 'USA' ? 0.3 : region === 'UK' ? 0.12 : 1.0;
-      const streamPulse = latestStreams * regionalStreamShare * 0.000018;
+      const streamPulse = rollingDailyGlobal >= 5 ? latestStreams * regionalStreamShare * 0.000018 : 0;
 
-      const score = Math.max(0, regionalDaily * priceMultiplier + streamPulse);
+      const score =
+        rollingDailyGlobal < 1
+          ? 0
+          : Math.max(0, regionalDaily * priceMultiplier + streamPulse);
 
       const songArtist =
         song.artistName ||
@@ -633,10 +773,13 @@ export function buildItunesTopCharts(
     });
   }
 
-  const filtered =
+  const minChartScore = getItunesChartFloor(category, region, genreFilter);
+
+  const filtered = (
     genreFilter === 'All'
       ? rawEntries
-      : rawEntries.filter((e) => e.genre.toLowerCase() === genreFilter.toLowerCase());
+      : rawEntries.filter((e) => e.genre.toLowerCase() === genreFilter.toLowerCase())
+  ).filter((e) => !e.isPlayer || e.score >= minChartScore);
 
   filtered.sort((a, b) => b.score - a.score);
 
