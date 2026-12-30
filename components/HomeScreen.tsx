@@ -26,7 +26,7 @@ const InstagramApp = React.lazy(() => import('./InstagramApp'));
 const GrammyCeremony = React.lazy(() => import('./GrammyCeremony'));
 const BillboardMusicAwardsCeremony = React.lazy(() => import('./BillboardMusicAwardsCeremony'));
 const StationheadApp = React.lazy(() => import('./StationheadApp'));
-import { Film, Trophy, Newspaper, Ticket, ArrowLeftRight } from 'lucide-react';
+import { Film, Trophy, Newspaper, Ticket, ArrowLeftRight, ChevronRight, Search, X, Briefcase, CalendarDays, Leaf } from 'lucide-react';
 const TouringApp = React.lazy(() => import('./TouringApp'));
 const TouringHistoryApp = React.lazy(() => import('./TouringHistoryApp'));
 const ConcertFilmsApp = React.lazy(() => import('./ConcertFilmsApp'));
@@ -320,6 +320,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }, [challengeServerCode]);
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
   const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'team' | 'other'>('hub');
+  const [appsSearch, setAppsSearch] = useState('');
   const [awardReturnTab, setAwardReturnTab] = useState<'dashboard' | 'distribution'>('dashboard');
   const [showEvergreenModal, setShowEvergreenModal] = useState<boolean>(false);
   const [evergreenInitialTab, setEvergreenInitialTab] = useState<'catalog' | 'hiatus'>('catalog');
@@ -3360,943 +3361,948 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
 
           {activeTab === 'email' && <div className="h-full w-full"><EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setActiveTab('dashboard')} /></div>}
         </LazySubApp>
-        {activeTab === 'distribution' && (
-          <div className="w-full max-w-[430px] mx-auto px-3 py-4 animate-in fade-in duration-500 flex-1 flex flex-col">
-            {/* Header within Apps & Social */}
-            <div className="border-b border-white/10 pb-3.5 mb-4 space-y-3 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center border border-indigo-500/30 text-indigo-400 shrink-0">
-                  <Icons.Headphones size={20} />
+        {activeTab === 'distribution' && (() => {
+          const hasUnreadEmail = Boolean(artist.emails?.some(e => !e.isRead));
+          const inChallengeServer = Boolean(artist.challengeServer?.code);
+          const serverCode = artist.challengeServer?.code;
+          const hasConcertFilmOffer = (effectiveArtist.concertFilms || []).some(
+            f =>
+              f.releaseRoute === 'Theatrical' &&
+              (f.phase === 'Theatrical Complete' || f.phase === 'PVOD Window') &&
+              !f.streamingDeal
+          );
+          const followers = artist.stats?.followers || 0;
+
+          type AppDirEntry = {
+            id: string;
+            name: string;
+            description: string;
+            section: string;
+            category: Exclude<typeof appsCategory, 'hub'>;
+            icon: React.ReactNode;
+            onClick: () => void;
+            meta?: string;
+            badge?: string;
+            badgeTone?: 'amber' | 'red' | 'emerald';
+            unreadDot?: boolean;
+          };
+
+          const allEntries: AppDirEntry[] = [
+            // Streaming (6)
+            {
+              id: 'spotify',
+              name: 'Spotify',
+              description: 'Streams, playlists & listener stats',
+              section: 'Platforms',
+              category: 'streaming',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-[#1DB954] flex items-center justify-center text-black shrink-0">
+                  <Icons.Spotify size={19} />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h1 className="text-xl font-black tracking-tight truncate">Apps & Social</h1>
-                    {appsCategory !== 'hub' && (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-white/10 text-zinc-300 border border-white/15">
-                        {appsCategory === 'streaming' ? 'Streaming' : appsCategory === 'charts' ? 'Charts' : appsCategory === 'awards' ? 'Awards' : appsCategory === 'socials' ? 'Socials' : appsCategory === 'touring' ? 'Touring' : 'Other'}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-zinc-500 text-[10px] font-bold uppercase tracking-wider mt-0.5 truncate">
-                    {appsCategory === 'hub' ? 'Connect, Promote & Publish' : appsCategory === 'streaming' ? 'Streaming, Stores & Airplay' : appsCategory === 'charts' ? 'Official Charts & Career History' : appsCategory === 'awards' ? 'Ceremonies & Trophies' : appsCategory === 'socials' ? 'Social Media & Fanbases' : appsCategory === 'touring' ? 'Tours, Concert Films & Boxscore' : 'Festivals, Promo, Merch & More'}
-                  </p>
+              ),
+              onClick: () => setOpenApp('spotify'),
+            },
+            {
+              id: 'applemusic',
+              name: 'Apple Music',
+              description: 'Catalog, spatial audio & albums',
+              section: 'Platforms',
+              category: 'streaming',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-white flex items-center justify-center text-black shrink-0">
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M17.05 20.28c-.96.95-2.22 1.48-3.53 1.48-1.32 0-2.58-.53-3.53-1.48-1.95-1.95-1.95-5.11 0-7.06.96-.96 2.22-1.48 3.53-1.48s2.58.53 3.53 1.48c1.95 1.95 1.95 5.11 0 7.06zM13.52 13.06c-.94 0-1.83.37-2.51 1.05-.68.68-1.05 1.57-1.05 2.51s.37 1.83 1.05 2.51c.68.68 1.57 1.05 2.51 1.05s1.83-.37 2.51-1.05c.68-.68 1.05-1.57 1.05-2.51s-.37-1.83-1.05-2.51c-.68-.68-1.57-1.05-2.51-1.05zM12.44 2.25l-.22.22c-.1.1-.15.24-.15.38v8.32c0 .28.22.5.5.5h.31c.28 0 .5-.22.5-.5V2.85c0-.14-.05-.28-.15-.38l-.22-.22c-.19-.19-.51-.19-.7 0z"/></svg>
                 </div>
+              ),
+              onClick: () => setOpenApp('applemusic'),
+            },
+            {
+              id: 'youtubemusic',
+              name: 'YouTube Music',
+              description: 'Official tracks & streaming totals',
+              section: 'Platforms',
+              category: 'streaming',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-[#FF0000] flex items-center justify-center text-white shrink-0">
+                  <Icons.Play size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('youtubemusic'),
+            },
+            {
+              id: 'itunes',
+              name: 'iTunes Store',
+              description: 'Paid downloads & digital sales',
+              section: 'Stores & Airplay',
+              category: 'streaming',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-tr from-fuchsia-500 via-pink-500 to-orange-400 flex items-center justify-center text-white shrink-0">
+                  <Icons.Music size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('itunes'),
+            },
+            {
+              id: 'stationhead',
+              name: 'Stationhead',
+              description: 'Live fan listening parties',
+              section: 'Stores & Airplay',
+              category: 'streaming',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-tr from-pink-500 to-violet-600 flex items-center justify-center text-white shrink-0">
+                  <Icons.Headphones size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('stationhead'); },
+            },
+            {
+              id: 'radio',
+              name: 'Radio Ops',
+              description: 'Mediabase spins & radio deals',
+              section: 'Stores & Airplay',
+              category: 'streaming',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-sky-400 shrink-0">
+                  <Icons.Radio size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('radio'); },
+            },
+
+            // Charts (11)
+            {
+              id: 'billboard',
+              name: 'Billboard Hot 100',
+              description: 'US weekly singles chart',
+              section: 'United States',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#00eb9c] shrink-0">
+                  <Icons.BarChart size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('billboard'); },
+            },
+            {
+              id: 'billboard200',
+              name: 'Billboard 200',
+              description: 'US weekly albums chart',
+              section: 'United States',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#00eb9c] shrink-0">
+                  <Icons.BarChart2 size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('billboard200'); },
+            },
+            {
+              id: 'history',
+              name: 'US Chart History',
+              description: 'Career peaks & chart runs',
+              section: 'United States',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#00eb9c] shrink-0">
+                  <Icons.History size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('history'); },
+            },
+            {
+              id: 'canadian_hot100',
+              name: 'Canadian Hot 100',
+              description: 'Top 100 singles in Canada',
+              section: 'Canada',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-red-400 shrink-0">
+                  <Icons.BarChart size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('canadian_hot100'); },
+            },
+            {
+              id: 'canadian_albums',
+              name: 'Canadian Albums',
+              description: 'Top 200 albums in Canada',
+              section: 'Canada',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-red-400 shrink-0">
+                  <Icons.BarChart2 size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('canadian_albums'); },
+            },
+            {
+              id: 'uk_singles_chart',
+              name: 'Official UK Singles',
+              description: 'Top 100 singles in the UK',
+              section: 'United Kingdom',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-blue-400 shrink-0">
+                  <Icons.BarChart size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('uk_singles_chart'); },
+            },
+            {
+              id: 'uk_albums_chart',
+              name: 'Official UK Albums',
+              description: 'Top 100 albums in the UK',
+              section: 'United Kingdom',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-blue-400 shrink-0">
+                  <Icons.BarChart2 size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('uk_albums_chart'); },
+            },
+            {
+              id: 'uk_chart_history',
+              name: 'UK Chart History',
+              description: 'British chart archive',
+              section: 'United Kingdom',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-blue-400 shrink-0">
+                  <Icons.History size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('uk_chart_history'); },
+            },
+            {
+              id: 'spotify_charts',
+              name: 'Spotify Charts',
+              description: 'Global Top 50 & Viral 50',
+              section: 'Streaming & Sales',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#1DB954] shrink-0">
+                  <Icons.Spotify size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('spotify_charts'),
+            },
+            {
+              id: 'apple_music_charts',
+              name: 'Apple Music Charts',
+              description: 'Daily Top 100 cities & countries',
+              section: 'Streaming & Sales',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-[#fa233b] shrink-0">
+                  <Icons.AppleMusic size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('apple_music_charts'),
+            },
+            {
+              id: 'sales_graph',
+              name: 'Sales Graphs',
+              description: 'Weekly units & sales trends',
+              section: 'Streaming & Sales',
+              category: 'charts',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800/90 border border-white/[0.08] flex items-center justify-center text-amber-400 shrink-0">
+                  <Icons.TrendingUp size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('sales_graph'); },
+            },
+
+            // Awards (7)
+            ...[
+              { id: 'grammys', name: 'GRAMMYs™', description: 'The Recording Academy', logo: GRAMMY_LOGO, section: 'Major Ceremonies' },
+              { id: 'vmas', name: 'MTV VMAs', description: 'Video Music Awards', logo: VMA_LOGO, section: 'Major Ceremonies' },
+              { id: 'bbmas', name: 'Billboard Music Awards', description: 'Chart performance honors', logo: BBMA_LOGO, section: 'Major Ceremonies' },
+              { id: 'amas', name: 'AMAs', description: 'American Music Awards', logo: AMA_LOGO, section: 'Major Ceremonies' },
+              { id: 'brit', name: 'BRIT Awards', description: 'British Phonographic Industry', logo: BRIT_LOGO, section: 'International' },
+              { id: 'mama', name: 'MAMA Awards', description: 'Mnet Asian Music Awards', logo: MAMA_LOGO, section: 'International' },
+              { id: 'golden_disc', name: 'Golden Disc Awards', description: 'South Korea Music Awards', logo: GOLDEN_DISC_LOGO, section: 'International' },
+            ].map((show): AppDirEntry => ({
+              id: show.id,
+              name: show.name,
+              description: show.description,
+              section: show.section,
+              category: 'awards',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-950 border border-white/10 overflow-hidden flex items-center justify-center p-1.5 shrink-0">
+                  <img src={show.logo} alt={show.name} className="w-full h-full object-contain" />
+                </div>
+              ),
+              onClick: () => {
+                setAwardReturnTab('distribution');
+                setActiveTab(show.id as any);
+              },
+            })),
+
+            // Socials (4)
+            {
+              id: 'twitter',
+              name: 'X / Twitter',
+              description: 'Feed, replies & stan culture',
+              section: 'Networks',
+              category: 'socials',
+              meta: formatCompact(followers),
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white shrink-0">
+                  <Icons.Twitter size={17} />
+                </div>
+              ),
+              onClick: () => setOpenApp('twitter'),
+            },
+            {
+              id: 'instagram',
+              name: 'Instagram',
+              description: 'Posts, stories & visuals',
+              section: 'Networks',
+              category: 'socials',
+              meta: formatCompact(Math.round(followers * 1.4)),
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 flex items-center justify-center text-white shrink-0">
+                  <Icons.Instagram size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('instagram'),
+            },
+            {
+              id: 'youtube',
+              name: 'YouTube',
+              description: 'Music videos, shorts & channel',
+              section: 'Networks',
+              category: 'socials',
+              meta: formatCompact(Math.round(followers * 0.8)),
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-[#FF0000] flex items-center justify-center text-white shrink-0">
+                  <Icons.Play size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('youtube'),
+            },
+            {
+              id: 'tiktok',
+              name: 'TikTok',
+              description: 'Sound trends & short-form video',
+              section: 'Networks',
+              category: 'socials',
+              meta: formatCompact(Math.round(followers * 1.8)),
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white relative overflow-hidden shrink-0">
+                  <div className="absolute inset-0 bg-gradient-to-br from-cyan-400/20 via-transparent to-rose-500/20" />
+                  <Icons.Music size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('tiktok'),
+            },
+
+            // Touring (3)
+            {
+              id: 'touring',
+              name: 'World Tour',
+              description: 'Book shows, venues & boxscore',
+              section: 'Live Shows',
+              category: 'touring',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-blue-600 flex items-center justify-center text-white shrink-0">
+                  <Icons.Globe size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('touring'); },
+            },
+            {
+              id: 'touring_history',
+              name: 'Touring History',
+              description: 'Past tours, grosses & ratings',
+              section: 'Live Shows',
+              category: 'touring',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-sky-400 shrink-0">
+                  <Ticket size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('touring_history'); },
+            },
+            {
+              id: 'concert_films',
+              name: 'Concert Films',
+              description: 'Theatrical releases & streaming deals',
+              section: 'Live Shows',
+              category: 'touring',
+              badge: hasConcertFilmOffer ? 'Offer ready' : undefined,
+              badgeTone: 'amber',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-amber-400 shrink-0">
+                  <Film size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('concert_films'); },
+            },
+
+            // Team (2)
+            {
+              id: 'managers',
+              name: 'Managers',
+              description: 'Hire talent, sign deals & payouts',
+              section: 'Representation',
+              category: 'team',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-amber-500 flex items-center justify-center text-black shrink-0">
+                  <Briefcase size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('managers'),
+            },
+            {
+              id: 'management',
+              name: 'Management',
+              description: 'Promo ideas, calendar & history',
+              section: 'Representation',
+              category: 'team',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-indigo-500 flex items-center justify-center text-white shrink-0">
+                  <CalendarDays size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('management'),
+            },
+
+            // Other — Server (when joined)
+            ...(inChallengeServer
+              ? [
+                  {
+                    id: 'stats',
+                    name: 'Stats',
+                    description: 'Live server leaderboards',
+                    section: 'Server',
+                    category: 'other' as const,
+                    meta: `#${serverCode}`,
+                    icon: (
+                      <div className="w-9 h-9 rounded-[10px] bg-indigo-600 flex items-center justify-center text-white shrink-0">
+                        <Trophy size={18} />
+                      </div>
+                    ),
+                    onClick: () => setOpenApp('stats'),
+                  },
+                  {
+                    id: 'server_news',
+                    name: 'Server Wire',
+                    description: 'Overtakes, milestones & news',
+                    section: 'Server',
+                    category: 'other' as const,
+                    meta: hasUnreadServerNews ? undefined : `#${serverCode}`,
+                    badge: hasUnreadServerNews ? 'New' : undefined,
+                    badgeTone: 'red' as const,
+                    unreadDot: hasUnreadServerNews,
+                    icon: (
+                      <div className="w-9 h-9 rounded-[10px] bg-red-600 flex items-center justify-center text-white shrink-0">
+                        <Newspaper size={18} />
+                      </div>
+                    ),
+                    onClick: () => {
+                      if (challengeServerCode) markNewsRead(challengeServerCode, Date.now());
+                      setHasUnreadServerNews(false);
+                      setShowBlindNewsAlert(false);
+                      setOpenApp('server_news');
+                    },
+                  },
+                  {
+                    id: 'twitter_2',
+                    name: 'Twitter 2.0',
+                    description: 'Player feed & daily Top 9 charts',
+                    section: 'Server',
+                    category: 'other' as const,
+                    meta: `#${serverCode}`,
+                    icon: (
+                      <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white shrink-0">
+                        <Icons.Twitter size={16} />
+                      </div>
+                    ),
+                    onClick: () => setOpenApp('twitter_2'),
+                  },
+                ]
+              : []),
+
+            // Other — Career & Promo
+            {
+              id: 'promotion',
+              name: 'Promotion',
+              description: 'Campaigns, press & late-night TV',
+              section: 'Career & Live',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-indigo-600 flex items-center justify-center text-white shrink-0">
+                  <Icons.TrendUp size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('promotion'); },
+            },
+            {
+              id: 'festivals',
+              name: 'Festivals',
+              description: 'Headlines & live festival billing',
+              section: 'Career & Live',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-amber-400 shrink-0">
+                  <Icons.Calendar size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('festivals'); },
+            },
+            {
+              id: 'merch',
+              name: 'Merch Store',
+              description: 'Vinyl, CDs & apparel drops',
+              section: 'Career & Live',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-emerald-400 shrink-0">
+                  <Icons.Dollar size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('merch'); },
+            },
+            {
+              id: 'riaa',
+              name: 'RIAA Certs',
+              description: 'Gold, Platinum & Diamond plaques',
+              section: 'Career & Live',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-yellow-400 shrink-0">
+                  <Icons.Award size={18} />
+                </div>
+              ),
+              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('riaa'); },
+            },
+            {
+              id: 'era_vs_era',
+              name: 'Era vs. Era',
+              description: inChallengeServer ? 'Compare player albums side-by-side' : 'Compare your released albums',
+              section: 'Career & Live',
+              category: 'other',
+              meta: inChallengeServer ? `#${serverCode}` : undefined,
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-zinc-200 shrink-0">
+                  <ArrowLeftRight size={17} />
+                </div>
+              ),
+              onClick: () => setOpenApp('era_vs_era'),
+            },
+
+            // Other — Reviews & Catalog
+            {
+              id: 'pitchfork',
+              name: 'Pitchfork',
+              description: 'Album reviews & critic scores',
+              section: 'Reviews & Catalog',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white shrink-0">
+                  <Icons.Pitchfork size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('pitchfork'),
+            },
+            {
+              id: 'aoty',
+              name: 'AOTY / Metacritic',
+              description: 'Critic & user scores, Top 50',
+              section: 'Reviews & Catalog',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-[#181B1F] border border-white/10 flex items-center justify-center shrink-0">
+                  <svg width="20" height="20" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                    <rect x="2" y="2" width="11" height="11" rx="2" fill="#2D9F4B" />
+                    <rect x="15" y="2" width="11" height="11" rx="2" fill="#CC1C24" />
+                    <rect x="2" y="15" width="11" height="11" rx="2" fill="#EAB308" />
+                    <rect x="15" y="15" width="11" height="11" rx="2" fill="#FFFFFF" />
+                  </svg>
+                </div>
+              ),
+              onClick: () => setOpenApp('aoty'),
+            },
+            {
+              id: 'discography',
+              name: 'Discography',
+              description: 'Lifetime catalog & song totals',
+              section: 'Reviews & Catalog',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-indigo-400 shrink-0">
+                  <Icons.Music size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('discography'),
+            },
+            {
+              id: 'wikipedia',
+              name: 'Wikipedia',
+              description: 'Artist biography & discography',
+              section: 'Reviews & Catalog',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-[#F8F9FA] flex items-center justify-center text-[#202122] font-serif font-bold text-lg shrink-0">
+                  W
+                </div>
+              ),
+              onClick: () => setOpenApp('wikipedia'),
+            },
+
+            // Other — Global & Wellness
+            {
+              id: 'country_popularity',
+              name: 'Country Popularity',
+              description: 'Global market share & fanbases',
+              section: 'Global & Wellness',
+              category: 'other',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-teal-400 shrink-0">
+                  <Icons.Globe size={18} />
+                </div>
+              ),
+              onClick: () => setOpenApp('country_popularity'),
+            },
+            {
+              id: 'hiatus',
+              name: 'Studio Retreat & Hiatus',
+              description: 'Rest, well-being & catalog boost',
+              section: 'Global & Wellness',
+              category: 'other',
+              badge: artist.inHiatus ? 'Active' : undefined,
+              badgeTone: 'emerald',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 border border-white/10 flex items-center justify-center text-emerald-400 shrink-0">
+                  <Leaf size={18} />
+                </div>
+              ),
+              onClick: () => { setEvergreenInitialTab('hiatus'); setShowEvergreenModal(true); },
+            },
+          ];
+
+          const categoryMeta: Record<
+            Exclude<typeof appsCategory, 'hub'>,
+            { label: string; summary: string; icon: React.ReactNode; dot?: boolean }
+          > = {
+            streaming: {
+              label: 'Streaming',
+              summary: 'Spotify, Apple Music, iTunes & radio',
+              icon: <Icons.Headphones size={17} className="text-zinc-200" />,
+            },
+            charts: {
+              label: 'Charts',
+              summary: 'Billboard, UK, Canada & DSP rankings',
+              icon: <Icons.BarChart size={17} className="text-zinc-200" />,
+            },
+            awards: {
+              label: 'Awards',
+              summary: 'GRAMMYs, VMAs, BRITs & ceremonies',
+              icon: <Icons.Award size={17} className="text-zinc-200" />,
+            },
+            socials: {
+              label: 'Socials',
+              summary: 'X, Instagram, YouTube & TikTok',
+              icon: <Icons.Twitter size={16} className="text-zinc-200" />,
+            },
+            touring: {
+              label: 'Touring',
+              summary: 'World tours, history & concert films',
+              icon: <Ticket size={17} className="text-zinc-200" />,
+              dot: hasConcertFilmOffer,
+            },
+            team: {
+              label: 'Team',
+              summary: 'Managers & Management',
+              icon: <Briefcase size={17} className="text-zinc-200" />,
+            },
+            other: {
+              label: 'More',
+              summary: 'Promo, festivals, reviews & catalog',
+              icon: <Icons.Grid size={17} className="text-zinc-200" />,
+              dot: hasUnreadServerNews,
+            },
+          };
+
+          const categoryOrder: Exclude<typeof appsCategory, 'hub'>[] = [
+            'streaming',
+            'charts',
+            'awards',
+            'socials',
+            'touring',
+            'team',
+            'other',
+          ];
+
+          const quickAccessIds = ['spotify', 'applemusic', 'twitter', 'promotion'];
+          const quickAccessApps = quickAccessIds
+            .map(id => allEntries.find(e => e.id === id))
+            .filter(Boolean) as AppDirEntry[];
+
+          const trimmedQuery = appsSearch.trim().toLowerCase();
+          const searchResults = trimmedQuery
+            ? allEntries.filter(
+                e =>
+                  e.name.toLowerCase().includes(trimmedQuery) ||
+                  e.description.toLowerCase().includes(trimmedQuery) ||
+                  e.section.toLowerCase().includes(trimmedQuery) ||
+                  categoryMeta[e.category].label.toLowerCase().includes(trimmedQuery)
+              )
+            : [];
+
+          const activeEntries =
+            appsCategory === 'hub'
+              ? []
+              : allEntries.filter(e => e.category === appsCategory);
+
+          const groupedActive: { section: string; items: AppDirEntry[] }[] = [];
+          for (const entry of activeEntries) {
+            const existing = groupedActive.find(g => g.section === entry.section);
+            if (existing) {
+              existing.items.push(entry);
+            } else {
+              groupedActive.push({ section: entry.section, items: [entry] });
+            }
+          }
+
+          const renderAppRow = (app: AppDirEntry) => (
+            <button
+              key={app.id}
+              onClick={app.onClick}
+              className="w-full text-left px-3.5 py-3 flex items-center gap-3 hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors cursor-pointer"
+            >
+              <div className="relative shrink-0">
+                {app.icon}
+                {app.unreadDot && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-zinc-900" aria-label="New news" />
+                )}
               </div>
-              
-              {/* Internal Tab selectors & Hub Navigation */}
-              <div className="flex items-center gap-2">
-                {appsCategory !== 'hub' && (
-                  <button
-                    onClick={() => setAppsCategory('hub')}
-                    className="px-3 py-2 rounded-xl font-black text-[10px] tracking-wider uppercase bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <Icons.ArrowLeft size={12} />
-                    Hub
-                  </button>
-                )}
-                <div className="flex-1 grid grid-cols-2 bg-white/[0.02] border border-white/10 p-1 rounded-xl">
-                  <button
-                    onClick={() => {
-                      setAppsSubTab('all');
-                      setAppsCategory('hub');
-                    }}
-                    className={`py-2 rounded-lg font-black text-[10px] tracking-wider uppercase transition-all flex items-center justify-center gap-1.5 ${
-                      appsSubTab === 'all'
-                        ? 'bg-indigo-500 text-black shadow-lg shadow-indigo-500/25'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    <Icons.Grid size={12} />
-                    App Market
-                  </button>
-                  <button
-                    onClick={() => setOpenApp('email')}
-                    className="py-2 rounded-lg font-black text-[10px] tracking-wider uppercase transition-all flex items-center justify-center gap-1.5 relative text-zinc-400 hover:text-white"
-                  >
-                    <Icons.Mail size={12} />
-                    Email
-                    {artist.emails?.some(e => !e.isRead) && (
-                      <span className="w-2 h-2 rounded-full bg-indigo-400 absolute top-1.5 right-4 animate-pulse" />
-                    )}
-                  </button>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[14px] font-semibold text-zinc-100 truncate">
+                    {app.name}
+                  </span>
+                  {app.badge && (
+                    <span
+                      className={`text-[10px] font-semibold shrink-0 ${
+                        app.badgeTone === 'red'
+                          ? 'text-red-400'
+                          : app.badgeTone === 'amber'
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
+                      }`}
+                    >
+                      {app.badge}
+                    </span>
+                  )}
                 </div>
+                <p className="text-[12px] text-zinc-400 truncate leading-snug">
+                  {app.description}
+                </p>
               </div>
-            </div>
+              {app.meta && (
+                <span className="text-[11px] font-medium text-zinc-500 tabular-nums font-mono shrink-0">
+                  {app.meta}
+                </span>
+              )}
+              <ChevronRight size={15} className="text-zinc-600 shrink-0" />
+            </button>
+          );
 
-            {appsSubTab === 'all' ? (
-              <div className="overflow-y-auto flex-1 pb-4 custom-scroll">
-                {/* ===================== VIEW 1: MAIN HUB OVERVIEW ===================== */}
-                {appsCategory === 'hub' && (
-                  <div className="space-y-4 animate-in fade-in duration-300">
-                    {/* The 6 Main Category Gateway Buttons */}
-                    <div className="grid grid-cols-2 gap-3">
-                      {/* 1. Streaming Platforms Button */}
-                      <button
-                        onClick={() => setAppsCategory('streaming')}
-                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-emerald-950/40 via-zinc-900/80 to-[#0a1a12] border border-emerald-500/30 hover:border-emerald-400/60 shadow-xl transition-all flex flex-col justify-between min-h-[156px] cursor-pointer overflow-hidden"
-                      >
-                        <div className="space-y-2.5 relative z-10">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center text-black shadow-md">
-                              <Icons.Headphones size={18} />
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                              6 Apps
+          return (
+            <div className="w-full max-w-[430px] mx-auto px-4 pt-4 pb-3 animate-in fade-in duration-300 flex-1 flex flex-col">
+              {/* Top Header */}
+              <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  {appsCategory !== 'hub' && appsSubTab === 'all' && (
+                    <button
+                      onClick={() => {
+                        setAppsCategory('hub');
+                        setAppsSearch('');
+                      }}
+                      aria-label="Back to Apps"
+                      className="w-8 h-8 -ml-1.5 rounded-lg flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                    >
+                      <Icons.ArrowLeft size={18} />
+                    </button>
+                  )}
+                  <h1 className="text-[22px] font-bold tracking-tight text-white truncate leading-none">
+                    {appsSubTab === 'email'
+                      ? 'Email'
+                      : appsCategory === 'hub'
+                      ? 'Apps'
+                      : categoryMeta[appsCategory].label}
+                  </h1>
+                </div>
+                <button
+                  onClick={() => setOpenApp('email')}
+                  aria-label="Open Email"
+                  className="relative h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-200 hover:text-white text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                >
+                  <Icons.Mail size={14} />
+                  <span>Inbox</span>
+                  {hasUnreadEmail && (
+                    <span className="w-2 h-2 rounded-full bg-indigo-400" aria-label="Unread email" />
+                  )}
+                </button>
+              </div>
+
+              {appsSubTab === 'all' ? (
+                <div className="overflow-y-auto flex-1 pb-4 custom-scroll">
+                  {appsCategory === 'hub' ? (
+                    <div className="space-y-5 animate-in fade-in duration-200">
+                      {/* Search */}
+                      <div className="relative">
+                        <Search
+                          size={15}
+                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
+                        />
+                        <input
+                          type="text"
+                          value={appsSearch}
+                          onChange={(e) => setAppsSearch(e.target.value)}
+                          placeholder="Search apps"
+                          aria-label="Search apps"
+                          className="w-full h-10 pl-9 pr-9 rounded-xl bg-white/[0.05] border border-white/[0.08] text-[13px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/25 focus:bg-white/[0.07] transition-colors"
+                        />
+                        {appsSearch && (
+                          <button
+                            onClick={() => setAppsSearch('')}
+                            aria-label="Clear search"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+
+                      {trimmedQuery ? (
+                        <div className="space-y-2">
+                          <div className="px-1 flex items-center justify-between">
+                            <span className="text-[11px] font-medium text-zinc-500">
+                              Results
+                            </span>
+                            <span className="text-[11px] text-zinc-500 tabular-nums">
+                              {searchResults.length}
                             </span>
                           </div>
-                          <div>
-                            <h3 className="text-sm font-black text-white uppercase italic tracking-tight leading-tight">
-                              Streaming
-                            </h3>
-                            <p className="text-[10px] text-zinc-400 mt-1 leading-snug line-clamp-2">
-                              Spotify, Apple, YT Music, iTunes & Radio.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-400 relative z-10">
-                          <span>Open</span>
-                          <span>→</span>
-                        </div>
-                      </button>
-
-                      {/* 2. Chart Apps Button */}
-                      <button
-                        onClick={() => setAppsCategory('charts')}
-                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-teal-950/40 via-zinc-900/80 to-[#031c18] border border-[#00eb9c]/30 hover:border-[#00eb9c]/60 shadow-xl transition-all flex flex-col justify-between min-h-[156px] cursor-pointer overflow-hidden"
-                      >
-                        <div className="space-y-2.5 relative z-10">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#00eb9c] to-emerald-600 flex items-center justify-center text-black shadow-md">
-                              <Icons.BarChart size={18} />
+                          {searchResults.length > 0 ? (
+                            <div className="rounded-2xl bg-zinc-900/70 border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+                              {searchResults.map(renderAppRow)}
                             </div>
-                            <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-[#00eb9c]/20 text-[#00eb9c] border border-[#00eb9c]/40">
-                              11 Apps
-                            </span>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-black text-white uppercase italic tracking-tight leading-tight">
-                              Chart Apps
-                            </h3>
-                            <p className="text-[10px] text-zinc-400 mt-1 leading-snug line-clamp-2">
-                              Billboard, Canada, UK, DSP Charts & History.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-[#00eb9c] relative z-10">
-                          <span>Open</span>
-                          <span>→</span>
-                        </div>
-                      </button>
-
-                      {/* 3. Award Shows Button */}
-                      <button
-                        onClick={() => setAppsCategory('awards')}
-                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-amber-950/40 via-zinc-900/80 to-[#1c1503] border border-amber-500/30 hover:border-amber-400/60 shadow-xl transition-all flex flex-col justify-between min-h-[156px] cursor-pointer overflow-hidden"
-                      >
-                        <div className="space-y-2.5 relative z-10">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-amber-500 to-yellow-600 flex items-center justify-center text-black shadow-md">
-                              <Icons.Award size={18} />
+                          ) : (
+                            <div className="rounded-2xl bg-zinc-900/50 border border-white/[0.06] py-10 px-4 text-center">
+                              <p className="text-[13px] text-zinc-400">
+                                No apps match “{appsSearch.trim()}”
+                              </p>
                             </div>
-                            <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                              9 Shows
-                            </span>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-black text-white uppercase italic tracking-tight leading-tight">
-                              Award Shows
-                            </h3>
-                            <p className="text-[10px] text-zinc-400 mt-1 leading-snug line-clamp-2">
-                              GRAMMYs, VMAs, BBMAs, BRITs & More.
-                            </p>
-                          </div>
+                          )}
                         </div>
-
-                        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-amber-400 relative z-10">
-                          <span>Enter</span>
-                          <span>→</span>
-                        </div>
-                      </button>
-
-                      {/* 4. Socials Button */}
-                      <button
-                        onClick={() => setAppsCategory('socials')}
-                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-purple-950/40 via-zinc-900/80 to-[#120524] border border-purple-500/30 hover:border-purple-400/60 shadow-xl transition-all flex flex-col justify-between min-h-[156px] cursor-pointer overflow-hidden"
-                      >
-                        <div className="space-y-2.5 relative z-10">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 via-pink-500 to-rose-500 flex items-center justify-center text-white shadow-md">
-                              <Icons.Twitter size={18} />
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                              4 Apps
-                            </span>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-black text-white uppercase italic tracking-tight leading-tight">
-                              Socials
-                            </h3>
-                            <p className="text-[10px] text-zinc-400 mt-1 leading-snug line-clamp-2">
-                              X / Twitter, Instagram, YouTube & TikTok.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-purple-400 relative z-10">
-                          <span>Open</span>
-                          <span>→</span>
-                        </div>
-                      </button>
-
-                      {/* 5. Touring Button */}
-                      <button
-                        onClick={() => setAppsCategory('touring')}
-                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-blue-950/40 via-zinc-900/80 to-[#061126] border border-blue-500/30 hover:border-blue-400/60 shadow-xl transition-all flex flex-col justify-between min-h-[156px] cursor-pointer overflow-hidden"
-                      >
-                        <div className="space-y-2.5 relative z-10">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
-                              <Icons.Globe size={18} />
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-blue-500/20 text-blue-300 border border-blue-500/40">
-                              1 App
-                            </span>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-black text-white uppercase italic tracking-tight leading-tight">
-                              Touring
-                            </h3>
-                            <p className="text-[10px] text-zinc-400 mt-1 leading-snug line-clamp-2">
-                              World Tours, Concert Films & Boxscore.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-blue-400 relative z-10">
-                          <span>Open</span>
-                          <span>→</span>
-                        </div>
-                      </button>
-
-                      {/* 6. Other Button */}
-                      <button
-                        onClick={() => setAppsCategory('other')}
-                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-indigo-950/40 via-zinc-900/80 to-[#0e0c1f] border border-indigo-500/30 hover:border-indigo-400/60 shadow-xl transition-all flex flex-col justify-between min-h-[156px] cursor-pointer overflow-hidden"
-                      >
-                        <div className="space-y-2.5 relative z-10">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-md">
-                              <Icons.Grid size={18} />
-                              {hasUnreadServerNews && (
-                                <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-500 border-2 border-[#0e0c1f] animate-pulse" aria-label="Unread server news" />
-                              )}
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
-                              11 Apps
-                            </span>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-black text-white uppercase italic tracking-tight leading-tight">
-                              Other
-                            </h3>
-                            <p className="text-[10px] text-zinc-400 mt-1 leading-snug line-clamp-2">
-                              Festivals, Promo, Merch, RIAA, Label & More.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-indigo-400 relative z-10">
-                          <span>Open</span>
-                          <span>→</span>
-                        </div>
-                      </button>
-
-                      {/* 7. Team & Representation Gateway */}
-                      <button
-                        onClick={() => setAppsCategory('team')}
-                        className="group relative text-left p-4 rounded-3xl bg-gradient-to-br from-amber-950/40 via-zinc-900/85 to-[#141008] border border-amber-500/30 hover:border-amber-400/60 shadow-xl transition-all flex items-center justify-between gap-4 cursor-pointer col-span-2 overflow-hidden"
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-black font-black text-base shadow-md shrink-0">
-                            M
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-sm font-black text-white uppercase italic tracking-tight truncate">
-                                Managers &amp; Management
-                              </h3>
-                              <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
-                                2 Apps
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-zinc-400 mt-0.5 truncate">
-                              Hire managers, run your calendar &amp; approve promo ideas.
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 shrink-0">
-                          Open →
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ===================== VIEW: TEAM & REPRESENTATION ===================== */}
-                {appsCategory === 'team' && (
-                  <div className="space-y-3 animate-in fade-in duration-300">
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-950/40 via-zinc-900 to-orange-950/30 border border-amber-500/30">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-amber-400 mb-0.5">
-                        Your Team
-                      </p>
-                      <h2 className="text-base font-black text-white tracking-tight">
-                        Managers &amp; Management
-                      </h2>
-                      <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
-                        Sign your manager in Managers, then get promo ideas and view your calendar in Management.
-                      </p>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      <button
-                        onClick={() => setOpenApp('managers')}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/10 hover:border-amber-500/40 cursor-pointer"
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg text-black font-black text-lg shrink-0">
-                          M
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white group-hover:text-amber-300 truncate">
-                            Managers
-                          </h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            Hire, Tiers, Contracts &amp; Payouts
-                          </p>
-                        </div>
-                        <span className="text-xs font-bold text-amber-400 shrink-0">→</span>
-                      </button>
-
-                      <button
-                        onClick={() => setOpenApp('management')}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/10 hover:border-indigo-500/40 cursor-pointer"
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg text-white font-black text-xs shrink-0">
-                          CAL
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white group-hover:text-indigo-300 truncate">
-                            Management
-                          </h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            Promo Ideas, Calendar &amp; History
-                          </p>
-                        </div>
-                        <span className="text-xs font-bold text-indigo-400 shrink-0">→</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ===================== VIEW 2: STREAMING PLATFORMS ===================== */}
-                {appsCategory === 'streaming' && (
-                  <div className="space-y-3 animate-in fade-in duration-300">
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-zinc-900 to-green-950/40 border border-emerald-500/30">
-                      <div className="flex items-center gap-1.5 text-emerald-400 text-[10px] font-black uppercase tracking-wider mb-0.5">
-                        <Icons.Headphones size={12} /> Streaming & Airplay
-                      </div>
-                      <h2 className="text-base font-black text-white tracking-tight">Streaming Platforms</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5">
-                      {/* Spotify */}
-                      <button onClick={() => setOpenApp('spotify')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-emerald-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-[#1DB954] flex items-center justify-center shadow-lg text-black shrink-0">
-                          <Icons.Spotify size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-emerald-400 transition-colors">Spotify</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Global Streaming & Playlists</p>
-                        </div>
-                      </button>
-
-                      {/* Apple Music */}
-                      <button onClick={() => setOpenApp('applemusic')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-rose-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center shadow-lg text-black border border-zinc-200 overflow-hidden shrink-0">
-                          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M17.05 20.28c-.96.95-2.22 1.48-3.53 1.48-1.32 0-2.58-.53-3.53-1.48-1.95-1.95-1.95-5.11 0-7.06.96-.96 2.22-1.48 3.53-1.48s2.58.53 3.53 1.48c1.95 1.95 1.95 5.11 0 7.06zM13.52 13.06c-.94 0-1.83.37-2.51 1.05-.68.68-1.05 1.57-1.05 2.51s.37 1.83 1.05 2.51c.68.68 1.57 1.05 2.51 1.05s1.83-.37 2.51-1.05c.68-.68 1.05-1.57 1.05-2.51s-.37-1.83-1.05-2.51c-.68-.68-1.57-1.05-2.51-1.05zM12.44 2.25l-.22.22c-.1.1-.15.24-.15.38v8.32c0 .28.22.5.5.5h.31c.28 0 .5-.22.5-.5V2.85c0-.14-.05-.28-.15-.38l-.22-.22c-.19-.19-.51-.19-.7 0z"/></svg>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-rose-400 transition-colors">Apple Music</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Lossless Audio & Spatial Music</p>
-                        </div>
-                      </button>
-
-                      {/* YouTube Music */}
-                      <button onClick={() => setOpenApp('youtubemusic')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-red-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-red-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Play size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-red-400 transition-colors">YouTube Music</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Music Streaming & Official Tracks</p>
-                        </div>
-                      </button>
-
-                      {/* iTunes Store */}
-                      <button onClick={() => setOpenApp('itunes')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-purple-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-purple-500 via-pink-500 to-orange-500 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Music size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-purple-300 transition-colors">iTunes Store</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Paid Downloads & Digital Sales</p>
-                        </div>
-                      </button>
-
-                      {/* Stationhead */}
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('stationhead'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-pink-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Headphones size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-pink-400 transition-colors">Stationhead</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Live Fan Streaming Parties</p>
-                        </div>
-                      </button>
-
-                      {/* Radio Ops */}
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('radio'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-indigo-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-500 to-blue-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Radio size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-indigo-400 transition-colors">Radio Ops</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Mediabase Spins & Radio Deals</p>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ===================== VIEW 3: CHART APPS ===================== */}
-                {appsCategory === 'charts' && (
-                  <div className="space-y-3 animate-in fade-in duration-300">
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-950/40 via-zinc-900 to-emerald-950/40 border border-[#00eb9c]/30">
-                      <div className="flex items-center gap-1.5 text-[#00eb9c] text-[10px] font-black uppercase tracking-wider mb-0.5">
-                        <Icons.BarChart size={12} /> Official Rankings & History
-                      </div>
-                      <h2 className="text-base font-black text-white tracking-tight">Chart Apps Suite</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5">
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('billboard'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-[#00eb9c]/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-[#00eb9c]/30 flex items-center justify-center text-[#00eb9c] shrink-0"><Icons.BarChart size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-[#00eb9c] truncate">Billboard Hot 100</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Premier US Songs Chart</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('billboard200'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-[#00eb9c]/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-[#00eb9c]/30 flex items-center justify-center text-[#00eb9c] shrink-0"><Icons.BarChart2 size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-[#00eb9c] truncate">Billboard 200</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Premier US Albums Chart</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('history'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-[#00eb9c]/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-[#00eb9c]/30 flex items-center justify-center text-[#00eb9c] shrink-0"><Icons.History size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-[#00eb9c] truncate">US Chart History</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Career Peaks & Longevity</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('canadian_hot100'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-red-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0"><Icons.BarChart size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-red-400 truncate">Canadian Hot 100</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Top 100 Songs in Canada</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('canadian_albums'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-red-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0"><Icons.BarChart2 size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-red-400 truncate">Canadian Albums</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Top 200 Albums in Canada</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('uk_singles_chart'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-blue-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0"><Icons.BarChart size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-blue-400 truncate">Official UK Singles</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Top 100 UK Singles</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('uk_albums_chart'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-blue-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0"><Icons.BarChart2 size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-blue-400 truncate">Official UK Albums</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Top 100 UK Albums</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('uk_chart_history'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-blue-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0"><Icons.History size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-blue-400 truncate">UK Chart History</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">British Career Archive</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('spotify_charts')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-emerald-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-emerald-500/30 flex items-center justify-center text-[#1DB954] shrink-0"><Icons.Spotify size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-emerald-400 truncate">Spotify Charts</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Global Top 50 & Viral 50</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('apple_music_charts')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-rose-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-rose-500/30 flex items-center justify-center text-[#fa233b] shrink-0"><Icons.AppleMusic size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-rose-400 truncate">Apple Music Charts</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Daily Top 100 Cities & Countries</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('sales_graph'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0"><Icons.TrendingUp size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-amber-400 truncate">Sales Graphs</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Weekly Sales & Trajectories</p>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ===================== VIEW 4: AWARD SHOWS ===================== */}
-                {appsCategory === 'awards' && (
-                  <div className="space-y-3 animate-in fade-in duration-300">
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-950/40 via-zinc-900 to-yellow-950/40 border border-amber-500/30">
-                      <div className="flex items-center gap-1.5 text-amber-400 text-[10px] font-black uppercase tracking-wider mb-0.5">
-                        <Icons.Award size={12} /> Major Music Ceremonies
-                      </div>
-                      <h2 className="text-base font-black text-white tracking-tight">Award Shows Suite</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5">
-                      {[
-                        { id: 'grammys', name: 'GRAMMYs™', subtitle: 'The Recording Academy', logo: GRAMMY_LOGO, color: 'text-amber-400 border-amber-500/30' },
-                        { id: 'vmas', name: 'MTV VMAs', subtitle: 'Video Music Awards', logo: VMA_LOGO, color: 'text-pink-400 border-pink-500/30' },
-                        { id: 'bbmas', name: 'Billboard Music Awards', subtitle: 'Chart Performance Honors', logo: BBMA_LOGO, color: 'text-blue-400 border-blue-500/30' },
-                        { id: 'brit', name: 'BRIT Awards', subtitle: 'British Phonographic Industry', logo: BRIT_LOGO, color: 'text-red-400 border-red-500/30' },
-                        { id: 'amas', name: 'AMAs', subtitle: 'American Music Awards', logo: AMA_LOGO, color: 'text-amber-300 border-amber-400/30' },
-                        { id: 'mama', name: 'MAMA Awards', subtitle: 'Mnet Asian Music Awards', logo: MAMA_LOGO, color: 'text-fuchsia-400 border-fuchsia-500/30' },
-                        { id: 'golden_disc', name: 'Golden Disc Awards', subtitle: 'South Korea Music Awards', logo: GOLDEN_DISC_LOGO, color: 'text-yellow-400 border-yellow-500/30' }
-                      ].map((show) => (
-                        <button
-                          key={show.id}
-                          onClick={() => {
-                            setAwardReturnTab('distribution');
-                            setActiveTab(show.id as any);
-                          }}
-                          className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer"
-                        >
-                          <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-white/10 overflow-hidden flex items-center justify-center p-1.5 shrink-0 shadow-md">
-                            <img src={show.logo} alt={show.name} className="w-full h-full object-contain" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <h3 className="text-sm font-black text-white/90 group-hover:text-amber-300 transition-colors truncate">
-                              {show.name}
-                            </h3>
-                            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                              {show.subtitle}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* ===================== VIEW 5: SOCIAL PLATFORMS ===================== */}
-                {appsCategory === 'socials' && (
-                  <div className="space-y-3 animate-in fade-in duration-300">
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-950/40 via-zinc-900 to-rose-950/40 border border-purple-500/30">
-                      <div className="flex items-center gap-1.5 text-purple-400 text-[10px] font-black uppercase tracking-wider mb-0.5">
-                        <Icons.Twitter size={12} /> Social Media Networks
-                      </div>
-                      <h2 className="text-base font-black text-white tracking-tight">Social Platforms Suite</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5">
-                      <button onClick={() => setOpenApp('twitter')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-white/20 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-black border border-white/10 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Twitter size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white group-hover:text-blue-400">X / Twitter</h3>
-                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase bg-blue-500/20 text-blue-400 border border-blue-500/30">Verified</span>
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold truncate">Real-time Feed, Spaces & Stan Twitter</p>
-                          <p className="text-[9px] text-zinc-500 uppercase tracking-wider font-mono mt-0.5">{formatCompact(artist.stats?.followers || 0)} Followers</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('instagram')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-pink-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-yellow-400 via-red-500 to-purple-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Instagram size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white group-hover:text-pink-400">Instagram</h3>
-                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase bg-pink-500/20 text-pink-400 border border-pink-500/30">Visual</span>
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold truncate">Photo Feed, Stories & Aesthetics</p>
-                          <p className="text-[9px] text-zinc-500 uppercase tracking-wider font-mono mt-0.5">{formatCompact(Math.round((artist.stats?.followers || 0) * 1.4))} Followers</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('youtube')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-red-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-red-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Play size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white group-hover:text-red-400">YouTube</h3>
-                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase bg-red-500/20 text-red-400 border border-red-500/30">Video</span>
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold truncate">Music Videos, Shorts & Channel</p>
-                          <p className="text-[9px] text-zinc-500 uppercase tracking-wider font-mono mt-0.5">{formatCompact(Math.round((artist.stats?.followers || 0) * 0.8))} Subscribers</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('tiktok')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-rose-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-black border border-white/10 flex items-center justify-center shadow-lg overflow-hidden relative shrink-0">
-                          <div className="absolute inset-0 bg-gradient-to-br from-cyan-400 via-transparent to-rose-500 opacity-20" />
-                          <Icons.Music size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white group-hover:text-rose-400">TikTok</h3>
-                            <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">Viral</span>
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold truncate">Sound Trends & Short-Form Video</p>
-                          <p className="text-[9px] text-zinc-500 uppercase tracking-wider font-mono mt-0.5">{formatCompact(Math.round((artist.stats?.followers || 0) * 1.8))} Followers</p>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ===================== VIEW 6: TOURING ===================== */}
-                {appsCategory === 'touring' && (
-                  <div className="space-y-3 animate-in fade-in duration-300">
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-950/40 via-zinc-900 to-indigo-950/40 border border-blue-500/30">
-                      <div className="flex items-center gap-1.5 text-blue-400 text-[10px] font-black uppercase tracking-wider mb-0.5">
-                        <Icons.Globe size={12} /> Live Concert Touring
-                      </div>
-                      <h2 className="text-base font-black text-white tracking-tight">Touring Suite</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5">
-                      <button
-                        onClick={() => {
-                          setAwardReturnTab('distribution');
-                          setActiveTab('touring');
-                        }}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-blue-500/40 cursor-pointer"
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Icons.Globe size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-blue-400 transition-colors truncate">
-                            World Tour
-                          </h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            Live Shows, Venues &amp; Boxscore
-                          </p>
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setAwardReturnTab('distribution');
-                          setActiveTab('touring_history');
-                        }}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-sky-500/40 cursor-pointer"
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-sky-500 to-blue-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Ticket size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-sky-400 transition-colors truncate">
-                            Touring History
-                          </h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            All Tours, Net Boxscore &amp; Ratings
-                          </p>
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setAwardReturnTab('distribution');
-                          setActiveTab('concert_films');
-                        }}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer"
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center shadow-lg text-white shrink-0">
-                          <Film size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-sm font-black text-white/90 group-hover:text-amber-400 transition-colors truncate">
-                              Concert Films
-                            </h3>
-                            {(effectiveArtist.concertFilms || []).some(
-                              f =>
-                                f.releaseRoute === 'Theatrical' &&
-                                (f.phase === 'Theatrical Complete' || f.phase === 'PVOD Window') &&
-                                !f.streamingDeal
-                            ) && (
-                              <span className="px-2 py-0.5 rounded bg-amber-500 text-black text-[9px] font-black uppercase tracking-wider shrink-0">
-                                Offer Ready
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            Box Office, Netflix, Disney+ &amp; Specials
-                          </p>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ===================== VIEW 7: OTHER ===================== */}
-                {appsCategory === 'other' && (
-                  <div className="space-y-3 animate-in fade-in duration-300">
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-950/40 via-zinc-900 to-violet-950/40 border border-indigo-500/30">
-                      <div className="flex items-center gap-1.5 text-indigo-400 text-[10px] font-black uppercase tracking-wider mb-0.5">
-                        <Icons.Grid size={12} /> Career, Business & Catalog
-                      </div>
-                      <h2 className="text-base font-black text-white tracking-tight">Other Apps</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5">
-                      {Boolean(artist.challengeServer?.code) && (
+                      ) : (
                         <>
-                          <button onClick={() => setOpenApp('stats')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-indigo-500/25 hover:border-indigo-400/60 cursor-pointer">
-                            <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center shadow-lg text-white shrink-0"><Trophy size={22} /></div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <h3 className="text-sm font-black text-white/90 group-hover:text-indigo-300 truncate">Stats</h3>
-                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/40 text-[9px] font-black font-mono text-indigo-200 shrink-0">
-                                  #{artist.challengeServer?.code}
+                          {/* Quick Access Shelf */}
+                          <div className="grid grid-cols-4 gap-2 px-1">
+                            {quickAccessApps.map(app => (
+                              <button
+                                key={app.id}
+                                onClick={app.onClick}
+                                className="flex flex-col items-center gap-1.5 py-1.5 rounded-xl hover:bg-white/[0.04] active:scale-[0.97] transition-all cursor-pointer group"
+                              >
+                                <div className="scale-[1.2] my-1">
+                                  {app.icon}
+                                </div>
+                                <span className="text-[11px] font-medium text-zinc-300 group-hover:text-white truncate max-w-full">
+                                  {app.id === 'applemusic'
+                                    ? 'Apple'
+                                    : app.id === 'twitter'
+                                    ? 'X'
+                                    : app.name}
                                 </span>
-                              </div>
-                              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                                Live Server Leaderboards
-                              </p>
-                            </div>
-                          </button>
+                              </button>
+                            ))}
+                          </div>
 
-                          <button
-                            onClick={() => {
-                              if (challengeServerCode) markNewsRead(challengeServerCode, Date.now());
-                              setHasUnreadServerNews(false);
-                              setShowBlindNewsAlert(false);
-                              setOpenApp('server_news');
-                            }}
-                            className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-red-500/25 hover:border-red-400/60 cursor-pointer relative"
-                          >
-                            <div className="relative w-12 h-12 rounded-xl bg-gradient-to-tr from-red-600 to-rose-700 flex items-center justify-center shadow-lg text-white shrink-0">
-                              <Newspaper size={22} />
-                              {hasUnreadServerNews && (
-                                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 border-2 border-zinc-950 shadow-lg animate-pulse" aria-label="New breaking news" />
-                              )}
+                          {/* Category Directory */}
+                          <div className="space-y-2">
+                            <p className="px-1 text-[11px] font-medium text-zinc-500">
+                              Categories
+                            </p>
+                            <div className="rounded-2xl bg-zinc-900/70 border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+                              {categoryOrder.map(catKey => {
+                                const meta = categoryMeta[catKey];
+                                const count = allEntries.filter(e => e.category === catKey).length;
+                                return (
+                                  <button
+                                    key={catKey}
+                                    onClick={() => setAppsCategory(catKey)}
+                                    className="w-full text-left px-3.5 py-3 flex items-center gap-3 hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors cursor-pointer"
+                                  >
+                                    <div className="relative w-9 h-9 rounded-[10px] bg-white/[0.06] border border-white/[0.06] flex items-center justify-center shrink-0">
+                                      {meta.icon}
+                                      {meta.dot && (
+                                        <span
+                                          className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-900 ${
+                                            catKey === 'other' ? 'bg-red-500' : 'bg-amber-400'
+                                          }`}
+                                          aria-label="Update available"
+                                        />
+                                      )}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <h3 className="text-[14px] font-semibold text-zinc-100 leading-tight">
+                                        {meta.label}
+                                      </h3>
+                                      <p className="text-[12px] text-zinc-400 truncate leading-snug mt-0.5">
+                                        {meta.summary}
+                                      </p>
+                                    </div>
+                                    <span className="text-[12px] text-zinc-500 tabular-nums shrink-0">
+                                      {count}
+                                    </span>
+                                    <ChevronRight size={15} className="text-zinc-600 shrink-0" />
+                                  </button>
+                                );
+                              })}
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <h3 className="text-sm font-black text-white/90 group-hover:text-red-300 truncate">Server Wire</h3>
-                                {hasUnreadServerNews ? (
-                                  <span className="px-1.5 py-0.5 rounded bg-red-500 text-[8px] font-black uppercase tracking-wider text-white shrink-0">
-                                    New
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-400/40 text-[9px] font-black font-mono text-red-200 shrink-0">
-                                    #{artist.challengeServer?.code}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                                Overtakes, Milestones &amp; Chart News
-                              </p>
-                            </div>
-                          </button>
-
-                          <button
-                            onClick={() => setOpenApp('twitter_2')}
-                            className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-sky-500/25 hover:border-sky-400/60 cursor-pointer"
-                          >
-                            <div className="w-12 h-12 rounded-xl bg-black border border-zinc-700 flex items-center justify-center shadow-lg text-white shrink-0">
-                              <div className="scale-[0.65] flex items-center justify-center">
-                                <Icons.Twitter />
-                              </div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <h3 className="text-sm font-black text-white/90 group-hover:text-sky-300 truncate">Twitter 2.0</h3>
-                                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[9px] font-black font-mono text-sky-200 shrink-0">
-                                  #{artist.challengeServer?.code}
-                                </span>
-                              </div>
-                              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                                Player Feed &amp; Daily Top 9 Charts
-                              </p>
-                            </div>
-                          </button>
+                          </div>
                         </>
                       )}
-
-                      <button
-                        onClick={() => setOpenApp('era_vs_era')}
-                        className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-amber-500/25 hover:border-amber-400/60 cursor-pointer"
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-zinc-900 to-zinc-800 border border-amber-500/35 flex items-center justify-center shadow-lg text-amber-400 shrink-0">
-                          <ArrowLeftRight size={22} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white/90 group-hover:text-amber-300 truncate">Era vs. Era</h3>
-                            {Boolean(artist.challengeServer?.code) && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-black font-mono text-amber-200 shrink-0">
-                                #{artist.challengeServer?.code}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">
-                            {Boolean(artist.challengeServer?.code)
-                              ? 'Compare Player Albums Side-by-Side'
-                              : 'Compare Your Released Albums'}
-                          </p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('festivals'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-amber-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center shadow-lg text-white shrink-0"><Icons.Calendar size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-amber-400 truncate">Festivals</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Headlines & Live Billing</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('promotion'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-indigo-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg text-white shrink-0"><Icons.TrendUp size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-indigo-400 truncate">Promotion</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Campaigns, Media & TV</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('merch'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-emerald-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg text-white shrink-0"><Icons.Dollar size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-emerald-400 truncate">Merch Store</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Vinyl, CDs & Apparel Drops</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setAwardReturnTab('distribution'); setActiveTab('riaa'); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-yellow-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-yellow-500 to-amber-600 flex items-center justify-center shadow-lg text-black shrink-0"><Icons.Award size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-yellow-400 truncate">RIAA Certs</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Gold, Platinum & Diamond</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('pitchfork')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-white/25 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-black flex items-center justify-center shadow-lg text-white border border-white/10 shrink-0"><Icons.Pitchfork size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-white truncate">Pitchfork</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Album Reviews & Scores</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('aoty')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-emerald-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-[#181B1F] flex items-center justify-center shadow-lg border border-white/15 shrink-0">
-                          <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                            <rect x="2" y="2" width="11" height="11" rx="2" fill="#2D9F4B" />
-                            <rect x="15" y="2" width="11" height="11" rx="2" fill="#CC1C24" />
-                            <rect x="2" y="15" width="11" height="11" rx="2" fill="#EAB308" />
-                            <rect x="15" y="15" width="11" height="11" rx="2" fill="#FFFFFF" />
-                          </svg>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-emerald-400 truncate">AOTY / Metacritic</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Critic & User Scores, Stan Wars & Top 50</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('discography')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-indigo-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg text-white border border-white/10 shrink-0"><Icons.Music size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-indigo-400 truncate">Discography</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Lifetime Catalog & Songs</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('wikipedia')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-white/30 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-[#F8F9FA] flex items-center justify-center shadow-lg text-[#202122] font-serif font-bold text-xl border border-[#A2A9B1] shrink-0">W</div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-white truncate">Wikipedia</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Artist Bio &amp; Full Discography</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => { setEvergreenInitialTab('hiatus'); setShowEvergreenModal(true); }} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-emerald-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center shadow-lg text-white border border-white/10 text-lg shrink-0">🌿</div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-black text-white/90 group-hover:text-emerald-400 truncate">Studio Retreat & Hiatus</h3>
-                            {artist.inHiatus && (
-                              <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">Active</span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Well-being & Evergreen Boost</p>
-                        </div>
-                      </button>
-
-                      <button onClick={() => setOpenApp('country_popularity')} className="w-full text-left group glass-card rounded-2xl p-3.5 flex items-center gap-3.5 hover:bg-white/[0.04] transition-all border border-white/5 hover:border-teal-500/40 cursor-pointer">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg text-white border border-white/10 shrink-0"><Icons.Globe size={22} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-black text-white/90 group-hover:text-teal-400 truncate">Country Popularity</h3>
-                          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider truncate">Global Market Share & Fans</p>
-                        </div>
-                      </button>
                     </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="w-full max-w-[430px] mx-auto h-[680px] overflow-hidden rounded-3xl border border-white/10 bg-black/50 flex flex-col">
-                <LazySubApp label="Email" onBack={() => setAppsSubTab('all')}>
-                  <EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setAppsSubTab('all')} />
-                </LazySubApp>
-              </div>
-            )}
-          </div>
-        )}
+                  ) : (
+                    <div className="space-y-4 animate-in fade-in duration-200">
+                      <p className="text-[13px] text-zinc-400 -mt-1.5 px-0.5">
+                        {appsCategory === 'team'
+                          ? 'Hire your manager in Managers, then review promo ideas and your calendar in Management.'
+                          : categoryMeta[appsCategory].summary}
+                      </p>
+
+                      {groupedActive.map(group => (
+                        <div key={group.section} className="space-y-1.5">
+                          {groupedActive.length > 1 && (
+                            <p className="px-1 text-[11px] font-medium text-zinc-500">
+                              {group.section}
+                            </p>
+                          )}
+                          <div className="rounded-2xl bg-zinc-900/70 border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+                            {group.items.map(renderAppRow)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="w-full max-w-[430px] mx-auto h-[680px] overflow-hidden rounded-3xl border border-white/10 bg-black/50 flex flex-col">
+                  <LazySubApp label="Email" onBack={() => setAppsSubTab('all')}>
+                    <EmailApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setAppsSubTab('all')} />
+                  </LazySubApp>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </main>
 
       {isCoreHomeTab && (
