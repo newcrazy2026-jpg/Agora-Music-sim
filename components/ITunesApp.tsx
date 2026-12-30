@@ -2287,7 +2287,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                       onClick={() =>
                         openEntryDetail(
                           entry,
-                          seeAllView.kind === 'albums' ? 'album' : 'song'
+                          entry.playerAlbum ? 'album' : seeAllView.kind === 'albums' ? 'album' : 'song'
                         )
                       }
                       className="px-4 py-3 flex items-center gap-3.5 cursor-pointer active:bg-white/[0.04]"
@@ -3664,7 +3664,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                   </button>
                 </section>
               </div>
-            ) : (
+            ) : activeTab === 'Downloads' ? (
               /* ============================================================
                  TAB 5: DOWNLOADS (RECENT PURCHASES & CAMPAIGN QUEUE)
                  ============================================================ */
@@ -3713,7 +3713,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                   </div>
                 )}
               </div>
-            )}
+            ) : null}
 
             {/* ==============================================================
                 PLAYER iTUNES PROFILE TAB (Hero Pic, Latest Release, Top Songs, Albums, Singles)
@@ -3788,9 +3788,44 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                 .filter((s) => !isProjectReleaseType(s.releaseType))
                 .sort((a, b) => dateToNum(b.releaseDate) - dateToNum(a.releaseDate));
 
-              const albumsByDate = [...playerAlbums].sort(
+              const allProjectsByDate = [...playerAlbums].sort(
                 (a, b) => dateToNum(b.releaseDate) - dateToNum(a.releaseDate)
               );
+
+              const albumsByDate = allProjectsByDate.filter((a) => a.type !== ReleaseType.EP);
+              const epsByDate = allProjectsByDate.filter((a) => a.type === ReleaseType.EP);
+
+              const singlesAndEpsList: Array<{
+                key: string;
+                kind: 'song' | 'album';
+                sortDate: number;
+                displayTitle: string;
+                subtitle: string;
+                entry: ItunesChartEntry;
+              }> = [
+                ...singlesList.map((song) => {
+                  const entry = makeSongEntry(song);
+                  return {
+                    key: `single-${song.id}`,
+                    kind: 'song' as const,
+                    sortDate: dateToNum(song.releaseDate),
+                    displayTitle: entry.title,
+                    subtitle: artist.name,
+                    entry,
+                  };
+                }),
+                ...epsByDate.map((ep) => {
+                  const entry = makeAlbumEntry(ep);
+                  return {
+                    key: `ep-${ep.title}`,
+                    kind: 'album' as const,
+                    sortDate: dateToNum(ep.releaseDate),
+                    displayTitle: `${ep.title} - EP`,
+                    subtitle: `${artist.name} · ${ep.year}`,
+                    entry,
+                  };
+                }),
+              ].sort((a, b) => b.sortDate - a.sortDate);
 
               const topSongsList = [...releasedSongs]
                 .sort(
@@ -3799,24 +3834,24 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                     (b.streams || 0) - (a.streams || 0)
                 );
 
-              // Pick newest release across singles and albums for the Latest Release card
+              // Pick newest release across singles, EPs, and albums for the Latest Release card
               const newestSingle = singlesList[0] || null;
-              const newestAlbum = albumsByDate[0] || null;
+              const newestProject = allProjectsByDate[0] || null;
               const latestIsAlbum = Boolean(
-                newestAlbum &&
-                  (!newestSingle || dateToNum(newestAlbum.releaseDate) >= dateToNum(newestSingle.releaseDate))
+                newestProject &&
+                  (!newestSingle || dateToNum(newestProject.releaseDate) >= dateToNum(newestSingle.releaseDate))
               );
-              const latestEntry: ItunesChartEntry | null = latestIsAlbum && newestAlbum
-                ? makeAlbumEntry(newestAlbum)
+              const latestEntry: ItunesChartEntry | null = latestIsAlbum && newestProject
+                ? makeAlbumEntry(newestProject)
                 : newestSingle
                 ? makeSongEntry(newestSingle)
                 : topSongsList[0]
                 ? makeSongEntry(topSongsList[0])
                 : null;
               const latestDate = latestIsAlbum
-                ? newestAlbum?.releaseDate
+                ? newestProject?.releaseDate
                 : newestSingle?.releaseDate || topSongsList[0]?.releaseDate;
-              const latestTrackCount = latestIsAlbum && newestAlbum ? newestAlbum.tracks.length : 1;
+              const latestTrackCount = latestIsAlbum && newestProject ? newestProject.tracks.length : 1;
 
               const heroPhoto = artist.profilePic || artist.headerPic || '';
 
@@ -3842,7 +3877,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                           {artist.name}
                         </h1>
                         <p className="text-[12.5px] font-medium text-zinc-300 mt-0.5 truncate">
-                          {normalizeItunesGenre(artist.mainGenre)} · {formatNumber(totalItunesSalesCount)} Sales
+                          {normalizeItunesGenre(artist.mainGenre)}
                         </p>
                       </div>
                       <button
@@ -4037,21 +4072,25 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                         </section>
                       )}
 
-                      {/* 4. Singles */}
-                      {singlesList.length > 0 && (
+                      {/* 4. Singles & EPs */}
+                      {singlesAndEpsList.length > 0 && (
                         <section className="border-t border-white/[0.1] pt-4 space-y-3">
                           <div className="flex items-center justify-between">
                             <h2 className="text-[21px] font-bold tracking-tight text-white">
-                              Singles
+                              Singles & EPs
                             </h2>
                             <button
                               type="button"
                               onClick={() =>
                                 setSeeAllView({
-                                  title: 'Singles',
+                                  title: 'Singles & EPs',
                                   kind: 'songs',
                                   ranked: false,
-                                  items: singlesList.map(makeSongEntry),
+                                  items: singlesAndEpsList.map((item) =>
+                                    item.kind === 'album'
+                                      ? { ...item.entry, title: item.displayTitle }
+                                      : item.entry
+                                  ),
                                 })
                               }
                               className="flex items-center gap-0.5 text-[14px] text-[#8E8E93] hover:text-white active:opacity-60"
@@ -4062,32 +4101,29 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                           </div>
 
                           <div className="flex gap-3.5 overflow-x-auto pb-2 -mx-4 px-4 no-scrollbar">
-                            {singlesList.map((song) => {
-                              const entry = makeSongEntry(song);
-                              return (
-                                <button
-                                  key={song.id}
-                                  type="button"
-                                  onClick={() => openEntryDetail(entry, 'song')}
-                                  className="w-[132px] shrink-0 text-left cursor-pointer active:opacity-75 transition-opacity"
-                                >
-                                  <ArtworkTile
-                                    src={entry.coverArt}
-                                    alt={entry.title}
-                                    className="w-[132px] h-[132px] rounded-[10px] border border-white/[0.08] mb-2"
-                                  />
-                                  <div className="flex items-start justify-between gap-1">
-                                    <p className="text-[13px] font-medium text-white leading-[1.25] line-clamp-2 flex-1">
-                                      {entry.title}
-                                    </p>
-                                    {entry.isExplicit && <ExplicitBadge className="mt-0.5 shrink-0" />}
-                                  </div>
-                                  <p className="text-[12px] text-[#8E8E93] truncate mt-0.5">
-                                    {artist.name}
+                            {singlesAndEpsList.map((item) => (
+                              <button
+                                key={item.key}
+                                type="button"
+                                onClick={() => openEntryDetail(item.entry, item.kind)}
+                                className="w-[132px] shrink-0 text-left cursor-pointer active:opacity-75 transition-opacity"
+                              >
+                                <ArtworkTile
+                                  src={item.entry.coverArt}
+                                  alt={item.displayTitle}
+                                  className="w-[132px] h-[132px] rounded-[10px] border border-white/[0.08] mb-2"
+                                />
+                                <div className="flex items-start justify-between gap-1">
+                                  <p className="text-[13px] font-medium text-white leading-[1.25] line-clamp-2 flex-1">
+                                    {item.displayTitle}
                                   </p>
-                                </button>
-                              );
-                            })}
+                                  {item.entry.isExplicit && <ExplicitBadge className="mt-0.5 shrink-0" />}
+                                </div>
+                                <p className="text-[12px] text-[#8E8E93] truncate mt-0.5">
+                                  {item.subtitle}
+                                </p>
+                              </button>
+                            ))}
                           </div>
                         </section>
                       )}
