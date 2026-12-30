@@ -26,6 +26,7 @@ import {
   Sparkles,
   List,
   DollarSign,
+  User,
 } from 'lucide-react';
 import {
   REAL_ARTISTS,
@@ -124,7 +125,7 @@ interface SeeAllConfig {
   ranked?: boolean;
 }
 
-type BottomTab = 'Music' | 'Search' | 'Tones' | 'Purchased' | 'Downloads';
+type BottomTab = 'Music' | 'Search' | 'Tones' | 'Purchased' | 'Downloads' | 'Profile';
 type MusicSegment = 'Featured' | 'Charts';
 
 const GENRE_FILTERS = [
@@ -3713,6 +3714,388 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                 )}
               </div>
             )}
+
+            {/* ==============================================================
+                PLAYER iTUNES PROFILE TAB (Hero Pic, Latest Release, Top Songs, Albums, Singles)
+               ============================================================== */}
+            {!isSubPage && activeTab === 'Profile' && (() => {
+              const dateToNum = (d?: { day?: number; month?: number; year?: number }) => {
+                if (!d) return 0;
+                return (d.year || 0) * 10000 + ((d.month ?? 0) + 1) * 100 + (d.day || 1);
+              };
+
+              const formatUpperDate = (d?: { day?: number; month?: number; year?: number }) => {
+                if (!d) return '';
+                const m = (MONTHS[d.month ?? 0] || 'Jan').slice(0, 3).toUpperCase();
+                return `${m} ${d.day || 1}, ${d.year || artist.currentYear || 2026}`;
+              };
+
+              const makeSongEntry = (s: Song): ItunesChartEntry => {
+                const pricing = getEffectiveSongItunesPrice(s, artist);
+                return {
+                  id: `song-${s.id}`,
+                  rank: 1,
+                  movement: 0,
+                  isNew: false,
+                  title: s.title,
+                  artistName: artist.name,
+                  albumTitle: s.projectTitle || `${s.title} - Single`,
+                  genre: normalizeItunesGenre(s.genre),
+                  coverArt: s.coverArt || s.originalCoverArt || artist.profilePic || '',
+                  price: pricing.price,
+                  originalPrice: pricing.originalPrice,
+                  isDiscounted: pricing.isDiscounted,
+                  isExplicit: Boolean(s.isExplicit),
+                  isPlayer: true,
+                  playerSong: s,
+                  dailySales: s.dailyItunesSalesGains?.[s.dailyItunesSalesGains.length - 1] || 0,
+                  totalSales: s.itunesSales || 0,
+                };
+              };
+
+              const makeAlbumEntry = (alb: (typeof playerAlbums)[number]): ItunesChartEntry => {
+                const pricing = getEffectiveAlbumItunesPrice(alb.title, artist, alb.type);
+                return {
+                  id: `album-${alb.title}`,
+                  rank: 1,
+                  movement: 0,
+                  isNew: false,
+                  title: alb.title,
+                  artistName: artist.name,
+                  albumTitle: alb.title,
+                  genre: alb.genre,
+                  coverArt: alb.cover || artist.profilePic || '',
+                  price: pricing.price,
+                  originalPrice: pricing.originalPrice,
+                  isDiscounted: pricing.isDiscounted,
+                  isExplicit: alb.tracks.some((t) => t.isExplicit),
+                  isPlayer: true,
+                  playerAlbum: {
+                    title: alb.title,
+                    cover: alb.cover,
+                    sales: alb.sales,
+                    type: alb.type,
+                    year: alb.year,
+                    trackCount: alb.tracks.length,
+                    songs: alb.tracks,
+                  },
+                  dailySales: 0,
+                  totalSales: alb.sales,
+                };
+              };
+
+              const singlesList = [...releasedSongs]
+                .filter((s) => !isProjectReleaseType(s.releaseType))
+                .sort((a, b) => dateToNum(b.releaseDate) - dateToNum(a.releaseDate));
+
+              const albumsByDate = [...playerAlbums].sort(
+                (a, b) => dateToNum(b.releaseDate) - dateToNum(a.releaseDate)
+              );
+
+              const topSongsList = [...releasedSongs]
+                .sort(
+                  (a, b) =>
+                    (b.itunesSales || 0) - (a.itunesSales || 0) ||
+                    (b.streams || 0) - (a.streams || 0)
+                );
+
+              // Pick newest release across singles and albums for the Latest Release card
+              const newestSingle = singlesList[0] || null;
+              const newestAlbum = albumsByDate[0] || null;
+              const latestIsAlbum = Boolean(
+                newestAlbum &&
+                  (!newestSingle || dateToNum(newestAlbum.releaseDate) >= dateToNum(newestSingle.releaseDate))
+              );
+              const latestEntry: ItunesChartEntry | null = latestIsAlbum && newestAlbum
+                ? makeAlbumEntry(newestAlbum)
+                : newestSingle
+                ? makeSongEntry(newestSingle)
+                : topSongsList[0]
+                ? makeSongEntry(topSongsList[0])
+                : null;
+              const latestDate = latestIsAlbum
+                ? newestAlbum?.releaseDate
+                : newestSingle?.releaseDate || topSongsList[0]?.releaseDate;
+              const latestTrackCount = latestIsAlbum && newestAlbum ? newestAlbum.tracks.length : 1;
+
+              const heroPhoto = artist.profilePic || artist.headerPic || '';
+
+              return (
+                <div className="bg-[#000000] min-h-full pb-6">
+                  {/* Hero Artist Profile Picture */}
+                  <div className="relative w-full h-[270px] bg-zinc-900 overflow-hidden">
+                    {heroPhoto ? (
+                      <img
+                        src={heroPhoto}
+                        alt={artist.name}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-zinc-800 to-black text-zinc-600">
+                        <User size={64} strokeWidth={1.3} />
+                      </div>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black via-black/55 to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 px-4 pb-4 flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <h1 className="text-[28px] font-extrabold tracking-tight text-white leading-tight truncate">
+                          {artist.name}
+                        </h1>
+                        <p className="text-[12.5px] font-medium text-zinc-300 mt-0.5 truncate">
+                          {normalizeItunesGenre(artist.mainGenre)} · {formatNumber(totalItunesSalesCount)} Sales
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailView(null);
+                          setSeeAllView(null);
+                          setArtistSubView('pricing');
+                        }}
+                        className="h-8 px-3.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-[12px] font-semibold text-white shrink-0 active:scale-95 transition-all"
+                      >
+                        Manage Prices
+                      </button>
+                    </div>
+                  </div>
+
+                  {releasedSongs.length === 0 ? (
+                    <div className="px-4 pt-6">
+                      <div className="rounded-2xl bg-[#161618] border border-white/[0.08] p-6 text-center space-y-1.5">
+                        <p className="text-[15px] font-semibold text-white">No releases yet</p>
+                        <p className="text-[12.5px] text-[#8E8E93]">
+                          Release a single or album to build your iTunes Store profile.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="px-4 space-y-6 pt-3">
+                      {/* 1. Latest Release */}
+                      {latestEntry && (
+                        <section className="space-y-2.5">
+                          <h2 className="text-[21px] font-bold tracking-tight text-white">
+                            Latest Release
+                          </h2>
+                          <button
+                            type="button"
+                            onClick={() => openEntryDetail(latestEntry, latestIsAlbum ? 'album' : 'song')}
+                            className="w-full text-left bg-[#161618] hover:bg-[#1C1C1E] active:bg-[#232326] border border-white/[0.09] rounded-2xl p-3 flex items-center gap-3.5 transition-colors cursor-pointer"
+                          >
+                            <ArtworkTile
+                              src={latestEntry.coverArt}
+                              alt={latestEntry.title}
+                              className="w-[72px] h-[72px] rounded-[10px] shrink-0"
+                            />
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              {latestDate && (
+                                <p className="text-[11px] font-bold uppercase tracking-wide text-[#0A84FF]">
+                                  {formatUpperDate(latestDate)}
+                                </p>
+                              )}
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <p className="text-[16px] font-bold text-white leading-snug truncate">
+                                  {latestEntry.title}
+                                </p>
+                                {latestEntry.isExplicit && <ExplicitBadge className="shrink-0" />}
+                              </div>
+                              <p className="text-[13px] text-[#8E8E93] tabular-nums">
+                                {latestTrackCount} {latestTrackCount === 1 ? 'Song' : 'Songs'} · ${latestEntry.price.toFixed(2)}
+                              </p>
+                            </div>
+                            <ChevronRight size={18} className="text-[#636366] shrink-0" />
+                          </button>
+                        </section>
+                      )}
+
+                      {/* 2. Top Songs */}
+                      {topSongsList.length > 0 && (
+                        <section className="border-t border-white/[0.1] pt-4 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <h2 className="text-[21px] font-bold tracking-tight text-white">
+                              Top Songs
+                            </h2>
+                            {topSongsList.length > 5 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSeeAllView({
+                                    title: 'Top Songs',
+                                    kind: 'songs',
+                                    ranked: false,
+                                    items: topSongsList.map(makeSongEntry),
+                                  })
+                                }
+                                className="flex items-center gap-0.5 text-[14px] text-[#8E8E93] hover:text-white active:opacity-60"
+                              >
+                                <span>See All</span>
+                                <ChevronRight size={15} />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="divide-y divide-white/[0.08]">
+                            {topSongsList.slice(0, 5).map((song) => {
+                              const entry = makeSongEntry(song);
+                              const owned = purchasedIds.has(entry.id);
+                              return (
+                                <div
+                                  key={song.id}
+                                  onClick={() => openEntryDetail(entry, 'song')}
+                                  className="py-2.5 flex items-center gap-3 active:bg-white/[0.04] rounded-lg transition-colors cursor-pointer"
+                                >
+                                  <ArtworkTile
+                                    src={entry.coverArt}
+                                    alt={entry.title}
+                                    className="w-[50px] h-[50px] rounded-[8px] shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <p className="text-[15px] font-semibold text-white truncate">
+                                        {entry.title}
+                                      </p>
+                                      {entry.isExplicit && <ExplicitBadge className="shrink-0" />}
+                                    </div>
+                                    <p className="text-[12.5px] text-[#8E8E93] truncate mt-0.5">
+                                      {artist.name} - {entry.albumTitle}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handlePriceButtonAction(entry);
+                                    }}
+                                    className={`h-[29px] min-w-[68px] px-3 rounded-full border-[1.25px] text-[13px] font-semibold tracking-tight flex items-center justify-center shrink-0 tabular-nums transition-colors active:scale-95 ${
+                                      owned
+                                        ? 'border-[#636366] text-[#8E8E93] bg-transparent'
+                                        : 'border-[#0A84FF] text-[#0A84FF] hover:bg-[#0A84FF]/15'
+                                    }`}
+                                  >
+                                    {owned ? 'Purchased' : `$${entry.price.toFixed(2)}`}
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      )}
+
+                      {/* 3. Albums */}
+                      {albumsByDate.length > 0 && (
+                        <section className="border-t border-white/[0.1] pt-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h2 className="text-[21px] font-bold tracking-tight text-white">
+                              Albums
+                            </h2>
+                            {albumsByDate.length > 3 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSeeAllView({
+                                    title: 'Albums',
+                                    kind: 'albums',
+                                    ranked: false,
+                                    items: albumsByDate.map(makeAlbumEntry),
+                                  })
+                                }
+                                className="flex items-center gap-0.5 text-[14px] text-[#8E8E93] hover:text-white active:opacity-60"
+                              >
+                                <span>See All</span>
+                                <ChevronRight size={15} />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex gap-3.5 overflow-x-auto pb-1 -mx-4 px-4 no-scrollbar">
+                            {albumsByDate.map((alb) => {
+                              const entry = makeAlbumEntry(alb);
+                              return (
+                                <button
+                                  key={alb.title}
+                                  type="button"
+                                  onClick={() => openEntryDetail(entry, 'album')}
+                                  className="w-[136px] shrink-0 text-left cursor-pointer active:opacity-75 transition-opacity"
+                                >
+                                  <ArtworkTile
+                                    src={entry.coverArt}
+                                    alt={entry.title}
+                                    className="w-[136px] h-[136px] rounded-[10px] border border-white/[0.08] mb-2"
+                                  />
+                                  <div className="flex items-start justify-between gap-1">
+                                    <p className="text-[13px] font-medium text-white leading-[1.25] line-clamp-2 flex-1">
+                                      {entry.title}
+                                    </p>
+                                    {entry.isExplicit && <ExplicitBadge className="mt-0.5 shrink-0" />}
+                                  </div>
+                                  <p className="text-[12px] text-[#8E8E93] truncate mt-0.5">
+                                    {alb.year} · ${entry.price.toFixed(2)}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      )}
+
+                      {/* 4. Singles */}
+                      {singlesList.length > 0 && (
+                        <section className="border-t border-white/[0.1] pt-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h2 className="text-[21px] font-bold tracking-tight text-white">
+                              Singles
+                            </h2>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSeeAllView({
+                                  title: 'Singles',
+                                  kind: 'songs',
+                                  ranked: false,
+                                  items: singlesList.map(makeSongEntry),
+                                })
+                              }
+                              className="flex items-center gap-0.5 text-[14px] text-[#8E8E93] hover:text-white active:opacity-60"
+                            >
+                              <span>See All</span>
+                              <ChevronRight size={15} />
+                            </button>
+                          </div>
+
+                          <div className="flex gap-3.5 overflow-x-auto pb-2 -mx-4 px-4 no-scrollbar">
+                            {singlesList.map((song) => {
+                              const entry = makeSongEntry(song);
+                              return (
+                                <button
+                                  key={song.id}
+                                  type="button"
+                                  onClick={() => openEntryDetail(entry, 'song')}
+                                  className="w-[132px] shrink-0 text-left cursor-pointer active:opacity-75 transition-opacity"
+                                >
+                                  <ArtworkTile
+                                    src={entry.coverArt}
+                                    alt={entry.title}
+                                    className="w-[132px] h-[132px] rounded-[10px] border border-white/[0.08] mb-2"
+                                  />
+                                  <div className="flex items-start justify-between gap-1">
+                                    <p className="text-[13px] font-medium text-white leading-[1.25] line-clamp-2 flex-1">
+                                      {entry.title}
+                                    </p>
+                                    {entry.isExplicit && <ExplicitBadge className="mt-0.5 shrink-0" />}
+                                  </div>
+                                  <p className="text-[12px] text-[#8E8E93] truncate mt-0.5">
+                                    {artist.name}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -3801,6 +4184,32 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
           >
             <DownloadsTabIcon active={activeTab === 'Downloads'} />
             <span className="text-[10px] font-medium leading-none">Downloads</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDetailView(null);
+              setSeeAllView(null);
+              setArtistSubView('none');
+              setActiveTab('Profile');
+            }}
+            className={`min-h-[48px] flex-1 flex flex-col items-center justify-center gap-1 transition-colors ${
+              activeTab === 'Profile' ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+            }`}
+          >
+            {artist.profilePic ? (
+              <img
+                src={artist.profilePic}
+                alt={artist.name}
+                className={`w-[21px] h-[21px] rounded-full object-cover object-top ${
+                  activeTab === 'Profile' ? 'ring-[1.5px] ring-[#0A84FF]' : 'opacity-80'
+                }`}
+              />
+            ) : (
+              <User size={21} strokeWidth={activeTab === 'Profile' ? 2.2 : 1.8} />
+            )}
+            <span className="text-[10px] font-medium leading-none">Profile</span>
           </button>
         </nav>
 
