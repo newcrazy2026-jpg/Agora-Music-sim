@@ -388,6 +388,28 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const [isCollabAlbum, setIsCollabAlbum] = useState(false);
   const [collabAlbumArtists, setCollabAlbumArtists] = useState<string[]>([]);
   const [releaseCollabSearchQuery, setReleaseCollabSearchQuery] = useState('');
+  const [releaseSongSearchQuery, setReleaseSongSearchQuery] = useState('');
+
+  const isCollabSong = (s: Song): boolean =>
+    (Array.isArray(s.featuredArtists) && s.featuredArtists.length > 0) ||
+    (Array.isArray(s.collabAlbumArtists) && s.collabAlbumArtists.length > 0) ||
+    Boolean(s.isPlayerFeature) ||
+    Boolean(s.isCollabAlbum);
+
+  const matchesReleaseSongSearch = (s: Song, rawQuery: string): boolean => {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return true;
+    const features = Array.isArray(s.featuredArtists) ? s.featuredArtists.join(' ') : '';
+    const collabArtists = Array.isArray(s.collabAlbumArtists) ? s.collabAlbumArtists.join(' ') : '';
+    return (
+      (s.title || '').toLowerCase().includes(q) ||
+      (s.genre || '').toLowerCase().includes(q) ||
+      (s.projectTitle || '').toLowerCase().includes(q) ||
+      (s.primaryArtist || '').toLowerCase().includes(q) ||
+      features.toLowerCase().includes(q) ||
+      collabArtists.toLowerCase().includes(q)
+    );
+  };
 
   const filteredStudioArtists = useMemo(() => {
     if (!studioSearchQuery) return COLLAB_ARTISTS;
@@ -2585,6 +2607,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                       setReleaseConfig(prev => ({ ...prev, type: t, selectedSongIds: [], baseProjectId: null, projectTitle: '', isLeadSingle: false }));
                       setSelectedAlbumTitle(null);
                       setSelectedTourId(null);
+                      setReleaseSongSearchQuery('');
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       releaseConfig.type === t
@@ -2641,20 +2664,34 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                             ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
                             : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
 
+                          const isCollabReleaseMode =
+                            releaseConfig.type === ReleaseType.COLLAB_ALBUM ||
+                            (isCollabAlbum &&
+                              releaseConfig.type !== ReleaseType.SINGLE &&
+                              releaseConfig.type !== ReleaseType.ALBUM_SINGLE &&
+                              releaseConfig.type !== ReleaseType.COMPILATION &&
+                              releaseConfig.type !== ReleaseType.LIVE_ALBUM);
+
                           const eligibleSongs = perspectiveSongs.filter(s => {
+                            if (!matchesReleaseSongSearch(s, releaseSongSearchQuery)) return false;
                             if (releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) {
                               const isRecordedBonus = s.status === 'Recorded' && (!s.projectTitle || s.projectTitle.trim() === '' || s.projectTitle !== releaseConfig.baseProjectId);
                               const isPreSingleNotOnProject = (s.status === 'Released' || s.status === 'Scheduled') && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (!s.projectTitle || s.projectTitle.trim() === '');
-                              return isRecordedBonus || isPreSingleNotOnProject;
+                              return isRecordedBonus || (isPreSingleNotOnProject && (!isCollabReleaseMode || isCollabSong(s)));
                             }
                             if (releaseConfig.type === ReleaseType.COMPILATION) {
                               return s.status === 'Released';
                             }
+                            if (s.status === 'Recorded') return true;
                             const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
                             const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
-                            const isStandaloneSingle = (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject);
-                            return s.status === 'Recorded' ||
-                              ((s.status === 'Released' || s.status === 'Scheduled') && isStandaloneSingle);
+                            if (s.status === 'Released' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE) && (hasNoProject || matchesCurrentProject)) {
+                              return !isCollabReleaseMode || isCollabSong(s);
+                            }
+                            if (s.status === 'Scheduled' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject)) {
+                              return !isCollabReleaseMode || isCollabSong(s);
+                            }
+                            return false;
                           });
 
                           const allSelected = eligibleSongs.length > 0 && eligibleSongs.every(s => releaseConfig.selectedSongIds.includes(s.id));
@@ -2679,6 +2716,34 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   </div>
                 )}
               </div>
+
+              {!(releaseConfig.type === ReleaseType.ALBUM_SINGLE && !selectedAlbumTitle) && !(releaseConfig.type === ReleaseType.LIVE_ALBUM && !selectedTourId) && (
+                <div className="px-4 py-2.5 border-b border-white/[0.06] bg-white/[0.015]">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={releaseSongSearchQuery}
+                      onChange={e => setReleaseSongSearchQuery(e.target.value)}
+                      placeholder="Search songs..."
+                      aria-label="Search songs"
+                      className="w-full h-9 pl-8 pr-8 rounded-lg bg-white/[0.04] border border-white/[0.07] text-xs placeholder:text-zinc-500 outline-none focus:border-indigo-500 transition-colors text-white"
+                    />
+                    <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none">
+                      <Icons.Search size={13} />
+                    </div>
+                    {releaseSongSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setReleaseSongSearchQuery('')}
+                        aria-label="Clear search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-zinc-500 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Icons.X size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="divide-y divide-white/[0.06] overflow-y-auto max-h-[340px] custom-scroll">
                 {releaseConfig.type === ReleaseType.LIVE_ALBUM ? (
@@ -2723,7 +2788,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                     )
                   ) : (() => {
                     const tour = artist.tours?.find(t => t.id === selectedTourId);
-                    const setlistSongs = (artist.songs || []).filter(s => tour?.setlist?.includes(s.id));
+                    const setlistSongs = (artist.songs || []).filter(s => tour?.setlist?.includes(s.id) && matchesReleaseSongSearch(s, releaseSongSearchQuery));
                     return (
                       <div className="divide-y divide-white/[0.06]">
                         <div className="flex items-center gap-3 px-4 py-3 bg-white/[0.02]">
@@ -2739,15 +2804,21 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                             <p className="text-[11px] text-zinc-500 truncate">{tour?.status} · {tour?.type} · {setlistSongs.length} tracks</p>
                           </div>
                         </div>
-                        {setlistSongs.map((s, index) => (
-                          <div key={s.id} className="flex items-center gap-3 px-4 py-2.5">
-                            <span className="w-6 text-center text-xs font-medium text-zinc-500 tabular-nums shrink-0">{index + 1}</span>
-                            <div className="min-w-0 flex-1">
-                              <p className="font-medium text-white text-sm truncate">{s.title}</p>
-                              <p className="text-[11px] text-zinc-500 tabular-nums">{s.duration} · {s.genre}</p>
+                        {setlistSongs.length > 0 ? (
+                          setlistSongs.map((s, index) => (
+                            <div key={s.id} className="flex items-center gap-3 px-4 py-2.5">
+                              <span className="w-6 text-center text-xs font-medium text-zinc-500 tabular-nums shrink-0">{index + 1}</span>
+                              <div className="min-w-0 flex-1">
+                                <p className="font-medium text-white text-sm truncate">{s.title}</p>
+                                <p className="text-[11px] text-zinc-500 tabular-nums">{s.duration} · {s.genre}</p>
+                              </div>
                             </div>
+                          ))
+                        ) : (
+                          <div className="flex flex-col items-center justify-center text-zinc-500 gap-2 py-8 px-4 text-center">
+                            <p className="text-xs text-zinc-400">No matching songs found.</p>
                           </div>
-                        ))}
+                        )}
                       </div>
                     );
                   })()
@@ -2787,7 +2858,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                     ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
                     : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
 
+                  const isCollabReleaseMode =
+                    releaseConfig.type === ReleaseType.COLLAB_ALBUM ||
+                    (isCollabAlbum &&
+                      releaseConfig.type !== ReleaseType.SINGLE &&
+                      releaseConfig.type !== ReleaseType.ALBUM_SINGLE &&
+                      releaseConfig.type !== ReleaseType.COMPILATION);
+
                   const songsToRender = perspectiveSongs.filter(s => {
+                    if (!matchesReleaseSongSearch(s, releaseSongSearchQuery)) return false;
                     if (releaseConfig.type === ReleaseType.SINGLE) {
                       return s.status === 'Recorded';
                     }
@@ -2797,7 +2876,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                     if (releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) {
                       const isRecordedBonus = s.status === 'Recorded' && (!s.projectTitle || s.projectTitle.trim() === '' || s.projectTitle !== releaseConfig.baseProjectId);
                       const isPreSingleNotOnProject = (s.status === 'Released' || s.status === 'Scheduled') && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (!s.projectTitle || s.projectTitle.trim() === '');
-                      return isRecordedBonus || isPreSingleNotOnProject;
+                      return isRecordedBonus || (isPreSingleNotOnProject && (!isCollabReleaseMode || isCollabSong(s)));
                     }
                     if (releaseConfig.type === ReleaseType.COMPILATION) {
                       return s.status === 'Released';
@@ -2805,8 +2884,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                     if (s.status === 'Recorded') return true;
                     const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
                     const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
-                    if (s.status === 'Released' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
-                    if (s.status === 'Scheduled' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
+                    if (s.status === 'Released' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE) && (hasNoProject || matchesCurrentProject)) {
+                      return !isCollabReleaseMode || isCollabSong(s);
+                    }
+                    if (s.status === 'Scheduled' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject)) {
+                      return !isCollabReleaseMode || isCollabSong(s);
+                    }
                     return false;
                   });
 
@@ -2868,6 +2951,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                             </p>
                             <p className="text-[11px] text-zinc-500 mt-0.5 truncate tabular-nums">
                               {s.duration} · {s.genre}
+                              {s.featuredArtists && s.featuredArtists.length > 0 ? ` · feat. ${s.featuredArtists.join(', ')}` : (s.isPlayerFeature && s.primaryArtist ? ` · with ${s.primaryArtist}` : '')}
                               {s.projectTitle && !s.wasSingle && s.releaseType !== ReleaseType.SINGLE ? ` · ${s.projectTitle}` : ''}
                               {s.status === 'Released' && <span className="text-indigo-400"> · Released</span>}
                               {s.status === 'Scheduled' && <span className="text-amber-400"> · Scheduled</span>}
@@ -3146,9 +3230,17 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                       <button
                         type="button"
                         onClick={() => {
-                          setIsCollabAlbum(!isCollabAlbum);
-                          if (!isCollabAlbum) {
+                          const next = !isCollabAlbum;
+                          setIsCollabAlbum(next);
+                          if (next) {
                             setCollabAlbumArtists([]);
+                            setReleaseConfig(prev => ({
+                              ...prev,
+                              selectedSongIds: prev.selectedSongIds.filter(id => {
+                                const song = (artist.songs || []).find(s => s.id === id);
+                                return song ? (song.status === 'Recorded' || isCollabSong(song)) : false;
+                              })
+                            }));
                           }
                         }}
                         aria-label="Toggle collab album"
