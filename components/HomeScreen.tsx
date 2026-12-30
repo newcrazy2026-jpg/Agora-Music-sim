@@ -175,62 +175,77 @@ const CalendarPicker: React.FC<{
   };
 
   return (
-    <div className="w-full bg-zinc-900/40 rounded-2xl border border-white/5 p-3.5 space-y-3 shadow-2xl">
-      <div className="flex items-center justify-between px-1">
-        <div className="space-y-0.5">
-          <h4 className="text-base font-black italic tracking-tighter uppercase">{MONTHS[viewMonth]} {viewYear}</h4>
-          <p className="text-[8px] font-black text-zinc-500 uppercase tracking-widest">Industry Launch Scheduler</p>
+    <div className="w-full rounded-xl bg-white/[0.03] border border-white/[0.07] p-3.5 space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <h4 className="text-sm font-semibold text-white tracking-tight">{MONTHS[viewMonth]} {viewYear}</h4>
+          <p className="text-[11px] text-zinc-500">Pick a launch day</p>
         </div>
-        <div className="flex gap-1.5">
-          <button onClick={handlePrev} className="p-2 rounded-xl bg-white/5 hover:bg-white/10 transition-all"><Icons.ArrowLeft /></button>
-          <button onClick={handleNext} className="p-2 rounded-xl bg-white/5 hover:bg-white/10 transition-all rotate-180"><Icons.ArrowLeft /></button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handlePrev}
+            aria-label="Previous month"
+            className="w-8 h-8 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] text-zinc-300 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <Icons.ArrowLeft />
+          </button>
+          <button
+            type="button"
+            onClick={handleNext}
+            aria-label="Next month"
+            className="w-8 h-8 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] text-zinc-300 flex items-center justify-center transition-colors rotate-180 cursor-pointer"
+          >
+            <Icons.ArrowLeft />
+          </button>
         </div>
       </div>
 
       <div className="grid grid-cols-7 gap-1">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
-          <div key={d} className={`text-center py-1 text-[8px] font-black uppercase tracking-wider ${d === 'Fri' ? 'text-[#1DB954]' : 'text-zinc-600'}`}>{d}</div>
+          <div key={d} className={`text-center py-1 text-[10px] font-medium ${d === 'Fri' ? 'text-emerald-400' : 'text-zinc-500'}`}>{d}</div>
         ))}
         {blanks.map(b => <div key={`b-${b}`} />)}
         {days.map(d => {
           const dayOfWeek = (firstDayOfMonth + d - 1) % 7;
-          const isFriday = dayOfWeek === 5; // Start tracking
-          const isThursday = dayOfWeek === 4; // End tracking
+          const isFriday = dayOfWeek === 5;
+          const isThursday = dayOfWeek === 4;
           const past = isPast(d);
           const active = isSelected(d);
 
           return (
             <button
               key={d}
+              type="button"
               disabled={past}
               onClick={() => onSelect(d, viewMonth, viewYear)}
-              className={`relative aspect-square rounded-xl flex flex-col items-center justify-center transition-all group border ${
-                past ? 'opacity-10 cursor-not-allowed' : 'active:scale-95'
+              className={`relative h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer tabular-nums ${
+                past ? 'opacity-20 cursor-not-allowed' : 'active:scale-95'
               } ${
-                active ? 'bg-indigo-600 border-indigo-400 shadow-[0_0_15px_rgba(99,102,241,0.4)]' : 
-                isFriday ? 'bg-[#1DB954]/5 border-[#1DB954]/20' : 
-                isThursday ? 'bg-amber-500/5 border-amber-500/20' : 
-                'bg-white/[0.02] border-transparent hover:border-white/10'
+                active
+                  ? 'bg-indigo-600 text-white font-semibold'
+                  : isFriday
+                    ? 'bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                    : isThursday
+                      ? 'bg-amber-500/[0.06] text-zinc-300 hover:bg-white/[0.08]'
+                      : 'text-zinc-300 hover:bg-white/[0.07]'
               }`}
             >
-              <span className={`text-xs font-black ${active ? 'text-white' : isToday(d) ? 'text-indigo-400' : 'text-zinc-300'}`}>{d}</span>
-              {isFriday && !active && (
-                <span className="absolute top-1 right-1 w-1 h-1 rounded-full bg-[#1DB954] shadow-[0_0_5px_rgba(29,185,84,1)]" />
-              )}
+              <span className={`text-xs ${active ? 'font-semibold text-white' : isToday(d) ? 'font-semibold text-indigo-400 underline underline-offset-2' : 'font-medium'}`}>{d}</span>
             </button>
           );
         })}
       </div>
-      
-      <div className="pt-2.5 border-t border-white/5 flex gap-3">
-        <div className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded bg-[#1DB954]/40" />
-          <span className="text-[8px] font-black uppercase text-zinc-500 tracking-wider">Tracking Start</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded bg-indigo-600" />
-          <span className="text-[8px] font-black uppercase text-zinc-500 tracking-wider">Scheduled</span>
-        </div>
+
+      <div className="pt-2.5 border-t border-white/[0.06] flex items-center gap-4 text-[11px] text-zinc-500">
+        <span className="flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-sm bg-emerald-500/40" />
+          Tracking start (Fri)
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-sm bg-indigo-600" />
+          Selected
+        </span>
       </div>
     </div>
   );
@@ -2166,31 +2181,37 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           </div>
         )}
         {activeTab === 'studio' && (
-          <div className="w-full max-w-[430px] mx-auto px-3 py-4 pb-16 animate-in zoom-in-95 duration-500">
-            {/* Studio Section Switcher Tabs */}
-            <div className="mb-5">
-              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl shadow-2xl w-full">
+          <div className="w-full max-w-[430px] mx-auto px-4 py-4 pb-20 space-y-5">
+            {/* Header & Switcher */}
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-white">Studio</h2>
+                <p className="text-xs text-zinc-500 mt-0.5">Record a new track or import from Spotify</p>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/[0.06]">
                 <button
+                  type="button"
                   onClick={() => setStudioSection('booth')}
-                  className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     studioSection === 'booth'
-                      ? 'bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,0.5)]'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                      ? 'bg-[#27272A] text-white'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <Icons.Mic size={13} />
-                  <span className="truncate">The Booth</span>
+                  <span>The Booth</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setStudioSection('spotify_import')}
-                  className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     studioSection === 'spotify_import'
-                      ? 'bg-[#1DB954] text-black shadow-[0_0_20px_rgba(29,185,84,0.4)]'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                      ? 'bg-[#1DB954] text-black'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <Icons.Spotify size={13} />
-                  <span className="truncate">Spotify</span>
+                  <span>Spotify Import</span>
                 </button>
               </div>
             </div>
@@ -2220,1109 +2241,1115 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               </LazySubApp>
             ) : (
               <>
-             <div className="text-center space-y-1.5 mb-5 flex flex-col items-center">
-               <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 flex items-center justify-center border border-indigo-500/30 text-indigo-400 shadow-[0_0_24px_rgba(99,102,241,0.2)] mb-1">
-                 <Icons.Mic size={22} />
-               </div>
-               <h2 className="text-2xl font-black tracking-tighter uppercase italic">The Booth</h2>
-               <p className="text-zinc-500 text-[9px] font-black uppercase tracking-[0.2em]">
-                 Craft your next record • <span className="text-indigo-400 font-bold">{selectedStudioTier === 'TopTier' ? 'World-Class Analog' : selectedStudioTier === 'Indie' ? 'Commercial Pro' : 'Home / DIY'}</span>
-               </p>
-             </div>
+                <div className="rounded-2xl bg-[#111114] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
+                  {/* Artwork + Track Title */}
+                  <div className="p-4 space-y-4">
+                    <div className="flex items-start gap-3.5">
+                      <button
+                        type="button"
+                        onClick={() => coverInputRef.current?.click()}
+                        className="w-20 h-20 rounded-xl bg-white/[0.04] border border-dashed border-white/[0.14] hover:border-indigo-400/70 flex flex-col items-center justify-center text-zinc-500 hover:text-zinc-200 transition-colors overflow-hidden relative shrink-0 cursor-pointer"
+                        title="Select artwork"
+                      >
+                        {newTrack.coverArt ? (
+                          <img loading="lazy" decoding="async" src={newTrack.coverArt} className="w-full h-full object-cover" alt="Cover Art" />
+                        ) : (
+                          <>
+                            <Icons.Upload size={16} />
+                            <span className="text-[10px] font-medium mt-1">Cover</span>
+                          </>
+                        )}
+                      </button>
+                      <input type="file" ref={coverInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(e, 'cover')} />
 
-             <div className="glass-card rounded-3xl p-4 grid grid-cols-1 gap-5 border-white/10 shadow-[0_30px_60px_rgba(0,0,0,0.8)] relative overflow-hidden">
-               <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-indigo-500 to-transparent opacity-50" />
-               
-               {/* Left Column: Artwork & Studio Tier Selection */}
-               <div className="space-y-4">
-                  <div className="aspect-square max-h-56 w-full rounded-2xl bg-white/[0.02] border-2 border-dashed border-white/10 flex flex-col items-center justify-center text-zinc-600 hover:text-white hover:border-indigo-500 hover:bg-indigo-500/5 transition-all cursor-pointer overflow-hidden relative group shadow-inner" onClick={() => coverInputRef.current?.click()}>
-                    {newTrack.coverArt ? (
-                      <img loading="lazy" decoding="async" src={newTrack.coverArt} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt="Cover Art" />
-                    ) : (
-                      <>
-                        <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center mb-2.5 group-hover:scale-110 transition-transform"><Icons.Upload /></div>
-                        <span className="text-[10px] font-black uppercase tracking-widest">Select Artwork</span>
-                      </>
-                    )}
-                    <input type="file" ref={coverInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(e, 'cover')} />
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-medium text-zinc-400">Song Title</label>
+                          <button
+                            type="button"
+                            onClick={handleAISuggestions}
+                            disabled={isGeneratingSuggestions}
+                            className="flex items-center gap-1 text-[11px] font-medium text-indigo-400 hover:text-indigo-300 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                          >
+                            <Icons.Sparkles size={11} />
+                            <span>{isGeneratingSuggestions ? 'Thinking...' : 'Suggest Title'}</span>
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={newTrack.title}
+                          onChange={e => setNewTrack(prev => ({ ...prev, title: e.target.value }))}
+                          className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] font-medium text-sm placeholder:text-zinc-600 outline-none focus:border-indigo-500 transition-colors text-white"
+                          placeholder="Enter song title..."
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-zinc-400">Length</label>
+                        <input
+                          type="text"
+                          value={newTrack.duration}
+                          onChange={e => setNewTrack(prev => ({ ...prev, duration: e.target.value }))}
+                          className="w-full h-10 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] font-medium text-sm tabular-nums outline-none focus:border-indigo-500 transition-colors text-white"
+                          placeholder="2:25"
+                        />
+                        <p className="text-[11px] text-zinc-500">2:00–2:30 gets +20% replay</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-zinc-400">Genre</label>
+                        <select
+                          value={newTrack.genre}
+                          onChange={e => setNewTrack(prev => ({ ...prev, genre: e.target.value as Genre }))}
+                          className="w-full h-10 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] font-medium text-sm cursor-pointer outline-none focus:border-indigo-500 transition-colors text-white"
+                        >
+                          {GENRES.map(g => <option key={g} value={g} className="text-black bg-white">{g}</option>)}
+                        </select>
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Studio Tier Selector */}
-                  <div className="space-y-3 pt-2">
-                    <label className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.3em] px-1">Recording Studio Facility</label>
-                    <div className="space-y-2.5">
+                  {/* Studio Facility */}
+                  <div className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold text-zinc-300">Recording Studio</h3>
+                      <span className="text-[11px] text-zinc-500">
+                        {selectedStudioTier === 'TopTier' ? 'Analog warmth' : selectedStudioTier === 'Indie' ? 'Pro mix' : 'DIY setup'}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-white/[0.06] rounded-xl bg-white/[0.02] border border-white/[0.06] overflow-hidden">
                       {[
                         {
                           tier: 'Home' as StudioTier,
                           name: 'Bedroom / DIY Studio',
                           cost: '$5,000',
-                          badge: 'Lo-Fi / Indie',
-                          desc: 'Direct USB interface, raw acoustic space. Perfect for indie/DIY aesthetics.'
+                          meta: 'Lo-Fi / Indie · USB interface, raw acoustics'
                         },
                         {
                           tier: 'Indie' as StudioTier,
                           name: 'Commercial Indie Studio',
                           cost: '$10,000',
-                          badge: 'Pro Grade',
-                          desc: 'SSL 4000 console, Neumann mics, dedicated mixing engineer.'
+                          meta: 'Pro Grade · SSL console & mix engineer'
                         },
                         {
                           tier: 'TopTier' as StudioTier,
                           name: 'World-Class Analog Studio',
                           cost: '$25,000',
-                          badge: 'Abbey Road / Electric Lady',
-                          desc: 'Legendary tube gear, master tape warmth. Critical darling & audiophile mix.'
+                          meta: 'Master Tape · Tube gear & audiophile mix'
                         }
                       ].map(st => {
                         const isSelected = selectedStudioTier === st.tier;
                         return (
-                          <div
+                          <button
                             key={st.tier}
+                            type="button"
                             onClick={() => setSelectedStudioTier(st.tier)}
-                            className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                              isSelected
-                                ? 'bg-indigo-600/15 border-indigo-500/60 shadow-[0_0_20px_rgba(99,102,241,0.15)]'
-                                : 'bg-white/[0.02] border-white/5 hover:border-white/20 hover:bg-white/[0.04]'
+                            className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors cursor-pointer ${
+                              isSelected ? 'bg-indigo-500/[0.12]' : 'hover:bg-white/[0.04]'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span className={`text-xs font-black tracking-tight truncate ${isSelected ? 'text-white' : 'text-zinc-300'}`}>
-                                  {st.name}
-                                </span>
-                                <span className="text-[8px] font-black px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0">
-                                  {st.badge}
-                                </span>
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'border-indigo-400 bg-indigo-500' : 'border-zinc-600'}`}>
+                                {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                               </div>
-                              <span className="text-xs font-black text-emerald-400 font-mono shrink-0">{st.cost}</span>
+                              <div className="min-w-0">
+                                <p className={`text-sm font-medium truncate ${isSelected ? 'text-white' : 'text-zinc-200'}`}>{st.name}</p>
+                                <p className="text-[11px] text-zinc-500 truncate mt-0.5">{st.meta}</p>
+                              </div>
                             </div>
-                            <p className="text-[10px] text-zinc-500 mt-1 font-medium leading-relaxed">{st.desc}</p>
-                          </div>
+                            <span className="text-xs font-semibold text-zinc-200 tabular-nums shrink-0">{st.cost}</span>
+                          </button>
                         );
                       })}
                     </div>
                   </div>
-               </div>
 
-               {/* Right Column: Metadata, Lyrics, Features, and Cost Breakdown */}
-               <div className="flex flex-col justify-between space-y-5">
-                  <div className="space-y-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between px-1">
-                        <label className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]">Track Metadata</label>
-                        <button 
-                          onClick={handleAISuggestions}
-                          disabled={isGeneratingSuggestions}
-                          className="flex items-center gap-1.5 text-[9px] font-black text-indigo-400 uppercase tracking-widest hover:text-indigo-300 transition-colors disabled:opacity-50 bg-indigo-500/10 px-2.5 py-1 rounded-full border border-indigo-500/20"
-                        >
-                          <Icons.Sparkles size={11} /> {isGeneratingSuggestions ? "Thinking..." : "AI Suggest Title"}
-                        </button>
-                      </div>
-                      <input type="text" value={newTrack.title} onChange={e => setNewTrack(prev => ({...prev, title: e.target.value}))} className="w-full h-11 px-4 rounded-xl bg-white/[0.03] border border-white/10 font-black text-sm placeholder:text-zinc-700 outline-none focus:border-indigo-500 focus:bg-indigo-500/5 transition-all shadow-inner text-white" placeholder="Enter song title..." />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between px-1">
-                          <label className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]">Length</label>
-                          <span className="text-[8px] font-bold text-indigo-400/80">+20% 2:00-2:30</span>
-                        </div>
-                        <input type="text" value={newTrack.duration} onChange={e => setNewTrack(prev => ({...prev, duration: e.target.value}))} className="w-full h-11 px-3.5 rounded-xl bg-white/[0.03] border border-white/10 font-bold text-sm outline-none focus:border-indigo-500 transition-colors shadow-inner text-white" placeholder="2:25" />
-                        <p className="text-[8px] text-zinc-500 px-1 leading-tight">Shorter tracks loop more frequently in playlists.</p>
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em] px-1">Sonic Genre</label>
-                        <select value={newTrack.genre} onChange={e => setNewTrack(prev => ({...prev, genre: e.target.value as Genre}))} className="w-full h-11 px-3.5 rounded-xl bg-white/[0.03] border border-white/10 font-bold text-sm appearance-none cursor-pointer outline-none focus:border-indigo-500 transition-colors shadow-inner text-white">
-                          {GENRES.map(g => <option key={g} value={g} className="text-black bg-white">{g}</option>)}
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Lyric Depth Selector */}
-                    <div className="space-y-1.5">
-                      <label className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em] px-1">Lyricism & Compositional Depth</label>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {[
-                          { id: 'Light' as LyricDepth, label: 'Light / Catchy', desc: 'Viral hooks' },
-                          { id: 'Standard' as LyricDepth, label: 'Commercial Pro', desc: 'Balanced' },
-                          { id: 'Poetic' as LyricDepth, label: 'Poetic / Deep', desc: 'Nuanced' }
-                        ].map(ld => {
-                          const isSel = selectedLyricDepth === ld.id;
-                          return (
-                            <button
-                              key={ld.id}
-                              type="button"
-                              onClick={() => setSelectedLyricDepth(ld.id)}
-                              className={`p-2 rounded-xl border text-left transition-all ${
-                                isSel
-                                  ? 'bg-purple-600/20 border-purple-500/70 text-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.15)]'
-                                  : 'bg-white/[0.02] border-white/5 hover:border-white/20 text-zinc-400'
-                              }`}
-                            >
-                              <p className="text-[10px] font-black tracking-tight leading-tight">{ld.label}</p>
-                              <p className="text-[8px] text-zinc-500 mt-0.5 leading-tight">{ld.desc}</p>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Collab / Features */}
-                    <div className="space-y-2.5 border-t border-white/5 pt-3">
-                      <div className="flex items-center justify-between px-1">
-                        <label className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.3em]">Collab / Features</label>
-                        <span className="text-[9px] font-black text-indigo-400 bg-indigo-500/10 px-3 py-0.5 rounded-full border border-indigo-500/20">
-                          {newTrack.featuredArtists.length} Selected (+${featureTotalCost.toLocaleString()})
-                        </span>
-                      </div>
-
-                      <div className="relative">
-                        <input 
-                          type="text" 
-                          value={studioSearchQuery} 
-                          onChange={e => setStudioSearchQuery(e.target.value)} 
-                          className="w-full h-10 pl-9 pr-4 rounded-xl bg-white/[0.03] border border-white/10 font-medium text-xs placeholder:text-zinc-600 outline-none focus:border-indigo-500 transition-all shadow-inner text-white"
-                          placeholder="Search collaborators..." 
-                        />
-                        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600">
-                          <Icons.Search size={13} />
-                        </div>
-                      </div>
-
-                      <div className="max-h-28 overflow-y-auto rounded-xl border border-white/5 bg-black/40 divide-y divide-white/5 custom-scrollbar">
-                        {filteredStudioArtists.map(art => {
-                          const isSelected = newTrack.featuredArtists.includes(art.name);
-                          return (
-                            <div 
-                              key={art.name} 
-                              onClick={() => {
-                                if (isSelected) {
-                                  setNewTrack(prev => ({
-                                    ...prev,
-                                    featuredArtists: prev.featuredArtists.filter(name => name !== art.name)
-                                  }));
-                                } else {
-                                  setNewTrack(prev => ({
-                                    ...prev,
-                                    featuredArtists: [...prev.featuredArtists, art.name]
-                                  }));
-                                }
-                              }}
-                              className={`flex items-center gap-3 p-2 cursor-pointer transition-all ${isSelected ? 'bg-indigo-500/10' : 'hover:bg-white/[0.01]'}`}
-                            >
-                              <span className="text-sm">{art.avatar || '🎙️'}</span>
-                              <div className="flex-1 min-w-0">
-                                <p className="font-bold text-[11px] text-white truncate">{art.name}</p>
-                                <p className="text-[8px] text-zinc-500 truncate">{art.genre} • +${featureFeePerArtist.toLocaleString()} fee</p>
-                              </div>
-                              <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${isSelected ? 'border-indigo-500 bg-indigo-500' : 'border-white/20'}`}>
-                                {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                  {/* Lyric Depth */}
+                  <div className="p-4 space-y-2.5">
+                    <h3 className="text-xs font-semibold text-zinc-300">Lyrics & Writing</h3>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'Light' as LyricDepth, label: 'Catchy', desc: 'Viral hooks' },
+                        { id: 'Standard' as LyricDepth, label: 'Balanced', desc: 'Commercial' },
+                        { id: 'Poetic' as LyricDepth, label: 'Deep', desc: 'Nuanced' }
+                      ].map(ld => {
+                        const isSel = selectedLyricDepth === ld.id;
+                        return (
+                          <button
+                            key={ld.id}
+                            type="button"
+                            onClick={() => setSelectedLyricDepth(ld.id)}
+                            className={`py-2.5 px-2 rounded-xl border text-center transition-colors cursor-pointer ${
+                              isSel
+                                ? 'bg-indigo-500/[0.15] border-indigo-400/60 text-white'
+                                : 'bg-white/[0.02] border-white/[0.06] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
+                            }`}
+                          >
+                            <p className="text-xs font-semibold leading-tight">{ld.label}</p>
+                            <p className="text-[10px] text-zinc-500 mt-0.5">{ld.desc}</p>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  {/* Budget & Recording Commit */}
-                  <div className="space-y-3 pt-2">
-                    <div className="p-3.5 rounded-2xl bg-white/[0.02] border border-white/10 flex items-center justify-between text-xs font-bold">
-                      <div className="space-y-0.5">
-                        <p className="text-zinc-400 text-[10px] uppercase font-black tracking-widest">Total Recording Investment</p>
-                        <p className="text-zinc-500 text-[9px]">
-                          Facility: ${studioBaseCost.toLocaleString()} {studioFameMultiplier > 1 ? `(${Math.round((studioFameMultiplier - 1) * 100)}% fame security lockout)` : ''} {featureTotalCost > 0 ? `+ Guest Fees: $${featureTotalCost.toLocaleString()}` : ''}
+                  {/* Featured Artists */}
+                  <div className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-zinc-300">Features</h3>
+                      <span className="text-[11px] text-zinc-500 tabular-nums">
+                        {newTrack.featuredArtists.length} selected{featureTotalCost > 0 ? ` · +$${featureTotalCost.toLocaleString()}` : ''}
+                      </span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={studioSearchQuery}
+                        onChange={e => setStudioSearchQuery(e.target.value)}
+                        className="w-full h-9 pl-8 pr-3 rounded-lg bg-white/[0.04] border border-white/[0.07] text-xs placeholder:text-zinc-500 outline-none focus:border-indigo-500 transition-colors text-white"
+                        placeholder="Search artists..."
+                      />
+                      <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500">
+                        <Icons.Search size={13} />
+                      </div>
+                    </div>
+
+                    <div className="max-h-36 overflow-y-auto rounded-xl border border-white/[0.06] bg-white/[0.02] divide-y divide-white/[0.05] custom-scroll">
+                      {filteredStudioArtists.map(art => {
+                        const isSelected = newTrack.featuredArtists.includes(art.name);
+                        return (
+                          <button
+                            key={art.name}
+                            type="button"
+                            onClick={() => {
+                              if (isSelected) {
+                                setNewTrack(prev => ({
+                                  ...prev,
+                                  featuredArtists: prev.featuredArtists.filter(name => name !== art.name)
+                                }));
+                              } else {
+                                setNewTrack(prev => ({
+                                  ...prev,
+                                  featuredArtists: [...prev.featuredArtists, art.name]
+                                }));
+                              }
+                            }}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${isSelected ? 'bg-indigo-500/[0.12]' : 'hover:bg-white/[0.04]'}`}
+                          >
+                            <span className="text-sm shrink-0">{art.avatar || '🎙️'}</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-medium text-xs text-white truncate">{art.name}</p>
+                              <p className="text-[10px] text-zinc-500 truncate tabular-nums">{art.genre} · +${featureFeePerArtist.toLocaleString()}</p>
+                            </div>
+                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-indigo-400 bg-indigo-500' : 'border-zinc-600'}`}>
+                              {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Total & Record CTA */}
+                  <div className="p-4 space-y-3 bg-white/[0.015]">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-zinc-300">Total cost</p>
+                        <p className="text-[11px] text-zinc-500 truncate tabular-nums">
+                          Studio ${studioBaseCost.toLocaleString()}
+                          {studioFameMultiplier > 1 ? ` (+${Math.round((studioFameMultiplier - 1) * 100)}% fame)` : ''}
+                          {featureTotalCost > 0 ? ` · Features $${featureTotalCost.toLocaleString()}` : ''}
                         </p>
                       </div>
-                      <span className="text-base font-black text-emerald-400 font-mono">
+                      <span className="text-lg font-bold text-white tabular-nums shrink-0">
                         ${totalStudioRecordingCost.toLocaleString()}
                       </span>
                     </div>
 
-                    <button 
-                      onClick={handleRecordSong} 
-                      disabled={isRecording || !newTrack.title.trim() || artist.stats.money < totalStudioRecordingCost} 
-                      className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] shadow-[0_20px_50px_rgba(79,70,229,0.3)] disabled:opacity-40 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2.5"
+                    <button
+                      type="button"
+                      onClick={handleRecordSong}
+                      disabled={isRecording || !newTrack.title.trim() || artist.stats.money < totalStudioRecordingCost}
+                      className="w-full h-11 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold disabled:opacity-35 transition-colors active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {isRecording ? (
-                        <><div className="w-2 h-2 rounded-full bg-white animate-pulse" /> SPLICING & MASTERING STEMS...</>
+                        'Mastering track...'
                       ) : artist.stats.money < totalStudioRecordingCost ? (
-                        `Insufficient Funds (Need $${totalStudioRecordingCost.toLocaleString()})`
+                        `Need $${totalStudioRecordingCost.toLocaleString()}`
                       ) : (
-                        `Commit to Master (-$${totalStudioRecordingCost.toLocaleString()})`
+                        `Record Track · -$${totalStudioRecordingCost.toLocaleString()}`
                       )}
                     </button>
                   </div>
-               </div>
-             </div>
-             {(() => {
-               const perspectiveSongs = activeMember
-                 ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
-                 : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
-               const unreleasedSongs = perspectiveSongs.filter(s => s.status !== 'Released');
-               if (unreleasedSongs.length === 0) return null;
-               return (
-                 <div className="glass-card rounded-3xl p-4 border-white/10 shadow-2xl mt-5 space-y-3">
-                   <div className="flex items-center justify-between gap-2">
-                     <h3 className="text-[11px] font-black uppercase tracking-[0.2em] flex items-center gap-2 text-white">
-                       <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
-                       <span>Unreleased Songs</span>
-                     </h3>
-                     <span className="text-[10px] font-black text-zinc-400 font-mono">
-                       {unreleasedSongs.length}
-                     </span>
-                   </div>
-                   <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1 custom-scroll">
-                     {unreleasedSongs.map(s => {
-                       const isConfirming = confirmDeleteSongId === s.id;
-                       return (
-                         <div
-                           key={`studio-unrel-${s.id}`}
-                           className="flex items-center gap-3 p-2.5 rounded-2xl border border-white/5 bg-white/[0.02]"
-                         >
-                           <div className="w-10 h-10 rounded-xl bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 border border-white/5">
-                             {s.originalCoverArt || s.coverArt ? (
-                               <img
-                                 loading="lazy"
-                                 decoding="async"
-                                 src={s.originalCoverArt || s.coverArt || ''}
-                                 alt={s.title}
-                                 className="w-full h-full object-cover"
-                               />
-                             ) : (
-                               <Icons.Music className="text-zinc-500" />
-                             )}
-                           </div>
-                           <div className="min-w-0 flex-1">
-                             <p className="font-bold text-white text-xs truncate">{s.title}</p>
-                             <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider mt-0.5 font-mono truncate">
-                               {s.duration} • {s.genre}
-                               {s.projectTitle ? ` • ${s.projectTitle}` : ''}
-                               {s.status === 'Scheduled' ? (
-                                 <span className="text-amber-400 ml-1">(SCHED)</span>
-                               ) : (
-                                 <span className="text-zinc-400 ml-1">(UNRELEASED)</span>
-                               )}
-                             </p>
-                           </div>
-                           {isConfirming ? (
-                             <div className="flex items-center gap-1.5 shrink-0">
-                               <button
-                                 type="button"
-                                 onClick={() => handleDeleteUnreleasedSong(s)}
-                                 className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-black uppercase tracking-wider cursor-pointer"
-                               >
-                                 Delete
-                               </button>
-                               <button
-                                 type="button"
-                                 onClick={() => setConfirmDeleteSongId(null)}
-                                 className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[9px] font-bold uppercase cursor-pointer"
-                               >
-                                 Cancel
-                               </button>
-                             </div>
-                           ) : (
-                             <button
-                               type="button"
-                               onClick={() => setConfirmDeleteSongId(s.id)}
-                               aria-label={`Delete ${s.title}`}
-                               title="Delete unreleased song"
-                               className="p-2 rounded-xl text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
-                             >
-                               <Icons.Trash size={15} />
-                             </button>
-                           )}
-                         </div>
-                       );
-                     })}
-                   </div>
-                 </div>
-               );
-             })()}
-             </>
-           )}
+                </div>
+
+                {(() => {
+                  const perspectiveSongs = activeMember
+                    ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
+                    : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
+                  const unreleasedSongs = perspectiveSongs.filter(s => s.status !== 'Released');
+                  if (unreleasedSongs.length === 0) return null;
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between px-1">
+                        <h3 className="text-sm font-semibold text-white">Unreleased Songs</h3>
+                        <span className="text-xs text-zinc-500 tabular-nums">{unreleasedSongs.length}</span>
+                      </div>
+                      <div className="rounded-2xl bg-[#111114] border border-white/[0.08] divide-y divide-white/[0.06] max-h-[300px] overflow-y-auto custom-scroll">
+                        {unreleasedSongs.map(s => {
+                          const isConfirming = confirmDeleteSongId === s.id;
+                          return (
+                            <div
+                              key={`studio-unrel-${s.id}`}
+                              className="flex items-center gap-3 px-3.5 py-2.5"
+                            >
+                              <div className="w-10 h-10 rounded-lg bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0">
+                                {s.originalCoverArt || s.coverArt ? (
+                                  <img
+                                    loading="lazy"
+                                    decoding="async"
+                                    src={s.originalCoverArt || s.coverArt || ''}
+                                    alt={s.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <Icons.Music className="text-zinc-500" />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="font-medium text-white text-sm truncate">{s.title}</p>
+                                <p className="text-[11px] text-zinc-500 truncate tabular-nums">
+                                  {s.duration} · {s.genre}
+                                  {s.projectTitle ? ` · ${s.projectTitle}` : ''}
+                                  {' · '}
+                                  <span className={s.status === 'Scheduled' ? 'text-amber-400' : 'text-zinc-400'}>
+                                    {s.status === 'Scheduled' ? 'Scheduled' : 'Recorded'}
+                                  </span>
+                                </p>
+                              </div>
+                              {isConfirming ? (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteUnreleasedSong(s)}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-medium cursor-pointer"
+                                  >
+                                    Delete
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteSongId(null)}
+                                    className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-zinc-300 text-[11px] font-medium cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteSongId(s.id)}
+                                  aria-label={`Delete ${s.title}`}
+                                  title="Delete unreleased song"
+                                  className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                                >
+                                  <Icons.Trash size={15} />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
           </div>
         )}
         {activeTab === 'release' && (
-          <div className="w-full max-w-[430px] mx-auto px-3 py-4 pb-16 animate-in slide-in-from-bottom-10 duration-500">
-             <div className="flex flex-col gap-3 mb-5">
-               <div className="space-y-1.5">
-                 <div className="flex items-center gap-3">
-                   <div className="w-9 h-9 rounded-xl bg-indigo-500/20 flex items-center justify-center border border-indigo-500/30 text-indigo-400 shadow-[0_0_20px_rgba(99,102,241,0.2)] shrink-0">
-                     <Icons.Upload size={18} />
-                   </div>
-                   <h2 className="text-2xl font-black tracking-tighter uppercase italic leading-none">Distribution</h2>
-                 </div>
-                 <p className="text-zinc-500 text-[9px] font-black uppercase tracking-[0.2em]">Project Packaging &amp; Distribution</p>
-               </div>
-             </div>
-                 <div className="flex p-1 bg-white/5 rounded-2xl border border-white/5 w-full shadow-2xl overflow-x-auto no-scrollbar mb-5">
-                    {[ReleaseType.SINGLE, ReleaseType.ALBUM_SINGLE, ReleaseType.EP, ReleaseType.ALBUM, ReleaseType.COLLAB_ALBUM, ReleaseType.DELUXE, ReleaseType.RE_UP, ReleaseType.MIXTAPE, ReleaseType.LIVE_ALBUM, ReleaseType.COMPILATION].map(t => (
-                      <button key={t} onClick={() => { setReleaseConfig(prev => ({ ...prev, type: t, selectedSongIds: [], baseProjectId: null, projectTitle: '', isLeadSingle: false })); setSelectedAlbumTitle(null); setSelectedTourId(null); }} className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 ${releaseConfig.type === t ? 'bg-indigo-600 text-white shadow-xl' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}>
-                        {t === ReleaseType.ALBUM_SINGLE ? 'Album / EP Single' : t === ReleaseType.COMPILATION ? 'Compilation' : t === ReleaseType.COLLAB_ALBUM ? 'Collab Album' : t}
+          <div className="w-full max-w-[430px] mx-auto px-4 py-4 pb-20 space-y-5">
+            {/* Header & Release Type Switcher */}
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-white">Release</h2>
+                <p className="text-xs text-zinc-500 mt-0.5">Choose a format, select tracks, and pick a launch date</p>
+              </div>
+              <div className="flex items-center gap-1 p-1 bg-white/[0.05] rounded-xl border border-white/[0.06] overflow-x-auto no-scrollbar">
+                {[ReleaseType.SINGLE, ReleaseType.ALBUM_SINGLE, ReleaseType.EP, ReleaseType.ALBUM, ReleaseType.COLLAB_ALBUM, ReleaseType.DELUXE, ReleaseType.RE_UP, ReleaseType.MIXTAPE, ReleaseType.LIVE_ALBUM, ReleaseType.COMPILATION].map(t => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setReleaseConfig(prev => ({ ...prev, type: t, selectedSongIds: [], baseProjectId: null, projectTitle: '', isLeadSingle: false }));
+                      setSelectedAlbumTitle(null);
+                      setSelectedTourId(null);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      releaseConfig.type === t
+                        ? 'bg-[#27272A] text-white'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {t === ReleaseType.ALBUM_SINGLE ? 'Album / EP Single' : t === ReleaseType.COLLAB_ALBUM ? 'Collab Album' : t}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Section 1: Track / Project Selection */}
+            <div className="rounded-2xl bg-[#111114] border border-white/[0.08] overflow-hidden">
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/[0.06]">
+                <h3 className="text-sm font-semibold text-white truncate">
+                  {releaseConfig.type === ReleaseType.ALBUM_SINGLE
+                    ? (selectedAlbumTitle ? selectedAlbumTitle : 'Select an Album or EP')
+                    : releaseConfig.type === ReleaseType.LIVE_ALBUM
+                      ? (selectedTourId ? 'Setlist Tracks' : 'Select a Tour')
+                      : releaseConfig.type === ReleaseType.SINGLE
+                        ? 'Select a Track'
+                        : 'Select Tracks'}
+                </h3>
+                {selectedTourId && releaseConfig.type === ReleaseType.LIVE_ALBUM && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTourId(null);
+                      setReleaseConfig(prev => ({ ...prev, selectedSongIds: [], projectTitle: '', projectCover: null }));
+                    }}
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 whitespace-nowrap cursor-pointer"
+                  >
+                    ← Tours
+                  </button>
+                )}
+                {selectedAlbumTitle && releaseConfig.type === ReleaseType.ALBUM_SINGLE && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAlbumTitle(null)}
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 whitespace-nowrap cursor-pointer"
+                  >
+                    ← Albums & EPs
+                  </button>
+                )}
+                {(!selectedAlbumTitle || releaseConfig.type !== ReleaseType.ALBUM_SINGLE) && releaseConfig.type !== ReleaseType.LIVE_ALBUM && (
+                  <div className="flex items-center gap-3 shrink-0">
+                    {releaseConfig.type !== ReleaseType.SINGLE && releaseConfig.type !== ReleaseType.ALBUM_SINGLE && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const perspectiveSongs = activeMember
+                            ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
+                            : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
+
+                          const eligibleSongs = perspectiveSongs.filter(s => {
+                            if (releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) {
+                              const isRecordedBonus = s.status === 'Recorded' && (!s.projectTitle || s.projectTitle.trim() === '' || s.projectTitle !== releaseConfig.baseProjectId);
+                              const isPreSingleNotOnProject = (s.status === 'Released' || s.status === 'Scheduled') && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (!s.projectTitle || s.projectTitle.trim() === '');
+                              return isRecordedBonus || isPreSingleNotOnProject;
+                            }
+                            if (releaseConfig.type === ReleaseType.COMPILATION) {
+                              return s.status === 'Released';
+                            }
+                            const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
+                            const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
+                            const isStandaloneSingle = (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject);
+                            return s.status === 'Recorded' ||
+                              ((s.status === 'Released' || s.status === 'Scheduled') && isStandaloneSingle);
+                          });
+
+                          const allSelected = eligibleSongs.length > 0 && eligibleSongs.every(s => releaseConfig.selectedSongIds.includes(s.id));
+                          if (allSelected) {
+                            setReleaseConfig(prev => ({ ...prev, selectedSongIds: [] }));
+                          } else {
+                            const firstWithProject = eligibleSongs.find(s => s.projectTitle);
+                            setReleaseConfig(prev => ({
+                              ...prev,
+                              selectedSongIds: eligibleSongs.map(s => s.id),
+                              projectTitle: prev.projectTitle || firstWithProject?.projectTitle || '',
+                              projectCover: prev.projectCover || firstWithProject?.coverArt || firstWithProject?.originalCoverArt || null
+                            }));
+                          }
+                        }}
+                        className="text-xs font-medium text-indigo-400 hover:text-indigo-300 cursor-pointer whitespace-nowrap"
+                      >
+                        Select all
                       </button>
-                    ))}
-                 </div>
-              
-                 <div className="grid grid-cols-1 gap-5">
-                   <div className="space-y-5">
-                     <div className="glass-card rounded-3xl p-4 min-h-0 flex flex-col border-white/10 shadow-2xl">
-                        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                           <h3 className="text-[11px] font-black uppercase tracking-[0.2em] flex items-center gap-2">
-                             <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.8)] shrink-0" />
-                             <span className="truncate">{releaseConfig.type === ReleaseType.ALBUM_SINGLE ? (selectedAlbumTitle ? `${selectedAlbumTitle} Tracks` : "Select an Album or EP") : releaseConfig.type === ReleaseType.LIVE_ALBUM ? (selectedTourId ? "Setlist Tracks" : "Select a Tour") : "Track List Compilation"}</span>
-                           </h3>
-                           {selectedTourId && releaseConfig.type === ReleaseType.LIVE_ALBUM && (
-                             <button
-                               onClick={() => {
-                                 setSelectedTourId(null);
-                                 setReleaseConfig(prev => ({ ...prev, selectedSongIds: [], projectTitle: '', projectCover: null }));
-                               }}
-                               className="px-4 py-1.5 rounded-full text-[10px] font-black uppercase bg-white/5 hover:bg-white/10 text-indigo-400 border border-white/5 transition-all"
-                             >
-                               ← Back to Tours
-                             </button>
-                           )}
-                           {selectedAlbumTitle && releaseConfig.type === ReleaseType.ALBUM_SINGLE && (
-                             <button
-                               onClick={() => setSelectedAlbumTitle(null)}
-                               className="px-4 py-1.5 rounded-full text-[10px] font-black uppercase bg-white/5 hover:bg-white/10 text-indigo-400 border border-white/5 transition-all"
-                             >
-                               ← Back to Albums & EPs
-                             </button>
-                           )}
-                           {(!selectedAlbumTitle || releaseConfig.type !== ReleaseType.ALBUM_SINGLE) && releaseConfig.type !== ReleaseType.LIVE_ALBUM && (
-                             <div className="flex items-center gap-3">
-                               {releaseConfig.type !== ReleaseType.SINGLE && (
-                                 <button
-                                   type="button"
-                                   onClick={() => {
-                                     const perspectiveSongs = activeMember
-                                       ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
-                                       : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
+                    )}
+                    <span className="text-xs text-zinc-500 tabular-nums whitespace-nowrap">{releaseConfig.selectedSongIds.length} selected</span>
+                  </div>
+                )}
+              </div>
 
-                                     const eligibleSongs = perspectiveSongs.filter(s => {
-                                       if (releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) {
-                                         const isRecordedBonus = s.status === 'Recorded' && (!s.projectTitle || s.projectTitle.trim() === '' || s.projectTitle !== releaseConfig.baseProjectId);
-                                         const isPreSingleNotOnProject = (s.status === 'Released' || s.status === 'Scheduled') && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (!s.projectTitle || s.projectTitle.trim() === '');
-                                         return isRecordedBonus || isPreSingleNotOnProject;
-                                       }
-                                       if (releaseConfig.type === ReleaseType.COMPILATION) {
-                                         return s.status === 'Released';
-                                       }
-                                       const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
-                                       const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
-                                       const isStandaloneSingle = (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject);
-                                       return s.status === 'Recorded' ||
-                                              ((s.status === 'Released' || s.status === 'Scheduled') && isStandaloneSingle);
-                                     });
-
-                                     const allSelected = eligibleSongs.length > 0 && eligibleSongs.every(s => releaseConfig.selectedSongIds.includes(s.id));
-                                     if (allSelected) {
-                                       setReleaseConfig(prev => ({ ...prev, selectedSongIds: [] }));
-                                     } else {
-                                       const firstWithProject = eligibleSongs.find(s => s.projectTitle);
-                                       setReleaseConfig(prev => ({
-                                         ...prev,
-                                         selectedSongIds: eligibleSongs.map(s => s.id),
-                                         projectTitle: prev.projectTitle || firstWithProject?.projectTitle || '',
-                                         projectCover: prev.projectCover || firstWithProject?.coverArt || firstWithProject?.originalCoverArt || null
-                                       }));
-                                     }
-                                   }}
-                                   className="px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 transition-all hover:scale-105"
-                                 >
-                                   Select All Tracks
-                                 </button>
-                               )}
-                               <span className="text-[10px] font-black text-indigo-400 bg-indigo-500/10 px-4 py-1.5 rounded-full uppercase tracking-widest border border-indigo-500/20">{releaseConfig.selectedSongIds.length} Selected</span>
-                             </div>
-                           )}
-                        </div>
-                        <div className="flex-1 grid grid-cols-1 gap-2.5 overflow-y-auto max-h-[380px] pr-1 custom-scroll">
-                           {releaseConfig.type === ReleaseType.LIVE_ALBUM ? (
-                             !selectedTourId ? (
-                               (artist.tours && artist.tours.length > 0) ? (
-                                 artist.tours.map(tour => (
-                                   <button
-                                     key={tour.id}
-                                     onClick={() => {
-                                       setSelectedTourId(tour.id);
-                                       setReleaseConfig(prev => ({
-                                         ...prev,
-                                         selectedSongIds: tour.setlist || [],
-                                         projectTitle: `Live from the ${tour.name}`,
-                                         projectCover: tour.poster || null
-                                       }));
-                                     }}
-                                     className="group relative flex items-center gap-3 p-3.5 rounded-2xl border border-white/5 bg-white/[0.01] hover:bg-white/5 hover:border-white/10 hover:shadow-xl text-left transition-all"
-                                   >
-                                     <div className="w-12 h-12 rounded-xl bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 shadow-xl border border-white/5 group-hover:scale-105 transition-transform">
-                                       {tour.poster ? (
-                                         <img loading="lazy" decoding="async" src={tour.poster} className="w-full h-full object-cover" />
-                                       ) : (
-                                         <div className="w-full h-full bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-                                           <Icons.Calendar size={20} />
-                                         </div>
-                                       )}
-                                     </div>
-                                     <div className="min-w-0 pr-6">
-                                       <p className="font-black text-white/90 group-hover:text-white text-sm tracking-tight truncate uppercase italic transition-colors">
-                                         {tour.name}
-                                       </p>
-                                       <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-1 font-mono truncate">
-                                         {tour.status} • {tour.setlist?.length || 0} Song{(tour.setlist?.length || 0) !== 1 ? 's' : ''}
-                                       </p>
-                                     </div>
-                                     <div className="absolute right-4 text-zinc-600 group-hover:text-white transition-colors">
-                                       <Icons.ChevronRight size={16} />
-                                     </div>
-                                   </button>
-                                 ))
-                               ) : (
-                                 <div className="flex flex-col items-center justify-center text-zinc-700 space-y-3 py-12 px-4 text-center border-2 border-dashed border-white/5 rounded-2xl bg-white/[0.01]">
-                                   <Icons.Map size={32} className="text-zinc-800" />
-                                   <p className="text-[9px] font-black uppercase tracking-[0.2em] font-mono">
-                                     No tours found. Go on a tour first to release a Live Album!
-                                   </p>
-                                 </div>
-                               )
-                             ) : (() => {
-                               const tour = artist.tours?.find(t => t.id === selectedTourId);
-                               const setlistSongs = (artist.songs || []).filter(s => tour?.setlist?.includes(s.id));
-                               
-                               return (
-                                 <div className="space-y-4">
-                                   <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                                     <div className="flex items-center gap-3 min-w-0">
-                                       <div className="w-10 h-10 rounded-xl overflow-hidden bg-zinc-800 border border-white/10 shrink-0">
-                                         {tour?.poster ? (
-                                           <img loading="lazy" decoding="async" src={tour.poster} className="w-full h-full object-cover" />
-                                         ) : (
-                                           <div className="w-full h-full bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 text-indigo-400">
-                                             <Icons.Calendar size={18} />
-                                           </div>
-                                         )}
-                                       </div>
-                                       <div className="min-w-0">
-                                         <h4 className="font-black text-white text-sm uppercase italic tracking-tight truncate">{tour?.name}</h4>
-                                         <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest truncate">{tour?.status} • {tour?.type}</p>
-                                       </div>
-                                     </div>
-                                   </div>
-                                   
-                                   <h5 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest px-1">Tour Setlist Tracks ({setlistSongs.length})</h5>
-                                   <div className="grid grid-cols-1 gap-2.5">
-                                     {setlistSongs.map((s, index) => (
-                                       <div key={s.id} className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/5">
-                                         <div className="w-7 h-7 rounded-lg bg-indigo-600/20 flex items-center justify-center font-mono font-black text-[11px] text-indigo-400 shrink-0">
-                                           {index + 1}
-                                         </div>
-                                         <div className="min-w-0 flex-1">
-                                           <p className="font-bold text-white text-xs truncate uppercase italic">{s.title}</p>
-                                           <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider mt-0.5">{s.duration} • {s.genre}</p>
-                                         </div>
-                                       </div>
-                                     ))}
-                                   </div>
-                                 </div>
-                               );
-                             })()
-                           ) : releaseConfig.type === ReleaseType.ALBUM_SINGLE && !selectedAlbumTitle ? (
-                             projectsWithEligibleSongs.length > 0 ? (
-                               projectsWithEligibleSongs.map(project => (
-                                 <button
-                                   key={project.title}
-                                   onClick={() => setSelectedAlbumTitle(project.title)}
-                                   className="group relative flex items-center gap-3 p-3.5 rounded-2xl border border-white/5 bg-white/[0.01] hover:bg-white/5 hover:border-white/10 hover:shadow-xl text-left transition-all"
-                                 >
-                                   <div className="w-12 h-12 rounded-xl bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 shadow-xl border border-white/5 group-hover:scale-105 transition-transform">
-                                     {project.cover ? (
-                                       <img loading="lazy" decoding="async" src={project.cover} className="w-full h-full object-cover" />
-                                     ) : (
-                                       <Icons.Music className="text-zinc-500" />
-                                     )}
-                                   </div>
-                                   <div className="min-w-0 pr-6">
-                                     <p className="font-black text-white/90 group-hover:text-white text-sm tracking-tight truncate uppercase italic transition-colors">
-                                       {project.title}
-                                     </p>
-                                     <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-1 font-mono truncate">
-                                       {project.songs.length} Track{project.songs.length > 1 ? 's' : ''} {project.type === ReleaseType.EP ? <span className="text-purple-400 font-bold ml-1">• EP</span> : <span className="text-indigo-400 font-bold ml-1">• ALBUM</span>}{project.isScheduled && <span className="text-amber-400 font-bold ml-1">• SCHED</span>}
-                                     </p>
-                                   </div>
-                                   <div className="absolute right-4 text-zinc-600 group-hover:text-white transition-colors">
-                                     <Icons.ChevronRight size={16} />
-                                   </div>
-                                 </button>
-                               ))
-                             ) : (
-                               <div className="flex flex-col items-center justify-center text-zinc-700 space-y-3 py-12 px-4 text-center border-2 border-dashed border-white/5 rounded-2xl bg-white/[0.01]">
-                                 <Icons.Mic size={32} className="text-zinc-800" />
-                                 <p className="text-[9px] font-black uppercase tracking-[0.2em] font-mono">
-                                   No available albums or EPs found with unreleased singles.
-                                 </p>
-                               </div>
-                             )
-                           ) : (() => {
-                             const perspectiveSongs = activeMember
-                               ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
-                               : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
-
-                             const songsToRender = perspectiveSongs.filter(s => {
-                               if (releaseConfig.type === ReleaseType.SINGLE) {
-                                  return s.status === 'Recorded' || ((s.status === 'Scheduled' || s.status === 'Released') && !s.wasSingle && !!s.projectTitle && (s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.DELUXE));
-                               }
-                               if (releaseConfig.type === ReleaseType.ALBUM_SINGLE) {
-                                  return (s.status === 'Released' || s.status === 'Scheduled' || s.status === 'Recorded') && !s.wasSingle && (s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.DELUXE || !s.releaseType) && s.projectTitle === selectedAlbumTitle;
-                               }
-                               if (releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) {
-                                  const isRecordedBonus = s.status === 'Recorded' && (!s.projectTitle || s.projectTitle.trim() === '' || s.projectTitle !== releaseConfig.baseProjectId);
-                                  const isPreSingleNotOnProject = (s.status === 'Released' || s.status === 'Scheduled') && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (!s.projectTitle || s.projectTitle.trim() === '');
-                                  return isRecordedBonus || isPreSingleNotOnProject;
-                               }
-                               if (releaseConfig.type === ReleaseType.COMPILATION) {
-                                 return s.status === 'Released';
-                               }
-                               if (s.status === 'Recorded') return true;
-                               const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
-                               const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
-                               if (s.status === 'Released' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
-                               if (s.status === 'Scheduled' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
-                               return false;
-                             });
-
-                             return songsToRender.length > 0 ? (
-                               songsToRender.map(s => (
-                                 <button key={s.id} onClick={() => {
-                                     if (releaseConfig.type === ReleaseType.SINGLE) { 
-                                         setReleaseConfig(prev => ({ 
-                                           ...prev, 
-                                           selectedSongIds: [s.id], 
-                                           projectTitle: s.projectTitle || '',
-                                          projectCover: s.coverArt || s.originalCoverArt || prev.projectCover || null
-                                        })); 
-                                      } else if (releaseConfig.type === ReleaseType.ALBUM_SINGLE) {
-                                        setReleaseConfig(prev => ({ 
-                                          ...prev, 
-                                          selectedSongIds: [s.id], 
-                                          projectTitle: s.projectTitle || selectedAlbumTitle || '',
-                                          projectCover: s.coverArt || s.originalCoverArt || prev.projectCover || null
-                                        })); 
-                                      }
-                                     else { 
-                                       setReleaseConfig(prev => {
-                                         const isSelected = prev.selectedSongIds.includes(s.id);
-                                         const nextSelected = isSelected ? prev.selectedSongIds.filter(id => id !== s.id) : [...prev.selectedSongIds, s.id];
-                                         return {
-                                           ...prev,
-                                           selectedSongIds: nextSelected,
-                                           projectTitle: prev.projectTitle || s.projectTitle || '',
-                                           projectCover: prev.projectCover || s.coverArt || s.originalCoverArt || null
-                                         };
-                                       }); 
-                                     }
-                                   }} className={`group relative flex items-center gap-3 p-3.5 rounded-2xl border text-left transition-all ${releaseConfig.selectedSongIds.includes(s.id) ? 'border-indigo-500 bg-indigo-500/10 shadow-[0_0_20px_rgba(99,102,241,0.15)]' : 'border-white/5 bg-white/[0.01] hover:bg-white/5 hover:border-white/10 hover:shadow-xl'}`}>
-                                   <div className="w-12 h-12 rounded-xl bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 shadow-xl border border-white/5 group-hover:scale-105 transition-transform">
-                                     {s.originalCoverArt ? <img loading="lazy" decoding="async" src={s.originalCoverArt} className="w-full h-full object-cover" /> : (s.coverArt ? <img loading="lazy" decoding="async" src={s.coverArt} className="w-full h-full object-cover" /> : <Icons.Music className="text-zinc-500" />)}
-                                   </div>
-                                   <div className={`min-w-0 flex-1 ${s.status !== 'Released' ? (confirmDeleteSongId === s.id ? 'pr-8' : 'pr-16') : 'pr-8'}`}>
-                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                       <p className="font-black text-white/90 group-hover:text-white text-sm tracking-tight truncate uppercase italic transition-colors">{s.title}</p>
-                                       {releaseConfig.bonusTrackIds?.includes(s.id) && (
-                                         <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-pink-500/20 text-pink-300 border border-pink-500/40">
-                                           ★ {releaseConfig.bonusTrackPlatform || 'iTunes'} Bonus Track
-                                         </span>
-                                       )}
-                                     </div>
-                                     <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider mt-1 font-mono">{s.duration} • {s.genre} {s.projectTitle && !s.wasSingle && s.releaseType !== ReleaseType.SINGLE && <span className="text-zinc-400 font-medium ml-1">({s.projectTitle})</span>} {s.status === 'Released' && <span className="text-indigo-400 ml-1">(LIVE)</span>} {s.status === 'Scheduled' && <span className="text-amber-400 ml-1">(SCHED)</span>}</p>
-                                     {releaseConfig.type !== ReleaseType.SINGLE && releaseConfig.type !== ReleaseType.ALBUM_SINGLE && releaseConfig.selectedSongIds.includes(s.id) && (
-                                       <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
-                                         <button
-                                           type="button"
-                                           onClick={() => {
-                                             setReleaseConfig(prev => {
-                                               const current = prev.bonusTrackIds || [];
-                                               const next = current.includes(s.id) ? current.filter(id => id !== s.id) : [...current, s.id];
-                                               return { ...prev, bonusTrackIds: next };
-                                             });
-                                           }}
-                                           className={`px-2 py-0.5 rounded-lg text-[8px] font-black uppercase tracking-wider border transition-all ${
-                                             releaseConfig.bonusTrackIds?.includes(s.id)
-                                               ? 'bg-pink-500 text-white border-pink-400 shadow-lg shadow-pink-500/30'
-                                               : 'bg-white/5 hover:bg-pink-500/10 text-zinc-400 hover:text-pink-300 border-white/10'
-                                           }`}
-                                         >
-                                           {releaseConfig.bonusTrackIds?.includes(s.id) ? `✓ Remove ${releaseConfig.bonusTrackPlatform || 'iTunes'} Bonus` : `+ Set as ${releaseConfig.bonusTrackPlatform || 'iTunes'} Bonus`}
-                                         </button>
-                                       </div>
-                                     )}
-                                     {s.status !== 'Released' && confirmDeleteSongId === s.id && (
-                                       <div className="mt-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                         <span
-                                           role="button"
-                                           tabIndex={0}
-                                           onClick={() => handleDeleteUnreleasedSong(s)}
-                                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleDeleteUnreleasedSong(s); }}
-                                           className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-black uppercase tracking-wider cursor-pointer"
-                                         >
-                                           Delete
-                                         </span>
-                                         <span
-                                           role="button"
-                                           tabIndex={0}
-                                           onClick={() => setConfirmDeleteSongId(null)}
-                                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setConfirmDeleteSongId(null); }}
-                                           className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-300 text-[9px] font-bold uppercase cursor-pointer"
-                                         >
-                                           Cancel
-                                         </span>
-                                       </div>
-                                     )}
-                                   </div>
-                                   {s.status !== 'Released' && confirmDeleteSongId !== s.id && (
-                                     <span
-                                       role="button"
-                                       tabIndex={0}
-                                       aria-label={`Delete ${s.title}`}
-                                       title="Delete unreleased song"
-                                       onClick={(e) => {
-                                         e.stopPropagation();
-                                         setConfirmDeleteSongId(s.id);
-                                       }}
-                                       onKeyDown={(e) => {
-                                         if (e.key === 'Enter' || e.key === ' ') {
-                                           e.stopPropagation();
-                                           setConfirmDeleteSongId(s.id);
-                                         }
-                                       }}
-                                       className="absolute right-11 p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                     >
-                                       <Icons.Trash size={14} />
-                                     </span>
-                                   )}
-                                   <div className={`absolute right-3.5 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${releaseConfig.selectedSongIds.includes(s.id) ? 'border-indigo-500 bg-indigo-600 shadow-[0_0_15px_rgba(79,70,229,0.5)] scale-105' : 'border-white/10 group-hover:border-white/30'}`}>
-                                     {releaseConfig.selectedSongIds.includes(s.id) && <div className="w-2 h-2 rounded-full bg-white" />}
-                                   </div>
-                                 </button>
-                               ))
-                             ) : (
-                               <div className="flex flex-col items-center justify-center text-zinc-700 space-y-3 py-12 px-4 text-center border-2 border-dashed border-white/5 rounded-2xl bg-white/[0.01]"><Icons.Mic size={32} className="text-zinc-800" /><p className="text-[9px] font-black uppercase tracking-[0.2em] font-mono">No available material found.</p></div>
-                             );
-                           })()}
-                        </div>
-                     </div>
-                   </div>
-
-                   <div className="space-y-5">
-                      <div className="glass-card rounded-3xl p-4 space-y-5 border-white/10 shadow-2xl">
-                         <h3 className="text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
-                           <div className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.8)]" />
-                           Schedule Launch
-                         </h3>
-                         
-                         {(releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) && (
-                           <div className="space-y-2 animate-in slide-in-from-top-4">
-                              <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest px-1">Source Material</label>
-                              <select 
-                                value={releaseConfig.baseProjectId || ''} 
-                                onChange={e => {
-                                   const base = releasedProjects.find(p => p.title === e.target.value);
-                                   const suffix = releaseConfig.type === ReleaseType.RE_UP ? '(Re-Up)' : '(Deluxe)';
-                                   setReleaseConfig(prev => ({ 
-                                      ...prev, 
-                                      baseProjectId: e.target.value,
-                                      projectTitle: `${e.target.value} ${suffix}`,
-                                      projectCover: base?.cover || null
-                                   }));
-                                }}
-                                className="w-full h-11 px-4 rounded-xl bg-white/[0.03] border border-white/10 font-bold text-sm appearance-none cursor-pointer outline-none focus:border-indigo-500 transition-colors"
-                              >
-                                 <option value="" disabled className="text-black bg-white">Select original project...</option>
-                                 {releasedProjects.map(p => (
-                                   <option key={p.title} value={p.title} className="text-black bg-white">{p.title}</option>
-                                 ))}
-                              </select>
-                           </div>
-                         )}
-
-                          <div className="space-y-4 animate-in slide-in-from-top-4">
-                            {releaseConfig.type !== ReleaseType.SINGLE && (
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between px-1">
-                                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">Project Name</label>
-                                  {scheduledProjects.length > 0 && (
-                                    <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-wider">Scheduled available</span>
-                                  )}
-                                </div>
-                                <input 
-                                  type="text" 
-                                  value={releaseConfig.projectTitle} 
-                                  onChange={e => setReleaseConfig(prev => ({...prev, projectTitle: e.target.value}))}
-                                  className="w-full h-12 px-4 rounded-xl bg-white/[0.03] border border-white/10 font-black text-base outline-none focus:border-indigo-500 focus:bg-indigo-500/5 transition-all uppercase placeholder:text-zinc-700"
-                                  placeholder="Album title..."
-                                />
-                                {scheduledProjects.length > 0 && (
-                                  <div className="flex flex-wrap gap-1.5 pt-1">
-                                    <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500 self-center mr-1">Scheduled:</span>
-                                    {scheduledProjects.map(sp => (
-                                      <button
-                                        key={sp.title}
-                                        type="button"
-                                        onClick={() => {
-                                          const spSongIds = sp.songs.map(s => s.id);
-                                          setReleaseConfig(prev => ({
-                                            ...prev,
-                                            projectTitle: sp.title,
-                                            projectCover: prev.projectCover || sp.cover,
-                                            releaseDay: sp.releaseDate?.day || prev.releaseDay,
-                                            releaseMonth: sp.releaseDate?.month || prev.releaseMonth,
-                                            releaseYear: sp.releaseDate?.year || prev.releaseYear,
-                                            selectedSongIds: Array.from(new Set([...prev.selectedSongIds, ...spSongIds]))
-                                          }));
-                                        }}
-                                        className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase border transition-all cursor-pointer ${
-                                          releaseConfig.projectTitle.trim().toLowerCase() === sp.title.trim().toLowerCase()
-                                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
-                                            : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10'
-                                        }`}
-                                      >
-                                        {sp.title} ({sp.songs.length} tracks)
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
+              <div className="divide-y divide-white/[0.06] overflow-y-auto max-h-[340px] custom-scroll">
+                {releaseConfig.type === ReleaseType.LIVE_ALBUM ? (
+                  !selectedTourId ? (
+                    (artist.tours && artist.tours.length > 0) ? (
+                      artist.tours.map(tour => (
+                        <button
+                          key={tour.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedTourId(tour.id);
+                            setReleaseConfig(prev => ({
+                              ...prev,
+                              selectedSongIds: tour.setlist || [],
+                              projectTitle: `Live from the ${tour.name}`,
+                              projectCover: tour.poster || null
+                            }));
+                          }}
+                          className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
+                        >
+                          <div className="w-11 h-11 rounded-lg bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0">
+                            {tour.poster ? (
+                              <img loading="lazy" decoding="async" src={tour.poster} alt={tour.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Icons.Calendar size={18} className="text-zinc-500" />
                             )}
-
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between px-1">
-                                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">
-                                  {releaseConfig.type === ReleaseType.SINGLE ? "Single Artwork" : "Project Artwork"}
-                                </label>
-                                {releaseConfig.projectCover && (
-                                  <span className="text-[9px] font-bold text-indigo-400">Custom Artwork Selected</span>
-                                )}
-                              </div>
-                              <div 
-                                onClick={() => projectCoverInputRef.current?.click()}
-                                className="aspect-square max-h-56 w-full rounded-2xl bg-white/[0.02] border-2 border-dashed border-white/10 flex flex-col items-center justify-center text-zinc-600 hover:text-white hover:border-indigo-500 hover:bg-indigo-500/5 transition-all cursor-pointer overflow-hidden relative group shadow-inner"
-                              >
-                                {releaseConfig.projectCover ? (
-                                  <>
-                                    <img loading="lazy" decoding="async" src={releaseConfig.projectCover} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-2 p-4">
-                                      <Icons.Upload size={22} />
-                                      <span className="text-[10px] font-black uppercase tracking-widest text-center">Click to Change Artwork</span>
-                                    </div>
-                                  </>
-                                ) : (
-                                  <>
-                                    <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center mb-2.5 group-hover:scale-110 transition-transform"><Icons.Upload /></div>
-                                    <span className="text-[10px] font-black uppercase tracking-widest">
-                                      {releaseConfig.type === ReleaseType.SINGLE ? "Upload Single Artwork" : "Upload Artwork"}
-                                    </span>
-                                  </>
-                                )}
-                                <input type="file" ref={projectCoverInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(e, "projectCover")} />
-                              </div>
-                            </div>
-
-                             {releaseConfig.type === ReleaseType.COLLAB_ALBUM ? (
-                               <div className="space-y-4 border-t border-white/5 pt-6 animate-in slide-in-from-top-4 duration-300">
-                                 <div className="flex items-center justify-between px-1">
-                                   <span className="text-[10px] font-bold text-zinc-400">Co-artists (Up to 3)</span>
-                                   <span className="text-[9px] font-black text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">{collabAlbumArtists.length} / 3</span>
-                                 </div>
-
-                                 <div className="relative">
-                                   <input 
-                                     type="text" 
-                                     value={releaseCollabSearchQuery} 
-                                     onChange={e => setReleaseCollabSearchQuery(e.target.value)} 
-                                     className="w-full h-11 pl-9 pr-4 rounded-xl bg-white/[0.03] border border-white/10 font-medium text-xs placeholder:text-zinc-600 outline-none focus:border-indigo-500 transition-all text-white"
-                                     placeholder="Search co-artists..." 
-                                   />
-                                   <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600">
-                                     <Icons.Search size={12} />
-                                   </div>
-                                 </div>
-
-                                 <div className="max-h-36 overflow-y-auto rounded-xl border border-white/5 bg-black/40 divide-y divide-white/5 custom-scrollbar">
-                                   {filteredReleaseArtists.map(art => {
-                                     const isSelected = collabAlbumArtists.includes(art.name);
-                                     return (
-                                       <div 
-                                         key={art.name} 
-                                         onClick={() => {
-                                           if (isSelected) {
-                                             setCollabAlbumArtists(prev => prev.filter(name => name !== art.name));
-                                           } else {
-                                             if (collabAlbumArtists.length >= 3) return;
-                                             setCollabAlbumArtists(prev => [...prev, art.name]);
-                                           }
-                                         }}
-                                         className={`flex items-center gap-3 p-2 cursor-pointer transition-all ${(collabAlbumArtists.length >= 3 && !isSelected) ? 'opacity-40 cursor-not-allowed' : ''} ${isSelected ? 'bg-indigo-500/10' : 'hover:bg-white/[0.01]'}`}
-                                       >
-                                         <span className="text-sm">{art.avatar || '🎙️'}</span>
-                                         <div className="flex-1 min-w-0">
-                                           <p className="font-bold text-[11px] text-white truncate">{art.name}</p>
-                                           <p className="text-[9px] text-zinc-500 truncate">{art.genre}</p>
-                                         </div>
-                                         <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${isSelected ? 'border-indigo-500 bg-indigo-500' : 'border-white/20'}`}>
-                                           {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                         </div>
-                                       </div>
-                                     );
-                                   })}
-                                 </div>
-                               </div>
-                             ) : (
-                               <div className="space-y-4 border-t border-white/5 pt-6 animate-in slide-in-from-top-4 duration-300">
-                                 <div className="flex items-center justify-between">
-                                   <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest px-1">Collab Album?</label>
-                                   <button 
-                                     type="button"
-                                     onClick={() => {
-                                       setIsCollabAlbum(!isCollabAlbum);
-                                       if (!isCollabAlbum) {
-                                         setCollabAlbumArtists([]);
-                                       }
-                                     }}
-                                     className={`w-12 h-6 rounded-full p-1 transition-all duration-300 ${isCollabAlbum ? 'bg-indigo-600' : 'bg-white/10'}`}
-                                   >
-                                     <div className={`w-4 h-4 rounded-full bg-white transition-all duration-300 ${isCollabAlbum ? 'translate-x-6' : 'translate-x-0'}`} />
-                                   </button>
-                                 </div>
-
-                                 {isCollabAlbum && (
-                                   <div className="space-y-3 animate-in slide-in-from-top-4 duration-300">
-                                     <div className="flex items-center justify-between px-1">
-                                       <span className="text-[10px] font-bold text-zinc-400">Co-artists (Up to 3)</span>
-                                       <span className="text-[9px] font-black text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">{collabAlbumArtists.length} / 3</span>
-                                     </div>
-
-                                     <div className="relative">
-                                       <input 
-                                         type="text" 
-                                         value={releaseCollabSearchQuery} 
-                                         onChange={e => setReleaseCollabSearchQuery(e.target.value)} 
-                                         className="w-full h-11 pl-9 pr-4 rounded-xl bg-white/[0.03] border border-white/10 font-medium text-xs placeholder:text-zinc-600 outline-none focus:border-indigo-500 transition-all text-white"
-                                         placeholder="Search co-artists..." 
-                                       />
-                                       <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600">
-                                         <Icons.Search size={12} />
-                                       </div>
-                                     </div>
-
-                                     <div className="max-h-36 overflow-y-auto rounded-xl border border-white/5 bg-black/40 divide-y divide-white/5 custom-scrollbar">
-                                       {filteredReleaseArtists.map(art => {
-                                         const isSelected = collabAlbumArtists.includes(art.name);
-                                         return (
-                                           <div 
-                                             key={art.name} 
-                                             onClick={() => {
-                                               if (isSelected) {
-                                                 setCollabAlbumArtists(prev => prev.filter(name => name !== art.name));
-                                               } else {
-                                                 if (collabAlbumArtists.length >= 3) return;
-                                                 setCollabAlbumArtists(prev => [...prev, art.name]);
-                                               }
-                                             }}
-                                             className={`flex items-center gap-3 p-2 cursor-pointer transition-all ${(collabAlbumArtists.length >= 3 && !isSelected) ? 'opacity-40 cursor-not-allowed' : ''} ${isSelected ? 'bg-indigo-500/10' : 'hover:bg-white/[0.01]'}`}
-                                           >
-                                             <span className="text-sm">{art.avatar || '🎙️'}</span>
-                                             <div className="flex-1 min-w-0">
-                                               <p className="font-bold text-[11px] text-white truncate">{art.name}</p>
-                                               <p className="text-[9px] text-zinc-500 truncate">{art.genre}</p>
-                                             </div>
-                                             <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${isSelected ? 'border-indigo-500 bg-indigo-500' : 'border-white/20'}`}>
-                                               {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                             </div>
-                                           </div>
-                                         );
-                                       })}
-                                     </div>
-                                   </div>
-                                 )}
-                               </div>
-                             )}
-                           </div>
-
-                          {/* Lead Single Checkbox (for Single & Album Single releases) */}
-                          {(releaseConfig.type === ReleaseType.SINGLE || releaseConfig.type === ReleaseType.ALBUM_SINGLE) && (
-                            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.04] cursor-pointer transition-all select-none">
-                              <div className="min-w-0">
-                                <p className="text-xs font-black text-white uppercase tracking-wide">Lead Single</p>
-                                <p className="text-[10px] text-zinc-400 mt-0.5">
-                                  Check this box if this track is the lead single for your latest/upcoming album.
-                                </p>
-                              </div>
-                              <input
-                                type="checkbox"
-                                checked={Boolean(releaseConfig.isLeadSingle)}
-                                onChange={(e) => setReleaseConfig(prev => ({ ...prev, isLeadSingle: e.target.checked }))}
-                                className="w-5 h-5 rounded accent-indigo-500 cursor-pointer shrink-0"
-                              />
-                            </label>
-                          )}
-
-                          {/* Platform Exclusivity Selector */}
-                          <div className="space-y-4 border-t border-white/5 pt-6 animate-in slide-in-from-top-4">
-                            <div className="flex items-center justify-between px-1">
-                              <div>
-                                <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest flex items-center gap-1.5">
-                                  <span>Platform Exclusivity</span>
-                                </label>
-                                <p className="text-[10px] text-zinc-500 mt-0.5">
-                                  {releaseConfig.type === ReleaseType.SINGLE || releaseConfig.type === ReleaseType.ALBUM_SINGLE
-                                    ? "Release this single exclusively on one platform or everywhere globally."
-                                    : "Choose if the entire project is tied to a specific streaming platform."}
-                                </p>
-                              </div>
-                              {releaseConfig.exclusivePlatform && releaseConfig.exclusivePlatform !== "All" && (
-                                <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
-                                  {releaseConfig.exclusivePlatform} Exclusive
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2">
-                              {[
-                                { id: "All", label: "All Platforms", badge: "Global", desc: "Standard distribution" },
-                                { id: "Spotify", label: "Spotify Only", badge: "Exclusive", desc: "+25% Spotify surge" },
-                                { id: "Apple Music", label: "Apple Music", badge: "Exclusive", desc: "+45% Apple Music" },
-                                { id: "iTunes", label: "iTunes Only", badge: "Digital DL", desc: "Max digital sales" },
-                                { id: "YouTube Music", label: "YouTube Music", badge: "Exclusive", desc: "+80% YouTube" },
-                                { id: "Amazon Music", label: "Amazon Music", badge: "Exclusive", desc: "+80% Amazon" },
-                              ].map(p => {
-                                const isSelected = (releaseConfig.exclusivePlatform || "All") === p.id;
-                                return (
-                                  <button
-                                    key={p.id}
-                                    type="button"
-                                    onClick={() => setReleaseConfig(prev => ({ ...prev, exclusivePlatform: p.id as any }))}
-                                    className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
-                                      isSelected 
-                                        ? "border-indigo-500 bg-indigo-600/20 shadow-lg text-white ring-1 ring-indigo-500" 
-                                        : "bg-white/[0.02] hover:bg-white/5 border-white/5 text-zinc-400 hover:text-white"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between w-full">
-                                      <span className={`text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                                        isSelected ? "bg-indigo-500 text-white" : "bg-white/5 text-zinc-500"
-                                      }`}>
-                                        {p.badge}
-                                      </span>
-                                      {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-indigo-400" />}
-                                    </div>
-                                    <div className="mt-2">
-                                      <p className="text-xs font-black truncate">{p.label}</p>
-                                      <p className="text-[8px] text-zinc-500 mt-0.5 truncate">{p.desc}</p>
-                                    </div>
-                                  </button>
-                                );
-                              })}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium text-white text-sm truncate">{tour.name}</p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5 truncate tabular-nums">
+                              {tour.status} · {tour.setlist?.length || 0} song{(tour.setlist?.length || 0) !== 1 ? 's' : ''}
+                            </p>
+                          </div>
+                          <Icons.ChevronRight size={16} className="text-zinc-500 shrink-0" />
+                        </button>
+                      ))
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-zinc-500 gap-2 py-10 px-4 text-center">
+                        <Icons.Map size={24} className="text-zinc-600" />
+                        <p className="text-xs text-zinc-400">No tours yet. Go on tour first to release a live album.</p>
+                      </div>
+                    )
+                  ) : (() => {
+                    const tour = artist.tours?.find(t => t.id === selectedTourId);
+                    const setlistSongs = (artist.songs || []).filter(s => tour?.setlist?.includes(s.id));
+                    return (
+                      <div className="divide-y divide-white/[0.06]">
+                        <div className="flex items-center gap-3 px-4 py-3 bg-white/[0.02]">
+                          <div className="w-10 h-10 rounded-lg overflow-hidden bg-zinc-800 shrink-0 flex items-center justify-center">
+                            {tour?.poster ? (
+                              <img loading="lazy" decoding="async" src={tour.poster} alt={tour?.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Icons.Calendar size={16} className="text-zinc-500" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="font-semibold text-white text-sm truncate">{tour?.name}</h4>
+                            <p className="text-[11px] text-zinc-500 truncate">{tour?.status} · {tour?.type} · {setlistSongs.length} tracks</p>
+                          </div>
+                        </div>
+                        {setlistSongs.map((s, index) => (
+                          <div key={s.id} className="flex items-center gap-3 px-4 py-2.5">
+                            <span className="w-6 text-center text-xs font-medium text-zinc-500 tabular-nums shrink-0">{index + 1}</span>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-white text-sm truncate">{s.title}</p>
+                              <p className="text-[11px] text-zinc-500 tabular-nums">{s.duration} · {s.genre}</p>
                             </div>
                           </div>
-
-                          {/* Exclusive Platform Bonus Track Section (for Albums, EPs, Deluxe) */}
-                          {releaseConfig.type !== ReleaseType.SINGLE && releaseConfig.type !== ReleaseType.ALBUM_SINGLE && (
-                            <div className="space-y-4 border-t border-white/5 pt-6 animate-in slide-in-from-top-4">
-                              <div className="flex items-center justify-between px-1">
-                                <div>
-                                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest flex items-center gap-1.5">
-                                    <span>Exclusive Bonus Track</span>
-                                    <span className="text-pink-400 font-bold">(e.g. iTunes Bonus Track)</span>
-                                  </label>
-                                  <p className="text-[10px] text-zinc-500 mt-0.5">
-                                    Include an exclusive platform bonus track (like an iTunes bonus track) on your album.
-                                  </p>
-                                </div>
-                                {(releaseConfig.bonusTrackIds || []).length > 0 && (
-                                  <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase bg-pink-500/20 text-pink-300 border border-pink-500/40">
-                                    {releaseConfig.bonusTrackIds?.length} {releaseConfig.bonusTrackPlatform || "iTunes"} Bonus
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Platform selector for Bonus Track */}
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500">Bonus Platform:</span>
-                                {[
-                                  { id: "iTunes", label: "iTunes Bonus" },
-                                  { id: "Apple Music", label: "Apple Music" },
-                                  { id: "Spotify", label: "Spotify" },
-                                  { id: "Target", label: "Target Edition" },
-                                  { id: "Japanese Edition", label: "Japanese Edition" },
-                                  { id: "Deluxe", label: "Deluxe Cut" },
-                                ].map(bp => (
-                                  <button
-                                    key={bp.id}
-                                    type="button"
-                                    onClick={() => setReleaseConfig(prev => ({ ...prev, bonusTrackPlatform: bp.id as any }))}
-                                    className={`px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border transition-all ${
-                                      (releaseConfig.bonusTrackPlatform || "iTunes") === bp.id
-                                        ? "bg-pink-500 text-white border-pink-400 shadow-lg shadow-pink-500/30"
-                                        : "bg-white/5 hover:bg-white/10 text-zinc-400 border-white/10"
-                                    }`}
-                                  >
-                                    {bp.label}
-                                  </button>
-                                ))}
-                              </div>
-
-                              {/* Pick which track is the bonus track */}
-                              {releaseConfig.selectedSongIds.length > 0 && (
-                                <div className="space-y-2">
-                                  <label className="text-[8px] font-black text-zinc-500 uppercase tracking-widest px-1">
-                                    Select Album Track as {releaseConfig.bonusTrackPlatform || "iTunes"} Bonus:
-                                  </label>
-                                  <select
-                                    value={(releaseConfig.bonusTrackIds && releaseConfig.bonusTrackIds[0]) || ""}
-                                    onChange={(e) => {
-                                      const trackId = e.target.value;
-                                      setReleaseConfig(prev => ({
-                                        ...prev,
-                                        bonusTrackIds: trackId ? [trackId] : []
-                                      }));
-                                    }}
-                                    className="w-full h-12 px-4 rounded-xl bg-white/[0.03] border border-white/10 font-bold text-xs appearance-none cursor-pointer outline-none focus:border-pink-500 transition-colors text-white"
-                                  >
-                                    <option value="" className="text-black bg-white">None (Standard Album Tracklist)</option>
-                                    {artist.songs
-                                      .filter(s => releaseConfig.selectedSongIds.includes(s.id))
-                                      .map(s => (
-                                        <option key={s.id} value={s.id} className="text-black bg-white">
-                                          {s.title} ({releaseConfig.bonusTrackPlatform || "iTunes"} Bonus Track)
-                                        </option>
-                                      ))}
-                                  </select>
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-                         <CalendarPicker 
-                           selectedDay={releaseConfig.releaseDay}
-                           selectedMonth={releaseConfig.releaseMonth}
-                           selectedYear={releaseConfig.releaseYear}
-                           currentDay={artist.currentDay}
-                           currentMonth={artist.currentMonth}
-                           currentYear={artist.currentYear}
-                           onSelect={(d, m, y) => setReleaseConfig(prev => ({ ...prev, releaseDay: d, releaseMonth: m, releaseYear: y }))}
-                         />
-
-                         <div className="pt-4 border-t border-white/5 space-y-4">
-                            <div className="flex items-center justify-between text-xs font-bold px-1"><span className="text-zinc-500 uppercase tracking-widest">Pre-Launch Audit</span>{getValidationMessage() ? <span className="text-rose-500 uppercase tracking-widest text-[9px] font-black flex items-center gap-1.5"><div className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />Hold Required</span> : <span className="text-emerald-500 uppercase tracking-widest text-[9px] font-black flex items-center gap-1.5"><div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.8)]" />Ready for Global</span>}</div>
-                            {getValidationMessage() && <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[10px] font-bold uppercase tracking-wider leading-relaxed italic">"{getValidationMessage()}"</div>}
-                            <button onClick={handleScheduleRelease} disabled={!validateRelease()} className="w-full h-12 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl text-xs font-black uppercase tracking-[0.2em] shadow-[0_20px_50px_rgba(79,70,229,0.3)] disabled:opacity-20 transition-all hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-3">Initialize Distribution</button>
-                         </div>
+                        ))}
                       </div>
-                      <div className="p-4 rounded-2xl text-center space-y-2 border border-indigo-500/20 bg-indigo-500/[0.02] shadow-inner"><p className="text-[10px] font-black text-indigo-400 uppercase tracking-[0.25em] flex items-center justify-center gap-2"><Icons.Sparkles size={12} /> Release Advisory</p><p className="text-[11px] text-zinc-500 leading-relaxed italic px-2">"Billboard tracking cycles start every Friday. Releasing on Friday maximizes your potential chart debut units."</p></div>
-                   </div>
-                 </div>
+                    );
+                  })()
+                ) : releaseConfig.type === ReleaseType.ALBUM_SINGLE && !selectedAlbumTitle ? (
+                  projectsWithEligibleSongs.length > 0 ? (
+                    projectsWithEligibleSongs.map(project => (
+                      <button
+                        key={project.title}
+                        type="button"
+                        onClick={() => setSelectedAlbumTitle(project.title)}
+                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
+                      >
+                        <div className="w-11 h-11 rounded-lg bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0">
+                          {project.cover ? (
+                            <img loading="lazy" decoding="async" src={project.cover} alt={project.title} className="w-full h-full object-cover" />
+                          ) : (
+                            <Icons.Music className="text-zinc-500" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-white text-sm truncate">{project.title}</p>
+                          <p className="text-[11px] text-zinc-500 mt-0.5 truncate tabular-nums">
+                            {project.songs.length} track{project.songs.length > 1 ? 's' : ''} · {project.type === ReleaseType.EP ? 'EP' : 'Album'}{project.isScheduled ? ' · Scheduled' : ''}
+                          </p>
+                        </div>
+                        <Icons.ChevronRight size={16} className="text-zinc-500 shrink-0" />
+                      </button>
+                    ))
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-zinc-500 gap-2 py-10 px-4 text-center">
+                      <Icons.Mic size={24} className="text-zinc-600" />
+                      <p className="text-xs text-zinc-400">No albums or EPs available for singles yet.</p>
+                    </div>
+                  )
+                ) : (() => {
+                  const perspectiveSongs = activeMember
+                    ? (artist.songs || []).filter(s => s.memberId === activeMember.id || s.artistName === activeMember.name)
+                    : (artist.songs || []).filter(s => !s.memberId || s.artistName === artist.name);
+
+                  const songsToRender = perspectiveSongs.filter(s => {
+                    if (releaseConfig.type === ReleaseType.SINGLE) {
+                      return s.status === 'Recorded';
+                    }
+                    if (releaseConfig.type === ReleaseType.ALBUM_SINGLE) {
+                      return (s.status === 'Released' || s.status === 'Scheduled' || s.status === 'Recorded') && !s.wasSingle && (s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.DELUXE || !s.releaseType) && s.projectTitle === selectedAlbumTitle;
+                    }
+                    if (releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) {
+                      const isRecordedBonus = s.status === 'Recorded' && (!s.projectTitle || s.projectTitle.trim() === '' || s.projectTitle !== releaseConfig.baseProjectId);
+                      const isPreSingleNotOnProject = (s.status === 'Released' || s.status === 'Scheduled') && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (!s.projectTitle || s.projectTitle.trim() === '');
+                      return isRecordedBonus || isPreSingleNotOnProject;
+                    }
+                    if (releaseConfig.type === ReleaseType.COMPILATION) {
+                      return s.status === 'Released';
+                    }
+                    if (s.status === 'Recorded') return true;
+                    const hasNoProject = !s.projectTitle || s.projectTitle.trim() === '';
+                    const matchesCurrentProject = Boolean(releaseConfig.projectTitle && s.projectTitle === releaseConfig.projectTitle);
+                    if (s.status === 'Released' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
+                    if (s.status === 'Scheduled' && (s.wasSingle || s.releaseType === ReleaseType.SINGLE || s.releaseType === ReleaseType.ALBUM_SINGLE) && (hasNoProject || matchesCurrentProject)) return true;
+                    return false;
+                  });
+
+                  return songsToRender.length > 0 ? (
+                    songsToRender.map(s => {
+                      const isSelected = releaseConfig.selectedSongIds.includes(s.id);
+                      const isBonus = Boolean(releaseConfig.bonusTrackIds?.includes(s.id));
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            if (releaseConfig.type === ReleaseType.SINGLE) {
+                              setReleaseConfig(prev => ({
+                                ...prev,
+                                selectedSongIds: [s.id],
+                                projectTitle: s.projectTitle || '',
+                                projectCover: s.coverArt || s.originalCoverArt || prev.projectCover || null
+                              }));
+                            } else if (releaseConfig.type === ReleaseType.ALBUM_SINGLE) {
+                              setReleaseConfig(prev => ({
+                                ...prev,
+                                selectedSongIds: [s.id],
+                                projectTitle: s.projectTitle || selectedAlbumTitle || '',
+                                projectCover: s.coverArt || s.originalCoverArt || prev.projectCover || null
+                              }));
+                            } else {
+                              setReleaseConfig(prev => {
+                                const already = prev.selectedSongIds.includes(s.id);
+                                const nextSelected = already ? prev.selectedSongIds.filter(id => id !== s.id) : [...prev.selectedSongIds, s.id];
+                                return {
+                                  ...prev,
+                                  selectedSongIds: nextSelected,
+                                  projectTitle: prev.projectTitle || s.projectTitle || '',
+                                  projectCover: prev.projectCover || s.coverArt || s.originalCoverArt || null
+                                };
+                              });
+                            }
+                          }}
+                          className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors cursor-pointer ${
+                            isSelected ? 'bg-indigo-500/[0.12]' : 'hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <div className="w-11 h-11 rounded-lg bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0">
+                            {s.originalCoverArt ? (
+                              <img loading="lazy" decoding="async" src={s.originalCoverArt} alt={s.title} className="w-full h-full object-cover" />
+                            ) : s.coverArt ? (
+                              <img loading="lazy" decoding="async" src={s.coverArt} alt={s.title} className="w-full h-full object-cover" />
+                            ) : (
+                              <Icons.Music className="text-zinc-500" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium text-white text-sm truncate">
+                              {s.title}
+                              {isBonus && (
+                                <span className="text-pink-400 text-xs font-normal ml-1.5">· {releaseConfig.bonusTrackPlatform || 'iTunes'} Bonus</span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5 truncate tabular-nums">
+                              {s.duration} · {s.genre}
+                              {s.projectTitle && !s.wasSingle && s.releaseType !== ReleaseType.SINGLE ? ` · ${s.projectTitle}` : ''}
+                              {s.status === 'Released' && <span className="text-indigo-400"> · Released</span>}
+                              {s.status === 'Scheduled' && <span className="text-amber-400"> · Scheduled</span>}
+                            </p>
+                            {releaseConfig.type !== ReleaseType.SINGLE && releaseConfig.type !== ReleaseType.ALBUM_SINGLE && isSelected && (
+                              <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => {
+                                    setReleaseConfig(prev => {
+                                      const current = prev.bonusTrackIds || [];
+                                      const next = current.includes(s.id) ? current.filter(id => id !== s.id) : [...current, s.id];
+                                      return { ...prev, bonusTrackIds: next };
+                                    });
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      setReleaseConfig(prev => {
+                                        const current = prev.bonusTrackIds || [];
+                                        const next = current.includes(s.id) ? current.filter(id => id !== s.id) : [...current, s.id];
+                                        return { ...prev, bonusTrackIds: next };
+                                      });
+                                    }
+                                  }}
+                                  className={`inline-block text-[11px] font-medium cursor-pointer ${
+                                    isBonus ? 'text-pink-400' : 'text-zinc-400 hover:text-pink-300'
+                                  }`}
+                                >
+                                  {isBonus ? `Remove ${releaseConfig.bonusTrackPlatform || 'iTunes'} bonus` : `+ Set as ${releaseConfig.bonusTrackPlatform || 'iTunes'} bonus`}
+                                </span>
+                              </div>
+                            )}
+                            {s.status !== 'Released' && confirmDeleteSongId === s.id && (
+                              <div className="mt-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => handleDeleteUnreleasedSong(s)}
+                                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleDeleteUnreleasedSong(s); }}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-medium cursor-pointer"
+                                >
+                                  Delete
+                                </span>
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => setConfirmDeleteSongId(null)}
+                                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setConfirmDeleteSongId(null); }}
+                                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-300 text-[11px] font-medium cursor-pointer"
+                                >
+                                  Cancel
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {s.status !== 'Released' && confirmDeleteSongId !== s.id && (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`Delete ${s.title}`}
+                                title="Delete unreleased song"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteSongId(s.id);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.stopPropagation();
+                                    setConfirmDeleteSongId(s.id);
+                                  }
+                                }}
+                                className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              >
+                                <Icons.Trash size={14} />
+                              </span>
+                            )}
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'border-indigo-400 bg-indigo-500' : 'border-zinc-600'}`}>
+                              {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-zinc-500 gap-2 py-10 px-4 text-center">
+                      <Icons.Mic size={24} className="text-zinc-600" />
+                      <p className="text-xs text-zinc-400">
+                        {releaseConfig.type === ReleaseType.SINGLE
+                          ? 'No unreleased songs yet. Record one in the Studio tab.'
+                          : 'No matching tracks found.'}
+                      </p>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+
+            {/* Section 2: Release Details & Launch */}
+            <div className="rounded-2xl bg-[#111114] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
+              <div className="p-4 space-y-4">
+                <h3 className="text-sm font-semibold text-white">Details</h3>
+
+                {(releaseConfig.type === ReleaseType.DELUXE || releaseConfig.type === ReleaseType.RE_UP) && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-400">Original Project</label>
+                    <select
+                      value={releaseConfig.baseProjectId || ''}
+                      onChange={e => {
+                        const base = releasedProjects.find(p => p.title === e.target.value);
+                        const suffix = releaseConfig.type === ReleaseType.RE_UP ? '(Re-Up)' : '(Deluxe)';
+                        setReleaseConfig(prev => ({
+                          ...prev,
+                          baseProjectId: e.target.value,
+                          projectTitle: `${e.target.value} ${suffix}`,
+                          projectCover: base?.cover || null
+                        }));
+                      }}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] font-medium text-sm cursor-pointer outline-none focus:border-indigo-500 transition-colors text-white"
+                    >
+                      <option value="" disabled className="text-black bg-white">Select original project...</option>
+                      {releasedProjects.map(p => (
+                        <option key={p.title} value={p.title} className="text-black bg-white">{p.title}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {releaseConfig.type !== ReleaseType.SINGLE && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-400">Project Title</label>
+                    <input
+                      type="text"
+                      value={releaseConfig.projectTitle}
+                      onChange={e => setReleaseConfig(prev => ({ ...prev, projectTitle: e.target.value }))}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] font-medium text-sm outline-none focus:border-indigo-500 transition-colors placeholder:text-zinc-600 text-white"
+                      placeholder="Enter album or EP title..."
+                    />
+                    {scheduledProjects.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[11px] text-zinc-500 mr-0.5">Scheduled:</span>
+                        {scheduledProjects.map(sp => (
+                          <button
+                            key={sp.title}
+                            type="button"
+                            onClick={() => {
+                              const spSongIds = sp.songs.map(s => s.id);
+                              setReleaseConfig(prev => ({
+                                ...prev,
+                                projectTitle: sp.title,
+                                projectCover: prev.projectCover || sp.cover,
+                                releaseDay: sp.releaseDate?.day || prev.releaseDay,
+                                releaseMonth: sp.releaseDate?.month || prev.releaseMonth,
+                                releaseYear: sp.releaseDate?.year || prev.releaseYear,
+                                selectedSongIds: Array.from(new Set([...prev.selectedSongIds, ...spSongIds]))
+                              }));
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                              releaseConfig.projectTitle.trim().toLowerCase() === sp.title.trim().toLowerCase()
+                                ? 'bg-indigo-600 text-white border-indigo-500'
+                                : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            {sp.title} ({sp.songs.length})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Compact Cover Art Upload */}
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => projectCoverInputRef.current?.click()}
+                    className="w-16 h-16 rounded-xl bg-white/[0.04] border border-dashed border-white/[0.14] hover:border-indigo-400/70 flex items-center justify-center text-zinc-500 hover:text-zinc-200 transition-colors overflow-hidden shrink-0 cursor-pointer"
+                  >
+                    {releaseConfig.projectCover ? (
+                      <img loading="lazy" decoding="async" src={releaseConfig.projectCover} alt="Release Artwork" className="w-full h-full object-cover" />
+                    ) : (
+                      <Icons.Upload size={16} />
+                    )}
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-white">
+                      {releaseConfig.type === ReleaseType.SINGLE ? 'Single Artwork' : 'Project Artwork'}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                      {releaseConfig.projectCover ? 'Custom cover selected' : 'Uses track artwork by default'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => projectCoverInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-zinc-200 transition-colors shrink-0 cursor-pointer"
+                  >
+                    {releaseConfig.projectCover ? 'Change' : 'Upload'}
+                  </button>
+                  <input type="file" ref={projectCoverInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(e, 'projectCover')} />
+                </div>
+
+                {/* Lead Single Checkbox */}
+                {(releaseConfig.type === ReleaseType.SINGLE || releaseConfig.type === ReleaseType.ALBUM_SINGLE) && (
+                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.06] cursor-pointer select-none">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white">Lead Single</p>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">Mark as the lead single for your upcoming or latest album.</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(releaseConfig.isLeadSingle)}
+                      onChange={(e) => setReleaseConfig(prev => ({ ...prev, isLeadSingle: e.target.checked }))}
+                      className="w-5 h-5 rounded accent-indigo-500 cursor-pointer shrink-0"
+                    />
+                  </label>
+                )}
+
+                {/* Collab Album Co-artists */}
+                {releaseConfig.type === ReleaseType.COLLAB_ALBUM ? (
+                  <div className="space-y-2.5 pt-3 border-t border-white/[0.06]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-zinc-300">Co-artists (up to 3)</span>
+                      <span className="text-[11px] text-zinc-500 tabular-nums">{collabAlbumArtists.length} / 3</span>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={releaseCollabSearchQuery}
+                        onChange={e => setReleaseCollabSearchQuery(e.target.value)}
+                        className="w-full h-9 pl-8 pr-3 rounded-lg bg-white/[0.04] border border-white/[0.07] text-xs placeholder:text-zinc-500 outline-none focus:border-indigo-500 transition-colors text-white"
+                        placeholder="Search co-artists..."
+                      />
+                      <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500">
+                        <Icons.Search size={12} />
+                      </div>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto rounded-xl border border-white/[0.06] bg-white/[0.02] divide-y divide-white/[0.05] custom-scroll">
+                      {filteredReleaseArtists.map(art => {
+                        const isSelected = collabAlbumArtists.includes(art.name);
+                        return (
+                          <button
+                            key={art.name}
+                            type="button"
+                            onClick={() => {
+                              if (isSelected) {
+                                setCollabAlbumArtists(prev => prev.filter(name => name !== art.name));
+                              } else {
+                                if (collabAlbumArtists.length >= 3) return;
+                                setCollabAlbumArtists(prev => [...prev, art.name]);
+                              }
+                            }}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${(collabAlbumArtists.length >= 3 && !isSelected) ? 'opacity-40 cursor-not-allowed' : ''} ${isSelected ? 'bg-indigo-500/[0.12]' : 'hover:bg-white/[0.04]'}`}
+                          >
+                            <span className="text-sm shrink-0">{art.avatar || '🎙️'}</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-medium text-xs text-white truncate">{art.name}</p>
+                              <p className="text-[10px] text-zinc-500 truncate">{art.genre}</p>
+                            </div>
+                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-indigo-400 bg-indigo-500' : 'border-zinc-600'}`}>
+                              {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 pt-3 border-t border-white/[0.06]">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-white">Collab Album</p>
+                        <p className="text-[11px] text-zinc-500">Share credit with up to 3 artists</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCollabAlbum(!isCollabAlbum);
+                          if (!isCollabAlbum) {
+                            setCollabAlbumArtists([]);
+                          }
+                        }}
+                        aria-label="Toggle collab album"
+                        className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${isCollabAlbum ? 'bg-indigo-600' : 'bg-white/[0.12]'}`}
+                      >
+                        <div className={`w-5 h-5 rounded-full bg-white transition-transform ${isCollabAlbum ? 'translate-x-5' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+
+                    {isCollabAlbum && (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-zinc-400">Co-artists</span>
+                          <span className="text-[11px] text-zinc-500 tabular-nums">{collabAlbumArtists.length} / 3</span>
+                        </div>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={releaseCollabSearchQuery}
+                            onChange={e => setReleaseCollabSearchQuery(e.target.value)}
+                            className="w-full h-9 pl-8 pr-3 rounded-lg bg-white/[0.04] border border-white/[0.07] text-xs placeholder:text-zinc-500 outline-none focus:border-indigo-500 transition-colors text-white"
+                            placeholder="Search co-artists..."
+                          />
+                          <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500">
+                            <Icons.Search size={12} />
+                          </div>
+                        </div>
+                        <div className="max-h-36 overflow-y-auto rounded-xl border border-white/[0.06] bg-white/[0.02] divide-y divide-white/[0.05] custom-scroll">
+                          {filteredReleaseArtists.map(art => {
+                            const isSelected = collabAlbumArtists.includes(art.name);
+                            return (
+                              <button
+                                key={art.name}
+                                type="button"
+                                onClick={() => {
+                                  if (isSelected) {
+                                    setCollabAlbumArtists(prev => prev.filter(name => name !== art.name));
+                                  } else {
+                                    if (collabAlbumArtists.length >= 3) return;
+                                    setCollabAlbumArtists(prev => [...prev, art.name]);
+                                  }
+                                }}
+                                className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${(collabAlbumArtists.length >= 3 && !isSelected) ? 'opacity-40 cursor-not-allowed' : ''} ${isSelected ? 'bg-indigo-500/[0.12]' : 'hover:bg-white/[0.04]'}`}
+                              >
+                                <span className="text-sm shrink-0">{art.avatar || '🎙️'}</span>
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-medium text-xs text-white truncate">{art.name}</p>
+                                  <p className="text-[10px] text-zinc-500 truncate">{art.genre}</p>
+                                </div>
+                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-indigo-400 bg-indigo-500' : 'border-zinc-600'}`}>
+                                  {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Platform Exclusivity */}
+              <div className="p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-zinc-300">Platform</h3>
+                  {releaseConfig.exclusivePlatform && releaseConfig.exclusivePlatform !== 'All' && (
+                    <span className="text-[11px] font-medium text-indigo-400">{releaseConfig.exclusivePlatform} Exclusive</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: 'All', label: 'All Platforms', desc: 'Global release' },
+                    { id: 'Spotify', label: 'Spotify Only', desc: '+25% Spotify' },
+                    { id: 'Apple Music', label: 'Apple Music', desc: '+45% Apple Music' },
+                    { id: 'iTunes', label: 'iTunes Only', desc: 'Max digital sales' },
+                    { id: 'YouTube Music', label: 'YouTube Music', desc: '+80% YouTube' },
+                    { id: 'Amazon Music', label: 'Amazon Music', desc: '+80% Amazon' },
+                  ].map(p => {
+                    const isSelected = (releaseConfig.exclusivePlatform || 'All') === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setReleaseConfig(prev => ({ ...prev, exclusivePlatform: p.id as any }))}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-indigo-400/70 bg-indigo-500/[0.15] text-white'
+                            : 'bg-white/[0.02] hover:bg-white/[0.05] border-white/[0.06] text-zinc-300'
+                        }`}
+                      >
+                        <p className="text-xs font-semibold truncate">{p.label}</p>
+                        <p className="text-[10px] text-zinc-500 mt-0.5 truncate">{p.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Exclusive Bonus Track */}
+              {releaseConfig.type !== ReleaseType.SINGLE && releaseConfig.type !== ReleaseType.ALBUM_SINGLE && (
+                <div className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-zinc-300">Bonus Track</h3>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">Optional platform-exclusive edition track</p>
+                    </div>
+                    {(releaseConfig.bonusTrackIds || []).length > 0 && (
+                      <span className="text-[11px] font-medium text-pink-400 shrink-0">
+                        {releaseConfig.bonusTrackIds?.length} {releaseConfig.bonusTrackPlatform || 'iTunes'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { id: 'iTunes', label: 'iTunes' },
+                      { id: 'Apple Music', label: 'Apple Music' },
+                      { id: 'Spotify', label: 'Spotify' },
+                      { id: 'Target', label: 'Target' },
+                      { id: 'Japanese Edition', label: 'Japan' },
+                      { id: 'Deluxe', label: 'Deluxe' },
+                    ].map(bp => (
+                      <button
+                        key={bp.id}
+                        type="button"
+                        onClick={() => setReleaseConfig(prev => ({ ...prev, bonusTrackPlatform: bp.id as any }))}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                          (releaseConfig.bonusTrackPlatform || 'iTunes') === bp.id
+                            ? 'bg-pink-500/20 text-pink-300 border-pink-400/50'
+                            : 'bg-white/[0.03] hover:bg-white/[0.07] text-zinc-400 border-white/[0.07]'
+                        }`}
+                      >
+                        {bp.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {releaseConfig.selectedSongIds.length > 0 && (
+                    <select
+                      value={(releaseConfig.bonusTrackIds && releaseConfig.bonusTrackIds[0]) || ''}
+                      onChange={(e) => {
+                        const trackId = e.target.value;
+                        setReleaseConfig(prev => ({
+                          ...prev,
+                          bonusTrackIds: trackId ? [trackId] : []
+                        }));
+                      }}
+                      className="w-full h-10 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] font-medium text-xs cursor-pointer outline-none focus:border-pink-500 transition-colors text-white"
+                    >
+                      <option value="" className="text-black bg-white">No bonus track (standard)</option>
+                      {artist.songs
+                        .filter(s => releaseConfig.selectedSongIds.includes(s.id))
+                        .map(s => (
+                          <option key={s.id} value={s.id} className="text-black bg-white">
+                            {s.title} ({releaseConfig.bonusTrackPlatform || 'iTunes'} Bonus)
+                          </option>
+                        ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {/* Release Date */}
+              <div className="p-4 space-y-2.5">
+                <h3 className="text-xs font-semibold text-zinc-300">Release Date</h3>
+                <CalendarPicker
+                  selectedDay={releaseConfig.releaseDay}
+                  selectedMonth={releaseConfig.releaseMonth}
+                  selectedYear={releaseConfig.releaseYear}
+                  currentDay={artist.currentDay}
+                  currentMonth={artist.currentMonth}
+                  currentYear={artist.currentYear}
+                  onSelect={(d, m, y) => setReleaseConfig(prev => ({ ...prev, releaseDay: d, releaseMonth: m, releaseYear: y }))}
+                />
+              </div>
+
+              {/* Validation & CTA */}
+              <div className="p-4 space-y-3 bg-white/[0.015]">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-zinc-400 font-medium">Status</span>
+                  {getValidationMessage() ? (
+                    <span className="text-rose-400 font-medium">{getValidationMessage()}</span>
+                  ) : (
+                    <span className="text-emerald-400 font-medium">Ready to release</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleScheduleRelease}
+                  disabled={!validateRelease()}
+                  className="w-full h-11 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold disabled:opacity-30 transition-colors active:scale-[0.99] flex items-center justify-center cursor-pointer"
+                >
+                  Schedule Release
+                </button>
+              </div>
+            </div>
+
+            <p className="text-center text-[11px] text-zinc-500 px-2">
+              Billboard tracking starts on Fridays — dropping on Friday maximizes first-week debut units.
+            </p>
           </div>
         )}
         <LazySubApp key={activeTab} label="App View" onBack={() => setActiveTab('dashboard')}>
