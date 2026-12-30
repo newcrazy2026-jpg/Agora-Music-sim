@@ -237,6 +237,28 @@ const TALK_SHOWS: TalkShow[] = [
     flag: '🇺🇸'
   },
   {
+    id: 'kelly_clarkson',
+    name: 'The Kelly Clarkson Show TV',
+    logo: 'https://artworks.thetvdb.com/banners/v4/series/368178/posters/66e59b1adc5e6.jpg',
+    host: 'Kelly Clarkson',
+    requirement: 250000,
+    prestige: 84,
+    baseViews: 360000,
+    country: 'United States',
+    flag: '🇺🇸'
+  },
+  {
+    id: 'jennifer_hudson',
+    name: 'The Jennifer Hudson Show TV',
+    logo: 'https://m.media-amazon.com/images/M/MV5BZTNjODMzODAtZDllNC00NTczLTg2NjQtMjQ3YzVjYTVmMzM2XkEyXkFqcGc@._V1_FMjpg_UX1000_.jpg',
+    host: 'Jennifer Hudson',
+    requirement: 200000,
+    prestige: 80,
+    baseViews: 290000,
+    country: 'United States',
+    flag: '🇺🇸'
+  },
+  {
     id: 'genius',
     name: 'Genius Verified',
     logo: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 500' width='500' height='500'><rect width='500' height='500' fill='%23ffff64'/><circle cx='250' cy='250' r='180' fill='%23111111'/><text x='250' y='275' font-family='sans-serif' font-weight='900' font-size='130' fill='%23ffff64' text-anchor='middle'>G</text><rect x='130' y='350' width='240' height='45' rx='10' fill='%23ffff64'/><text x='250' y='382' font-family='sans-serif' font-weight='900' font-size='24' fill='%23111111' text-anchor='middle' letter-spacing='3'>VERIFIED</text></svg>",
