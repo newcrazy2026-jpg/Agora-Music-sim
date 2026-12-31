@@ -1189,30 +1189,30 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-              {/* Artist Name & Blue Verified Badge Overlay */}
-              <div className="absolute bottom-3.5 left-4 right-4 z-10 space-y-1.5">
+              {/* Artist Name & Green Verified Badge Overlay */}
+              <div className="absolute bottom-3.5 left-4 right-4 z-10 flex flex-col gap-2">
+                <h1 className="text-[44px] font-extrabold font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif] text-white tracking-[-0.03em] leading-[1.02] drop-shadow-md">
+                  {artist.name}
+                </h1>
                 <div className="flex items-center gap-1.5">
-                  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0 drop-shadow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" className="w-[17px] h-[17px] shrink-0 drop-shadow" aria-hidden="true">
                     <path
-                      fill="#3d91ff"
+                      fill="#c2f4d1"
                       d="M12 1.5l2.35 1.58 2.83-.13 1.38 2.47 2.58 1.15.13 2.83L22.85 11.75 21.27 14.1l.13 2.83-2.47 1.38-1.15 2.58-2.83.13L12 22.6l-2.35-1.58-2.83.13-1.38-2.47-2.58-1.15-.13-2.83L1.15 12.25 2.73 9.9l-.13-2.83 2.47-1.38 1.15-2.58 2.83-.13L12 1.5z"
                     />
                     <path
                       fill="none"
-                      stroke="#ffffff"
-                      strokeWidth="2.4"
+                      stroke="#0a0a0a"
+                      strokeWidth="2.6"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       d="M8.5 12.3l2.3 2.3 4.8-5"
                     />
                   </svg>
-                  <span className="text-[12px] font-bold text-white drop-shadow">
-                    Verified Artist
+                  <span className="text-[13px] font-semibold font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif] text-white drop-shadow leading-none">
+                    Verified by Spotify
                   </span>
                 </div>
-                <h1 className="text-5xl sm:text-6xl font-black font-[family-name:-apple-system,BlinkMacSystemFont,'SF_Pro_Display',system-ui,sans-serif] [-webkit-text-stroke:0.6px_currentColor] text-white tracking-tight leading-none drop-shadow-md">
-                  {artist.name}
-                </h1>
               </div>
             </div>
 
