@@ -1200,7 +1200,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
 
                 {/* Bottom Left Artist Name + Bottom Right Pink-Red Circular Play Button */}
                 <div className="absolute bottom-4 left-4 right-4 z-20 flex items-end justify-between gap-3">
-                  <h1 className="text-[34px] font-extrabold text-white tracking-[-0.03em] leading-[1.05] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)] truncate">
+                  <h1 className="text-[34px] font-black font-[family-name:-apple-system,BlinkMacSystemFont,'SF_Pro_Display',system-ui,sans-serif] [-webkit-text-stroke:0.35px_currentColor] text-white tracking-[-0.03em] leading-[1.05] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)] truncate">
                     {artist.name}
                   </h1>
 
