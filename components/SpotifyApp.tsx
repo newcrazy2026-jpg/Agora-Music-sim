@@ -1210,7 +1210,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     Verified Artist
                   </span>
                 </div>
-                <h1 className="text-5xl sm:text-6xl font-black text-white tracking-tight leading-none drop-shadow-md">
+                <h1 className="text-5xl sm:text-6xl font-black font-[family-name:-apple-system,BlinkMacSystemFont,'SF_Pro_Display',system-ui,sans-serif] [-webkit-text-stroke:0.6px_currentColor] text-white tracking-tight leading-none drop-shadow-md">
                   {artist.name}
                 </h1>
               </div>
