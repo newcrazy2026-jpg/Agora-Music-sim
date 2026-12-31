@@ -1264,7 +1264,7 @@ const Twitter2App: React.FC<Twitter2AppProps> = ({ artist, onBack }) => {
                             )}
                           </div>
 
-                          <p className="text-[14px] text-white leading-snug mt-0.5 whitespace-pre-wrap break-words select-text">
+                          <p className="text-[16px] font-bold font-[family-name:'Chirp','Inter',-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] tracking-[-0.012em] text-[#e7e9ea] leading-[1.3] mt-0.5 whitespace-pre-wrap break-words select-text">
                             {tweet.content}
                           </p>
 

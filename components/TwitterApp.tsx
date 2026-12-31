@@ -973,7 +973,7 @@ const QuotedTweetBox: React.FC<{ tweet: Tweet; artistSongs?: Song[] }> = ({ twee
       {tweet.isVerified && <Icons.Verified />}
       <span className="text-zinc-500 truncate">@{tweet.authorHandle}</span>
     </div>
-    <p className="text-white text-[14px] leading-snug whitespace-pre-wrap">
+    <p className="text-[#e7e9ea] text-[15px] font-bold font-[family-name:'Chirp','Inter',-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] tracking-[-0.012em] leading-[1.3] whitespace-pre-wrap">
       {renderTweetContent(collage ? collage.headerText : tweet.content)}
     </p>
     
@@ -1306,7 +1306,7 @@ const TweetItem: React.FC<{
             )}
           </div>
         </div>
-        <p className="text-white text-[14px] mt-0.5 leading-snug whitespace-pre-wrap break-words">
+        <p className="text-[#e7e9ea] text-[16px] font-bold font-[family-name:'Chirp','Inter',-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] tracking-[-0.012em] mt-0.5 leading-[1.3] whitespace-pre-wrap break-words">
            {renderTweetContent(chartCollage ? chartCollage.headerText : tweet.content)}
         </p>
         
