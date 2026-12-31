@@ -291,7 +291,7 @@ export const SpotifyAlbumImporter: React.FC<SpotifyAlbumImporterProps> = ({
           sales: 0,
           radioSpins: 0,
           releaseType: releaseFormat,
-          projectTitle: isSingle ? '' : albumData.title,
+          projectTitle: '',
           trackNumber: isSingle ? 1 : t.trackNumber,
           dailyStreamGains: [],
           dailySalesGains: [],

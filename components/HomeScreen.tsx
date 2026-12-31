@@ -987,11 +987,30 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
     return Object.values(projects).filter(p => p.songs.length > 1);
   }, [effectiveArtist.songs]);
 
-  // List of unique projects with eligible tracks for Album / EP Single (both Released, Scheduled, and Recorded projects)
+  // List of unique projects with eligible tracks for Album / EP Single (only announced/scheduled or released projects)
   const projectsWithEligibleSongs = useMemo(() => {
+    const announcedTitles = new Set(
+      (effectiveArtist.songs || [])
+        .filter(s =>
+          (s.status === 'Released' || s.status === 'Scheduled') &&
+          !s.wasSingle &&
+          s.releaseType !== ReleaseType.SINGLE &&
+          s.releaseType !== ReleaseType.ALBUM_SINGLE &&
+          s.projectTitle &&
+          s.projectTitle.trim() !== ''
+        )
+        .map(s => s.projectTitle!.trim().toLowerCase())
+    );
     const map: Record<string, { title: string, cover: string | null, isScheduled?: boolean, releaseDate?: any, songs: typeof artist.songs, type?: ReleaseType }> = {};
     (effectiveArtist.songs || []).forEach(s => {
-      if ((s.status === 'Released' || s.status === 'Scheduled' || s.status === 'Recorded') && !s.wasSingle && s.releaseType !== ReleaseType.SINGLE && (s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.DELUXE || !s.releaseType) && s.projectTitle) {
+      if (
+        (s.status === 'Released' || s.status === 'Scheduled' || s.status === 'Recorded') &&
+        !s.wasSingle &&
+        s.releaseType !== ReleaseType.SINGLE &&
+        (s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.EP || s.releaseType === ReleaseType.DELUXE || !s.releaseType) &&
+        s.projectTitle &&
+        announcedTitles.has(s.projectTitle.trim().toLowerCase())
+      ) {
         if (!map[s.projectTitle]) {
           map[s.projectTitle] = {
             title: s.projectTitle,
@@ -1294,16 +1313,29 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           newOriginalReleaseDate = originalProjectDate;
         }
 
+        const isSongProjectAnnounced = Boolean(
+          song.projectTitle &&
+          song.projectTitle.trim() &&
+          artist.songs.some(other =>
+            other.id !== song.id &&
+            (other.status === 'Released' || other.status === 'Scheduled') &&
+            !other.wasSingle &&
+            other.releaseType !== ReleaseType.SINGLE &&
+            other.releaseType !== ReleaseType.ALBUM_SINGLE &&
+            (other.projectTitle || '').trim().toLowerCase() === song.projectTitle!.trim().toLowerCase()
+          )
+        );
+
         const newProjectTitle = isDeluxe 
           ? releaseConfig.projectTitle 
           : (releaseConfig.type === ReleaseType.SINGLE
-              ? (song.projectTitle || '')
+              ? (isSongProjectAnnounced ? (song.projectTitle || '') : '')
               : (isActuallySingle 
                   ? (song.projectTitle || selectedAlbumTitle || '') 
                   : releaseConfig.projectTitle));
 
         const newReleaseType = isActuallySingle
-          ? (song.projectTitle ? ReleaseType.ALBUM_SINGLE : ReleaseType.SINGLE)
+          ? (newProjectTitle ? ReleaseType.ALBUM_SINGLE : ReleaseType.SINGLE)
           : releaseConfig.type;
 
         return {
@@ -1443,7 +1475,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
             ? `${targetMember.name}’s new single “${selectedTitle}” is out now${exclusiveSuffix} (@${handle}).`
             : `${targetMember.name}’s new single “${selectedTitle}” will be released this ${weekday}, ${MONTHS[releaseConfig.releaseMonth]} ${releaseConfig.releaseDay}${exclusiveSuffix} (@${handle}).`;
         }
-      } else if (releaseConfig.type === ReleaseType.ALBUM_SINGLE || (selectedSong?.projectTitle && (selectedSong.releaseType === ReleaseType.EP || selectedSong.releaseType === ReleaseType.ALBUM))) {
+      } else if (releaseConfig.type === ReleaseType.ALBUM_SINGLE || (selectedSong?.projectTitle && projectsWithEligibleSongs.some(p => p.title.trim().toLowerCase() === selectedSong.projectTitle!.trim().toLowerCase()) && (selectedSong.releaseType === ReleaseType.EP || selectedSong.releaseType === ReleaseType.ALBUM))) {
         const projectName = selectedSong?.projectTitle || 'album';
         const isEP = selectedSong?.releaseType === ReleaseType.EP;
         const projectTerm = isEP ? 'EP' : 'album';
@@ -2906,7 +2938,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                               setReleaseConfig(prev => ({
                                 ...prev,
                                 selectedSongIds: [s.id],
-                                projectTitle: s.projectTitle || '',
+                                projectTitle: '',
                                 projectCover: s.coverArt || s.originalCoverArt || prev.projectCover || null
                               }));
                             } else if (releaseConfig.type === ReleaseType.ALBUM_SINGLE) {
@@ -2952,7 +2984,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                             <p className="text-[11px] text-zinc-500 mt-0.5 truncate tabular-nums">
                               {s.duration} · {s.genre}
                               {s.featuredArtists && s.featuredArtists.length > 0 ? ` · feat. ${s.featuredArtists.join(', ')}` : (s.isPlayerFeature && s.primaryArtist ? ` · with ${s.primaryArtist}` : '')}
-                              {s.projectTitle && !s.wasSingle && s.releaseType !== ReleaseType.SINGLE ? ` · ${s.projectTitle}` : ''}
+                              {s.projectTitle && !s.wasSingle && s.releaseType !== ReleaseType.SINGLE && projectsWithEligibleSongs.some(p => p.title.trim().toLowerCase() === s.projectTitle!.trim().toLowerCase()) ? ` · ${s.projectTitle}` : ''}
                               {s.status === 'Released' && <span className="text-indigo-400"> · Released</span>}
                               {s.status === 'Scheduled' && <span className="text-amber-400"> · Scheduled</span>}
                             </p>
