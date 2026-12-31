@@ -1293,33 +1293,6 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               </div>
             </div>
 
-            {/* "Listen to the new album >" BANNER */}
-            {latestRelease && (
-              <div className="px-4 pb-3">
-                <div 
-                  onClick={() => setViewingProject(latestRelease)}
-                  className="bg-[#242424] hover:bg-[#2e2e2e] active:bg-[#1f1f1f] rounded-xl px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition-colors border border-white/5 shadow-md"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    {latestRelease.coverArt || artist.profilePic ? (
-                      <img 
-                        src={latestRelease.coverArt || artist.profilePic || ''} 
-                        alt="" 
-                        referrerPolicy="no-referrer"
-                        className="w-8 h-8 rounded object-cover shadow-sm shrink-0"
-                      />
-                    ) : (
-                      <div className="w-8 h-8 rounded bg-zinc-700 shrink-0" />
-                    )}
-                    <span className="text-xs font-bold text-white truncate">
-                      Listen to {latestRelease.title}
-                    </span>
-                  </div>
-                  <ChevronRight size={18} className="text-zinc-400 shrink-0" />
-                </div>
-              </div>
-            )}
-
             {/* TABS BAR: Music, Clips, Events (and Merch only when artist has merch) */}
             <div className="px-4 flex items-center gap-6 border-b border-white/5 shrink-0">
               {((merchItems.length > 0 ? ['Music', 'Clips', 'Events', 'Merch'] : ['Music', 'Clips', 'Events']) as Array<'Music' | 'Clips' | 'Events' | 'Merch'>).map(tab => {
