@@ -1294,7 +1294,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             </div>
 
             {/* TABS BAR: Music, Clips, Events (and Merch only when artist has merch) */}
-            <div className="px-4 flex items-center gap-6 border-b border-white/5 shrink-0">
+            <div className="px-4 flex items-center gap-6 shrink-0 font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif]">
               {((merchItems.length > 0 ? ['Music', 'Clips', 'Events', 'Merch'] : ['Music', 'Clips', 'Events']) as Array<'Music' | 'Clips' | 'Events' | 'Merch'>).map(tab => {
                 const isActive = activeTab === tab;
                 return (
@@ -1303,13 +1303,13 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     onClick={() => setActiveTab(tab)}
                     className="flex flex-col items-center py-2 transition-colors cursor-pointer"
                   >
-                    <span className={`text-sm font-bold ${isActive ? 'text-white' : 'text-[#b3b3b3] hover:text-white'}`}>
+                    <span className={`text-[15px] font-bold tracking-[-0.01em] ${isActive ? 'text-white' : 'text-[#b3b3b3] hover:text-white'}`}>
                       {tab}
                     </span>
                     {isActive ? (
-                      <span className="h-0.5 bg-[#1ed760] rounded-full mt-1.5 w-full" />
+                      <span className="h-[2.5px] bg-[#1ed760] rounded-full mt-1.5 w-full" />
                     ) : (
-                      <span className="h-0.5 bg-transparent mt-1.5 w-full" />
+                      <span className="h-[2.5px] bg-transparent mt-1.5 w-full" />
                     )}
                   </button>
                 );
@@ -1461,25 +1461,36 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                 )}
 
                 {/* 1. POPULAR TRACKS */}
-                <div className="space-y-3">
-                  <h2 className="text-xl font-black text-white tracking-tight">Popular</h2>
+                <div className="space-y-3 font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif]">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[20px] font-extrabold text-white tracking-[-0.02em] leading-none">Popular</h2>
+                    {popularSongs.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllPopular(!showAllPopular)}
+                        className="text-[13px] font-bold text-[#b3b3b3] hover:text-white active:scale-95 transition-all cursor-pointer"
+                      >
+                        {showAllPopular ? 'Show less' : 'Show all'}
+                      </button>
+                    )}
+                  </div>
                   
-                  <div className="space-y-2">
+                  <div className="space-y-1">
                     {displayedPopular.map((song, idx) => {
                       const isThisPlaying = currentSong?.id === song.id && isPlaying;
                       return (
                         <div 
                           key={song.id}
                           onClick={() => handleTogglePlaySong(song)}
-                          className="flex items-center justify-between group active:bg-white/5 py-1.5 px-1 rounded-lg transition-colors cursor-pointer"
+                          className="flex items-center justify-between group active:bg-white/5 py-1.5 rounded-lg transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-3.5 min-w-0 flex-1 pr-2">
-                            <span className={`w-4 text-xs font-bold text-center tabular-nums ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                            <span className={`w-5 text-[14px] font-medium text-center tabular-nums shrink-0 ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
                               {idx + 1}
                             </span>
                             
                             {/* Artwork thumbnail */}
-                            <div className="w-12 h-12 rounded overflow-hidden bg-zinc-800 shrink-0 shadow-sm relative">
+                            <div className="w-[48px] h-[48px] rounded-[4px] overflow-hidden bg-zinc-800 shrink-0 relative">
                               {song.coverArt || song.originalCoverArt || artist.profilePic ? (
                                 <img 
                                   src={song.coverArt || song.originalCoverArt || artist.profilePic || ''} 
@@ -1497,7 +1508,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                             {/* Title, Explicit Tag & Stream Count */}
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                <p className={`text-sm font-bold truncate leading-snug ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                                <p className={`text-[15px] font-bold truncate leading-tight tracking-[-0.01em] ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
                                   {song.title}
                                 </p>
                               </div>
@@ -1507,7 +1518,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                                     E
                                   </span>
                                 )}
-                                <p className="text-xs text-[#b3b3b3] tabular-nums font-medium truncate">
+                                <p className="text-[13px] text-[#b3b3b3] tabular-nums font-medium leading-tight truncate">
                                   {formatStreamsFull(song.streams ?? 0)}
                                 </p>
                               </div>
@@ -1519,22 +1530,89 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                               e.stopPropagation();
                               setShowActionSheet(true);
                             }}
-                            className="text-[#b3b3b3] hover:text-white p-2 shrink-0"
+                            className="text-[#b3b3b3] hover:text-white p-1.5 shrink-0"
                           >
-                            <MoreHorizontal size={18} />
+                            <MoreHorizontal size={19} />
                           </button>
                         </div>
                       );
                     })}
+
+                    {/* Faded 6th song peek with overlapping Show more pill when collapsed */}
+                    {!showAllPopular && popularSongs.length > 5 && (() => {
+                      const peekSong = popularSongs[5];
+                      const isPeekPlaying = currentSong?.id === peekSong.id && isPlaying;
+                      return (
+                        <div className="relative overflow-hidden">
+                          <div
+                            onClick={() => handleTogglePlaySong(peekSong)}
+                            className="flex items-center justify-between py-1.5 rounded-lg pointer-events-none select-none"
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0 flex-1 pr-2">
+                              <span className={`w-5 text-[14px] font-medium text-center tabular-nums shrink-0 ${isPeekPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                                6
+                              </span>
+                              <div className="w-[48px] h-[48px] rounded-[4px] overflow-hidden bg-zinc-800 shrink-0 relative">
+                                {peekSong.coverArt || peekSong.originalCoverArt || artist.profilePic ? (
+                                  <img
+                                    src={peekSong.coverArt || peekSong.originalCoverArt || artist.profilePic || ''}
+                                    alt={peekSong.title}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                                    <Music size={16} />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className={`text-[15px] font-bold truncate leading-tight tracking-[-0.01em] ${isPeekPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                                  {peekSong.title}
+                                </p>
+                                <div className="flex items-center gap-1.5 mt-0.5">
+                                  {peekSong.isExplicit && (
+                                    <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[9px] font-black leading-none shrink-0">
+                                      E
+                                    </span>
+                                  )}
+                                  <p className="text-[13px] text-[#b3b3b3] tabular-nums font-medium leading-tight truncate">
+                                    {formatStreamsFull(peekSong.streams ?? 0)}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                            <span className="text-[#b3b3b3] p-1.5 shrink-0">
+                              <MoreHorizontal size={19} />
+                            </span>
+                          </div>
+
+                          {/* Smooth dark fade over the 6th track */}
+                          <div className="absolute inset-0 bg-gradient-to-b from-[#121212]/25 via-[#121212]/70 to-[#121212] pointer-events-none" />
+
+                          {/* Centered Show more pill overlapping the faded 6th track */}
+                          <div className="absolute inset-x-0 bottom-0 flex justify-center pb-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowAllPopular(true)}
+                              className="px-5 py-1.5 rounded-full border border-[#727272] bg-[#121212]/80 hover:border-white active:scale-95 text-[13px] font-bold text-white transition-all cursor-pointer backdrop-blur-sm"
+                            >
+                              Show more
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  {popularSongs.length > 5 && (
+                  {showAllPopular && popularSongs.length > 5 && (
                     <div className="pt-2 flex justify-center">
                       <button 
-                        onClick={() => setShowAllPopular(!showAllPopular)}
-                        className="px-5 py-2 rounded-full border border-zinc-700 bg-transparent hover:bg-white/5 active:scale-95 text-xs font-bold text-white transition-all cursor-pointer"
+                        type="button"
+                        onClick={() => setShowAllPopular(false)}
+                        className="px-5 py-1.5 rounded-full border border-[#727272] bg-transparent hover:border-white active:scale-95 text-[13px] font-bold text-white transition-all cursor-pointer"
                       >
-                        {showAllPopular ? 'See less' : 'See more'}
+                        Show less
                       </button>
                     </div>
                   )}
