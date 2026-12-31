@@ -1184,7 +1184,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
               className="flex-1 overflow-y-auto custom-scroll pb-28 relative bg-[#000000]"
             >
               {/* Full-Bleed Hero Banner */}
-              <div className="relative w-full h-[465px] overflow-hidden bg-[#000000]">
+              <div className="relative w-full aspect-square overflow-hidden bg-[#000000]">
                 <img
                   src={artist.profilePic || artist.headerPic || POP_BASE_AVATAR}
                   alt={artist.name}
