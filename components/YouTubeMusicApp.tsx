@@ -215,18 +215,36 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
     return showAllTopSongs ? topSongsAll : topSongsAll.slice(0, 5);
   }, [topSongsAll, showAllTopSongs]);
 
-  // Projects grouped by projectTitle or single title
+  const announcedProjectTitles = useMemo(() => {
+    const set = new Set<string>();
+    (artist.songs || []).forEach(s => {
+      if (
+        (s.status === 'Released' || s.status === 'Scheduled') &&
+        !s.wasSingle &&
+        s.releaseType !== ReleaseType.SINGLE &&
+        s.releaseType !== ReleaseType.ALBUM_SINGLE
+      ) {
+        const pt = (s.projectTitle || '').trim().toLowerCase();
+        if (pt) set.add(pt);
+      }
+    });
+    return set;
+  }, [artist.songs]);
+
+  // Projects grouped by announced projectTitle or single title
   const { albums, singlesAndEPs } = useMemo(() => {
     const albumGroups: Record<string, Song[]> = {};
     const singleGroups: Record<string, Song[]> = {};
 
     releasedSongs.forEach(s => {
-      const isAlbumTrack = (s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.DELUXE || s.releaseType === ReleaseType.EP) && s.projectTitle;
-      if (isAlbumTrack && s.projectTitle) {
-        if (!albumGroups[s.projectTitle]) albumGroups[s.projectTitle] = [];
-        albumGroups[s.projectTitle].push(s);
+      const rawProject = (s.projectTitle || '').trim();
+      const isAnnounced = Boolean(rawProject && announcedProjectTitles.has(rawProject.toLowerCase()));
+      const isAlbumTrack = (s.releaseType === ReleaseType.ALBUM || s.releaseType === ReleaseType.DELUXE || s.releaseType === ReleaseType.EP) && isAnnounced;
+      if (isAlbumTrack && rawProject) {
+        if (!albumGroups[rawProject]) albumGroups[rawProject] = [];
+        albumGroups[rawProject].push(s);
       } else {
-        const key = s.projectTitle || s.title;
+        const key = isAnnounced ? rawProject : s.title;
         if (!singleGroups[key]) singleGroups[key] = [];
         singleGroups[key].push(s);
       }
@@ -862,7 +880,8 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                   {topSongs.map((song) => {
                     const isCurrentlyPlaying = playingSong?.id === song.id && isPlaying;
                     const playsCount = (song.youtubeMusicStreams || 0) + (song.streams ? Math.floor(song.streams * 0.4) : 12000000);
-                    const albumTitle = song.projectTitle || `${song.title} - Single`;
+                    const pt = (song.projectTitle || '').trim();
+                    const albumTitle = pt && announcedProjectTitles.has(pt.toLowerCase()) ? pt : `${song.title} - Single`;
                     const isLiked = likedSongIds.has(song.id);
                     const isDisliked = dislikedSongIds.has(song.id);
                     const isDownloaded = downloadedSongIds.has(song.id);

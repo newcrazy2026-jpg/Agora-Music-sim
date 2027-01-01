@@ -202,18 +202,43 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   }, [popularSongs, showAllPopular]);
 
   // Group into Projects (Albums & Singles/EPs)
+  const announcedProjectTitles = useMemo(() => {
+    const set = new Set<string>();
+    (artist.songs || []).forEach(s => {
+      if (
+        (s.status === 'Released' || s.status === 'Scheduled') &&
+        !s.wasSingle &&
+        s.releaseType !== ReleaseType.SINGLE &&
+        s.releaseType !== ReleaseType.ALBUM_SINGLE
+      ) {
+        const pt = (s.projectTitle || '').trim().toLowerCase();
+        if (pt) set.add(pt);
+      }
+    });
+    return set;
+  }, [artist.songs]);
+
   const projectGroups = useMemo((): ProjectGroup[] => {
     const albumMap: Record<string, ProjectGroup> = {};
     const singlesList: ProjectGroup[] = [];
 
     releasedSongs.forEach(song => {
+      const rawProject = (song.projectTitle || '').trim();
+      const isAnnounced = Boolean(rawProject && announcedProjectTitles.has(rawProject.toLowerCase()));
+      const isUnannouncedSingle =
+        (song.wasSingle || song.releaseType === ReleaseType.SINGLE || song.releaseType === ReleaseType.ALBUM_SINGLE) &&
+        !isAnnounced;
+
       if (
-        song.releaseType === ReleaseType.ALBUM || 
-        song.releaseType === ReleaseType.DELUXE || 
-        song.releaseType === ReleaseType.EP || 
-        (song.projectTitle && song.projectTitle !== song.title)
+        !isUnannouncedSingle &&
+        (
+          song.releaseType === ReleaseType.ALBUM ||
+          song.releaseType === ReleaseType.DELUXE ||
+          song.releaseType === ReleaseType.EP ||
+          (isAnnounced && rawProject !== song.title)
+        )
       ) {
-        const key = song.projectTitle || "Untitled Project";
+        const key = rawProject || (song.title || "Untitled Project");
         if (!albumMap[key]) {
           albumMap[key] = {
             id: `project-${song.id}`,
@@ -251,7 +276,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       const dateB = b.releaseDate ? b.releaseDate.year * 10000 + b.releaseDate.month * 100 + b.releaseDate.day : 0;
       return dateB - dateA;
     });
-  }, [releasedSongs, artist.name]);
+  }, [releasedSongs, artist.name, announcedProjectTitles]);
 
   // Separate Albums, Singles/EPs & Compilations
   const albumProjects = useMemo(() => {

@@ -169,11 +169,30 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
     return cols;
   }, [topSongs]);
 
-  // Projects grouped by projectTitle or single title
+  // Project titles that actually have at least one Released or Scheduled non-single track
+  const announcedProjectTitles = useMemo(() => {
+    const set = new Set<string>();
+    (artist.songs || []).forEach(s => {
+      if (
+        (s.status === 'Released' || s.status === 'Scheduled') &&
+        !s.wasSingle &&
+        s.releaseType !== ReleaseType.SINGLE &&
+        s.releaseType !== ReleaseType.ALBUM_SINGLE
+      ) {
+        const pt = (s.projectTitle || '').trim().toLowerCase();
+        if (pt) set.add(pt);
+      }
+    });
+    return set;
+  }, [artist.songs]);
+
+  // Projects grouped by announced projectTitle or single title
   const projects = useMemo(() => {
     const groups: Record<string, Song[]> = {};
     releasedSongs.forEach(s => {
-      const key = s.projectTitle || s.title;
+      const rawProject = (s.projectTitle || '').trim();
+      const isAnnounced = Boolean(rawProject && announcedProjectTitles.has(rawProject.toLowerCase()));
+      const key = isAnnounced ? rawProject : s.title;
       if (!groups[key]) groups[key] = [];
       groups[key].push(s);
     });
@@ -206,20 +225,24 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
         }
       }
       const primaryAlbumTrack = albumTracks[0] || sortedTracks[0];
+      const primaryProject = (sortedTracks[0].projectTitle || '').trim();
+      const isSingleWithoutAnnouncedProject =
+        sortedTracks.length === 1 &&
+        (!primaryProject || !announcedProjectTitles.has(primaryProject.toLowerCase()));
       return {
         id: sortedTracks[0].id,
         title,
         songs: sortedTracks,
         coverArt: primaryAlbumTrack.coverArt || primaryAlbumTrack.originalCoverArt || sortedTracks[0].coverArt || sortedTracks[0].originalCoverArt || getSongCoverArt(sortedTracks[0].title, undefined, artist.name),
         releaseDate: projectReleaseDate,
-        releaseType: primaryAlbumTrack.releaseType
+        releaseType: isSingleWithoutAnnouncedProject ? ReleaseType.SINGLE : primaryAlbumTrack.releaseType
       };
     }).sort((a, b) => {
       const dateA = toDateVal(a.releaseDate);
       const dateB = toDateVal(b.releaseDate);
       return dateB - dateA;
     });
-  }, [releasedSongs, artist.name]);
+  }, [releasedSongs, artist.name, announcedProjectTitles]);
 
   // Scheduled / Coming Soon projects (including any already-released pre-singles on the same project)
   const scheduledProjects = useMemo((): ProjectGroup[] => {
@@ -230,13 +253,16 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
       d ? d.year * 10000 + d.month * 100 + d.day : 0;
 
     scheduledSongs.forEach(s => {
-      const key = s.projectTitle || s.title;
+      const rawProject = (s.projectTitle || '').trim();
+      const isAnnounced = Boolean(rawProject && announcedProjectTitles.has(rawProject.toLowerCase()));
+      const key = isAnnounced ? rawProject : s.title;
       if (!groups[key]) groups[key] = [];
       groups[key].push(s);
     });
 
-    // Attach any already-released pre-singles sharing the same projectTitle so they stay playable
+    // Attach any already-released pre-singles sharing the same announced projectTitle so they stay playable
     Object.keys(groups).forEach(key => {
+      if (!announcedProjectTitles.has(key.trim().toLowerCase())) return;
       const relatedReleased = releasedSongs.filter(
         s => s.projectTitle && s.projectTitle === key && !groups[key].some(existing => existing.id === s.id)
       );
@@ -1364,9 +1390,10 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                             const isCurrentlyPlaying = playingSong?.id === song.id && isPlaying;
                             const isSingle = song.releaseType === ReleaseType.SINGLE;
                             const isEP = song.releaseType === ReleaseType.EP;
-                            const projectSubtitle = song.projectTitle
-                              ? song.projectTitle
-                              : isSingle
+                            const rawProject = (song.projectTitle || '').trim();
+                            const projectSubtitle = rawProject && announcedProjectTitles.has(rawProject.toLowerCase())
+                              ? rawProject
+                              : (isSingle || song.wasSingle || song.releaseType === ReleaseType.ALBUM_SINGLE)
                               ? `${song.title} - Single`
                               : isEP
                               ? `${song.title} - EP`

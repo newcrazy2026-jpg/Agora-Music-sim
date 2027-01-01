@@ -399,6 +399,28 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     [artist.songs]
   );
 
+  const announcedProjectTitles = useMemo(() => {
+    const set = new Set<string>();
+    (artist.songs || []).forEach((s) => {
+      if (
+        (s.status === 'Released' || s.status === 'Scheduled') &&
+        !s.wasSingle &&
+        s.releaseType !== ReleaseType.SINGLE &&
+        s.releaseType !== ReleaseType.ALBUM_SINGLE
+      ) {
+        const pt = (s.projectTitle || '').trim().toLowerCase();
+        if (pt) set.add(pt);
+      }
+    });
+    return set;
+  }, [artist.songs]);
+
+  const getEffectiveAlbumTitle = (s: Song): string => {
+    const pt = (s.projectTitle || '').trim();
+    if (pt && announcedProjectTitles.has(pt.toLowerCase())) return pt;
+    return `${s.title} - Single`;
+  };
+
   const playerAlbums = useMemo(() => {
     const groups: Record<
       string,
@@ -415,8 +437,11 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     > = {};
 
     releasedSongs.forEach((s) => {
-      if (isProjectReleaseType(s.releaseType)) {
-        const projectTitle = (s.projectTitle || '').trim() || s.title;
+      const pt = (s.projectTitle || '').trim();
+      const isAnnounced = Boolean(pt && announcedProjectTitles.has(pt.toLowerCase()));
+      const isUnannouncedSingle = (s.wasSingle || s.releaseType === ReleaseType.ALBUM_SINGLE) && !isAnnounced;
+      if (isProjectReleaseType(s.releaseType) && !isUnannouncedSingle) {
+        const projectTitle = isAnnounced ? pt : s.title;
         if (!groups[projectTitle]) {
           groups[projectTitle] = {
             title: projectTitle,
@@ -435,7 +460,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     });
 
     return Object.values(groups).sort((a, b) => b.sales - a.sales);
-  }, [releasedSongs, artist.currentYear]);
+  }, [releasedSongs, artist.currentYear, announcedProjectTitles]);
 
   const scheduledAlbums = useMemo(() => {
     const groups: Record<
@@ -452,8 +477,11 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     > = {};
 
     scheduledSongs.forEach((s) => {
-      if (isProjectReleaseType(s.releaseType)) {
-        const projectTitle = (s.projectTitle || '').trim() || s.title;
+      const pt = (s.projectTitle || '').trim();
+      const isAnnounced = Boolean(pt && announcedProjectTitles.has(pt.toLowerCase()));
+      const isUnannouncedSingle = (s.wasSingle || s.releaseType === ReleaseType.ALBUM_SINGLE) && !isAnnounced;
+      if (isProjectReleaseType(s.releaseType) && !isUnannouncedSingle) {
+        const projectTitle = isAnnounced ? pt : s.title;
         if (!groups[projectTitle]) {
           groups[projectTitle] = {
             title: projectTitle,
@@ -470,7 +498,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
     });
 
     return Object.values(groups);
-  }, [scheduledSongs, artist.currentYear]);
+  }, [scheduledSongs, artist.currentYear, announcedProjectTitles]);
 
   // Real Top 100 Songs & Top 100 Albums Charts (Player + Real Artists)
   const topSongsChart = useMemo(
@@ -1351,7 +1379,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
             id: `song-${s.id}`,
             rawId: s.id,
             title: s.title,
-            albumTitle: s.projectTitle || `${s.title} - Single`,
+            albumTitle: getEffectiveAlbumTitle(s),
             cover: s.coverArt || s.originalCoverArt || artist.profilePic || '',
             price: pricing.price,
             originalPrice: pricing.originalPrice,
@@ -1366,7 +1394,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
         id: `preorder-song-${s.id}`,
         rawId: s.id,
         title: s.title,
-        albumTitle: s.projectTitle || `${s.title} - Single`,
+        albumTitle: getEffectiveAlbumTitle(s),
         cover: s.coverArt || s.originalCoverArt || artist.profilePic || '',
         price: 1.29,
         originalPrice: 1.29,
@@ -3762,7 +3790,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                   isNew: false,
                   title: s.title,
                   artistName: artist.name,
-                  albumTitle: s.projectTitle || `${s.title} - Single`,
+                  albumTitle: getEffectiveAlbumTitle(s),
                   genre: normalizeItunesGenre(s.genre),
                   coverArt: s.coverArt || s.originalCoverArt || artist.profilePic || '',
                   price: pricing.price,
@@ -3980,7 +4008,7 @@ export const ITunesApp: React.FC<ITunesAppProps> = ({
                     isNew: true,
                     title: s.title,
                     artistName: artist.name,
-                    albumTitle: s.projectTitle || `${s.title} - Single`,
+                    albumTitle: getEffectiveAlbumTitle(s),
                     genre: normalizeItunesGenre(s.genre),
                     coverArt: s.coverArt || s.originalCoverArt || artist.profilePic || '',
                     price: pricing.price,
