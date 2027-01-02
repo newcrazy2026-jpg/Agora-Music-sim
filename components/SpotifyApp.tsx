@@ -31,7 +31,12 @@ import {
   Lock,
   Film,
   Edit3,
-  Music
+  Music,
+  Upload,
+  Trash2,
+  PlusCircle,
+  CheckCircle2,
+  Image as ImageIcon
 } from 'lucide-react';
 
 interface SpotifyAppProps {
@@ -111,12 +116,38 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
   // Artist Pick draft state
   const [pickCommentDraft, setPickCommentDraft] = useState<string>(
-    artist.spotifyArtistPick?.comment || 'Stream the latest drop now!'
+    artist.spotifyArtistPick?.comment || ''
   );
+  const [pickBgDraft, setPickBgDraft] = useState<string | null>(
+    artist.spotifyArtistPick?.bgImage || null
+  );
+  const [pickFilterTab, setPickFilterTab] = useState<'all' | 'albums' | 'songs' | 'playlists'>('all');
+
+  // Countdown Page UI state
+  const [countdownMuted, setCountdownMuted] = useState<boolean>(true);
+  const [countdownScrolled, setCountdownScrolled] = useState<boolean>(false);
+  const [showCountdownMenu, setShowCountdownMenu] = useState<boolean>(false);
+  const [countdownTick, setCountdownTick] = useState<number>(0);
 
   // Audio HTML element ref
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const pickBgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const countdownHeroFileInputRef = useRef<HTMLInputElement | null>(null);
+  const countdownClipFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Live 1-second tick only while Countdown Page is open
+  useEffect(() => {
+    if (!countdownModalProject) {
+      setCountdownScrolled(false);
+      setShowCountdownMenu(false);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setCountdownTick((t) => (t + 1) % 86400);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [countdownModalProject]);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -346,12 +377,31 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   }, [projectGroups]);
 
   // Music tab Popular Releases filtered by selected chip
+  const filteredScheduledReleases = useMemo(() => {
+    if (musicReleasesFilter === 'albums') {
+      return scheduledProjects.filter(
+        p => p.type === ReleaseType.ALBUM || p.type === ReleaseType.DELUXE || p.type === ReleaseType.RE_UP || p.type === ReleaseType.COLLAB_ALBUM || p.type === ReleaseType.MIXTAPE || p.songs.length > 2
+      );
+    }
+    if (musicReleasesFilter === 'singles') {
+      return scheduledProjects.filter(p => p.type === ReleaseType.SINGLE || p.type === ReleaseType.ALBUM_SINGLE);
+    }
+    if (musicReleasesFilter === 'compilations') {
+      return scheduledProjects.filter(p => p.type === ReleaseType.EP);
+    }
+    return scheduledProjects;
+  }, [musicReleasesFilter, scheduledProjects]);
+
   const filteredMusicReleases = useMemo(() => {
     if (musicReleasesFilter === 'albums') return albumProjects.slice(0, 6);
-    if (musicReleasesFilter === 'singles') return singlesAndEps.slice(0, 6);
-    if (musicReleasesFilter === 'compilations') return compilationProjects.slice(0, 6);
+    if (musicReleasesFilter === 'singles') {
+      return projectGroups.filter(p => p.type === ReleaseType.SINGLE || p.type === ReleaseType.ALBUM_SINGLE || p.songs.length === 1).slice(0, 6);
+    }
+    if (musicReleasesFilter === 'compilations') {
+      return projectGroups.filter(p => p.type === ReleaseType.EP).slice(0, 6);
+    }
     return projectGroups.slice(0, 5);
-  }, [musicReleasesFilter, projectGroups, albumProjects, singlesAndEps, compilationProjects]);
+  }, [musicReleasesFilter, projectGroups, albumProjects]);
 
   // Featuring [Artist] playlists
   const featuringPlaylists = useMemo((): SpotifyPlaylistCard[] => {
@@ -686,6 +736,119 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     triggerToast(nextSaved ? `Pre-saved "${proj.title}"` : `Removed pre-save for "${proj.title}"`);
   };
 
+  const getReleaseDateShort = (date: { day: number; month: number; year: number } | null) => {
+    if (!date) return 'Soon';
+    const monthName = MONTHS[Math.min(11, Math.max(0, date.month || 0))] || 'Jan';
+    return `${monthName.slice(0, 3)} ${date.day || 1}`;
+  };
+
+  const getReleaseDateFull = (date: { day: number; month: number; year: number } | null) => {
+    if (!date) return 'Coming Soon';
+    const monthName = MONTHS[Math.min(11, Math.max(0, date.month || 0))] || 'January';
+    return `${monthName} ${date.day || 1}, ${date.year || artist.currentYear || 2027}`;
+  };
+
+  const getCountdownBreakdown = (date: { day: number; month: number; year: number } | null) => {
+    const daysTotal = getDaysUntilRelease(date);
+    const seedHours = 19 - (((artist.currentDay || 1) * 3) % 12);
+    const seedMins = 29;
+    const seedSecs = 50;
+    const totalSecsInDay = Math.max(0, seedHours * 3600 + seedMins * 60 + seedSecs - countdownTick);
+    const hours = Math.floor((totalSecsInDay % 86400) / 3600);
+    const minutes = Math.floor((totalSecsInDay % 3600) / 60);
+    const seconds = totalSecsInDay % 60;
+    return {
+      days: String(Math.max(0, daysTotal)).padStart(2, '0'),
+      hours: String(hours).padStart(2, '0'),
+      minutes: String(minutes).padStart(2, '0'),
+      seconds: String(seconds).padStart(2, '0'),
+    };
+  };
+
+  const getReleaseTypeLabel = (type?: ReleaseType) => {
+    if (type === ReleaseType.SINGLE || type === ReleaseType.ALBUM_SINGLE) return 'Single';
+    if (type === ReleaseType.EP) return 'EP';
+    if (type === ReleaseType.MIXTAPE) return 'Mixtape';
+    if (type === ReleaseType.COMPILATION) return 'Compilation';
+    return 'Album';
+  };
+
+  const handleReadMediaFile = (file: File, onLoaded: (dataUrl: string, isVideo: boolean) => void) => {
+    const isVideo = file.type.startsWith('video/');
+    if (isVideo && file.size > 4.5 * 1024 * 1024) {
+      triggerToast('Keep video clips under 4.5 MB so your save stays fast');
+      return;
+    }
+    if (!isVideo && file.size > 3.5 * 1024 * 1024) {
+      triggerToast('Keep images under 3.5 MB so your save stays fast');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onLoaded(reader.result, isVideo);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSetCountdownHero = (projectTitle: string, url: string | null, isVideo = false) => {
+    if (!onUpdateArtist) return;
+    const prevAll = artist.spotifyCountdownMedia || {};
+    const prevEntry = prevAll[projectTitle] || {};
+    onUpdateArtist({
+      ...artist,
+      spotifyCountdownMedia: {
+        ...prevAll,
+        [projectTitle]: {
+          ...prevEntry,
+          heroUrl: url,
+          heroIsVideo: isVideo,
+        },
+      },
+    });
+    triggerToast(url ? 'Countdown hero updated' : 'Reset countdown hero to cover art');
+  };
+
+  const handleAddCountdownClip = (projectTitle: string, url: string, isVideo = false) => {
+    if (!onUpdateArtist) return;
+    const prevAll = artist.spotifyCountdownMedia || {};
+    const prevEntry = prevAll[projectTitle] || {};
+    const existingClips = prevEntry.clips || [];
+    const newClip = { id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, url, isVideo };
+    onUpdateArtist({
+      ...artist,
+      spotifyCountdownMedia: {
+        ...prevAll,
+        [projectTitle]: {
+          ...prevEntry,
+          heroUrl: prevEntry.heroUrl || url,
+          heroIsVideo: prevEntry.heroUrl ? prevEntry.heroIsVideo : isVideo,
+          clips: [newClip, ...existingClips].slice(0, 8),
+        },
+      },
+    });
+    triggerToast('Added countdown video');
+  };
+
+  const handleRemoveCountdownClip = (projectTitle: string, clipId: string) => {
+    if (!onUpdateArtist) return;
+    const prevAll = artist.spotifyCountdownMedia || {};
+    const prevEntry = prevAll[projectTitle] || {};
+    const nextClips = (prevEntry.clips || []).filter(c => c.id !== clipId);
+    onUpdateArtist({
+      ...artist,
+      spotifyCountdownMedia: {
+        ...prevAll,
+        [projectTitle]: {
+          ...prevEntry,
+          clips: nextClips,
+        },
+      },
+    });
+    triggerToast('Removed countdown clip');
+  };
+
   const handleOpenArtistPick = () => {
     if (!activeArtistPick) return;
     if (activeArtistPick.targetType === 'tour') {
@@ -694,6 +857,11 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     }
     if (activeArtistPick.targetType === 'playlist') {
       setActivePlaylistModal(featuringPlaylists[0]);
+      return;
+    }
+    const foundScheduled = scheduledProjects.find(p => p.id === activeArtistPick.targetId || p.title === activeArtistPick.title);
+    if (foundScheduled) {
+      setCountdownModalProject(foundScheduled);
       return;
     }
     const foundProj = projectGroups.find(p => p.id === activeArtistPick.targetId || p.title === activeArtistPick.title);
@@ -1372,144 +1540,6 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             {/* ======================================================== */}
             {activeTab === 'Music' && (
               <div className="px-4 py-4 space-y-7">
-                {/* 0A. ARTIST PICK (Optional Pinned Card — set/edited via the 3-dot menu next to Follow) */}
-                {activeArtistPick && (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-xl font-black text-white tracking-tight">Artist Pick</h2>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPickCommentDraft(activeArtistPick.comment || 'Stream the latest drop now!');
-                          setShowEditPickModal(true);
-                        }}
-                        className="text-xs font-bold text-[#b3b3b3] hover:text-white flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/5 transition-colors"
-                      >
-                        <Edit3 size={12} />
-                        <span>Edit pick</span>
-                      </button>
-                    </div>
-
-                    <div
-                      onClick={handleOpenArtistPick}
-                      className="rounded-2xl bg-[#242424] hover:bg-[#2a2a2a] border border-white/5 p-3.5 space-y-3 cursor-pointer active:scale-[0.99] transition-all shadow-lg"
-                    >
-                      {/* Tiny Artist Avatar + White Speech Bubble */}
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-700 shrink-0">
-                          {artist.profilePic || heroImage ? (
-                            <img src={artist.profilePic || heroImage} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                          ) : null}
-                        </div>
-                        <div className="bg-white text-[#121212] text-[11px] font-bold px-3 py-1 rounded-full max-w-[85%] truncate shadow-sm">
-                          {activeArtistPick.comment}
-                        </div>
-                      </div>
-
-                      {/* Pinned Content Row */}
-                      <div className="flex items-center gap-3">
-                        <div className="w-16 h-16 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
-                          {activeArtistPick.coverArt || artist.profilePic ? (
-                            <img
-                              src={activeArtistPick.coverArt || artist.profilePic || ''}
-                              alt={activeArtistPick.title}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-500">
-                              <Music size={22} />
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[11px] font-semibold text-[#b3b3b3]">
-                            Posted by {artist.name}
-                          </p>
-                          <h3 className="text-sm font-black text-white truncate mt-0.5">
-                            {activeArtistPick.title}
-                          </h3>
-                          <p className="text-xs text-[#b3b3b3] truncate mt-0.5">
-                            {activeArtistPick.subtitle}
-                          </p>
-                        </div>
-                        <ChevronRight size={18} className="text-[#b3b3b3] shrink-0" />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* 0B. COUNTDOWN / PRE-SAVE MODULE (Shown for scheduled upcoming releases) */}
-                {scheduledProjects.length > 0 && (
-                  <div className="space-y-3">
-                    <h2 className="text-xl font-black text-white tracking-tight">Upcoming Release</h2>
-                    {scheduledProjects.slice(0, 1).map(proj => {
-                      const daysLeft = getDaysUntilRelease(proj.releaseDate);
-                      const hoursLeft = ((artist.currentDay || 1) * 7) % 24;
-                      const minsLeft = ((artist.currentMonth || 1) * 19) % 60;
-                      const saved = isPreSaved(proj.title);
-                      return (
-                        <div
-                          key={proj.id}
-                          onClick={() => setCountdownModalProject(proj)}
-                          className="rounded-2xl bg-gradient-to-br from-[#2a233b] via-[#1f1f24] to-[#181818] border border-white/10 p-4 space-y-3.5 cursor-pointer shadow-xl"
-                        >
-                          <div className="flex items-center gap-3.5">
-                            <div className="w-18 h-18 rounded-lg overflow-hidden bg-zinc-800 shrink-0 shadow-lg">
-                              {proj.coverArt || artist.profilePic ? (
-                                <img src={proj.coverArt || artist.profilePic || ''} alt={proj.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center"><Music size={22} className="text-zinc-500" /></div>
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[11px] font-bold text-[#1ed760] flex items-center gap-1">
-                                <Clock size={12} />
-                                <span>Countdown Page · {proj.type}</span>
-                              </p>
-                              <h3 className="text-base font-black text-white truncate mt-0.5">{proj.title}</h3>
-                              <p className="text-xs text-[#b3b3b3] mt-0.5 tabular-nums">
-                                Releasing in {daysLeft}d {hoursLeft}h {minsLeft}m
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* Countdown Timer Grid + Pre-Save CTA */}
-                          <div className="flex items-center justify-between gap-3 pt-1">
-                            <div className="flex items-center gap-2 tabular-nums">
-                              {[
-                                { val: String(daysLeft).padStart(2, '0'), label: 'Days' },
-                                { val: String(hoursLeft).padStart(2, '0'), label: 'Hours' },
-                                { val: String(minsLeft).padStart(2, '0'), label: 'Mins' },
-                              ].map(unit => (
-                                <div key={unit.label} className="bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-center min-w-[48px]">
-                                  <p className="text-sm font-black text-white leading-none">{unit.val}</p>
-                                  <p className="text-[9px] text-[#b3b3b3] font-semibold mt-0.5">{unit.label}</p>
-                                </div>
-                              ))}
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                togglePreSave(proj);
-                              }}
-                              className={`px-4 py-2 rounded-full text-xs font-extrabold transition-all active:scale-95 shrink-0 flex items-center gap-1.5 ${
-                                saved
-                                  ? 'bg-[#242424] text-[#1ed760] border border-[#1ed760]/50'
-                                  : 'bg-[#1ed760] text-black hover:bg-[#1fdf64]'
-                              }`}
-                            >
-                              {saved ? <Check size={14} /> : <Plus size={14} />}
-                              <span>{saved ? 'Pre-saved' : 'Pre-save'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
 
                 {/* 1. POPULAR TRACKS */}
                 <div className="space-y-3 font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif]">
@@ -1669,36 +1699,120 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   )}
                 </div>
 
-                {/* 2. DISCOGRAPHY WITH INTERACTIVE FILTER CHIPS */}
-                <div className="space-y-3 pt-2">
+                {/* 1B. ARTIST PICK (Exact Spotify placement: right under "Show more" — configured via top 3 dots) */}
+                {activeArtistPick && (
+                  <div className="space-y-3 pt-1 font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif]">
+                    <h2 className="text-[20px] font-extrabold text-white tracking-[-0.02em] leading-none">
+                      Artist pick
+                    </h2>
+                    <div
+                      onClick={handleOpenArtistPick}
+                      className="relative w-full h-[216px] rounded-xl overflow-hidden bg-[#1e1e1e] cursor-pointer active:scale-[0.99] transition-transform shadow-xl"
+                    >
+                      {/* Full-bleed background photo */}
+                      {(activeArtistPick.bgImage || activeArtistPick.coverArt || artist.headerPic || artist.profilePic) && (
+                        <img
+                          src={activeArtistPick.bgImage || activeArtistPick.coverArt || artist.headerPic || artist.profilePic || ''}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 w-full h-full object-cover"
+                        />
+                      )}
+                      {/* Soft dark vignette gradient for crisp readability */}
+                      <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/15 to-black/80" />
+
+                      {/* Top white speech bubble pill with tiny artist avatar */}
+                      {activeArtistPick.comment && (
+                        <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center">
+                          <div className="bg-white rounded-full pl-1 pr-3.5 py-1 flex items-center gap-2 shadow-lg max-w-full">
+                            <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-200 shrink-0">
+                              {(artist.profilePic || heroImage) && (
+                                <img
+                                  src={artist.profilePic || heroImage}
+                                  alt=""
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              )}
+                            </div>
+                            <span className="text-[13px] font-bold text-[#121212] tracking-[-0.01em] whitespace-nowrap truncate">
+                              {activeArtistPick.comment}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Bottom row: square artwork + bold title + type + chevron */}
+                      <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-end gap-3.5">
+                        <div className="w-[74px] h-[74px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-[0_8px_24px_rgba(0,0,0,0.65)]">
+                          {activeArtistPick.coverArt || artist.profilePic ? (
+                            <img
+                              src={activeArtistPick.coverArt || artist.profilePic || ''}
+                              alt={activeArtistPick.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                              <Music size={24} />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 pb-1">
+                          <h3
+                            className={`font-extrabold text-white leading-tight whitespace-nowrap truncate drop-shadow ${
+                              activeArtistPick.title.length > 26
+                                ? 'text-[13.5px]'
+                                : activeArtistPick.title.length > 18
+                                ? 'text-[15px]'
+                                : 'text-[16.5px]'
+                            }`}
+                          >
+                            {activeArtistPick.title}
+                          </h3>
+                          <p className="text-[13.5px] font-medium text-white/85 truncate mt-0.5 drop-shadow">
+                            {activeArtistPick.subtitle}
+                          </p>
+                        </div>
+                        <ChevronRight size={22} className="text-white/90 shrink-0 mb-2 drop-shadow" />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. POPULAR RELEASES (Exact Spotify layout with green active pill & upcoming countdown row at top) */}
+                <div className="space-y-3 pt-1 font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif]">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-black text-white tracking-tight">Discography</h2>
-                    <button 
+                    <h2 className="text-[20px] font-extrabold text-white tracking-[-0.02em] leading-none">
+                      Popular Releases
+                    </h2>
+                    <button
+                      type="button"
                       onClick={() => setViewingReleases(true)}
-                      className="text-xs font-bold text-[#b3b3b3] hover:text-white active:scale-95 transition-all cursor-pointer"
+                      className="text-[13px] font-bold text-[#b3b3b3] hover:text-white active:scale-95 transition-all cursor-pointer"
                     >
                       Show all
                     </button>
                   </div>
 
-                  {/* Filter Chips Row */}
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {/* Filter Chips Row matching screenshot */}
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                     {(
                       [
-                        { id: 'popular', label: 'Popular releases' },
+                        { id: 'popular', label: 'All' },
                         { id: 'albums', label: 'Albums' },
-                        { id: 'singles', label: 'Singles and EPs' },
-                        { id: 'compilations', label: 'Compilations' },
+                        { id: 'singles', label: 'Singles' },
+                        { id: 'compilations', label: 'EPs' },
                       ] as const
                     ).map(chip => (
                       <button
                         key={chip.id}
                         type="button"
                         onClick={() => setMusicReleasesFilter(chip.id)}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition-all ${
+                        className={`px-4 py-1.5 rounded-full text-[13px] font-bold shrink-0 transition-all cursor-pointer ${
                           musicReleasesFilter === chip.id
-                            ? 'bg-white text-black'
-                            : 'bg-[#242424] text-white hover:bg-[#2e2e2e]'
+                            ? 'bg-[#1ed760] text-black'
+                            : 'bg-[#2a2a2a] text-white hover:bg-[#333333]'
                         }`}
                       >
                         {chip.label}
@@ -1706,44 +1820,99 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     ))}
                   </div>
 
-                  {filteredMusicReleases.length === 0 ? (
+                  {filteredScheduledReleases.length === 0 && filteredMusicReleases.length === 0 ? (
                     <p className="text-xs text-[#b3b3b3] py-3">
                       No releases in this category yet.
                     </p>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-3.5 pt-0.5">
+                      {/* Scheduled Countdown Releases shown right at the top of Popular Releases */}
+                      {filteredScheduledReleases.map(proj => (
+                        <div
+                          key={proj.id}
+                          onClick={() => setCountdownModalProject(proj)}
+                          className="flex items-center gap-3.5 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
+                        >
+                          <div className="w-[78px] h-[78px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                            {proj.coverArt || artist.profilePic ? (
+                              <img
+                                src={proj.coverArt || artist.profilePic || ''}
+                                alt={proj.title}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                                <Music size={22} />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="text-[13.5px] font-medium text-[#b3b3b3] flex items-center gap-1.5 truncate">
+                              <Calendar size={14} className="text-[#b3b3b3] shrink-0" />
+                              <span>Releases on {getReleaseDateShort(proj.releaseDate)}</span>
+                            </p>
+                            <h3
+                              className={`font-extrabold text-white whitespace-nowrap truncate leading-snug ${
+                                proj.title.length > 26
+                                  ? 'text-[13.5px]'
+                                  : proj.title.length > 18
+                                  ? 'text-[15.5px]'
+                                  : 'text-[17px]'
+                              }`}
+                            >
+                              {proj.title}
+                            </h3>
+                            <p className="text-[13.5px] font-medium text-[#b3b3b3] truncate">
+                              {getReleaseTypeLabel(proj.type)} • {proj.releaseDate?.year || artist.currentYear || 2027}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+
+                      {/* Released projects */}
                       {filteredMusicReleases.map(release => {
                         const isExplicitRelease = release.songs.some(s => s.isExplicit);
                         return (
-                          <div 
+                          <div
                             key={release.id}
                             onClick={() => setViewingProject(release)}
-                            className="flex items-center gap-3.5 p-1 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
+                            className="flex items-center gap-3.5 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
                           >
-                            <div className="w-16 h-16 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                            <div className="w-[78px] h-[78px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
                               {release.coverArt || artist.profilePic ? (
-                                <img 
-                                  src={release.coverArt || artist.profilePic || ''} 
-                                  alt={release.title} 
+                                <img
+                                  src={release.coverArt || artist.profilePic || ''}
+                                  alt={release.title}
                                   referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover" 
+                                  className="w-full h-full object-cover"
                                 />
                               ) : (
                                 <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                                  <Music size={20} />
+                                  <Music size={22} />
                                 </div>
                               )}
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <h3 className="font-bold text-sm text-white truncate">{release.title}</h3>
-                              <div className="flex items-center gap-1.5 mt-0.5">
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <h3
+                                className={`font-extrabold text-white whitespace-nowrap truncate leading-snug ${
+                                  release.title.length > 26
+                                    ? 'text-[13.5px]'
+                                    : release.title.length > 18
+                                    ? 'text-[15.5px]'
+                                    : 'text-[17px]'
+                                }`}
+                              >
+                                {release.title}
+                              </h3>
+                              <div className="flex items-center gap-1.5">
                                 {isExplicitRelease && (
                                   <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[9px] font-black leading-none shrink-0">
                                     E
                                   </span>
                                 )}
-                                <p className="text-xs text-[#b3b3b3] truncate">
-                                  {release.releaseDate?.year || 2025} · {release.type}
+                                <p className="text-[13.5px] font-medium text-[#b3b3b3] truncate">
+                                  {getReleaseTypeLabel(release.type)} • {release.releaseDate?.year || artist.currentYear || 2026}
                                 </p>
                               </div>
                             </div>
@@ -1754,7 +1923,8 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   )}
 
                   <div className="pt-2 flex justify-center">
-                    <button 
+                    <button
+                      type="button"
                       onClick={() => setViewingReleases(true)}
                       className="px-6 py-2.5 rounded-full border border-zinc-700 bg-transparent hover:bg-white/5 active:scale-95 text-xs font-bold text-white transition-all cursor-pointer"
                     >
@@ -2526,17 +2696,33 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                 <span>Go to Artist Radio</span>
               </button>
 
-              <button 
+              <button
                 onClick={() => {
-                  setPickCommentDraft(activeArtistPick?.comment || 'Stream the latest drop now!');
+                  setPickCommentDraft(activeArtistPick?.comment || '');
+                  setPickBgDraft(activeArtistPick?.bgImage || null);
+                  setPickFilterTab('all');
                   setShowActionSheet(false);
                   setShowEditPickModal(true);
                 }}
                 className="w-full py-3 flex items-center gap-3 hover:bg-white/5 px-3 rounded-xl transition-colors"
               >
                 <Edit3 size={18} />
-                <span>{activeArtistPick ? 'Edit Artist Pick' : 'Set Artist Pick (Optional)'}</span>
+                <span>{activeArtistPick ? 'Edit Artist Pick' : 'Set Artist Pick'}</span>
               </button>
+
+              {scheduledProjects.length > 0 && (
+                <button
+                  onClick={() => {
+                    setShowActionSheet(false);
+                    setCountdownModalProject(scheduledProjects[0]);
+                    setShowCountdownMenu(true);
+                  }}
+                  className="w-full py-3 flex items-center gap-3 hover:bg-white/5 px-3 rounded-xl transition-colors"
+                >
+                  <Film size={18} />
+                  <span>Edit Countdown Page</span>
+                </button>
+              )}
 
               <button 
                 onClick={() => {
@@ -2574,95 +2760,191 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       )}
 
       {/* ======================================================== */}
-      {/* EDIT ARTIST PICK MODAL */}
+      {/* EDIT ARTIST PICK MODAL (Songs, Albums, EPs, Playlists & Tours + Custom Background & Note) */}
       {/* ======================================================== */}
       {showEditPickModal && (
         <div
           onClick={() => setShowEditPickModal(false)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[80] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-[430px] max-h-[82vh] bg-[#242424] rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-4 border border-white/10 shadow-2xl"
+            className="w-full max-w-[430px] max-h-[86vh] bg-[#1e1e1e] rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-3.5 border border-white/10 shadow-2xl"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between shrink-0">
               <h3 className="text-base font-black text-white">Customize Artist Pick</h3>
               <button
                 type="button"
                 onClick={() => setShowEditPickModal(false)}
-                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white"
+                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#b3b3b3]">Comment bubble</label>
+            {/* Write custom bubble note */}
+            <div className="space-y-1.5 shrink-0">
+              <label className="text-xs font-bold text-[#b3b3b3]">Write a message (top white bubble)</label>
               <input
                 type="text"
-                maxLength={60}
+                maxLength={70}
                 value={pickCommentDraft}
                 onChange={e => setPickCommentDraft(e.target.value)}
-                placeholder="Write a short note for fans..."
-                className="w-full h-11 px-3 rounded-xl bg-[#181818] border border-white/10 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-[#1ed760]"
+                placeholder="e.g. New album out February 19"
+                className="w-full h-11 px-3.5 rounded-xl bg-[#121212] border border-white/10 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-[#1ed760]"
               />
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scroll space-y-2 pr-1">
-              <p className="text-xs font-bold text-[#b3b3b3]">Choose pinned item</p>
+            {/* Optional custom background image */}
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                ref={pickBgFileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    handleReadMediaFile(file, (dataUrl) => setPickBgDraft(dataUrl));
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => pickBgFileInputRef.current?.click()}
+                className="flex-1 h-9 px-3 rounded-xl bg-[#2a2a2a] hover:bg-[#333333] text-xs font-bold text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <ImageIcon size={14} />
+                <span>{pickBgDraft ? 'Change background photo' : 'Upload background photo (optional)'}</span>
+              </button>
+              {pickBgDraft && (
+                <button
+                  type="button"
+                  onClick={() => setPickBgDraft(null)}
+                  className="h-9 px-3 rounded-xl bg-red-500/15 text-red-400 text-xs font-bold hover:bg-red-500/25 cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
 
-              {[
-                ...projectGroups.slice(0, 6).map(p => ({
-                  targetType: (p.songs.length > 1 ? 'album' : 'song') as 'album' | 'song',
-                  targetId: p.id,
-                  title: p.title,
-                  subtitle: `${p.type} · ${p.releaseDate?.year || 2026}`,
-                  coverArt: p.coverArt || artist.profilePic || null,
-                })),
-                {
-                  targetType: 'playlist' as const,
-                  targetId: 'this-is-artist',
-                  title: `This Is ${artist.name}`,
-                  subtitle: 'Spotify Playlist',
-                  coverArt: artist.profilePic || artist.headerPic || null,
-                },
-                ...(tourEvents.slice(0, 2).map(ev => ({
+            {/* Category filter tabs: All / Albums / Songs / Playlists */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'albums', label: 'Albums & EPs' },
+                  { id: 'songs', label: 'Songs' },
+                  { id: 'playlists', label: 'Playlists' },
+                ] as const
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setPickFilterTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${
+                    pickFilterTab === tab.id ? 'bg-[#1ed760] text-black' : 'bg-[#2a2a2a] text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scroll space-y-2 pr-1">
+              {(() => {
+                const albumOptions = [
+                  ...scheduledProjects.map(p => ({
+                    targetType: 'album' as const,
+                    targetId: p.id,
+                    title: p.title,
+                    subtitle: `Countdown • ${getReleaseTypeLabel(p.type)}`,
+                    coverArt: p.coverArt || artist.profilePic || null,
+                  })),
+                  ...projectGroups.map(p => ({
+                    targetType: (p.songs.length > 1 ? 'album' : 'song') as 'album' | 'song',
+                    targetId: p.id,
+                    title: p.title,
+                    subtitle: getReleaseTypeLabel(p.type),
+                    coverArt: p.coverArt || artist.profilePic || null,
+                  })),
+                ];
+
+                const songOptions = releasedSongs.slice(0, 25).map(s => ({
+                  targetType: 'song' as const,
+                  targetId: s.id,
+                  title: s.title,
+                  subtitle: 'Song',
+                  coverArt: s.coverArt || s.originalCoverArt || artist.profilePic || null,
+                }));
+
+                const playlistOptions = [
+                  {
+                    targetType: 'playlist' as const,
+                    targetId: 'this-is-artist',
+                    title: `This Is ${artist.name}`,
+                    subtitle: 'Playlist',
+                    coverArt: artist.profilePic || artist.headerPic || null,
+                  },
+                  ...featuringPlaylists.slice(1, 3).map(pl => ({
+                    targetType: 'playlist' as const,
+                    targetId: pl.id,
+                    title: pl.title,
+                    subtitle: 'Playlist',
+                    coverArt: pl.coverArt || artist.profilePic || null,
+                  })),
+                ];
+
+                const tourOptions = tourEvents.slice(0, 2).map(ev => ({
                   targetType: 'tour' as const,
                   targetId: ev.id,
                   title: `${ev.city} — ${ev.month} ${ev.day}`,
-                  subtitle: `Live Event · ${ev.venue}`,
+                  subtitle: `Live Event • ${ev.venue}`,
                   coverArt: artist.headerPic || artist.profilePic || null,
-                }))),
-              ].map(option => (
-                <button
-                  key={`${option.targetType}-${option.targetId}`}
-                  type="button"
-                  onClick={() => {
-                    if (onUpdateArtist) {
-                      onUpdateArtist({
-                        ...artist,
-                        spotifyArtistPick: {
-                          ...option,
-                          comment: pickCommentDraft.trim() || `Stream ${option.title}!`,
-                        },
-                      });
-                    }
-                    setShowEditPickModal(false);
-                    triggerToast(`Pinned "${option.title}" as Artist Pick`);
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-[#181818] hover:bg-[#2e2e2e] flex items-center gap-3 text-left transition-colors"
-                >
-                  <div className="w-11 h-11 rounded bg-zinc-800 overflow-hidden shrink-0">
-                    {option.coverArt && (
-                      <img src={option.coverArt} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-white truncate">{option.title}</p>
-                    <p className="text-xs text-[#b3b3b3] truncate">{option.subtitle}</p>
-                  </div>
-                </button>
-              ))}
+                }));
+
+                const list =
+                  pickFilterTab === 'albums'
+                    ? albumOptions
+                    : pickFilterTab === 'songs'
+                    ? songOptions
+                    : pickFilterTab === 'playlists'
+                    ? playlistOptions
+                    : [...playlistOptions.slice(0, 1), ...albumOptions.slice(0, 8), ...songOptions.slice(0, 6), ...tourOptions];
+
+                return list.map(option => (
+                  <button
+                    key={`${option.targetType}-${option.targetId}`}
+                    type="button"
+                    onClick={() => {
+                      if (onUpdateArtist) {
+                        onUpdateArtist({
+                          ...artist,
+                          spotifyArtistPick: {
+                            ...option,
+                            comment: pickCommentDraft.trim(),
+                            bgImage: pickBgDraft || null,
+                          },
+                        });
+                      }
+                      setShowEditPickModal(false);
+                      triggerToast(`Pinned "${option.title}" as Artist Pick`);
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-[#121212] hover:bg-[#2a2a2a] flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="w-11 h-11 rounded bg-zinc-800 overflow-hidden shrink-0">
+                      {option.coverArt && (
+                        <img src={option.coverArt} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-white truncate">{option.title}</p>
+                      <p className="text-xs text-[#b3b3b3] truncate">{option.subtitle}</p>
+                    </div>
+                  </button>
+                ));
+              })()}
             </div>
 
             {activeArtistPick && (
@@ -2676,7 +2958,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   setShowEditPickModal(false);
                   triggerToast('Removed Artist Pick');
                 }}
-                className="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-xs font-bold text-red-400 transition-colors"
+                className="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-xs font-bold text-red-400 transition-colors cursor-pointer shrink-0"
               >
                 Remove Artist Pick
               </button>
@@ -2686,87 +2968,460 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       )}
 
       {/* ======================================================== */}
-      {/* COUNTDOWN PAGE / PRE-SAVE MODAL */}
+      {/* FULL-SCREEN SPOTIFY ALBUM COUNTDOWN PAGE */}
       {/* ======================================================== */}
-      {countdownModalProject && (
-        <div
-          onClick={() => setCountdownModalProject(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="w-full max-w-[430px] max-h-[86vh] bg-gradient-to-b from-[#2b2240] via-[#16161a] to-[#121212] rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-4 border border-white/10 shadow-2xl overflow-y-auto custom-scroll"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#1ed760]">Countdown Page</span>
-              <button
-                type="button"
-                onClick={() => setCountdownModalProject(null)}
-                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      {countdownModalProject && (() => {
+        const countdownData = artist.spotifyCountdownMedia?.[countdownModalProject.title] || {};
+        const heroMediaUrl = countdownData.heroUrl || countdownModalProject.coverArt || artist.headerPic || artist.profilePic || '';
+        const heroIsVideo = Boolean(countdownData.heroUrl && countdownData.heroIsVideo);
+        const clips = countdownData.clips || [];
+        const timer = getCountdownBreakdown(countdownModalProject.releaseDate);
+        const saved = isPreSaved(countdownModalProject.title);
+        const projKey = countdownModalProject.title.toLowerCase();
+        const relatedMerch = merchItems.filter(m =>
+          m.name.toLowerCase().includes(projKey) || (m.projectId || '').toLowerCase().includes(projKey)
+        );
+        const displayMerch = relatedMerch.length > 0 ? relatedMerch : merchItems.slice(0, 6);
 
-            <div className="flex flex-col items-center text-center gap-3">
-              <div className="w-44 h-44 rounded-xl overflow-hidden shadow-2xl bg-zinc-800">
-                {countdownModalProject.coverArt && (
-                  <img src={countdownModalProject.coverArt} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                )}
-              </div>
-              <div>
-                <h3 className="text-xl font-black text-white">{countdownModalProject.title}</h3>
-                <p className="text-xs text-[#b3b3b3] mt-0.5">
-                  {artist.name} · Releases in {getDaysUntilRelease(countdownModalProject.releaseDate)} days
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => togglePreSave(countdownModalProject)}
-                className={`px-6 py-2.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all ${
-                  isPreSaved(countdownModalProject.title)
-                    ? 'bg-[#242424] text-[#1ed760] border border-[#1ed760]/50'
-                    : 'bg-[#1ed760] text-black hover:bg-[#1fdf64]'
+        return (
+          <div className="fixed inset-0 z-[70] bg-black flex justify-center animate-in fade-in duration-200 font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif]">
+            <div
+              className="w-full max-w-[430px] h-full bg-[#121212] relative overflow-y-auto custom-scroll"
+              onScroll={(e) => setCountdownScrolled(e.currentTarget.scrollTop > 220)}
+            >
+              {/* Hidden file inputs for 3-dot Countdown customization */}
+              <input
+                ref={countdownHeroFileInputRef}
+                type="file"
+                accept="image/*,video/*"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    handleReadMediaFile(file, (dataUrl, isVideo) => {
+                      handleSetCountdownHero(countdownModalProject.title, dataUrl, isVideo);
+                    });
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={countdownClipFileInputRef}
+                type="file"
+                accept="image/*,video/*"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    handleReadMediaFile(file, (dataUrl, isVideo) => {
+                      handleAddCountdownClip(countdownModalProject.title, dataUrl, isVideo);
+                    });
+                  }
+                  e.target.value = '';
+                }}
+              />
+
+              {/* Sticky Floating Top Bar (matches real Spotify Countdown Page screenshots) */}
+              <div
+                className={`sticky top-0 z-30 h-14 -mb-14 px-4 flex items-center justify-between transition-colors duration-200 ${
+                  countdownScrolled ? 'bg-[#121212]/90 backdrop-blur-md' : 'bg-transparent'
                 }`}
               >
-                {isPreSaved(countdownModalProject.title) ? <Check size={14} /> : <Plus size={14} />}
-                <span>{isPreSaved(countdownModalProject.title) ? 'Pre-saved to Library' : 'Pre-save'}</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCountdownMenu(false);
+                    setCountdownModalProject(null);
+                  }}
+                  aria-label="Back"
+                  className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90 transition-transform cursor-pointer"
+                >
+                  <ChevronLeft size={24} className="-ml-0.5" />
+                </button>
 
-            <div className="space-y-2 pt-2 border-t border-white/10">
-              <p className="text-xs font-bold text-[#b3b3b3]">Tracklist Preview</p>
-              {countdownModalProject.songs.map((track, idx) => {
-                const isReleased = track.status === 'Released';
-                return (
-                  <div
-                    key={track.id}
-                    onClick={() => isReleased && handleTogglePlaySong(track)}
-                    className={`py-2 px-2 rounded-lg flex items-center justify-between ${
-                      isReleased ? 'hover:bg-white/5 cursor-pointer' : 'opacity-55'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="text-xs font-bold text-[#b3b3b3] w-4 tabular-nums">{idx + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-white truncate">{track.title}</p>
-                        <p className="text-[11px] text-[#b3b3b3]">
-                          {isReleased ? 'Available now' : 'Unlocks on release day'}
-                        </p>
-                      </div>
-                    </div>
-                    {isReleased ? (
-                      <Play size={15} className="text-[#1ed760] shrink-0" />
-                    ) : (
-                      <Lock size={14} className="text-[#b3b3b3] shrink-0" />
+                <span
+                  className={`text-[15px] font-extrabold text-white whitespace-nowrap truncate max-w-[220px] transition-opacity duration-200 ${
+                    countdownScrolled ? 'opacity-100' : 'opacity-0'
+                  }`}
+                >
+                  {countdownModalProject.title}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setCountdownMuted((m) => !m)}
+                  aria-label={countdownMuted ? 'Unmute' : 'Mute'}
+                  className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90 transition-transform cursor-pointer"
+                >
+                  {countdownMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                </button>
+              </div>
+
+              {/* Full-bleed vertical hero image / looping video */}
+              <div className="relative w-full h-[64vh] min-h-[430px] max-h-[560px] bg-[#1a1a1a] overflow-hidden">
+                {heroIsVideo ? (
+                  <video
+                    src={heroMediaUrl}
+                    autoPlay
+                    loop
+                    muted={countdownMuted}
+                    playsInline
+                    className="w-full h-full object-cover"
+                  />
+                ) : heroMediaUrl ? (
+                  <img
+                    src={heroMediaUrl}
+                    alt={countdownModalProject.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : null}
+
+                {/* Bottom dark gradient fade into #121212 */}
+                <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#121212] via-[#121212]/65 to-transparent pointer-events-none" />
+
+                {/* Floating rounded translucent countdown bar (exact Screenshot 3) */}
+                <div className="absolute bottom-5 left-3.5 right-3.5 rounded-xl bg-black/75 backdrop-blur-md border border-white/10 px-3 py-3 flex items-center gap-3 shadow-2xl">
+                  <div className="w-[50px] h-[50px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                    {countdownModalProject.coverArt && (
+                      <img
+                        src={countdownModalProject.coverArt}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
                     )}
                   </div>
-                );
-              })}
+                  <div className="flex-1 grid grid-cols-4 items-center text-center tabular-nums">
+                    {[
+                      { val: timer.days, label: 'Days' },
+                      { val: timer.hours, label: 'Hours' },
+                      { val: timer.minutes, label: 'Minutes' },
+                      { val: timer.seconds, label: 'Seconds' },
+                    ].map((unit, i) => (
+                      <div
+                        key={unit.label}
+                        className={`px-1 ${i > 0 ? 'border-l border-white/15' : ''}`}
+                      >
+                        <p className="text-[20px] font-extrabold text-white leading-tight tracking-tight">
+                          {unit.val}
+                        </p>
+                        <p className="text-[10.5px] font-medium text-white/75 mt-0.5">
+                          {unit.label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Release info + Action Row */}
+              <div className="px-4 pt-2 pb-12 space-y-6">
+                <div className="space-y-2.5">
+                  <h1
+                    className={`font-extrabold text-white tracking-[-0.02em] leading-tight whitespace-nowrap truncate ${
+                      countdownModalProject.title.length > 26
+                        ? 'text-[19px]'
+                        : countdownModalProject.title.length > 18
+                        ? 'text-[23px]'
+                        : 'text-[27px]'
+                    }`}
+                  >
+                    {countdownModalProject.title}
+                  </h1>
+
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-700 shrink-0">
+                      {(artist.profilePic || heroImage) && (
+                        <img
+                          src={artist.profilePic || heroImage}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                    </div>
+                    <span className="text-[13.5px] font-bold text-white truncate">{artist.name}</span>
+                  </div>
+
+                  <p className="text-[13px] font-semibold text-white/85">
+                    {getReleaseTypeLabel(countdownModalProject.type)} • Releases on {getReleaseDateFull(countdownModalProject.releaseDate)}
+                  </p>
+
+                  {/* Action bar: Share + 3 dots (left) | Green Pre-save pill (right) */}
+                  <div className="flex items-center justify-between pt-2">
+                    <div className="flex items-center gap-5">
+                      <button
+                        type="button"
+                        onClick={() => triggerToast(`Copied link for "${countdownModalProject.title}"`)}
+                        className="text-white/85 hover:text-white active:scale-90 transition-all cursor-pointer"
+                        aria-label="Share"
+                      >
+                        <Upload size={21} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowCountdownMenu(true)}
+                        className="text-white/85 hover:text-white active:scale-90 transition-all cursor-pointer"
+                        aria-label="More options"
+                      >
+                        <MoreHorizontal size={22} />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => togglePreSave(countdownModalProject)}
+                      className={`h-9 px-4 rounded-full text-[13.5px] font-extrabold inline-flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+                        saved
+                          ? 'bg-[#242424] text-[#1ed760] border border-[#1ed760]/60'
+                          : 'bg-[#1ed760] text-black hover:bg-[#1fdf64]'
+                      }`}
+                    >
+                      <span>{saved ? 'Pre-saved' : 'Pre-save'}</span>
+                      {saved ? <CheckCircle2 size={16} /> : <PlusCircle size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Tracklist Preview (exact Screenshot 2) */}
+                <div className="space-y-3 pt-1">
+                  <h2 className="text-[20px] font-extrabold text-white tracking-[-0.02em]">
+                    Tracklist preview
+                  </h2>
+                  <div className="space-y-4">
+                    {countdownModalProject.songs.map((track, idx) => {
+                      const isReleased = track.status === 'Released';
+                      return (
+                        <div
+                          key={track.id}
+                          onClick={() => isReleased && handleTogglePlaySong(track)}
+                          className={`flex items-center justify-between gap-3 ${
+                            isReleased ? 'cursor-pointer active:opacity-75' : ''
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`font-bold leading-snug whitespace-nowrap truncate ${
+                                isReleased ? 'text-white' : 'text-[#6a6a6a]'
+                              } ${
+                                (isReleased ? track.title : `Track ${idx + 1}`).length > 26
+                                  ? 'text-[13.5px]'
+                                  : 'text-[15.5px]'
+                              }`}
+                            >
+                              {isReleased ? track.title : `Track ${idx + 1}`}
+                            </p>
+                            <p
+                              className={`text-[13px] font-medium truncate mt-0.5 ${
+                                isReleased ? 'text-[#b3b3b3]' : 'text-[#555555]'
+                              }`}
+                            >
+                              {track.artistName || artist.name}
+                            </p>
+                          </div>
+                          {isReleased && (
+                            <MoreHorizontal size={19} className="text-[#b3b3b3] shrink-0" />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Countdown videos from [artist.name] (exact Screenshot 1) */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <h2
+                      className={`font-extrabold text-white tracking-[-0.02em] leading-snug ${
+                        `Countdown videos from ${artist.name}`.length > 34 ? 'text-[17px]' : 'text-[20px]'
+                      }`}
+                    >
+                      Countdown videos from {artist.name}
+                    </h2>
+                  </div>
+
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                    {clips.length > 0 ? (
+                      clips.map(clip => (
+                        <div
+                          key={clip.id}
+                          onClick={() => handleSetCountdownHero(countdownModalProject.title, clip.url, clip.isVideo)}
+                          className="relative w-[132px] h-[220px] rounded-xl overflow-hidden bg-zinc-900 shrink-0 cursor-pointer border border-white/10 active:scale-[0.98] transition-transform"
+                        >
+                          {clip.isVideo ? (
+                            <video
+                              src={clip.url}
+                              muted
+                              loop
+                              autoPlay
+                              playsInline
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <img
+                              src={clip.url}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveCountdownClip(countdownModalProject.title, clip.id);
+                            }}
+                            aria-label="Remove clip"
+                            className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))
+                    ) : (
+                      <div
+                        onClick={() => countdownClipFileInputRef.current?.click()}
+                        className="relative w-[132px] h-[220px] rounded-xl overflow-hidden bg-zinc-900 shrink-0 cursor-pointer border border-white/10 flex flex-col items-center justify-center gap-2 text-center p-3"
+                      >
+                        {heroMediaUrl && !heroIsVideo && (
+                          <img
+                            src={heroMediaUrl}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover opacity-35"
+                          />
+                        )}
+                        <div className="relative z-10 flex flex-col items-center gap-1.5">
+                          <div className="w-9 h-9 rounded-full bg-black/60 border border-white/20 flex items-center justify-center text-white">
+                            <Plus size={18} />
+                          </div>
+                          <span className="text-[11px] font-bold text-white leading-tight">
+                            Add countdown clip
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Merch section on Countdown Page (exact Screenshot 1) */}
+                {displayMerch.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <h2 className="text-[20px] font-extrabold text-white tracking-[-0.02em]">
+                      Merch
+                    </h2>
+                    <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2">
+                      {displayMerch.map(item => (
+                        <div
+                          key={`cd-merch-${item.id}`}
+                          onClick={() => {
+                            setCountdownModalProject(null);
+                            setActiveTab('Merch');
+                          }}
+                          className="w-[144px] shrink-0 space-y-2 cursor-pointer active:opacity-80 transition-opacity"
+                        >
+                          <div className="w-[144px] h-[144px] rounded-lg bg-[#1d1d1d] overflow-hidden flex items-center justify-center p-2">
+                            {item.productImage || artist.profilePic ? (
+                              <img
+                                src={item.productImage || artist.profilePic || ''}
+                                alt={item.name}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain"
+                              />
+                            ) : (
+                              <ShoppingBag size={28} className="text-zinc-500" />
+                            )}
+                          </div>
+                          <p
+                            className={`font-bold text-white whitespace-nowrap truncate ${
+                              item.name.length > 22 ? 'text-[11.5px]' : 'text-[13px]'
+                            }`}
+                          >
+                            {item.name}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Countdown Page 3-Dot Customization Sheet */}
+              {showCountdownMenu && (
+                <div
+                  onClick={() => setShowCountdownMenu(false)}
+                  className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-end justify-center"
+                >
+                  <div
+                    onClick={e => e.stopPropagation()}
+                    className="w-full max-w-[430px] bg-[#242424] rounded-t-3xl p-5 space-y-2 border-t border-white/10 shadow-2xl"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-white/10">
+                      <span className="text-sm font-extrabold text-white truncate">
+                        Edit {countdownModalProject.title} Countdown
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowCountdownMenu(false)}
+                        className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white cursor-pointer"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCountdownMenu(false);
+                        countdownHeroFileInputRef.current?.click();
+                      }}
+                      className="w-full py-3 px-3 rounded-xl hover:bg-white/5 flex items-center gap-3 text-sm font-semibold text-white cursor-pointer"
+                    >
+                      <Upload size={18} className="text-[#1ed760]" />
+                      <span>Upload hero video or photo</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCountdownMenu(false);
+                        countdownClipFileInputRef.current?.click();
+                      }}
+                      className="w-full py-3 px-3 rounded-xl hover:bg-white/5 flex items-center gap-3 text-sm font-semibold text-white cursor-pointer"
+                    >
+                      <Film size={18} className="text-[#1ed760]" />
+                      <span>Add countdown video / clip</span>
+                    </button>
+
+                    {countdownData.heroUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSetCountdownHero(countdownModalProject.title, null, false);
+                          setShowCountdownMenu(false);
+                        }}
+                        className="w-full py-3 px-3 rounded-xl hover:bg-white/5 flex items-center gap-3 text-sm font-semibold text-red-400 cursor-pointer"
+                      >
+                        <Trash2 size={18} />
+                        <span>Reset hero to cover art</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowCountdownMenu(false)}
+                      className="w-full py-2.5 mt-1 rounded-2xl bg-[#181818] text-xs font-bold text-[#b3b3b3] hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ======================================================== */}
       {/* SPOTIFY PLAYLIST PREVIEW MODAL (Featuring / Discovered On) */}

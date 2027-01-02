@@ -1524,7 +1524,13 @@ export interface ArtistProfile {
     subtitle: string;
     comment: string;
     coverArt?: string | null;
+    bgImage?: string | null;
   };
+  spotifyCountdownMedia?: Record<string, {
+    heroUrl?: string | null;
+    heroIsVideo?: boolean;
+    clips?: Array<{ id: string; url: string; isVideo?: boolean }>;
+  }>;
   spotifyPreSavedProjectTitles?: string[];
   appleMusicFavorite?: boolean;
   appleMusicReleaseStyles?: Record<string, {
