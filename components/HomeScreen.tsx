@@ -3842,7 +3842,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               description: 'Feed, replies & stan culture',
               section: 'Networks',
               category: 'socials',
-              meta: formatCompact(followers),
+              meta: formatCompact(effectiveArtist.stats?.twitterFollowers || 0),
               icon: (
                 <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center text-white shrink-0">
                   <Icons.Twitter size={18} />
@@ -3856,7 +3856,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               description: 'Posts, stories & visuals',
               section: 'Networks',
               category: 'socials',
-              meta: formatCompact(Math.round(followers * 1.4)),
+              meta: formatCompact(effectiveArtist.stats?.instagramFollowers || 0),
               icon: (
                 <div className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 bg-[radial-gradient(circle_at_30%_107%,#FDF497_0%,#FDF497_5%,#FD5949_45%,#D6249F_60%,#285AEB_90%)]">
                   <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3874,7 +3874,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               description: 'Music videos, shorts & channel',
               section: 'Networks',
               category: 'socials',
-              meta: formatCompact(Math.round(followers * 0.8)),
+              meta: formatCompact(effectiveArtist.stats?.youtubeSubscribers || 0),
               icon: (
                 <div className="w-9 h-9 rounded-[10px] bg-white border border-white/20 flex items-center justify-center shrink-0">
                   <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
@@ -3891,7 +3891,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               description: 'Sound trends & short-form video',
               section: 'Networks',
               category: 'socials',
-              meta: formatCompact(Math.round(followers * 1.8)),
+              meta: formatCompact(effectiveArtist.stats?.tiktokFollowers || 0),
               icon: (
                 <div className="w-9 h-9 rounded-[10px] bg-black border border-white/15 flex items-center justify-center shrink-0">
                   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">

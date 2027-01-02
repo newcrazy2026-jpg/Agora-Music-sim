@@ -3523,7 +3523,9 @@ export const COUNTRIES_OPTIONS: CountryOption[] = [
   { name: 'Italy', code: 'IT', flag: '🇮🇹', adjective: 'Italian' },
   { name: 'Sweden', code: 'SE', flag: '🇸🇪', adjective: 'Swedish' },
   { name: 'Nigeria', code: 'NG', flag: '🇳🇬', adjective: 'Nigerian' },
-  { name: 'Jamaica', code: 'JM', flag: '🇯🇲', adjective: 'Jamaican' }
+  { name: 'Jamaica', code: 'JM', flag: '🇯🇲', adjective: 'Jamaican' },
+  { name: 'Israel', code: 'IL', flag: '🇮🇱', adjective: 'Israeli' },
+  { name: 'Palestine', code: 'PS', flag: '🇵🇸', adjective: 'Palestinian' }
 ];
 
 export const normalizeCountryName = (name?: string): string => {
@@ -3545,6 +3547,8 @@ export const normalizeCountryName = (name?: string): string => {
   if (n === 'se' || n === 'swe' || n === 'sweden') return 'Sweden';
   if (n === 'ng' || n === 'nga' || n === 'nigeria') return 'Nigeria';
   if (n === 'jm' || n === 'jam' || n === 'jamaica') return 'Jamaica';
+  if (n === 'il' || n === 'isr' || n === 'israel') return 'Israel';
+  if (n === 'ps' || n === 'pse' || n === 'palestine') return 'Palestine';
   return name;
 };
 

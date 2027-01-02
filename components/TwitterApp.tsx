@@ -1859,16 +1859,32 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
       let updatedBoosts = [...(artist.activeBoosts || [])];
       let toastMsg = performanceMsg;
 
-      // Follower gains on tweet
-      const baseTwitterGain = Math.floor(Math.random() * 450) + 200;
-      const baseTotalGain = Math.floor(Math.random() * 300) + 150;
+      // Realistic follower gains on tweet scaled by current Twitter audience
+      const curTw = Math.max(0, followers || 0);
+      const curTotal = Math.max(0, artist.stats.followers || 0);
+      const baseTwitterGain =
+        curTw < 1_000
+          ? Math.floor(Math.random() * 14) + 3
+          : curTw < 10_000
+          ? Math.floor(Math.random() * 48) + 12
+          : curTw < 100_000
+          ? Math.floor(Math.random() * 140) + 35
+          : curTw < 1_000_000
+          ? Math.floor(Math.random() * 480) + 120
+          : Math.min(4_500, Math.floor(curTw * (0.00025 + Math.random() * 0.00045)));
+      const baseTotalGain = Math.max(1, Math.floor(baseTwitterGain * 0.45));
       updatedStats.twitterFollowers = (updatedStats.twitterFollowers || 0) + baseTwitterGain;
-      updatedStats.followers = (updatedStats.followers || 0) + baseTotalGain;
+      updatedStats.followers = curTotal + baseTotalGain;
 
       if (performanceTier === 'hit') {
-        const multiplierFactor = isMassiveHit ? 6.5 : 1.0;
-        const twitterFolGain = Math.max(isMassiveHit ? 5000 : 250, Math.floor(followers * (0.03 + Math.random() * 0.04) * multiplierFactor));
-        const folGain = Math.max(isMassiveHit ? 12000 : 500, Math.floor(artist.stats.followers * (0.01 + Math.random() * 0.02) * multiplierFactor));
+        const twitterRate = isMassiveHit ? (0.012 + Math.random() * 0.018) : (0.003 + Math.random() * 0.006);
+        const totalRate = isMassiveHit ? (0.005 + Math.random() * 0.008) : (0.0015 + Math.random() * 0.003);
+        const twitterFolGain = isMassiveHit
+          ? Math.min(85_000, Math.max(180, Math.floor(curTw * twitterRate)))
+          : Math.min(22_000, Math.max(45, Math.floor(curTw * twitterRate)));
+        const folGain = isMassiveHit
+          ? Math.min(45_000, Math.max(100, Math.floor(curTotal * totalRate)))
+          : Math.min(12_000, Math.max(25, Math.floor(curTotal * totalRate)));
         updatedStats.twitterFollowers += twitterFolGain;
         updatedStats.followers += folGain;
         if (isMassiveHit) {
@@ -1880,13 +1896,13 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
 
       if (quotingTweet && selectedQuoteStyle) {
         if (selectedQuoteStyle === 'humble') {
-          const folGain = Math.max(1000, Math.floor(artist.stats.followers * 0.012));
-          const twitFolGain = Math.max(200, Math.floor(artist.stats.twitterFollowers * 0.015));
+          const folGain = Math.min(8_000, Math.max(15, Math.floor(curTotal * 0.0012)));
+          const twitFolGain = Math.min(6_000, Math.max(12, Math.floor(curTw * 0.0018)));
           updatedStats.followers += folGain;
           updatedStats.twitterFollowers += twitFolGain;
           toastMsg = (toastMsg ? toastMsg + "\n" : "") + `✨ HUMBLE STAT BOOST: Gained +${folGain.toLocaleString()} main fans & +${twitFolGain.toLocaleString()} Twitter followers from keeping your head high but humble!`;
         } else if (selectedQuoteStyle === 'brag') {
-          const twitFolGain = Math.max(500, Math.floor(artist.stats.twitterFollowers * 0.025));
+          const twitFolGain = Math.min(9_500, Math.max(20, Math.floor(curTw * 0.003)));
           updatedStats.twitterFollowers += twitFolGain;
           toastMsg = (toastMsg ? toastMsg + "\n" : "") + `🔥 BRAG BUZZ: Gained +${twitFolGain.toLocaleString()} Twitter followers from keeping your confidence high!`;
         } else if (selectedQuoteStyle === 'humorous') {

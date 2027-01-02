@@ -1472,6 +1472,7 @@ export const executeBookedFestivalDay = (
     surpriseGuest: booked.surpriseGuest,
     productionLevel: booked.productionLevel,
     youtubeVideoTitle,
+    estimatedViews: videoViews,
     posterData: booked.posterData,
     billingTier: billing,
     headlinerStatus,

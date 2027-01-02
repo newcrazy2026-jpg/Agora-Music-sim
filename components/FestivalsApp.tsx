@@ -8,7 +8,7 @@ import {
   RealFestivalDefinition,
 } from '../src/utils/festivalData';
 import { FestivalPoster } from './FestivalPoster';
-import { ArrowLeft, Calendar, Check, Lock, MapPin, Mic2, Music, Sparkles, Star, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, Lock, MapPin, Mic2, Music, PlaySquare, Sparkles, Star, Trophy, Upload, Users } from 'lucide-react';
 
 interface FestivalsAppProps {
   artist: ArtistProfile;
@@ -52,11 +52,87 @@ const daysUntilDate = (
   return toTotal - fromTotal;
 };
 
-export const FestivalsApp: React.FC<FestivalsAppProps> = ({ artist, onBack }) => {
+export const FestivalsApp: React.FC<FestivalsAppProps> = ({ artist, onUpdateArtist, onBack }) => {
   const [subView, setSubView] = useState<'overview' | 'directory' | 'booked' | 'archive'>('overview');
   const [tierFilter, setTierFilter] = useState<'All' | 'Indie' | 'Mid-Tier' | 'Major' | 'Legendary'>('All');
   const [regionFilter, setRegionFilter] = useState<'All' | 'US' | 'UK' | 'Global'>('All');
   const [inspectedFestival, setInspectedFestival] = useState<RealFestivalDefinition | null>(null);
+  const [selectedUploadSongByPerf, setSelectedUploadSongByPerf] = useState<Record<string, string>>({});
+  const [uploadFeedback, setUploadFeedback] = useState<Record<string, string>>({});
+
+  const handleUploadFullSet = (perf: FestivalPerformance) => {
+    if (!onUpdateArtist || perf.fullSetUploaded) return;
+    const setlistSongs = (artist.songs || []).filter((s) => perf.setlist.includes(s.id));
+    const views = perf.estimatedViews || Math.max(2500, Math.floor(perf.attendance * 1.6 + Math.min(800_000, (artist.stats?.followers || 0) * 0.02)));
+    const newVideo = {
+      id: `yt-fest-full-${perf.id}-${Date.now()}`,
+      title: perf.youtubeVideoTitle || `[LIVE] ${artist.name} - Full Set at ${perf.festivalName} ${perf.year}`,
+      type: 'Live Performance' as const,
+      songId: setlistSongs[0]?.id || perf.setlist[0] || '',
+      uploadDate: { day: perf.day || artist.currentDay, month: perf.month, year: perf.year },
+      views,
+      initialViews: views,
+      likes: Math.floor(views * 0.055),
+      dislikes: Math.floor(views * 0.002),
+      commentsCount: Math.floor(views * 0.008),
+      thumbnail: setlistSongs[0]?.coverArt || artist.headerPic || artist.profilePic || null,
+    };
+    const updatedHistory = (artist.festivalHistory || []).map((p) =>
+      p.id === perf.id ? { ...p, fullSetUploaded: true } : p
+    );
+    const subGain = Math.max(15, Math.floor(views * 0.0025));
+    onUpdateArtist({
+      ...artist,
+      youtubeVideos: [newVideo, ...(artist.youtubeVideos || [])],
+      festivalHistory: updatedHistory,
+      stats: {
+        ...artist.stats,
+        youtubeSubscribers: (artist.stats.youtubeSubscribers || 0) + subGain,
+      },
+    });
+    setUploadFeedback((prev) => ({ ...prev, [perf.id]: `Full set uploaded (${views.toLocaleString()} est. views)!` }));
+  };
+
+  const handleUploadPerformedSong = (perf: FestivalPerformance) => {
+    if (!onUpdateArtist) return;
+    const performedSongs = (artist.songs || []).filter((s) => perf.setlist.includes(s.id));
+    const chosenId = selectedUploadSongByPerf[perf.id] || performedSongs[0]?.id;
+    const song = performedSongs.find((s) => s.id === chosenId);
+    if (!song) return;
+    if ((perf.uploadedSongIds || []).includes(song.id)) return;
+
+    const fullEst = perf.estimatedViews || Math.max(2500, Math.floor(perf.attendance * 1.6 + Math.min(800_000, (artist.stats?.followers || 0) * 0.02)));
+    const views = Math.max(800, Math.floor(fullEst * (0.28 + Math.random() * 0.22)));
+    const newVideo = {
+      id: `yt-fest-song-${perf.id}-${song.id}-${Date.now()}`,
+      title: `${artist.name} - ${song.title} (Live at ${perf.festivalName} ${perf.year})`,
+      type: 'Live Performance' as const,
+      songId: song.id,
+      uploadDate: { day: perf.day || artist.currentDay, month: perf.month, year: perf.year },
+      views,
+      initialViews: views,
+      likes: Math.floor(views * 0.052),
+      dislikes: Math.floor(views * 0.001),
+      commentsCount: Math.floor(views * 0.006),
+      thumbnail: song.coverArt || artist.headerPic || artist.profilePic || null,
+    };
+    const updatedHistory = (artist.festivalHistory || []).map((p) =>
+      p.id === perf.id
+        ? { ...p, uploadedSongIds: [...(p.uploadedSongIds || []), song.id] }
+        : p
+    );
+    const subGain = Math.max(5, Math.floor(views * 0.002));
+    onUpdateArtist({
+      ...artist,
+      youtubeVideos: [newVideo, ...(artist.youtubeVideos || [])],
+      festivalHistory: updatedHistory,
+      stats: {
+        ...artist.stats,
+        youtubeSubscribers: (artist.stats.youtubeSubscribers || 0) + subGain,
+      },
+    });
+    setUploadFeedback((prev) => ({ ...prev, [perf.id]: `Uploaded "${song.title}" live (${views.toLocaleString()} est. views)!` }));
+  };
 
   const bookedUpcoming = useMemo(() => {
     return (artist.bookedFestivals || [])
@@ -704,6 +780,76 @@ export const FestivalsApp: React.FC<FestivalsAppProps> = ({ artist, onBack }) =>
                               </p>
                             </div>
                           </div>
+                          {/* Manual YouTube Upload Controls */}
+                          {onUpdateArtist && (() => {
+                            const performedSongs = (artist.songs || []).filter((s) => perf.setlist.includes(s.id));
+                            const uploadedIds = perf.uploadedSongIds || [];
+                            const selectedSongId = selectedUploadSongByPerf[perf.id] || performedSongs[0]?.id || '';
+                            const selectedAlreadyUploaded = selectedSongId ? uploadedIds.includes(selectedSongId) : false;
+
+                            return (
+                              <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                                    <PlaySquare size={13} className="text-red-500" />
+                                    YouTube Uploads
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUploadFullSet(perf)}
+                                    disabled={!!perf.fullSetUploaded}
+                                    className={`px-3 py-1.5 rounded-full text-[10px] font-bold flex items-center gap-1 transition-colors ${
+                                      perf.fullSetUploaded
+                                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 cursor-default'
+                                        : 'bg-red-600 hover:bg-red-500 text-white cursor-pointer'
+                                    }`}
+                                  >
+                                    {perf.fullSetUploaded ? <Check size={11} /> : <Upload size={11} />}
+                                    {perf.fullSetUploaded ? 'Full Set Uploaded' : 'Upload Full Set'}
+                                  </button>
+                                </div>
+
+                                {performedSongs.length > 0 && (
+                                  <div className="flex items-center gap-2">
+                                    <select
+                                      value={selectedSongId}
+                                      onChange={(e) =>
+                                        setSelectedUploadSongByPerf((prev) => ({
+                                          ...prev,
+                                          [perf.id]: e.target.value,
+                                        }))
+                                      }
+                                      className="flex-1 min-w-0 bg-zinc-900 border border-white/10 rounded-full px-3 py-1.5 text-[11px] text-white outline-none focus:border-red-500/60"
+                                    >
+                                      {performedSongs.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                          {s.title}{uploadedIds.includes(s.id) ? ' (Uploaded)' : ''}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUploadPerformedSong(perf)}
+                                      disabled={!selectedSongId || selectedAlreadyUploaded}
+                                      className={`px-3 py-1.5 rounded-full text-[10px] font-bold shrink-0 transition-colors ${
+                                        selectedAlreadyUploaded
+                                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 cursor-default'
+                                          : 'bg-white/10 hover:bg-white/20 text-white cursor-pointer disabled:opacity-40'
+                                      }`}
+                                    >
+                                      {selectedAlreadyUploaded ? 'Uploaded' : 'Upload Song'}
+                                    </button>
+                                  </div>
+                                )}
+
+                                {uploadFeedback[perf.id] && (
+                                  <p className="text-[10.5px] font-semibold text-emerald-400">
+                                    {uploadFeedback[perf.id]}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {perf.posterData && (

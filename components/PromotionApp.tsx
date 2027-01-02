@@ -840,6 +840,8 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
   const [appearanceAlbumTitle, setAppearanceAlbumTitle] = useState<string>('');
   const [appearanceColor, setAppearanceColor] = useState('#6366f1');
   const [appearanceResult, setAppearanceResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [pendingMediaUpload, setPendingMediaUpload] = useState<{ video: YouTubeVideo; appearanceId: string; showName: string; subGain: number } | null>(null);
+  const [mediaUploadStatus, setMediaUploadStatus] = useState<'idle' | 'uploaded' | 'skipped'>('idle');
 
   // Localization & PR States
   const [selectedLocSongId, setSelectedLocSongId] = useState<string>('');
@@ -1673,10 +1675,31 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
       if (success) {
         const videoTitle = `${artist.name}: ${appearanceType === 'Performance' ? `${title} (Live on ${selectedShow.name})` : `Interview on ${selectedShow.name}`}`;
         const isInterview = appearanceType === 'Sit Down';
-        const typeModifier = isInterview ? 0.42 : 1.0;
-        const followerViews = Math.min(650000, Math.floor((artist.stats.followers || 0) * 0.0035));
-        const baseViewsContribution = selectedShow.baseViews * typeModifier;
-        const finalViews = Math.max(2500, Math.floor(baseViewsContribution * (0.65 + Math.random() * 0.5) + (followerViews * typeModifier)));
+        const typeModifier = isInterview ? 0.45 : 1.0;
+        const followers = Math.max(0, artist.stats.followers || 0);
+        // Realistic view scaling based on both artist audience size and show reach
+        const artistReachFactor = Math.min(
+          1.4,
+          Math.max(
+            0.04,
+            followers < 10_000
+              ? 0.04 + (followers / 10_000) * 0.05
+              : followers < 100_000
+              ? 0.09 + ((followers - 10_000) / 90_000) * 0.14
+              : followers < 1_000_000
+              ? 0.23 + ((followers - 100_000) / 900_000) * 0.37
+              : followers < 10_000_000
+              ? 0.60 + ((followers - 1_000_000) / 9_000_000) * 0.45
+              : 1.05 + Math.min(0.35, Math.log10(followers / 10_000_000) * 0.25)
+          )
+        );
+        const followerBonusViews = Math.min(750_000, Math.floor(followers * (isInterview ? 0.0018 : 0.0032)));
+        const showContribution = selectedShow.baseViews * artistReachFactor * typeModifier;
+        const variance = 0.78 + Math.random() * 0.44;
+        const finalViews = Math.max(
+          isInterview ? 450 : 900,
+          Math.floor((showContribution + followerBonusViews) * variance)
+        );
         
         const song = targetSongs[0];
         let finalThumbnail = appearanceThumbnail || selectedShow.logo;
@@ -1687,7 +1710,8 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
         }
 
         const newVideo: YouTubeVideo = { 
-          id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),          songId: targetSongs[0].id, 
+          id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
+          songId: targetSongs[0].id, 
           title: videoTitle, 
           type: appearanceType === 'Performance' ? 'Live Performance' : 'Interview', 
           views: finalViews, 
@@ -1700,7 +1724,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
           isVevo: selectedShow.id === 'vevo_live' || selectedShow.id === 'vevo_uk'
         };
         
-        const followerGain = Math.floor(finalViews * (appearanceType === 'Sit Down' ? 0.004 : 0.0025));
+        const followerGain = Math.max(25, Math.floor(finalViews * (appearanceType === 'Sit Down' ? 0.003 : 0.002)));
         
         const dateString = `${MONTHS[appearanceDate.month]} ${appearanceDate.day}`;
         let popBaseContent = '';
@@ -1839,14 +1863,12 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
           segmentType: appearanceType,
           songIds: appearanceAlbumTitle ? [] : targetSongs.map(s => s.id),
           albumTitle: appearanceAlbumTitle || undefined,
-          videoId: newVideo.id,
           date: appearanceDate
         };
 
         onUpdateArtist({ 
             ...artist, 
             countryPopularity: updatedPopularity,
-            youtubeVideos: [...artist.youtubeVideos, newVideo], 
             mediaAppearances: [newAppearanceRecord, ...(artist.mediaAppearances || [])],
             activeBoosts: [...(artist.activeBoosts || []), ...newBoosts],
             tweets: [popBaseTweet, ...(artist.tweets || [])],
@@ -1858,6 +1880,13 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
 
         const boostMsg = `${targetSongs.length > 1 ? 'Selected songs have' : `"${title}" has`} received a targeted promotional boost in daily streams!`;
 
+        setPendingMediaUpload({
+          video: newVideo,
+          appearanceId: newAppearanceRecord.id,
+          showName: selectedShow.name,
+          subGain: Math.max(10, Math.floor(finalViews * 0.0025)),
+        });
+        setMediaUploadStatus('idle');
         setAppearanceResult({ 
           success: true, 
           message: `BOOKED! You are scheduled to appear on ${selectedShow.name} on ${MONTHS[appearanceDate.month]} ${appearanceDate.day}. ${boostMsg}` 
@@ -1875,6 +1904,24 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     onUpdateArtist({ ...artist, playlistPlacements: updatedPlacements });
   };
 
+  const handleUploadPendingMediaToYouTube = () => {
+    if (!pendingMediaUpload) return;
+    const { video, appearanceId, subGain } = pendingMediaUpload;
+    const updatedAppearances = (artist.mediaAppearances || []).map((a) =>
+      a.id === appearanceId ? { ...a, videoId: video.id } : a
+    );
+    onUpdateArtist({
+      ...artist,
+      youtubeVideos: [video, ...(artist.youtubeVideos || [])],
+      mediaAppearances: updatedAppearances,
+      stats: {
+        ...artist.stats,
+        youtubeSubscribers: (artist.stats.youtubeSubscribers || 0) + subGain,
+      },
+    });
+    setMediaUploadStatus('uploaded');
+  };
+
   const handleCloseResult = () => {
     setShowResult(null);
     setSelectedGig(null);
@@ -1883,6 +1930,8 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     setPitchSongId('');
     setSelectedPlaylist(null);
     setAppearanceResult(null);
+    setPendingMediaUpload(null);
+    setMediaUploadStatus('idle');
     setSelectedShow(null);
     setAppearanceSongId('');
     setLocSuccessResult(null);
@@ -3635,6 +3684,45 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
                      appearanceResult?.message}
                  </p>
               </div>
+              {appearanceResult?.success && pendingMediaUpload && (
+                <div className="bg-zinc-900 border border-white/10 rounded-2xl p-3.5 text-left space-y-2.5">
+                  <p className="text-[11px] font-bold text-white">
+                    Upload this appearance to your YouTube channel?
+                  </p>
+                  <p className="text-[10.5px] text-zinc-400 leading-snug">
+                    <span className="text-zinc-200 font-semibold">{pendingMediaUpload.video.title}</span>
+                    <br />
+                    Estimated views: <span className="text-emerald-400 font-bold">{pendingMediaUpload.video.views.toLocaleString()}</span>
+                  </p>
+                  {mediaUploadStatus === 'uploaded' ? (
+                    <p className="text-[11px] font-bold text-emerald-400">
+                      Uploaded to your YouTube channel!
+                    </p>
+                  ) : mediaUploadStatus === 'skipped' ? (
+                    <p className="text-[11px] font-medium text-zinc-400">
+                      Skipped YouTube upload.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={handleUploadPendingMediaToYouTube}
+                        className="py-2 rounded-full bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        Upload to YouTube
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMediaUploadStatus('skipped')}
+                        className="py-2 rounded-full bg-white/10 hover:bg-white/20 text-zinc-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        Not Now
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <button 
                 type="button"
                 onPointerDown={handleCloseResult}

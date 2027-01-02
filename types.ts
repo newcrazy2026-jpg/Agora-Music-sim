@@ -1771,6 +1771,9 @@ export interface FestivalPerformance {
   surpriseGuest?: string;
   productionLevel?: string;
   youtubeVideoTitle?: string;
+  estimatedViews?: number;
+  fullSetUploaded?: boolean;
+  uploadedSongIds?: string[];
   posterData?: FestivalPosterData;
   billingTier?: FestivalBillingTier;
   headlinerStatus: 'Opening' | 'Supporting' | 'Headliner' | 'Festival Closer';

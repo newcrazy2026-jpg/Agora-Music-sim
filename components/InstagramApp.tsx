@@ -83,7 +83,6 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
   const [isCreatingStory, setIsCreatingStory] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [viewingStoryIndex, setViewingStoryIndex] = useState<number | null>(null);
-  const [selectedHighlight, setSelectedHighlight] = useState<{ name: string; img: string } | null>(null);
 
   // New post form state
   const [newPostImage, setNewPostImage] = useState('');
@@ -98,7 +97,7 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
     return artist.name.toLowerCase().replace(/[^a-z0-9_]/g, '');
   }, [artist.name]);
 
-  const instaBio = artist.instagramBio || `Artist\nmademoiselle ${artist.name.toLowerCase()}`;
+  const instaBio = artist.instagramBio ?? '';
   const instaProfilePic = artist.instagramProfilePic || artist.profilePic || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80';
 
   const [editBio, setEditBio] = useState(instaBio);
@@ -123,40 +122,7 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
         isVerified: true,
         postType: 'Standard',
         views: 23900000,
-        comments: [
-          {
-            id: 'c-1',
-            username: 'siennaspiro',
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-            text: 'Gorgeous',
-            time: '7w',
-            likes: 18700
-          },
-          {
-            id: 'c-2',
-            username: 'jacquemus',
-            avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-            text: 'À demain ❤️',
-            time: '7w',
-            likes: 12000
-          },
-          {
-            id: 'c-3',
-            username: 'sophia_laforteza',
-            avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-            text: 'wow',
-            time: '7w',
-            likes: 9305
-          },
-          {
-            id: 'c-4',
-            username: 'meganskiendiel',
-            avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80',
-            text: 'LOVEEEEE',
-            time: '7w',
-            likes: 5524
-          }
-        ]
+        comments: []
       },
       {
         id: 'seed-post-2',
@@ -170,16 +136,7 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
         isVerified: true,
         postType: 'Standard',
         views: 830000,
-        comments: [
-          {
-            id: 'c-5',
-            username: 'billboard',
-            avatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150&auto=format&fit=crop&q=80',
-            text: 'Visual masterpiece 🔥',
-            time: '4w',
-            likes: 14200
-          }
-        ]
+        comments: []
       },
       {
         id: 'seed-post-3',
@@ -262,15 +219,6 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
     if (!id) return allPosts[0] || null;
     return allPosts.find((p) => p.id === id) || allPosts[0] || null;
   }, [commentsPostId, selectedPostId, allPosts]);
-
-  // Curated Story Highlights matching the screenshot (kr, deu, ch, usa, gha)
-  const highlights = useMemo(() => [
-    { name: 'k r', img: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=200&auto=format&fit=crop&q=80' },
-    { name: 'd e u', img: 'https://images.unsplash.com/photo-1578925518470-4def7a0f08bb?w=200&auto=format&fit=crop&q=80' },
-    { name: 'c h', img: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=200&auto=format&fit=crop&q=80' },
-    { name: 'u s a', img: 'https://images.unsplash.com/photo-1582561424760-0321d75e81fa?w=200&auto=format&fit=crop&q=80' },
-    { name: 'g h a', img: 'https://images.unsplash.com/photo-1579783901586-7880cb4cd974?w=200&auto=format&fit=crop&q=80' },
-  ], []);
 
   const toggleLike = (postId: string) => {
     const newLiked = new Set(likedPosts);
@@ -665,42 +613,34 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
               </button>
             </div>
 
-            {/* Social Proof Liked by Bar */}
-            <div className="px-3.5 pt-2.5 flex items-center gap-2">
-              <div className="flex -space-x-1.5 overflow-hidden">
-                <img className="inline-block h-4 w-4 rounded-full ring-1 ring-black object-cover" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=50&auto=format&fit=crop&q=80" alt="user" />
-                <img className="inline-block h-4 w-4 rounded-full ring-1 ring-black object-cover" src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=50&auto=format&fit=crop&q=80" alt="user" />
-                <img className="inline-block h-4 w-4 rounded-full ring-1 ring-black object-cover" src="https://images.unsplash.com/photo-1517841905240-472988babdf9?w=50&auto=format&fit=crop&q=80" alt="user" />
-              </div>
-              <p className="text-xs text-zinc-200">
-                Liked by <span className="font-bold text-white">grammys</span> and <span className="font-bold text-white">others</span>
+            {/* Likes Count */}
+            <div className="px-3.5 pt-2.5">
+              <p className="text-xs font-bold text-white tabular-nums">
+                {formatNumber(activePostForDetail.likes + (likedPosts.has(activePostForDetail.id) ? 1 : 0))} likes
               </p>
             </div>
 
-            {/* Caption & Top Comments */}
+            {/* Caption & Comments */}
             <div className="px-3.5 py-2 space-y-1.5 text-sm">
               <p className="leading-snug">
                 <span className="font-black text-white mr-2">{username}</span>
                 <span className="text-zinc-100 whitespace-pre-wrap">{activePostForDetail.caption}</span>
               </p>
 
-              {/* Top comments preview (matching screenshot 5) */}
-              <div className="pt-2 space-y-1 text-[13px]">
-                <div className="flex items-center justify-between">
-                  <p>
-                    <span className="font-bold text-white mr-2">sophia_laforteza</span>
-                    <span className="text-zinc-200">wow</span>
-                  </p>
-                  <Heart className="w-3.5 h-3.5 text-zinc-500 hover:text-red-500 cursor-pointer" />
+              {/* Real comments preview */}
+              {activePostForDetail.comments.length > 0 && (
+                <div className="pt-2 space-y-1 text-[13px]">
+                  {activePostForDetail.comments.slice(0, 2).map((c) => (
+                    <div key={c.id} className="flex items-center justify-between">
+                      <p>
+                        <span className="font-bold text-white mr-2">{c.username}</span>
+                        <span className="text-zinc-200">{c.text}</span>
+                      </p>
+                      <Heart className="w-3.5 h-3.5 text-zinc-500 hover:text-red-500 cursor-pointer" />
+                    </div>
+                  ))}
                 </div>
-                <div className="flex items-center justify-between">
-                  <p>
-                    <span className="font-bold text-white mr-2">meganskiendiel</span>
-                    <span className="text-zinc-200">LOVEEEEE</span>
-                  </p>
-                  <Heart className="w-3.5 h-3.5 text-zinc-500 hover:text-red-500 cursor-pointer" />
-                </div>
-              </div>
+              )}
 
               {/* View comments button */}
               <button 
@@ -710,7 +650,9 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                 }}
                 className="text-xs text-zinc-400 font-medium pt-1 block hover:text-zinc-300"
               >
-                View all {activePostForDetail.comments.length ? activePostForDetail.comments.length + 19400 : 19400} comments
+                {activePostForDetail.comments.length > 0
+                  ? `View all ${activePostForDetail.comments.length} comments`
+                  : 'Add a comment...'}
               </button>
 
               <p className="text-[11px] text-zinc-500 uppercase tracking-tight pt-1 font-medium">
@@ -788,43 +730,16 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                 </div>
               </div>
 
-              {/* Bio Block */}
+              {/* Bio Block (empty by default until player writes their own) */}
               <div className="mt-3 space-y-0.5">
                 <p className="font-semibold text-[14px] text-[#F5F5F5] leading-[1.3]">
                   {artist.name}
                 </p>
-                <p className="text-[13px] text-[#A8A8A8] font-normal leading-[1.3]">
-                  Artist
-                </p>
-                <p className="text-[13.5px] text-[#F5F5F5] whitespace-pre-wrap leading-[1.38] font-normal pt-0.5">
-                  {instaBio}
-                </p>
-              </div>
-
-              {/* Followed By Mutuals */}
-              <div className="mt-2.5 flex items-center gap-2">
-                <div className="flex -space-x-2 overflow-hidden shrink-0">
-                  <div className="w-[22px] h-[22px] rounded-full border-2 border-black bg-white text-black flex items-center justify-center text-[10px] font-black leading-none">
-                    b
-                  </div>
-                  <img
-                    className="inline-block h-[22px] w-[22px] rounded-full border-2 border-black object-cover"
-                    src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=50&auto=format&fit=crop&q=80"
-                    alt="cara"
-                    referrerPolicy="no-referrer"
-                  />
-                  <img
-                    className="inline-block h-[22px] w-[22px] rounded-full border-2 border-black object-cover"
-                    src="https://images.unsplash.com/photo-1517841905240-472988babdf9?w=50&auto=format&fit=crop&q=80"
-                    alt="mutual"
-                    referrerPolicy="no-referrer"
-                  />
-                </div>
-                <p className="text-[12.5px] text-[#F5F5F5] leading-tight">
-                  Followed by <span className="font-semibold">billboard</span>,{' '}
-                  <span className="font-semibold">caradelevingne</span> and{' '}
-                  <span className="font-semibold">20 others</span>
-                </p>
+                {instaBio.trim().length > 0 && (
+                  <p className="text-[13.5px] text-[#F5F5F5] whitespace-pre-wrap leading-[1.38] font-normal pt-0.5">
+                    {instaBio}
+                  </p>
+                )}
               </div>
 
               {/* Authentic IG Mobile Action Buttons Row */}
@@ -864,42 +779,7 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
               </div>
             </div>
 
-            {/* Story Highlights Row (authentic IG spacing + New ring) */}
-            <div className="mt-4 px-4 flex gap-3.5 overflow-x-auto no-scrollbar pb-2">
-              {highlights.map((item, idx) => (
-                <button
-                  type="button"
-                  key={idx}
-                  onClick={() => setSelectedHighlight(item)}
-                  className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
-                >
-                  <div className="w-[64px] h-[64px] rounded-full p-[2px] border border-[#363636] group-active:opacity-75 transition-opacity bg-black">
-                    <div className="w-full h-full rounded-full border-[2px] border-black overflow-hidden bg-[#121212]">
-                      <img
-                        src={item.img}
-                        className="w-full h-full object-cover"
-                        alt={item.name}
-                        referrerPolicy="no-referrer"
-                      />
-                    </div>
-                  </div>
-                  <span className="text-[11.5px] text-[#F5F5F5] font-normal tracking-wide max-w-[68px] truncate">
-                    {item.name}
-                  </span>
-                </button>
-              ))}
-
-              <button
-                type="button"
-                onClick={() => setIsCreatingStory(true)}
-                className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer active:opacity-75 transition-opacity"
-              >
-                <div className="w-[64px] h-[64px] rounded-full border border-[#555555] flex items-center justify-center bg-black text-[#F5F5F5]">
-                  <Plus className="w-6 h-6 stroke-[1.5]" />
-                </div>
-                <span className="text-[11.5px] text-[#F5F5F5] font-normal">New</span>
-              </button>
-            </div>
+            <div className="mt-4" />
 
             {/* Authentic Instagram Mobile Profile Tabs: Grid | Reels | Tagged */}
             <div className="mt-2 flex items-center">
@@ -1210,138 +1090,9 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
 
               {/* Comments List */}
               <div className="flex-1 overflow-y-auto px-4 py-3 space-y-5 no-scrollbar">
-                
-                {/* Comment 1 (Sienna Spiro from Screenshot 2) */}
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 flex-1">
-                      <div className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 shrink-0">
-                        <img 
-                          src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" 
-                          className="w-full h-full rounded-full object-cover border border-black" 
-                          alt="siennaspiro" 
-                        />
-                      </div>
-                      <div className="flex-1 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-[13px] text-white">siennaspiro</span>
-                          <VerifiedBadge size={12} />
-                          <span className="text-xs text-zinc-500 font-normal">7w</span>
-                          <span className="text-xs text-rose-400 font-bold flex items-center gap-0.5">
-                            ❤️ by author
-                          </span>
-                        </div>
-                        <p className="text-[13px] text-zinc-100 font-normal">Gorgeous</p>
-                        <div className="flex items-center gap-4 text-xs text-zinc-400 pt-0.5 font-bold">
-                          <button className="hover:text-zinc-200">Reply</button>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col items-center gap-1 shrink-0 pt-1">
-                      <Heart className="w-4 h-4 text-zinc-400 hover:text-rose-500 cursor-pointer" />
-                      <span className="text-[11px] text-zinc-400 font-medium">18.7K</span>
-                    </div>
-                  </div>
-
-                  {/* Author Nested Reply (Screenshot 2) */}
-                  <div className="ml-12 pl-3 border-l border-zinc-800 space-y-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5 flex-1">
-                        <div className="w-7 h-7 rounded-full overflow-hidden bg-zinc-800 shrink-0">
-                          <img src={instaProfilePic} className="w-full h-full object-cover" alt="author" />
-                        </div>
-                        <div className="flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1 flex-wrap">
-                            <span className="font-bold text-xs text-white">{username}</span>
-                            <VerifiedBadge size={11} />
-                            <span className="text-[11px] text-zinc-500">7w</span>
-                            <span className="text-[11px] text-zinc-400 font-semibold">• Author</span>
-                          </div>
-                          <p className="text-xs text-zinc-200">
-                            <span className="text-[#0095F6] font-medium mr-1">@siennaspiro</span>
-                            you miss lady
-                          </p>
-                          <button className="text-[11px] text-zinc-400 font-bold hover:text-zinc-200 pt-0.5">
-                            Reply
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-center gap-0.5 shrink-0 pt-0.5">
-                        <Heart className="w-3.5 h-3.5 text-zinc-500 hover:text-rose-500 cursor-pointer" />
-                        <span className="text-[10px] text-zinc-500 font-medium">9,305</span>
-                      </div>
-                    </div>
-                    <p className="text-xs text-zinc-500 font-bold cursor-pointer hover:text-zinc-300">
-                      View 55 more replies
-                    </p>
-                  </div>
-                </div>
-
-                {/* Comment 2 (Jacquemus from Screenshot 2) */}
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 flex-1">
-                      <div className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 shrink-0">
-                        <div className="w-full h-full rounded-full bg-white text-black font-black text-[9px] flex items-center justify-center uppercase tracking-tighter border border-black">
-                          jacquemus
-                        </div>
-                      </div>
-                      <div className="flex-1 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-[13px] text-white">jacquemus</span>
-                          <VerifiedBadge size={12} />
-                          <span className="text-xs text-zinc-500 font-normal">7w</span>
-                          <span className="text-xs text-rose-400 font-bold flex items-center gap-0.5">
-                            ❤️ by author
-                          </span>
-                        </div>
-                        <p className="text-[13px] text-zinc-100 font-normal">À demain ❤️</p>
-                        <div className="flex items-center gap-4 text-xs text-zinc-400 pt-0.5 font-bold">
-                          <button className="hover:text-zinc-200">Reply</button>
-                          <button className="hover:text-zinc-200">See translation</button>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col items-center gap-1 shrink-0 pt-1">
-                      <Heart className="w-4 h-4 text-zinc-400 hover:text-rose-500 cursor-pointer" />
-                      <span className="text-[11px] text-zinc-400 font-medium">12K</span>
-                    </div>
-                  </div>
-
-                  {/* Author Reply 2 */}
-                  <div className="ml-12 pl-3 border-l border-zinc-800 space-y-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5 flex-1">
-                        <div className="w-7 h-7 rounded-full overflow-hidden bg-zinc-800 shrink-0">
-                          <img src={instaProfilePic} className="w-full h-full object-cover" alt="author" />
-                        </div>
-                        <div className="flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1 flex-wrap">
-                            <span className="font-bold text-xs text-white">{username}</span>
-                            <VerifiedBadge size={11} />
-                            <span className="text-[11px] text-zinc-500">7w</span>
-                            <span className="text-[11px] text-zinc-400 font-semibold">• Author</span>
-                          </div>
-                          <p className="text-xs text-zinc-200">
-                            <span className="text-[#0095F6] font-medium mr-1">@jacquemus</span>
-                            trop hâte !!
-                          </p>
-                          <button className="text-[11px] text-zinc-400 font-bold hover:text-zinc-200 pt-0.5">
-                            Reply
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-center gap-0.5 shrink-0 pt-0.5">
-                        <Heart className="w-3.5 h-3.5 text-zinc-500 hover:text-rose-500 cursor-pointer" />
-                        <span className="text-[10px] text-zinc-500 font-medium">5,524</span>
-                      </div>
-                    </div>
-                    <p className="text-xs text-zinc-500 font-bold cursor-pointer hover:text-zinc-300">
-                      View 37 more replies
-                    </p>
-                  </div>
-                </div>
-
+                {(activePostForComments.comments || []).length === 0 && (
+                  <p className="text-center text-xs text-zinc-500 py-10">No comments yet.</p>
+                )}
                 {/* Additional user comments */}
                 {activePostForComments.comments.map((comment) => (
                   <div key={comment.id} className="flex items-start justify-between gap-3 pt-2">
@@ -1568,7 +1319,8 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                   <textarea 
                     value={editBio}
                     onChange={(e) => setEditBio(e.target.value)}
-                    className="w-full bg-transparent text-sm text-white outline-none mt-1 resize-none h-20"
+                    placeholder="Write a bio..."
+                    className="w-full bg-transparent text-sm text-white placeholder:text-zinc-600 outline-none mt-1 resize-none h-20"
                   />
                 </div>
               </div>
@@ -1619,39 +1371,6 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                 src={artist.instagramStories[viewingStoryIndex].image} 
                 className="w-full h-full object-cover" 
                 alt="Story" 
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* HIGHLIGHT VIEWER MODAL */}
-      <AnimatePresence>
-        {selectedHighlight && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[250] bg-black flex flex-col max-w-[430px] mx-auto"
-          >
-            <div className="absolute top-6 left-4 right-4 flex items-center justify-between z-20">
-              <div className="flex items-center gap-2">
-                <span className="font-black text-sm text-white drop-shadow-md tracking-widest uppercase">
-                  {selectedHighlight.name}
-                </span>
-              </div>
-              <button onClick={() => setSelectedHighlight(null)} className="text-white drop-shadow-md">
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-            <div 
-              className="w-full h-full relative cursor-pointer"
-              onClick={() => setSelectedHighlight(null)}
-            >
-              <img 
-                src={selectedHighlight.img} 
-                className="w-full h-full object-cover" 
-                alt={selectedHighlight.name} 
               />
             </div>
           </motion.div>

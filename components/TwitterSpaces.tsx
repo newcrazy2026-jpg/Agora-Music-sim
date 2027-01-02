@@ -450,8 +450,8 @@ export const TwitterSpaces: React.FC<TwitterSpacesProps> = ({
   // final actual commit of rewards to state
   const handlePublishRecap = () => {
     // Generate rewards based on Hype level and Peak listeners
-    const calculatedFansGain = Math.floor(peakListeners * 0.12) + (hypePoints * 180);
-    const calculatedFollowersGain = Math.floor(peakListeners * 0.18) + (hypePoints * 250);
+    const calculatedFansGain = Math.floor(peakListeners * 0.025) + (hypePoints * 12);
+    const calculatedFollowersGain = Math.floor(peakListeners * 0.035) + (hypePoints * 18);
     const audioTipsTipGain = ticketPrice > 0 ? Math.floor(peakListeners * (ticketPrice * 0.015)) : Math.floor(hypePoints * 6);
 
     const updatedStats = {

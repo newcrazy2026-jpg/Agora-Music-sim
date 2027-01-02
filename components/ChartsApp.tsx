@@ -30,7 +30,7 @@ interface ChartEntry {
 const REGIONS = [
   'Global', 'USA', 'UK', 'Canada', 'Australia', 'Germany',
   'Japan', 'South Korea', 'Brazil', 'France', 'Mexico',
-  'Philippines', 'Spain', 'Italy'
+  'Philippines', 'Spain', 'Italy', 'Israel', 'Palestine'
 ];
 
 const formatChartStreams = (num?: number) => {
@@ -119,7 +119,9 @@ const ChartsApp: React.FC<ChartsAppProps> = ({ artist, onBack }) => {
       'Mexico': { max: 2100000, min: 180000, playerFactor: 0.28, regionKey: 9500 },
       'Philippines': { max: 1100000, min: 85000, playerFactor: 0.16, regionKey: 9800 },
       'Spain': { max: 850000, min: 72000, playerFactor: 0.17, regionKey: 9900 },
-      'Italy': { max: 780000, min: 68000, playerFactor: 0.15, regionKey: 9950 }
+      'Italy': { max: 780000, min: 68000, playerFactor: 0.15, regionKey: 9950 },
+      'Israel': { max: 190000, min: 16000, playerFactor: 0.04, regionKey: 10000 },
+      'Palestine': { max: 105000, min: 9000, playerFactor: 0.022, regionKey: 11000 }
     };
 
     const config = scales[region] || scales['Global'];

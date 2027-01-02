@@ -107,8 +107,8 @@ const SPOTIFY_SCALES: Record<string, { max: number; min: number; playerFactor: n
   'Philippines': { max: 1100000, min: 85000, playerFactor: 0.16, regionKey: 9800 },
   'Spain': { max: 850000, min: 72000, playerFactor: 0.17, regionKey: 9900 },
   'Italy': { max: 780000, min: 68000, playerFactor: 0.15, regionKey: 9950 },
-  'Israel': { max: 300000, min: 25000, playerFactor: 0.06, regionKey: 10000 },
-  'Palestine': { max: 200000, min: 15000, playerFactor: 0.04, regionKey: 11000 }
+  'Israel': { max: 190000, min: 16000, playerFactor: 0.04, regionKey: 10000 },
+  'Palestine': { max: 105000, min: 9000, playerFactor: 0.022, regionKey: 11000 }
 };
 
 const toSafeNum = (val: any, fallback = 0): number => {
@@ -9630,7 +9630,7 @@ const App: React.FC = () => {
 
       newFollowers += streamFollowerGain;
       newInstagramFollowers += Math.min(igDailyCap, Math.floor((clampedDailyStreams / 115000) * igTier * rookieSocialPacing));
-      newTwitterFollowers += Math.min(10_000, Math.floor((clampedDailyStreams / 95000) * twTier * rookieSocialPacing));
+      newTwitterFollowers += Math.min(4_500, Math.floor((clampedDailyStreams / 140000) * twTier * rookieSocialPacing));
       newTiktokFollowers += Math.min(15_000, Math.floor((clampedDailyStreams / 75000) * ttTier * rookieSocialPacing));
       newSnapchatFollowers += Math.min(8_000, Math.floor((clampedDailyStreams / 65000) * scTier * rookieSocialPacing));
     }
@@ -12887,7 +12887,6 @@ const App: React.FC = () => {
     let updatedCountryPopularity = artist.countryPopularity ? { ...artist.countryPopularity } : undefined;
     let festivalPrestigeBonus = 0;
     let festivalPayoutToday = 0;
-    const festivalYouTubeVideos: YouTubeVideo[] = [];
 
     const dueFestivals = updatedBookedFestivals.filter(
       f => f.status === 'Booked' && f.day === nextDay && f.month === nextMonth && f.year === nextYear
@@ -12902,7 +12901,6 @@ const App: React.FC = () => {
         festivalPrestigeBonus += result.prestigeGain;
 
         updatedBoosts = [...updatedBoosts, result.boost];
-        festivalYouTubeVideos.unshift(result.youtubeVideo);
         updatedTweets = [result.recapTweet, ...updatedTweets];
         updatedFestivalHistory = [result.performance, ...updatedFestivalHistory];
 
@@ -13079,7 +13077,7 @@ const App: React.FC = () => {
           dailyYoutubeVideoViewGains: [...padded, gain],
         };
       }),
-      youtubeVideos: [...festivalYouTubeVideos, ...updatedYouTubeVideos],
+      youtubeVideos: updatedYouTubeVideos,
       emails: emailsWithManager.slice(0, 100),
       bookedFestivals: updatedBookedFestivals,
       festivalHistory: updatedFestivalHistory,

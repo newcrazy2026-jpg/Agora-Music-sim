@@ -18,6 +18,8 @@ const DEFAULT_COUNTRIES: Record<string, CountryPopularity> = {
   DE: { country: 'Germany', code: 'DE', flag: '🇩🇪', popularity: 32, fans: 310000 },
   FR: { country: 'France', code: 'FR', flag: '🇫🇷', popularity: 30, fans: 280000 },
   BR: { country: 'Brazil', code: 'BR', flag: '🇧🇷', popularity: 40, fans: 490000 },
+  IL: { country: 'Israel', code: 'IL', flag: '🇮🇱', popularity: 26, fans: 140000 },
+  PS: { country: 'Palestine', code: 'PS', flag: '🇵🇸', popularity: 22, fans: 80000 },
 };
 
 export const CountryPopularityApp: React.FC<CountryPopularityAppProps> = ({ artist, onUpdateArtist, onBack }) => {

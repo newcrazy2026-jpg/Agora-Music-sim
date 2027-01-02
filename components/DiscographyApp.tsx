@@ -6,6 +6,7 @@ import { Image, Play, Pause, Volume2, VolumeX, FileAudio, Upload, X, BarChart3, 
 import { SongAudioModal } from './SongAudioModal';
 import { SpotifyStreamScreenshotCard } from './SpotifyStreamScreenshotCard';
 import { DiscographyEraOverview } from './DiscographyEraOverview';
+import { DailyTop20Card } from './DailyTop20Card';
 
 interface DiscographyAppProps {
   artist: ArtistProfile;
@@ -41,7 +42,7 @@ interface DiscographyItem {
 }
 
 const DiscographyApp: React.FC<DiscographyAppProps> = ({ artist, onBack, onUpdateArtist }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'timeline' | 'spotify' | 'era'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'timeline' | 'spotify' | 'top20' | 'era'>('grid');
   const [sortBy, setSortBy] = useState<'units' | 'newest' | 'oldest' | 'streams' | 'peak'>('newest');
   const [filterType, setFilterType] = useState<'All' | 'Album' | 'EP' | 'Single' | 'Scheduled'>('All');
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
@@ -489,20 +490,23 @@ const DiscographyApp: React.FC<DiscographyAppProps> = ({ artist, onBack, onUpdat
             </div>
 
             <div className="flex flex-col gap-2.5">
-              <div className="grid grid-cols-4 bg-white/5 rounded-full p-1 border border-white/10 gap-0.5">
-                <button onClick={() => setViewMode('grid')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${viewMode === 'grid' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Grid</button>
-                <button onClick={() => setViewMode('timeline')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${viewMode === 'timeline' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Timeline</button>
-                <button onClick={() => setViewMode('spotify')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 whitespace-nowrap ${viewMode === 'spotify' ? 'bg-[#1ed760] text-black' : 'text-zinc-500 hover:text-[#1ed760]'}`}>
-                  <BarChart3 size={10} />
+              <div className="grid grid-cols-5 bg-white/5 rounded-full p-1 border border-white/10 gap-0.5">
+                <button onClick={() => setViewMode('grid')} className={`px-1 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${viewMode === 'grid' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Grid</button>
+                <button onClick={() => setViewMode('timeline')} className={`px-1 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${viewMode === 'timeline' ? 'bg-white text-black' : 'text-zinc-500 hover:text-white'}`}>Time</button>
+                <button onClick={() => setViewMode('spotify')} className={`px-1 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-0.5 whitespace-nowrap ${viewMode === 'spotify' ? 'bg-[#1ed760] text-black' : 'text-zinc-500 hover:text-[#1ed760]'}`}>
+                  <BarChart3 size={9} />
                   Spotify
                 </button>
-                <button onClick={() => setViewMode('era')} className={`px-1.5 py-1.5 rounded-full text-[9.5px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 whitespace-nowrap ${viewMode === 'era' ? 'bg-indigo-500 text-white' : 'text-zinc-500 hover:text-indigo-400'}`}>
-                  <Layers size={10} />
-                  Era View
+                <button onClick={() => setViewMode('top20')} className={`px-1 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${viewMode === 'top20' ? 'bg-[#FCE1EE] text-[#2B1430]' : 'text-zinc-500 hover:text-[#F5A8CE]'}`}>
+                  Top 20
+                </button>
+                <button onClick={() => setViewMode('era')} className={`px-1 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-0.5 whitespace-nowrap ${viewMode === 'era' ? 'bg-indigo-500 text-white' : 'text-zinc-500 hover:text-indigo-400'}`}>
+                  <Layers size={9} />
+                  Era
                 </button>
               </div>
               
-              {viewMode !== 'era' && (
+              {viewMode !== 'era' && viewMode !== 'top20' && (
                 <div className="grid grid-cols-2 gap-2">
                   <select 
                     value={filterType} 
@@ -1028,12 +1032,17 @@ const DiscographyApp: React.FC<DiscographyAppProps> = ({ artist, onBack, onUpdat
             </div>
           )}
 
+          {/* Daily Top 20 Spotify Catalog View */}
+          {viewMode === 'top20' && (
+            <DailyTop20Card artist={artist} />
+          )}
+
           {/* Live Era Overview Section (Albums, EPs & Singles + PNG Download) */}
           {viewMode === 'era' && (
             <DiscographyEraOverview artist={artist} />
           )}
           
-          {viewMode !== 'era' && items.length === 0 && (
+          {viewMode !== 'era' && viewMode !== 'top20' && items.length === 0 && (
             <div className="py-20 flex flex-col items-center justify-center text-zinc-600 space-y-4 border-2 border-dashed border-white/5 rounded-3xl">
               <Icons.Music />
               <p className="text-xs font-black uppercase tracking-widest">No releases found</p>
