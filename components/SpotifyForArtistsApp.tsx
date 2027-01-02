@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ArtistProfile, ReleaseType, Song, Tweet } from '../types';
 import { MONTHS, CHART_DATA_AVATAR } from '../constants';
 import { compressImageFile } from '../src/utils/imageUtils';
+import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
 import { getEffectiveArtistReach, normalizeTweetEngagement } from '../src/utils/tweetEngagement';
 import {
   ChevronLeft,
@@ -798,45 +799,26 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
   const endLabel = formatShortDate({ year: gameYear, month: gameMonth, day: gameDay });
   const endShortBadge = `${gameMonth + 1}/${gameDay}/${String(gameYear).slice(-2)}`;
 
-  // File upload helpers (keep GIFs animated, compress static images, allow videos up to 5MB)
+  // File upload helpers (keep GIFs animated & videos smooth without ever crashing saves/memory)
   const handleMediaFileUpload = async (
     file: File | undefined,
     opts: { allowVideo?: boolean; maxDim?: number; quality?: number; onLoaded: (url: string, isVideo: boolean) => void }
   ) => {
     if (!file) return;
     try {
-      const isVideo = file.type.startsWith('video/');
-      const isGif = file.type === 'image/gif';
-      const isImage = file.type.startsWith('image/');
-      if (!isImage && !(opts.allowVideo && isVideo)) {
+      const result = await loadSafeMediaFile(file, {
+        allowVideo: opts.allowVideo,
+        maxDim: opts.maxDim ?? 800,
+        quality: opts.quality ?? 0.8,
+      });
+      if (!result) {
         showToast(opts.allowVideo ? 'Please choose a photo, GIF, or video.' : 'Please choose an image file.');
         return;
       }
-      if (isVideo && file.size > 5 * 1024 * 1024) {
-        showToast('Keep videos under 5MB so your save stays fast.');
-        return;
+      if (result.isSessionOnly && (result.isVideo || result.isGif)) {
+        showToast(`Loaded ${result.isVideo ? 'video' : 'GIF'} smoothly for this session`);
       }
-      if (isGif && file.size > 3.5 * 1024 * 1024) {
-        showToast('Keep GIFs under 3.5MB so your save stays fast.');
-        return;
-      }
-      if (isImage && !isGif) {
-        const compressed = await compressImageFile(file, opts.maxDim ?? 800, opts.quality ?? 0.8);
-        if (compressed) {
-          opts.onLoaded(compressed, false);
-        } else {
-          showToast('Could not load that image.');
-        }
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          opts.onLoaded(reader.result, isVideo);
-        }
-      };
-      reader.onerror = () => showToast('Could not read that file.');
-      reader.readAsDataURL(file);
+      opts.onLoaded(result.url, result.isVideo);
     } catch {
       showToast('Could not load that file.');
     }
@@ -1220,7 +1202,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
             {previewUrl ? (
               <div className="w-[215px] aspect-[9/16] rounded-2xl overflow-hidden bg-black border border-white/15 shadow-2xl">
                 {previewIsVideo ? (
-                  <video src={previewUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                  <video src={previewUrl} autoPlay loop muted playsInline onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
                 ) : (
                   <img src={previewUrl} alt="" className="w-full h-full object-cover" />
                 )}
@@ -1283,7 +1265,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
         {previewUrl && (
           <div className="absolute inset-0">
             {previewIsVideo ? (
-              <video src={previewUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+              <video src={previewUrl} autoPlay loop muted playsInline onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
             ) : (
               <img src={previewUrl} alt="" className="w-full h-full object-cover" />
             )}
@@ -2233,7 +2215,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                             <div className="w-16 h-16 rounded-lg overflow-hidden bg-zinc-200 shrink-0 shadow relative">
                               {cd.heroUrl && cd.heroIsVideo ? (
                                 isExpanded ? (
-                                  <video src={cd.heroUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                                  <video src={cd.heroUrl} autoPlay loop muted playsInline onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
                                 ) : (
                                   <>
                                     {(proj.coverArt || avatarSrc) ? (
@@ -2350,7 +2332,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                                     {(cd.clips || []).map(clip => (
                                       <div key={clip.id} className="relative w-20 h-32 rounded-xl overflow-hidden bg-black shrink-0">
                                         {clip.isVideo ? (
-                                          <video src={clip.url} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                                          <video src={clip.url} autoPlay loop muted playsInline onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
                                         ) : (
                                           <img src={clip.url} alt="" className="w-full h-full object-cover" />
                                         )}
@@ -2788,7 +2770,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                           className="w-[144px] h-[256px] rounded-xl overflow-hidden bg-black relative shadow-lg cursor-pointer active:scale-[0.98] transition-transform"
                         >
                           {songCanvas.isVideo ? (
-                            <video src={songCanvas.url} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                            <video src={songCanvas.url} autoPlay loop muted playsInline onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
                           ) : (
                             <img src={songCanvas.url} alt="" className="w-full h-full object-cover" />
                           )}

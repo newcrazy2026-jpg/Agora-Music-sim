@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ArtistProfile, ReleaseType, Song, MerchItem } from '../types';
 import { MONTHS, REAL_ARTISTS, getSongCoverArt } from '../constants';
 import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
+import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -324,17 +325,38 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           }
         }
         albumMap[key].songs.push(song);
+
+        // Keep released pre-release singles visible in Singles & All sections with their single covers,
+        // while keeping them grouped inside the album tracklist and keeping Popular top 10 songs on album covers.
+        if (
+          isPartOfReleasedProject &&
+          isSingleRelease &&
+          !singlesList.some(existing => existing.id === `single-${song.id}`)
+        ) {
+          singlesList.push({
+            id: `single-${song.id}`,
+            title: song.title,
+            artist: song.primaryArtist ? `${song.primaryArtist} feat. ${artist.name}` : artist.name,
+            coverArt: song.originalCoverArt || song.coverArt || getSongCoverArt(song.title, undefined, artist.name),
+            releaseDate: song.postReleaseSingleDate || song.releaseDate,
+            type: ReleaseType.SINGLE,
+            songs: [song],
+            status: 'Released'
+          });
+        }
       } else {
-        singlesList.push({
-          id: `single-${song.id}`,
-          title: song.title,
-          artist: song.primaryArtist ? `${song.primaryArtist} feat. ${artist.name}` : artist.name,
-          coverArt: song.originalCoverArt || song.coverArt || getSongCoverArt(song.title, undefined, artist.name),
-          releaseDate: song.postReleaseSingleDate || song.releaseDate,
-          type: ReleaseType.SINGLE,
-          songs: [song],
-          status: 'Released'
-        });
+        if (!singlesList.some(existing => existing.id === `single-${song.id}`)) {
+          singlesList.push({
+            id: `single-${song.id}`,
+            title: song.title,
+            artist: song.primaryArtist ? `${song.primaryArtist} feat. ${artist.name}` : artist.name,
+            coverArt: song.originalCoverArt || song.coverArt || getSongCoverArt(song.title, undefined, artist.name),
+            releaseDate: song.postReleaseSingleDate || song.releaseDate,
+            type: ReleaseType.SINGLE,
+            songs: [song],
+            status: 'Released'
+          });
+        }
       }
     });
 
@@ -827,23 +849,20 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     return 'Album';
   };
 
-  const handleReadMediaFile = (file: File, onLoaded: (dataUrl: string, isVideo: boolean) => void) => {
-    const isVideo = file.type.startsWith('video/');
-    if (isVideo && file.size > 4.5 * 1024 * 1024) {
-      triggerToast('Keep video clips under 4.5 MB so your save stays fast');
-      return;
-    }
-    if (!isVideo && file.size > 3.5 * 1024 * 1024) {
-      triggerToast('Keep images under 3.5 MB so your save stays fast');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onLoaded(reader.result, isVideo);
+  const handleReadMediaFile = async (file: File, onLoaded: (dataUrl: string, isVideo: boolean) => void) => {
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: true, maxDim: 900, quality: 0.82 });
+      if (!result) {
+        triggerToast('Could not load that file');
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+      if (result.isSessionOnly && (result.isVideo || result.isGif)) {
+        triggerToast(`Loaded ${result.isVideo ? 'video' : 'GIF'} smoothly for this session`);
+      }
+      onLoaded(result.url, result.isVideo);
+    } catch {
+      triggerToast('Could not load that file');
+    }
   };
 
   const handleSetCountdownHero = (projectTitle: string, url: string | null, isVideo = false) => {
@@ -2559,6 +2578,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   loop
                   muted
                   playsInline
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -3285,6 +3305,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     loop
                     muted={countdownMuted}
                     playsInline
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
                     className="w-full h-full object-cover"
                   />
                 ) : heroMediaUrl ? (
@@ -3477,6 +3498,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                               loop
                               autoPlay
                               playsInline
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
                               className="w-full h-full object-cover"
                             />
                           ) : (
@@ -3869,6 +3891,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     loop
                     muted={canvasMuted}
                     playsInline
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
                     className="w-full h-full object-cover"
                   />
                 ) : (

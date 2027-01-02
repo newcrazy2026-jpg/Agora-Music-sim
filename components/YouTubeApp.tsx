@@ -18,6 +18,7 @@ import {
   getVideoDeterministicHash,
 } from "../src/utils/youtubeViewMath";
 import { toRealCalendarDays } from "../src/utils/dateUtils";
+import { loadSafeMediaFile } from "../src/utils/safeMediaUpload";
 
 export const YouTubeShortsLogo = ({
   className = "w-5 h-5",
@@ -478,23 +479,22 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     setShowCustomizeModal(true);
   };
 
-  const handleYtImageUpload = (
+  const handleYtImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     type: "profile" | "header",
   ) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (type === "profile") {
-          setEditProfilePic(reader.result as string);
-        } else {
-          setEditHeaderPic(reader.result as string);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
     e.target.value = '';
+    if (!file) return;
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 1000, quality: 0.82 });
+      if (result) {
+        if (type === "profile") setEditProfilePic(result.url);
+        else setEditHeaderPic(result.url);
+      }
+    } catch {
+      // Ignore invalid media without crashing
+    }
   };
 
   const handleSaveCustomization = () => {
@@ -794,16 +794,18 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     });
   };
 
-  const handleShortThumbnailUpload = (
+  const handleShortThumbnailUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setShortThumbnail(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 900, quality: 0.82 });
+      if (result) setShortThumbnail(result.url);
+    } catch {
+      // Ignore invalid media without crashing
+    }
   };
 
   const handleGenerateCaptionSuggestion = () => {
@@ -1101,14 +1103,15 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
     return `${years} years ago`;
   };
 
-  const handleThumbnailUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setThumbnail(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 900, quality: 0.82 });
+      if (result) setThumbnail(result.url);
+    } catch {
+      // Ignore invalid media without crashing
     }
   };
 

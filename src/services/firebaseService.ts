@@ -260,7 +260,15 @@ function pruneArtistProfile(artist: any) {
     });
   }
 
-  // Truncate notifications and social feeds to recent activity (strip inline base64 videos from Firestore copy)
+  // Helper: strip blob:, data:video, and oversized inline base64 strings from Firestore copy only
+  const isCloudUnsafeMedia = (val: unknown, threshold = 45000): boolean =>
+    typeof val === 'string' && (
+      val.startsWith('blob:') ||
+      val.startsWith('data:video') ||
+      (val.startsWith('data:') && val.length > threshold)
+    );
+
+  // Truncate notifications and social feeds to recent activity (strip inline base64 videos/blobs/large GIFs from Firestore copy)
   if (pruned.notifications && pruned.notifications.length > 40) {
     pruned.notifications = pruned.notifications.slice(-40);
   }
@@ -268,16 +276,16 @@ function pruneArtistProfile(artist: any) {
     pruned.tweets = pruned.tweets.slice(0, 50).map((tw: any) => {
       if (!tw) return tw;
       const cleanTw = { ...tw };
-      if (typeof cleanTw.media === 'string' && (cleanTw.media.startsWith('data:video') || cleanTw.media.length > 60000)) {
+      if (isCloudUnsafeMedia(cleanTw.media, 60000)) {
         cleanTw.media = undefined;
       } else if (Array.isArray(cleanTw.media)) {
-        const filteredMedia = cleanTw.media.filter((m: any) => typeof m === 'string' && !m.startsWith('data:video') && m.length <= 60000);
+        const filteredMedia = cleanTw.media.filter((m: any) => typeof m === 'string' && !isCloudUnsafeMedia(m, 60000));
         cleanTw.media = filteredMedia.length > 0 ? filteredMedia : undefined;
       }
-      if (typeof cleanTw.headerMedia === 'string' && (cleanTw.headerMedia.startsWith('data:video') || cleanTw.headerMedia.length > 60000)) {
+      if (isCloudUnsafeMedia(cleanTw.headerMedia, 60000)) {
         cleanTw.headerMedia = undefined;
       }
-      if (cleanTw.quotedTweet && typeof cleanTw.quotedTweet.media === 'string' && (cleanTw.quotedTweet.media.startsWith('data:video') || cleanTw.quotedTweet.media.length > 60000)) {
+      if (cleanTw.quotedTweet && isCloudUnsafeMedia(cleanTw.quotedTweet.media, 60000)) {
         cleanTw.quotedTweet = { ...cleanTw.quotedTweet, media: undefined };
       }
       return cleanTw;
@@ -285,6 +293,110 @@ function pruneArtistProfile(artist: any) {
   }
   if (pruned.instagramPosts && pruned.instagramPosts.length > 30) {
     pruned.instagramPosts = pruned.instagramPosts.slice(0, 30);
+  }
+  if (Array.isArray(pruned.instagramPosts)) {
+    pruned.instagramPosts = pruned.instagramPosts.map((p: any) =>
+      p && typeof p === 'object' && isCloudUnsafeMedia(p.media, 60000) ? { ...p, media: null } : p
+    );
+  }
+  if (Array.isArray(pruned.instagramStories)) {
+    pruned.instagramStories = pruned.instagramStories.map((s: any) =>
+      s && typeof s === 'object' && isCloudUnsafeMedia(s.media, 60000) ? { ...s, media: null } : s
+    );
+  }
+  if (Array.isArray(pruned.youtubeVideos)) {
+    pruned.youtubeVideos = pruned.youtubeVideos.map((v: any) => {
+      if (!v || typeof v !== 'object') return v;
+      const next: any = { ...v };
+      if (isCloudUnsafeMedia(next.thumbnail, 60000)) next.thumbnail = null;
+      if (isCloudUnsafeMedia(next.videoUrl, 60000)) next.videoUrl = undefined;
+      return next;
+    });
+  }
+  if (Array.isArray(pruned.youtubeShorts)) {
+    pruned.youtubeShorts = pruned.youtubeShorts.map((s: any) => {
+      if (!s || typeof s !== 'object') return s;
+      const next: any = { ...s };
+      if (isCloudUnsafeMedia(next.thumbnail, 60000)) next.thumbnail = null;
+      if (isCloudUnsafeMedia(next.videoUrl, 60000)) next.videoUrl = undefined;
+      return next;
+    });
+  }
+
+  // Always strip heavy/session-only GIF & video data from Spotify, Apple Music, and TikTok fields for Firestore copy
+  if (isCloudUnsafeMedia(pruned.spotifyProfilePic, 45000)) pruned.spotifyProfilePic = null;
+  if (isCloudUnsafeMedia(pruned.tiktokProfilePic, 45000)) pruned.tiktokProfilePic = null;
+  if (isCloudUnsafeMedia(pruned.tiktokHeaderPic, 45000)) pruned.tiktokHeaderPic = null;
+  if (isCloudUnsafeMedia(pruned.appleMusicProfileMotionUrl, 45000)) {
+    pruned.appleMusicProfileMotionUrl = null;
+    pruned.appleMusicProfileMotionEnabled = false;
+  }
+  if (pruned.spotifyArtistPick && typeof pruned.spotifyArtistPick === 'object') {
+    if (isCloudUnsafeMedia(pruned.spotifyArtistPick.bgImage, 45000)) {
+      pruned.spotifyArtistPick = { ...pruned.spotifyArtistPick, bgImage: null };
+    }
+  }
+  if (pruned.spotifySongCanvases && typeof pruned.spotifySongCanvases === 'object') {
+    const cleanCanvases: Record<string, any> = {};
+    for (const [songId, entry] of Object.entries<any>(pruned.spotifySongCanvases)) {
+      if (entry && typeof entry === 'object' && entry.url && !isCloudUnsafeMedia(entry.url, 45000)) {
+        cleanCanvases[songId] = entry;
+      }
+    }
+    pruned.spotifySongCanvases = cleanCanvases;
+  }
+  if (pruned.spotifyCountdownMedia && typeof pruned.spotifyCountdownMedia === 'object') {
+    const cleanCountdown: Record<string, any> = {};
+    for (const [projTitle, entry] of Object.entries<any>(pruned.spotifyCountdownMedia)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const nextEntry: any = { ...entry };
+      if (isCloudUnsafeMedia(nextEntry.heroUrl, 45000)) {
+        nextEntry.heroUrl = null;
+        nextEntry.heroIsVideo = false;
+      }
+      if (Array.isArray(nextEntry.clips)) {
+        nextEntry.clips = nextEntry.clips.filter(
+          (clip: any) => clip && typeof clip === 'object' && clip.url && !isCloudUnsafeMedia(clip.url, 45000)
+        );
+      }
+      cleanCountdown[projTitle] = nextEntry;
+    }
+    pruned.spotifyCountdownMedia = cleanCountdown;
+  }
+  if (pruned.appleMusicReleaseStyles && typeof pruned.appleMusicReleaseStyles === 'object') {
+    const cleanStyles: Record<string, any> = {};
+    for (const [key, styleObj] of Object.entries<any>(pruned.appleMusicReleaseStyles)) {
+      if (!styleObj || typeof styleObj !== 'object') continue;
+      const nextStyle: any = { ...styleObj };
+      if (isCloudUnsafeMedia(nextStyle.motionMediaUrl, 45000)) {
+        nextStyle.motionMediaUrl = null;
+        nextStyle.motionMediaType = null;
+        nextStyle.motionEnabled = false;
+      }
+      if (isCloudUnsafeMedia(nextStyle.logoUrl, 45000)) {
+        nextStyle.logoUrl = null;
+      }
+      cleanStyles[key] = nextStyle;
+    }
+    pruned.appleMusicReleaseStyles = cleanStyles;
+  }
+  if (Array.isArray(pruned.tiktokVideos)) {
+    pruned.tiktokVideos = pruned.tiktokVideos.map((v: any) => {
+      if (!v || typeof v !== 'object') return v;
+      const next: any = { ...v };
+      if (isCloudUnsafeMedia(next.videoUrl, 45000)) next.videoUrl = undefined;
+      if (isCloudUnsafeMedia(next.thumbnail, 45000)) next.thumbnail = '';
+      return next;
+    });
+  }
+  if (Array.isArray(pruned.songs)) {
+    pruned.songs = pruned.songs.map((song: any) => {
+      if (!song || typeof song !== 'object') return song;
+      const cleanCover = isCloudUnsafeMedia(song.coverArt, 120000) && (song.coverArt.startsWith('blob:') || song.coverArt.startsWith('data:video')) ? null : song.coverArt;
+      const cleanOrig = isCloudUnsafeMedia(song.originalCoverArt, 120000) && (song.originalCoverArt.startsWith('blob:') || song.originalCoverArt.startsWith('data:video')) ? null : song.originalCoverArt;
+      if (cleanCover === song.coverArt && cleanOrig === song.originalCoverArt) return song;
+      return { ...song, coverArt: cleanCover, originalCoverArt: cleanOrig };
+    });
   }
 
   // Failsafe document size guard against Firestore 1,048,576 byte hard limit

@@ -7,6 +7,7 @@ import {
 } from '../types';
 import { REAL_ARTISTS, getSongCoverArt, POP_BASE_AVATAR } from '../constants';
 import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
+import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
 import {
   ChevronLeft,
   ChevronDown,
@@ -576,18 +577,21 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
     setShowEditBioModal(true);
   };
 
-  const handleProfileImagePick = (
+  const handleProfileImagePick = async (
     file: File | undefined,
     onDone: (dataUrl: string) => void
   ) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === 'string') {
-        onDone(reader.result);
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 900, quality: 0.82 });
+      if (result) {
+        onDone(result.url);
+      } else {
+        showToast('Could not load that image.');
       }
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      showToast('Could not load that image.');
+    }
   };
 
   // Build Official Sounds for Player Artist Profile (Screenshots 2 & 4)
@@ -1068,44 +1072,50 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
     );
   };
 
-  // Upload Handlers (Supports real video file AND/OR custom thumbnail pic!)
-  const handleMediaFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Upload Handlers (Supports real video file, GIFs, AND/OR custom thumbnail pic without crashing!)
+  const handleMediaFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    if (file.type.startsWith('video/')) {
-      if (file.size <= 2 * 1024 * 1024) {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setUploadedVideoUrl(reader.result as string);
-          showToast('Video loaded! You can also upload a custom cover thumbnail.');
-        };
-        reader.readAsDataURL(file);
-      } else {
-        const blobUrl = URL.createObjectURL(file);
-        setUploadedVideoUrl(blobUrl);
-        showToast('Video loaded! Upload a custom cover pic if desired.');
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: true, maxDim: 900, quality: 0.82 });
+      if (!result) {
+        showToast('Could not load that file.');
+        return;
       }
-    } else {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setThumbnailPic(reader.result as string);
+      if (result.isVideo) {
+        setUploadedVideoUrl(result.url);
+        showToast(
+          result.isSessionOnly
+            ? 'Video loaded smoothly for this session! Upload a cover pic if desired.'
+            : 'Video loaded! You can also upload a custom cover thumbnail.'
+        );
+      } else {
+        setThumbnailPic(result.url);
         setUploadedVideoUrl(null);
-        showToast('Photo thumbnail selected!');
-      };
-      reader.readAsDataURL(file);
+        showToast(result.isGif ? 'GIF thumbnail selected!' : 'Photo thumbnail selected!');
+      }
+    } catch {
+      showToast('Could not load that file.');
     }
   };
 
-  const handleThumbPicUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleThumbPicUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setThumbnailPic(reader.result as string);
-      showToast('Custom thumbnail cover updated!');
-    };
-    reader.readAsDataURL(file);
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 900, quality: 0.82 });
+      if (result) {
+        setThumbnailPic(result.url);
+        showToast('Custom thumbnail cover updated!');
+      } else {
+        showToast('Could not load that image.');
+      }
+    } catch {
+      showToast('Could not load that image.');
+    }
   };
 
   // Post Video Handler (realistic views, likes, comments, sound creations boost)

@@ -8,6 +8,7 @@ import { TwitterSpaces } from './TwitterSpaces';
 import { MerchMockup } from './merch/MerchMockup';
 import { FestivalPoster } from './FestivalPoster';
 import { normalizeTweetEngagement } from '../src/utils/tweetEngagement';
+import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
 
 interface TwitterAppProps {
   artist: ArtistProfile;
@@ -1998,15 +1999,18 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
     setIsEditingProfile(false);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, type: 'profile' | 'header') => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'profile' | 'header') => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (type === 'profile') setEditProfilePic(reader.result as string);
-        else setEditHeaderPic(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 1000, quality: 0.82 });
+      if (result) {
+        if (type === 'profile') setEditProfilePic(result.url);
+        else setEditHeaderPic(result.url);
+      }
+    } catch {
+      // Ignore invalid media without crashing
     }
   };
 
@@ -2406,17 +2410,19 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
                       ref={composerMediaInputRef} 
                       className="hidden" 
                       accept="image/*,video/*,video/mp4,video/webm" 
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files?.[0];
-                        if (file) {
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            setComposerUploadedMedia(reader.result as string);
-                            setAttachProfileCard(false);
-                          };
-                          reader.readAsDataURL(file);
-                        }
                         e.target.value = '';
+                        if (!file) return;
+                        try {
+                          const result = await loadSafeMediaFile(file, { allowVideo: true, maxDim: 1000, quality: 0.82 });
+                          if (result) {
+                            setComposerUploadedMedia(result.url);
+                            setAttachProfileCard(false);
+                          }
+                        } catch {
+                          // Ignore invalid media without crashing
+                        }
                       }} 
                     />
                   </div>

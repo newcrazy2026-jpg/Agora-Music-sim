@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { X, Upload, Trash2, RotateCcw, Share2, FileText, Play, Shuffle, Film, Sparkles } from 'lucide-react';
+import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
 import {
   AppleMusicReleaseStyle,
   ARTIST_SUBTITLE_STYLES,
@@ -61,34 +62,37 @@ const AppleMusicReleaseEditor: React.FC<AppleMusicReleaseEditorProps> = ({
   const motionEnabled = Boolean(style.motionEnabled);
   const motionIsVideo = isVideoMotionMedia(style.motionMediaUrl, style.motionMediaType);
 
-  const handleUploadLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onChangeStyle({ ...style, logoUrl: reader.result });
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 800, quality: 0.85 });
+      if (result) {
+        onChangeStyle({ ...style, logoUrl: result.url });
       }
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      // Ignore upload errors without crashing
+    }
   };
 
-  const handleUploadMotion = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadMotion = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const isVideo = file.type.startsWith('video/');
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: true, maxDim: 1000, quality: 0.82 });
+      if (result) {
         onChangeStyle({
           ...style,
-          motionMediaUrl: reader.result,
-          motionMediaType: isVideo ? 'video' : 'image',
+          motionMediaUrl: result.url,
+          motionMediaType: result.isVideo ? 'video' : 'image',
           motionEnabled: true,
         });
       }
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      // Ignore upload errors without crashing
+    }
   };
 
   const previewTitleShadow = textShadowEnabled
@@ -158,6 +162,7 @@ const AppleMusicReleaseEditor: React.FC<AppleMusicReleaseEditorProps> = ({
                     loop
                     muted
                     playsInline
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
                     className="w-full h-full object-cover object-top"
                   />
                 ) : (

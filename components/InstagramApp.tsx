@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ArtistProfile, InstagramPost, InstagramComment } from '../types';
+import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Bookmark,
@@ -239,16 +240,18 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
     setSavedPosts(newSaved);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, callback: (url: string) => void) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, callback: (url: string) => void) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        callback(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
     e.target.value = '';
+    if (!file) return;
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: true, maxDim: 1000, quality: 0.82 });
+      if (result) {
+        callback(result.url);
+      }
+    } catch {
+      // Ignore invalid media without crashing
+    }
   };
 
   const handleCreatePost = () => {

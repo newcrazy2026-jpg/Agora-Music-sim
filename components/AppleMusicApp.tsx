@@ -33,6 +33,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { ArtistProfile, ReleaseType, Song, Genre, Gender } from '../types';
+import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
 import { Icons, MONTHS, REAL_ARTISTS, POP_BASE_AVATAR, getSongCoverArt, APPLE_MUSIC_TWEET_LOGO, getAIChartCoverArt } from '../constants';
 import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
 import AppleMusicChartsApp from './AppleMusicChartsApp';
@@ -191,23 +192,30 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
     triggerToast(`Reset "${project.title}" to default look`);
   };
 
-  const handleUploadProfileMotion = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadProfileMotion = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !onUpdateArtist) return;
-    const isVideo = file.type.startsWith('video/');
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onUpdateArtist({
-          ...artist,
-          appleMusicProfileMotionUrl: reader.result,
-          appleMusicProfileMotionType: isVideo ? 'video' : 'image',
-          appleMusicProfileMotionEnabled: true,
-        });
-        triggerToast('Profile live motion cover updated!');
+    try {
+      const result = await loadSafeMediaFile(file, { allowVideo: true, maxDim: 1000, quality: 0.82 });
+      if (!result) {
+        triggerToast('Could not load that file.');
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+      onUpdateArtist({
+        ...artist,
+        appleMusicProfileMotionUrl: result.url,
+        appleMusicProfileMotionType: result.isVideo ? 'video' : 'image',
+        appleMusicProfileMotionEnabled: true,
+      });
+      triggerToast(
+        result.isSessionOnly && (result.isVideo || result.isGif)
+          ? `Profile motion ${result.isVideo ? 'video' : 'GIF'} loaded for this session!`
+          : 'Profile live motion cover updated!'
+      );
+    } catch {
+      triggerToast('Could not load that file.');
+    }
   };
 
   const getSongReleaseStyle = (song: Song | null): AppleMusicReleaseStyle => {
@@ -503,14 +511,25 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
     const albumIds = new Set(albums.map(a => a.id));
     const liveIds = new Set(liveAlbums.map(a => a.id));
     const compIds = new Set(compilations.map(a => a.id));
-    const list = [...projects.filter(p =>
-      !albumIds.has(p.id) &&
-      !liveIds.has(p.id) &&
-      !compIds.has(p.id) &&
-      (p.releaseType === ReleaseType.SINGLE ||
-        p.releaseType === ReleaseType.EP ||
-        p.songs.length <= 2)
-    )];
+    const list = projects
+      .filter(p =>
+        !albumIds.has(p.id) &&
+        !liveIds.has(p.id) &&
+        !compIds.has(p.id) &&
+        (p.releaseType === ReleaseType.SINGLE ||
+          p.releaseType === ReleaseType.EP ||
+          p.songs.length <= 2)
+      )
+      .map(p => {
+        if (
+          p.songs.length === 1 &&
+          (p.songs[0].wasSingle || p.songs[0].releaseType === ReleaseType.SINGLE || p.songs[0].releaseType === ReleaseType.ALBUM_SINGLE) &&
+          p.songs[0].originalCoverArt
+        ) {
+          return { ...p, coverArt: p.songs[0].originalCoverArt };
+        }
+        return p;
+      });
 
     releasedSongs.forEach(s => {
       if ((s.wasSingle || s.releaseType === ReleaseType.ALBUM_SINGLE) && s.projectTitle && !list.some(p => p.id === s.id || (p.songs.length === 1 && p.songs[0].id === s.id))) {
@@ -518,7 +537,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
           id: s.id,
           title: s.title,
           songs: [s],
-          coverArt: s.coverArt || s.originalCoverArt || getSongCoverArt(s.title, undefined, artist.name),
+          coverArt: s.originalCoverArt || s.coverArt || getSongCoverArt(s.title, undefined, artist.name),
           releaseDate: s.postReleaseSingleDate || s.releaseDate,
           releaseType: ReleaseType.SINGLE
         });
@@ -924,6 +943,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                     loop
                     muted
                     playsInline
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
                     className="w-full h-full object-cover object-top"
                   />
                 ) : (
@@ -1488,6 +1508,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         loop
                         muted
                         playsInline
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         style={parallaxStyle}
                         className="w-full h-full object-cover object-top transition-transform duration-75"
                       />
@@ -2880,6 +2901,7 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                   loop
                   muted
                   playsInline
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
                   className="w-full h-full object-cover object-top"
                 />
               ) : (
