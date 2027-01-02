@@ -944,7 +944,19 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               </div>
 
               <div className="space-y-1 w-full text-left">
-                <h1 className="text-2xl font-black text-white tracking-tight">{viewingProject.title}</h1>
+                <h1
+                  className={`font-black text-white tracking-tight whitespace-nowrap truncate ${
+                    (viewingProject.title || '').length > 30
+                      ? 'text-[16px]'
+                      : (viewingProject.title || '').length > 22
+                      ? 'text-[18px]'
+                      : (viewingProject.title || '').length > 16
+                      ? 'text-[21px]'
+                      : 'text-2xl'
+                  }`}
+                >
+                  {viewingProject.title}
+                </h1>
                 <div className="flex items-center gap-2 pt-1">
                   <div className="w-5 h-5 rounded-full overflow-hidden bg-zinc-800">
                     <img src={artist.profilePic || ''} alt="" className="w-full h-full object-cover" />
@@ -1216,7 +1228,21 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
               {/* Artist Name & Green Verified Badge Overlay */}
               <div className="absolute bottom-3.5 left-4 right-4 z-10 flex flex-col gap-2">
-                <h1 className="text-[44px] font-extrabold font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif] text-white tracking-[-0.03em] leading-[1.02] drop-shadow-md">
+                <h1
+                  className={`font-extrabold font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif] text-white tracking-[-0.03em] leading-[1.05] drop-shadow-md whitespace-nowrap truncate ${
+                    (artist.name || '').length > 26
+                      ? 'text-[18px]'
+                      : (artist.name || '').length > 20
+                      ? 'text-[21px]'
+                      : (artist.name || '').length > 16
+                      ? 'text-[25px]'
+                      : (artist.name || '').length > 13
+                      ? 'text-[30px]'
+                      : (artist.name || '').length > 10
+                      ? 'text-[36px]'
+                      : 'text-[44px]'
+                  }`}
+                >
                   {artist.name}
                 </h1>
                 <div className="flex items-center gap-1.5">
@@ -1781,7 +1807,17 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
                 {/* 3. FEATURING [ARTIST] PLAYLIST SHELF */}
                 <div className="space-y-3 pt-2">
-                  <h2 className="text-xl font-black text-white tracking-tight">Featuring {artist.name}</h2>
+                  <h2
+                    className={`font-black text-white tracking-tight whitespace-nowrap truncate ${
+                      `Featuring ${artist.name}`.length > 28
+                        ? 'text-[15px]'
+                        : `Featuring ${artist.name}`.length > 22
+                        ? 'text-[17px]'
+                        : 'text-xl'
+                    }`}
+                  >
+                    Featuring {artist.name}
+                  </h2>
                   <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
                     {featuringPlaylists.map(pl => (
                       <div
@@ -1886,9 +1922,19 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     {/* About Content Card Body */}
                     <div className="p-5 pt-1 space-y-3">
                       <div className="flex items-center justify-between">
-                        <div>
-                          <h3 className="text-2xl font-black text-white tracking-tight flex items-center gap-1.5 mt-0.5">
-                            <span>{artist.name}</span>
+                        <div className="min-w-0 flex-1 pr-2">
+                          <h3
+                            className={`font-black text-white tracking-tight flex items-center gap-1.5 mt-0.5 min-w-0 ${
+                              (artist.name || '').length > 24
+                                ? 'text-[14px]'
+                                : (artist.name || '').length > 18
+                                ? 'text-[17px]'
+                                : (artist.name || '').length > 13
+                                ? 'text-[20px]'
+                                : 'text-2xl'
+                            }`}
+                          >
+                            <span className="whitespace-nowrap truncate">{artist.name}</span>
                             <svg viewBox="0 0 24 24" className="w-5 h-5 fill-[#3d91ff] shrink-0">
                               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1.8 14.2l-3.5-3.5 1.4-1.4 2.1 2.1 5.9-5.9 1.4 1.4-7.3 7.3z" />
                             </svg>
@@ -2344,11 +2390,21 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                 ✕
               </button>
               <div className="absolute inset-0 bg-gradient-to-t from-[#242424] via-transparent to-transparent pointer-events-none" />
-              <div className="absolute bottom-4 left-5">
+              <div className="absolute bottom-4 left-5 right-5">
                 {worldRank && <span className="text-xs font-bold text-white/80">{worldRank}</span>}
-                <h3 className="text-2xl font-black text-white flex items-center gap-1.5">
-                  <span>{artist.name}</span>
-                  <svg viewBox="0 0 24 24" className="w-5 h-5 fill-[#3d91ff]">
+                <h3
+                  className={`font-black text-white flex items-center gap-1.5 min-w-0 ${
+                    (artist.name || '').length > 24
+                      ? 'text-[15px]'
+                      : (artist.name || '').length > 18
+                      ? 'text-[18px]'
+                      : (artist.name || '').length > 13
+                      ? 'text-[20px]'
+                      : 'text-2xl'
+                  }`}
+                >
+                  <span className="whitespace-nowrap truncate">{artist.name}</span>
+                  <svg viewBox="0 0 24 24" className="w-5 h-5 fill-[#3d91ff] shrink-0">
                     <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1.8 14.2l-3.5-3.5 1.4-1.4 2.1 2.1 5.9-5.9 1.4 1.4-7.3 7.3z" />
                   </svg>
                 </h3>
