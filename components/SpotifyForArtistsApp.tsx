@@ -801,41 +801,45 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
   // File upload helpers (keep GIFs animated, compress static images, allow videos up to 5MB)
   const handleMediaFileUpload = async (
     file: File | undefined,
-    opts: { allowVideo?: boolean; onLoaded: (url: string, isVideo: boolean) => void }
+    opts: { allowVideo?: boolean; maxDim?: number; quality?: number; onLoaded: (url: string, isVideo: boolean) => void }
   ) => {
     if (!file) return;
-    const isVideo = file.type.startsWith('video/');
-    const isGif = file.type === 'image/gif';
-    const isImage = file.type.startsWith('image/');
-    if (!isImage && !(opts.allowVideo && isVideo)) {
-      showToast(opts.allowVideo ? 'Please choose a photo, GIF, or video.' : 'Please choose an image file.');
-      return;
-    }
-    if (isVideo && file.size > 5 * 1024 * 1024) {
-      showToast('Keep videos under 5MB so your save stays fast.');
-      return;
-    }
-    if (isGif && file.size > 3.5 * 1024 * 1024) {
-      showToast('Keep GIFs under 3.5MB so your save stays fast.');
-      return;
-    }
-    if (isImage && !isGif) {
-      const compressed = await compressImageFile(file, 900, 0.84);
-      if (compressed) {
-        opts.onLoaded(compressed, false);
-      } else {
-        showToast('Could not load that image.');
+    try {
+      const isVideo = file.type.startsWith('video/');
+      const isGif = file.type === 'image/gif';
+      const isImage = file.type.startsWith('image/');
+      if (!isImage && !(opts.allowVideo && isVideo)) {
+        showToast(opts.allowVideo ? 'Please choose a photo, GIF, or video.' : 'Please choose an image file.');
+        return;
       }
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        opts.onLoaded(reader.result, isVideo);
+      if (isVideo && file.size > 5 * 1024 * 1024) {
+        showToast('Keep videos under 5MB so your save stays fast.');
+        return;
       }
-    };
-    reader.onerror = () => showToast('Could not read that file.');
-    reader.readAsDataURL(file);
+      if (isGif && file.size > 3.5 * 1024 * 1024) {
+        showToast('Keep GIFs under 3.5MB so your save stays fast.');
+        return;
+      }
+      if (isImage && !isGif) {
+        const compressed = await compressImageFile(file, opts.maxDim ?? 800, opts.quality ?? 0.8);
+        if (compressed) {
+          opts.onLoaded(compressed, false);
+        } else {
+          showToast('Could not load that image.');
+        }
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          opts.onLoaded(reader.result, isVideo);
+        }
+      };
+      reader.onerror = () => showToast('Could not read that file.');
+      reader.readAsDataURL(file);
+    } catch {
+      showToast('Could not load that file.');
+    }
   };
 
   // Update helpers
@@ -921,75 +925,108 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
   };
 
   const buildTracklistTweetCaption = (proj: ProjectGroup): string => {
-    const trackCount = proj.songs.length;
-    const typeLabel = proj.type === 'EP' ? 'EP' : proj.type === 'Mixtape' ? 'mixtape' : 'album';
-    const dateStr = proj.releaseDate ? formatReleaseDate(proj.releaseDate) : 'soon';
-    return `${artist.name} has officially revealed the tracklist for their upcoming ${typeLabel} ‘${proj.title}’ (${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}), releasing ${dateStr}.`;
+    const safeTitle = String(proj?.title || 'Untitled Project');
+    const trackCount = Array.isArray(proj?.songs) ? proj.songs.length : 0;
+    const typeLabel = proj?.type === ReleaseType.EP ? 'EP' : proj?.type === ReleaseType.MIXTAPE ? 'mixtape' : 'album';
+    const dateStr = proj?.releaseDate ? formatReleaseDate(proj.releaseDate) : 'soon';
+    return `${artist.name || 'Artist'} has officially revealed the tracklist for their upcoming ${typeLabel} ‘${safeTitle}’ (${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}), releasing ${dateStr}.`;
   };
 
   const handleRevealTracklist = (proj: ProjectGroup) => {
-    const prev = artist.spotifyRevealedTracklists || {};
-    const existingPic = prev[proj.title]?.tracklistPic || null;
-    onUpdateArtist({
-      ...artist,
-      spotifyRevealedTracklists: {
-        ...prev,
-        [proj.title]: {
-          revealed: true,
-          tracklistPic: existingPic,
-          revealedDay: gameYear * 365 + gameMonth * 30 + gameDay,
-        },
-      },
-    });
-    setTracklistRevealModal({
-      project: proj,
-      tracklistPic: existingPic,
-      caption: buildTracklistTweetCaption(proj),
-    });
+    try {
+      if (!proj) return;
+      const safeTitle = String(proj.title || '').trim() || 'Untitled Project';
+      const prev = artist.spotifyRevealedTracklists && typeof artist.spotifyRevealedTracklists === 'object'
+        ? artist.spotifyRevealedTracklists
+        : {};
+      const existingPic = prev[safeTitle]?.tracklistPic || null;
+      const caption = buildTracklistTweetCaption(proj);
+
+      // Open the modal first so mobile Safari paints cleanly without synchronous heavy save thrashing
+      setTracklistRevealModal({
+        project: { ...proj, title: safeTitle, songs: Array.isArray(proj.songs) ? proj.songs : [] },
+        tracklistPic: existingPic,
+        caption,
+      });
+
+      if (!prev[safeTitle]?.revealed) {
+        const revealedDay = gameYear * 365 + gameMonth * 30 + gameDay;
+        window.setTimeout(() => {
+          try {
+            onUpdateArtist({
+              ...artist,
+              spotifyRevealedTracklists: {
+                ...prev,
+                [safeTitle]: {
+                  revealed: true,
+                  tracklistPic: null,
+                  revealedDay,
+                },
+              },
+            });
+          } catch {
+            showToast('Could not save tracklist status right now.');
+          }
+        }, 0);
+      }
+    } catch {
+      showToast('Could not open tracklist reveal right now.');
+    }
   };
 
   const handlePostTracklistToChartData = () => {
     if (!tracklistRevealModal) return;
-    const { project, tracklistPic, caption } = tracklistRevealModal;
-    const albumCover = project.coverArt || avatarSrc || '';
-    const mediaArr: string[] = [];
-    if (albumCover) mediaArr.push(albumCover);
-    if (tracklistPic) mediaArr.push(tracklistPic);
+    try {
+      const { project, tracklistPic, caption } = tracklistRevealModal;
+      const safeTitle = String(project?.title || 'Untitled Project');
+      const albumCover = project?.coverArt || avatarSrc || '';
+      const mediaArr: string[] = [];
+      if (albumCover) mediaArr.push(albumCover);
+      if (tracklistPic && tracklistPic !== albumCover) mediaArr.push(tracklistPic);
 
-    const reach = getEffectiveArtistReach(artist.stats);
-    const rawLikes = Math.max(25, Math.round(reach * 0.045));
-    const rawTweet: Tweet = {
-      id: `cd-tracklist-${project.title.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}`,
-      authorHandle: 'chartdata',
-      authorName: 'chart data',
-      authorAvatar: CHART_DATA_AVATAR,
-      content: caption.trim() || buildTracklistTweetCaption(project),
-      timestamp: 'Just now',
-      likes: rawLikes,
-      retweets: Math.max(4, Math.floor(rawLikes * 0.14)),
-      replies: Math.max(2, Math.floor(rawLikes * 0.06)),
-      views: rawLikes * 22,
-      isVerified: true,
-      media: mediaArr.length > 0 ? mediaArr : null,
-      headerMedia: tracklistPic || null,
-    };
-    const finalTweet = normalizeTweetEngagement(rawTweet, artist.stats);
+      const reach = getEffectiveArtistReach(artist.stats);
+      const rawLikes = Math.max(25, Math.round(reach * 0.045));
+      const rawTweet: Tweet = {
+        id: `cd-tracklist-${safeTitle.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${Date.now()}`,
+        authorHandle: 'chartdata',
+        authorName: 'chart data',
+        authorAvatar: CHART_DATA_AVATAR,
+        content: caption.trim() || buildTracklistTweetCaption(project),
+        timestamp: 'Just now',
+        likes: rawLikes,
+        retweets: Math.max(4, Math.floor(rawLikes * 0.14)),
+        replies: Math.max(2, Math.floor(rawLikes * 0.06)),
+        views: rawLikes * 22,
+        isVerified: true,
+        media: mediaArr.length > 0 ? mediaArr : null,
+        // Avoid duplicating tracklistPic in headerMedia when media array already contains both images
+        headerMedia: mediaArr.length >= 2 ? null : (tracklistPic || null),
+      };
+      const finalTweet = normalizeTweetEngagement(rawTweet, artist.stats);
 
-    const prevRevealed = artist.spotifyRevealedTracklists || {};
-    onUpdateArtist({
-      ...artist,
-      spotifyRevealedTracklists: {
-        ...prevRevealed,
-        [project.title]: {
-          revealed: true,
-          tracklistPic: tracklistPic || null,
-          revealedDay: gameYear * 365 + gameMonth * 30 + gameDay,
+      const prevRevealed = artist.spotifyRevealedTracklists && typeof artist.spotifyRevealedTracklists === 'object'
+        ? artist.spotifyRevealedTracklists
+        : {};
+      const nextTweets = [finalTweet, ...(Array.isArray(artist.tweets) ? artist.tweets : [])];
+
+      setTracklistRevealModal(null);
+      onUpdateArtist({
+        ...artist,
+        spotifyRevealedTracklists: {
+          ...prevRevealed,
+          [safeTitle]: {
+            revealed: true,
+            // Do not store a second full base64 copy of tracklistPic outside the tweet
+            tracklistPic: null,
+            revealedDay: gameYear * 365 + gameMonth * 30 + gameDay,
+          },
         },
-      },
-      tweets: [finalTweet, ...(artist.tweets || [])],
-    });
-    setTracklistRevealModal(null);
-    showToast('@chartdata posted the tracklist reveal!');
+        tweets: nextTweets,
+      });
+      showToast('@chartdata posted the tracklist reveal!');
+    } catch {
+      showToast('Could not post tracklist reveal. Try a smaller image.');
+    }
   };
 
   const handleSelectArtistPick = (choice: {
@@ -2193,14 +2230,25 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                       return (
                         <div key={proj.id} className="rounded-2xl border border-black/10 bg-[#fafafa] overflow-hidden shadow-sm">
                           <div className="p-4 flex items-center gap-3.5">
-                            <div className="w-16 h-16 rounded-lg overflow-hidden bg-zinc-200 shrink-0 shadow">
-                              {(cd.heroUrl || proj.coverArt || avatarSrc) && (
-                                cd.heroUrl && cd.heroIsVideo ? (
+                            <div className="w-16 h-16 rounded-lg overflow-hidden bg-zinc-200 shrink-0 shadow relative">
+                              {cd.heroUrl && cd.heroIsVideo ? (
+                                isExpanded ? (
                                   <video src={cd.heroUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
                                 ) : (
-                                  <img src={cd.heroUrl || proj.coverArt || avatarSrc} alt="" className="w-full h-full object-cover" />
+                                  <>
+                                    {(proj.coverArt || avatarSrc) ? (
+                                      <img src={proj.coverArt || avatarSrc} alt="" className="w-full h-full object-cover" />
+                                    ) : (
+                                      <div className="w-full h-full bg-zinc-800" />
+                                    )}
+                                    <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                                      <Film size={16} className="text-white" />
+                                    </div>
+                                  </>
                                 )
-                              )}
+                              ) : (cd.heroUrl || proj.coverArt || avatarSrc) ? (
+                                <img src={cd.heroUrl || proj.coverArt || avatarSrc} alt="" className="w-full h-full object-cover" />
+                              ) : null}
                             </div>
                             <div className="min-w-0 flex-1">
                               <span className="inline-block px-2 py-0.5 rounded-full bg-[#ede9fe] text-[#6d28d9] text-[9.5px] font-black uppercase tracking-wider mb-1">
@@ -3101,6 +3149,8 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                     e.target.value = '';
                     handleMediaFileUpload(f, {
                       allowVideo: false,
+                      maxDim: 700,
+                      quality: 0.76,
                       onLoaded: url =>
                         setTracklistRevealModal(prev => (prev ? { ...prev, tracklistPic: url } : null)),
                     });

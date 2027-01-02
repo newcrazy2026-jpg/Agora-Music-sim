@@ -2055,16 +2055,16 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   </div>
                 </div>
 
-                {/* 5. ABOUT SECTION CARD WITH BLUE GLOBAL RANK CIRCLE BADGE */}
+                {/* 5. ABOUT SECTION CARD */}
                 <div className="space-y-3 pt-2">
-                  <h2 className="text-xl font-black text-white tracking-tight">About</h2>
+                  <h2 className="text-[22px] font-black text-white tracking-tight">About</h2>
                   
                   <div 
                     onClick={() => setShowAboutModal(true)}
-                    className="rounded-3xl overflow-hidden bg-[#242424] border border-white/5 shadow-xl relative cursor-pointer active:scale-[0.99] transition-transform"
+                    className="rounded-2xl overflow-hidden bg-[#212121] shadow-xl relative cursor-pointer active:scale-[0.99] transition-transform"
                   >
-                    {/* Top Hero Photo */}
-                    <div className="relative h-64 sm:h-72 w-full overflow-hidden bg-zinc-800">
+                    {/* Top Hero Photo (full-bleed, no floating badge or heavy wash) */}
+                    <div className="relative h-72 sm:h-80 w-full overflow-hidden bg-zinc-800">
                       {heroImage ? (
                         <img 
                           src={heroImage} 
@@ -2075,42 +2075,35 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                       ) : (
                         <div className="w-full h-full bg-gradient-to-br from-zinc-700 to-zinc-900" />
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#242424] via-transparent to-transparent pointer-events-none" />
-
-                      {/* Blue Circular Global Rank Badge (#X in the world) */}
-                      {worldRank && (
-                        <div className="absolute top-4 right-4 w-16 h-16 rounded-full bg-[#3d91ff] text-white shadow-xl flex flex-col items-center justify-center text-center px-1 border-2 border-white/20">
-                          <span className="text-base font-black leading-none tabular-nums">
-                            {worldRank.split(' ')[0]}
-                          </span>
-                          <span className="text-[8px] font-bold leading-tight mt-0.5">
-                            in the world
-                          </span>
-                        </div>
-                      )}
                     </div>
 
-                    {/* About Content Card Body */}
-                    <div className="p-5 pt-1 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="min-w-0 flex-1 pr-2">
+                    {/* Solid Dark Card Body */}
+                    <div className="bg-[#212121] px-5 pt-4 pb-5 space-y-2">
+                      {worldRank && (
+                        <p className="text-[13px] font-bold text-white leading-tight tabular-nums">
+                          {worldRank.split(' ')[0]} in Top Artists
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
                           <h3
-                            className={`font-black text-white tracking-tight flex items-center gap-1.5 mt-0.5 min-w-0 ${
+                            className={`font-black text-white tracking-tight flex items-center gap-1.5 min-w-0 leading-tight ${
                               (artist.name || '').length > 24
                                 ? 'text-[14px]'
                                 : (artist.name || '').length > 18
                                 ? 'text-[17px]'
                                 : (artist.name || '').length > 13
                                 ? 'text-[20px]'
-                                : 'text-2xl'
+                                : 'text-[24px]'
                             }`}
                           >
                             <span className="whitespace-nowrap truncate">{artist.name}</span>
-                            <svg viewBox="0 0 24 24" className="w-5 h-5 fill-[#3d91ff] shrink-0">
-                              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1.8 14.2l-3.5-3.5 1.4-1.4 2.1 2.1 5.9-5.9 1.4 1.4-7.3 7.3z" />
+                            <svg viewBox="0 0 24 24" className="w-5 h-5 fill-[#b8f0c8] shrink-0" aria-label="Verified Artist">
+                              <path d="M12 1.8l2.2 1.9 2.9-.3.9 2.8 2.6 1.3-.7 2.8 1.5 2.5-2.1 2 .1 2.9-2.9.6-1.4 2.5-2.8-1-2.8 1-1.4-2.5-2.9-.6.1-2.9-2.1-2 1.5-2.5-.7-2.8 2.6-1.3.9-2.8 2.9.3L12 1.8zm-1.1 13.7l5.4-5.4-1.4-1.4-4 4-2.1-2.1-1.4 1.4 3.5 3.5z" />
                             </svg>
                           </h3>
-                          <p className="text-xs font-semibold text-[#b3b3b3] mt-1 tabular-nums">
+                          <p className="text-[14px] font-medium text-[#b3b3b3] mt-1 tabular-nums">
                             {formatMonthlyListeners(artist.stats?.monthlyListeners)} monthly listeners
                           </p>
                         </div>
@@ -2120,17 +2113,14 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                             e.stopPropagation();
                             toggleFollow();
                           }}
-                          className="px-4 py-1.5 rounded-full border border-zinc-500 hover:border-white text-xs font-bold text-white shrink-0"
+                          className="px-5 py-1.5 rounded-full border border-[#8e8e8e] hover:border-white text-[13.5px] font-bold text-white shrink-0 transition-colors"
                         >
                           {isFollowing ? 'Following' : 'Follow'}
                         </button>
                       </div>
 
-                      <p className="text-xs text-zinc-300 leading-relaxed font-medium line-clamp-3">
-                        {artist.spotifyBio?.trim()
-                          ? artist.spotifyBio
-                          : `${artist.name} remains one of the defining voices in modern music. With millions of streams across the globe, a fiercely loyal fanbase, and acclaimed chart-topping releases, their creative impact continues to expand worldwide...`}{' '}
-                        <span className="font-bold text-white underline">see more</span>
+                      <p className="text-[14px] text-[#d4d4d4] leading-relaxed font-normal line-clamp-3 pt-1">
+                        {artist.spotifyBio?.trim() ? artist.spotifyBio : '.'}
                       </p>
                     </div>
                   </div>

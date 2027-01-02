@@ -8,6 +8,8 @@ interface MerchMockupProps {
   size?: 'sm' | 'md' | 'lg' | 'hero';
   showBack?: boolean;
   className?: string;
+  hideSoldOutOverlay?: boolean;
+  lightTheme?: boolean;
 }
 
 export const MerchMockup: React.FC<MerchMockupProps> = ({
@@ -16,7 +18,9 @@ export const MerchMockup: React.FC<MerchMockupProps> = ({
   projectName = '',
   size = 'md',
   showBack = false,
-  className = ''
+  className = '',
+  hideSoldOutOverlay = false,
+  lightTheme = false,
 }) => {
   const isVinyl = item.type === 'Vinyl';
   const isCD = item.type === 'CD';
@@ -37,6 +41,60 @@ export const MerchMockup: React.FC<MerchMockupProps> = ({
   const waxColor = item.vinylVariantColor || item.color || '#34d399';
   const displayArtist = (artistName || (item as any).artistName || 'KATSEYE').toUpperCase();
   const displayTitle = (projectName || (item as any).projectName || item.name || 'EXCLUSIVE RELEASE').toUpperCase();
+
+  if (lightTheme && (isCD || isVinyl)) {
+    const isLightDisc = waxColor.toLowerCase() === '#e5e7eb' || waxColor.toLowerCase() === '#e3dfd7';
+    return (
+      <div className={`relative flex items-center justify-center select-none overflow-hidden bg-neutral-50 ${sizeClasses} ${className}`}>
+        <div className="relative w-full h-full flex items-center justify-center p-2">
+          {/* Disc sliding out to the right */}
+          <div
+            className="w-[62%] aspect-square rounded-full absolute right-2 shadow-md flex items-center justify-center border border-black/10"
+            style={{
+              background: isCD
+                ? isLightDisc || !item.vinylVariantColor
+                  ? 'conic-gradient(from 0deg, #e5e7eb, #f3f4f6, #d1d5db, #ede9fe, #e5e7eb, #f9fafb, #d1d5db, #e5e7eb)'
+                  : `radial-gradient(circle, #f3f4f6 0%, ${waxColor} 58%, #d1d5db 100%)`
+                : `radial-gradient(circle, #18181b 0%, ${waxColor} 42%, ${waxColor} 88%, #09090b 100%)`,
+            }}
+          >
+            {isVinyl && (
+              <>
+                <div className="absolute inset-2.5 rounded-full border border-white/15 pointer-events-none" />
+                <div className="absolute inset-5 rounded-full border border-white/10 pointer-events-none" />
+                <div className="w-[34%] aspect-square rounded-full bg-white border border-black/10 flex items-center justify-center">
+                  <div className="w-2 h-2 rounded-full bg-neutral-900" />
+                </div>
+              </>
+            )}
+            {isCD && (
+              <div className="w-[28%] aspect-square rounded-full bg-white/90 border border-black/15 flex items-center justify-center">
+                <div className="w-[46%] aspect-square rounded-full bg-neutral-200 border border-black/10" />
+              </div>
+            )}
+          </div>
+
+          {/* Front Cover Sleeve / Jewel Case */}
+          <div className="relative z-10 w-[64%] aspect-square rounded-[4px] overflow-hidden shadow-lg bg-white border border-black/10 mr-auto ml-1">
+            {isCD && (
+              <div className="absolute inset-y-0 left-0 w-2.5 bg-neutral-900 z-20" />
+            )}
+            <img
+              src={primaryImage}
+              alt={item.name}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        </div>
+
+        {!hideSoldOutOverlay && item.stock === 0 && (
+          <div className="absolute inset-0 z-40 bg-black/75 flex items-center justify-center">
+            <span className="text-[#e07a5f] text-sm font-black uppercase tracking-[0.12em]">SOLD OUT</span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={`relative flex flex-col items-center justify-between select-none overflow-hidden rounded-none sm:rounded-xl bg-[#202225] p-3 sm:p-4 text-white ${sizeClasses} ${className}`}>
@@ -230,7 +288,7 @@ export const MerchMockup: React.FC<MerchMockupProps> = ({
       )}
 
       {/* Scarcity Status Pin */}
-      {item.stock === 0 && (
+      {!hideSoldOutOverlay && item.stock === 0 && (
         <div className="absolute inset-0 z-40 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center text-center p-3">
           <span className="bg-red-600 text-white text-xs font-black uppercase px-3 py-1 rounded-full shadow-lg border border-red-400 tracking-wider animate-pulse">
             SOLD OUT

@@ -374,6 +374,7 @@ export interface MerchItem {
   pendingUsaUnits?: number;
   pendingUkUnits?: number;
   shippedUnits?: number;
+  retailerAllocations?: Record<string, number>;
 }
 
 export interface SnapshotData {

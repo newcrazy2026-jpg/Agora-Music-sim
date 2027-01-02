@@ -270,6 +270,9 @@ function pruneArtistProfile(artist: any) {
       const cleanTw = { ...tw };
       if (typeof cleanTw.media === 'string' && (cleanTw.media.startsWith('data:video') || cleanTw.media.length > 60000)) {
         cleanTw.media = undefined;
+      } else if (Array.isArray(cleanTw.media)) {
+        const filteredMedia = cleanTw.media.filter((m: any) => typeof m === 'string' && !m.startsWith('data:video') && m.length <= 60000);
+        cleanTw.media = filteredMedia.length > 0 ? filteredMedia : undefined;
       }
       if (typeof cleanTw.headerMedia === 'string' && (cleanTw.headerMedia.startsWith('data:video') || cleanTw.headerMedia.length > 60000)) {
         cleanTw.headerMedia = undefined;
