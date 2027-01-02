@@ -2213,24 +2213,34 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                         <div key={proj.id} className="rounded-2xl border border-black/10 bg-[#fafafa] overflow-hidden shadow-sm">
                           <div className="p-4 flex items-center gap-3.5">
                             <div className="w-16 h-16 rounded-lg overflow-hidden bg-zinc-200 shrink-0 shadow relative">
-                              {cd.heroUrl && cd.heroIsVideo ? (
-                                isExpanded ? (
+                              {cd.heroUrl && isExpanded ? (
+                                cd.heroIsVideo ? (
                                   <video src={cd.heroUrl} autoPlay loop muted playsInline onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
                                 ) : (
-                                  <>
-                                    {(proj.coverArt || avatarSrc) ? (
-                                      <img src={proj.coverArt || avatarSrc} alt="" className="w-full h-full object-cover" />
-                                    ) : (
-                                      <div className="w-full h-full bg-zinc-800" />
-                                    )}
+                                  <img
+                                    src={cd.heroUrl}
+                                    alt=""
+                                    decoding="async"
+                                    onError={(e) => {
+                                      const fallback = proj.coverArt || avatarSrc || '';
+                                      if (fallback && e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                                      else e.currentTarget.style.display = 'none';
+                                    }}
+                                    className="w-full h-full object-cover"
+                                  />
+                                )
+                              ) : (proj.coverArt || avatarSrc) ? (
+                                <>
+                                  <img src={proj.coverArt || avatarSrc} alt="" decoding="async" className="w-full h-full object-cover" />
+                                  {cd.heroUrl && (
                                     <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
                                       <Film size={16} className="text-white" />
                                     </div>
-                                  </>
-                                )
-                              ) : (cd.heroUrl || proj.coverArt || avatarSrc) ? (
-                                <img src={cd.heroUrl || proj.coverArt || avatarSrc} alt="" className="w-full h-full object-cover" />
-                              ) : null}
+                                  )}
+                                </>
+                              ) : (
+                                <div className="w-full h-full bg-zinc-800" />
+                              )}
                             </div>
                             <div className="min-w-0 flex-1">
                               <span className="inline-block px-2 py-0.5 rounded-full bg-[#ede9fe] text-[#6d28d9] text-[9.5px] font-black uppercase tracking-wider mb-1">
@@ -2279,7 +2289,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                                     <span>Upload Video / GIF</span>
                                     <input
                                       type="file"
-                                      accept="image/*,video/*"
+                                      accept="image/*,image/gif,video/*"
                                       className="hidden"
                                       onChange={e => {
                                         const f = e.target.files?.[0];
@@ -2314,7 +2324,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                                     <span>Add clip</span>
                                     <input
                                       type="file"
-                                      accept="image/*,video/*"
+                                      accept="image/*,image/gif,video/*"
                                       className="hidden"
                                       onChange={e => {
                                         const f = e.target.files?.[0];
@@ -2334,7 +2344,7 @@ export const SpotifyForArtistsApp: React.FC<SpotifyForArtistsAppProps> = ({
                                         {clip.isVideo ? (
                                           <video src={clip.url} autoPlay loop muted playsInline onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
                                         ) : (
-                                          <img src={clip.url} alt="" className="w-full h-full object-cover" />
+                                          <img src={clip.url} alt="" decoding="async" onError={(e) => { e.currentTarget.style.display = 'none'; }} className="w-full h-full object-cover" />
                                         )}
                                         <button
                                           type="button"

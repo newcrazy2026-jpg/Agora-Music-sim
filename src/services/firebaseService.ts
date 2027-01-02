@@ -325,8 +325,14 @@ function pruneArtistProfile(artist: any) {
 
   // Always strip heavy/session-only GIF & video data from Spotify, Apple Music, and TikTok fields for Firestore copy
   if (isCloudUnsafeMedia(pruned.spotifyProfilePic, 45000)) pruned.spotifyProfilePic = null;
-  if (isCloudUnsafeMedia(pruned.tiktokProfilePic, 45000)) pruned.tiktokProfilePic = null;
-  if (isCloudUnsafeMedia(pruned.tiktokHeaderPic, 45000)) pruned.tiktokHeaderPic = null;
+  if (isCloudUnsafeMedia(pruned.tiktokProfilePic, 45000)) {
+    pruned.tiktokProfilePic = null;
+    pruned.tiktokProfilePicIsVideo = false;
+  }
+  if (isCloudUnsafeMedia(pruned.tiktokHeaderPic, 45000)) {
+    pruned.tiktokHeaderPic = null;
+    pruned.tiktokHeaderPicIsVideo = false;
+  }
   if (isCloudUnsafeMedia(pruned.appleMusicProfileMotionUrl, 45000)) {
     pruned.appleMusicProfileMotionUrl = null;
     pruned.appleMusicProfileMotionEnabled = false;

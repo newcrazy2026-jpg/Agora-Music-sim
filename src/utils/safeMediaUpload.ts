@@ -7,9 +7,9 @@ export interface SafeMediaResult {
   isSessionOnly: boolean;
 }
 
-const MAX_INLINE_VIDEO_BYTES = 350 * 1024; // Keep base64 videos tiny so JSON/IDB/WebKit never OOM
-const MAX_INLINE_GIF_BYTES = 650 * 1024; // Keep animated GIFs inline only when compact; larger GIFs stream via blob URL
-const MAX_INLINE_IMAGE_FALLBACK_BYTES = 900 * 1024;
+const MAX_INLINE_VIDEO_BYTES = 0; // Always stream videos via zero-copy blob URLs so RAM / JSON / IDB never crash
+const MAX_INLINE_GIF_BYTES = 0; // Always stream animated GIFs via zero-copy blob URLs so GIF decoding & saves never crash
+const MAX_INLINE_IMAGE_FALLBACK_BYTES = 700 * 1024;
 
 export function safeCreateObjectUrl(file: File | Blob): string | null {
   try {
@@ -37,6 +37,13 @@ export function isImageLikeFile(file: File): boolean {
   return /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i.test(file.name || '');
 }
 
+export function isVideoMediaUrl(url?: string | null, isVideoHint?: boolean): boolean {
+  if (!url || typeof url !== 'string') return false;
+  if (isVideoHint === true) return true;
+  if (url.startsWith('data:video/')) return true;
+  return /\.(mp4|mov|m4v|webm|ogv|avi|mkv|3gp)(\?|#|$)/i.test(url);
+}
+
 function readDataUrlSafe(file: File): Promise<string | null> {
   return new Promise((resolve) => {
     try {
@@ -56,8 +63,7 @@ function readDataUrlSafe(file: File): Promise<string | null> {
 /**
  * Safely loads any uploaded photo, animated GIF, or video without ever crashing the browser.
  * - Static photos are resized & compressed via canvas.
- * - Small GIFs (<= 650 KB) and tiny video clips (<= 350 KB) are inlined as data URLs.
- * - Larger GIFs & videos use zero-copy blob object URLs so playback stays smooth and RAM / save files never crash.
+ * - Animated GIFs & videos always use zero-copy blob object URLs so playback stays smooth and RAM / save files never crash.
  */
 export async function loadSafeMediaFile(
   file: File | null | undefined,
@@ -79,7 +85,7 @@ export async function loadSafeMediaFile(
       if (options?.allowVideo === false) {
         return null;
       }
-      if (!options?.preferObjectUrlForVideo && file.size <= MAX_INLINE_VIDEO_BYTES) {
+      if (!options?.preferObjectUrlForVideo && MAX_INLINE_VIDEO_BYTES > 0 && file.size <= MAX_INLINE_VIDEO_BYTES) {
         const dataUrl = await readDataUrlSafe(file);
         if (dataUrl) {
           return { url: dataUrl, isVideo: true, isGif: false, isSessionOnly: false };
@@ -93,7 +99,7 @@ export async function loadSafeMediaFile(
     }
 
     if (isGif) {
-      if (file.size <= MAX_INLINE_GIF_BYTES) {
+      if (MAX_INLINE_GIF_BYTES > 0 && file.size <= MAX_INLINE_GIF_BYTES) {
         const dataUrl = await readDataUrlSafe(file);
         if (dataUrl) {
           return { url: dataUrl, isVideo: false, isGif: true, isSessionOnly: false };

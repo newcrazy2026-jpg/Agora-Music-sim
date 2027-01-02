@@ -7,7 +7,7 @@ import {
 } from '../types';
 import { REAL_ARTISTS, getSongCoverArt, POP_BASE_AVATAR } from '../constants';
 import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
-import { loadSafeMediaFile } from '../src/utils/safeMediaUpload';
+import { loadSafeMediaFile, isVideoMediaUrl } from '../src/utils/safeMediaUpload';
 import {
   ChevronLeft,
   ChevronDown,
@@ -472,8 +472,14 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
   const [pfpDraft, setPfpDraft] = useState<string | null>(
     artist.tiktokProfilePic ?? artist.profilePic ?? null
   );
+  const [pfpIsVideoDraft, setPfpIsVideoDraft] = useState<boolean>(
+    Boolean(artist.tiktokProfilePicIsVideo)
+  );
   const [headerDraft, setHeaderDraft] = useState<string | null>(
     artist.tiktokHeaderPic ?? artist.headerPic ?? null
+  );
+  const [headerIsVideoDraft, setHeaderIsVideoDraft] = useState<boolean>(
+    Boolean(artist.tiktokHeaderPicIsVideo)
   );
   const profilePicInputRef = useRef<HTMLInputElement>(null);
   const headerPicInputRef = useRef<HTMLInputElement>(null);
@@ -573,24 +579,29 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
     setHandleDraft(playerHandle);
     setBioDraft(artist.tiktokBio || `Official ${artist.name} TikTok`);
     setPfpDraft(artist.tiktokProfilePic ?? artist.profilePic ?? null);
+    setPfpIsVideoDraft(isVideoMediaUrl(artist.tiktokProfilePic, artist.tiktokProfilePicIsVideo));
     setHeaderDraft(artist.tiktokHeaderPic ?? artist.headerPic ?? null);
+    setHeaderIsVideoDraft(isVideoMediaUrl(artist.tiktokHeaderPic, artist.tiktokHeaderPicIsVideo));
     setShowEditBioModal(true);
   };
 
   const handleProfileImagePick = async (
     file: File | undefined,
-    onDone: (dataUrl: string) => void
+    onDone: (mediaUrl: string, isVideo: boolean) => void
   ) => {
     if (!file) return;
     try {
-      const result = await loadSafeMediaFile(file, { allowVideo: false, maxDim: 900, quality: 0.82 });
+      const result = await loadSafeMediaFile(file, { allowVideo: true, maxDim: 900, quality: 0.82 });
       if (result) {
-        onDone(result.url);
+        onDone(result.url, result.isVideo);
+        if (result.isVideo || result.isGif) {
+          showToast(`${result.isVideo ? 'Video' : 'GIF'} loaded smoothly for this session`);
+        }
       } else {
-        showToast('Could not load that image.');
+        showToast('Could not load that file.');
       }
     } catch {
-      showToast('Could not load that image.');
+      showToast('Could not load that file.');
     }
   };
 
@@ -853,7 +864,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
         name: playerDisplayName,
         handle: playerHandle,
         avatar: playerAvatar,
+        avatarIsVideo: isVideoMediaUrl(artist.tiktokProfilePic, artist.tiktokProfilePicIsVideo),
         headerPic: playerHeaderPic,
+        headerIsVideo: isVideoMediaUrl(artist.tiktokHeaderPic, artist.tiktokHeaderPicIsVideo),
         bio: artist.tiktokBio || `Official ${artist.name} TikTok account`,
         link: `${playerDisplayName} world`,
         following: 0,
@@ -920,7 +933,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
       name: npcName,
       handle,
       avatar: npcAvatar,
+      avatarIsVideo: false,
       headerPic: npcAvatar,
+      headerIsVideo: false,
       bio: `Official ${npcName} TikTok`,
       link: `${npcName} world`,
       following: h % 12,
@@ -1402,12 +1417,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                         }}
                         className="flex items-center gap-1.5 hover:opacity-80"
                       >
-                        <img
-                          src={selectedSoundPage.artistAvatar}
-                          alt={selectedSoundPage.artistName}
-                          referrerPolicy="no-referrer"
-                          className="w-5 h-5 rounded-full object-cover"
-                        />
+                        {selectedSoundPage.isPlayer && isVideoMediaUrl(artist.tiktokProfilePic, artist.tiktokProfilePicIsVideo) ? (
+                          <video
+                            src={selectedSoundPage.artistAvatar}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            className="w-5 h-5 rounded-full object-cover"
+                          />
+                        ) : (
+                          <img
+                            src={selectedSoundPage.artistAvatar}
+                            alt={selectedSoundPage.artistName}
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-5 h-5 rounded-full object-cover"
+                          />
+                        )}
                         <span className={`text-[13.5px] font-semibold ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                           {selectedSoundPage.artistName}
                         </span>
@@ -1872,12 +1900,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                           }}
                           className="w-11 h-11 rounded-full border-2 border-white overflow-hidden"
                         >
-                          <img
-                            src={vid.authorAvatar}
-                            alt={vid.authorName}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
+                          {vid.isPlayerPost && isVideoMediaUrl(artist.tiktokProfilePic, artist.tiktokProfilePicIsVideo) ? (
+                            <video
+                              src={vid.authorAvatar}
+                              autoPlay
+                              loop
+                              muted
+                              playsInline
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <img
+                              src={vid.authorAvatar}
+                              alt={vid.authorName}
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          )}
                         </button>
 
                         <button
@@ -2381,12 +2422,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               <div className="relative w-full overflow-hidden">
                 <div className="relative h-[196px] w-full overflow-hidden bg-zinc-900">
                   {viewedArtistData.headerPic ? (
-                    <img
-                      src={viewedArtistData.headerPic}
-                      alt={`${viewedArtistData.name} header`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-center"
-                    />
+                    isVideoMediaUrl(viewedArtistData.headerPic, viewedArtistData.headerIsVideo) ? (
+                      <video
+                        src={viewedArtistData.headerPic}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                        className="w-full h-full object-cover object-center"
+                      />
+                    ) : (
+                      <img
+                        src={viewedArtistData.headerPic}
+                        alt={`${viewedArtistData.name} header`}
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center"
+                      />
+                    )
                   ) : (
                     <div
                       className={`w-full h-full ${
@@ -2541,12 +2595,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       } ${viewedArtistData.isSelf ? 'cursor-pointer active:scale-95 transition-transform' : ''}`}
                       aria-label={viewedArtistData.isSelf ? 'Edit profile picture' : viewedArtistData.name}
                     >
-                      <img
-                        src={viewedArtistData.avatar}
-                        alt={viewedArtistData.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
+                      {isVideoMediaUrl(viewedArtistData.avatar, viewedArtistData.avatarIsVideo) ? (
+                        <video
+                          src={viewedArtistData.avatar}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={viewedArtistData.avatar}
+                          alt={viewedArtistData.name}
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                     </button>
                   </div>
 
@@ -3289,12 +3356,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   }}
                   className="relative"
                 >
-                  <img
-                    src={activeVideo.authorAvatar}
-                    alt={activeVideo.authorName}
-                    referrerPolicy="no-referrer"
-                    className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-md"
-                  />
+                  {activeVideo.isPlayerPost && isVideoMediaUrl(artist.tiktokProfilePic, artist.tiktokProfilePicIsVideo) ? (
+                    <video
+                      src={activeVideo.authorAvatar}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-md"
+                    />
+                  ) : (
+                    <img
+                      src={activeVideo.authorAvatar}
+                      alt={activeVideo.authorName}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-md"
+                    />
+                  )}
                   {!activeVideo.isPlayerPost && (
                     <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-[18px] h-[18px] rounded-full bg-[#FE2C55] text-white flex items-center justify-center shadow">
                       <Plus size={12} strokeWidth={3} />
@@ -3626,12 +3706,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     isDark ? 'border-zinc-800 bg-[#121212]' : 'border-zinc-200 bg-white'
                   }`}
                 >
-                  <img
-                    src={playerAvatar}
-                    alt={playerDisplayName}
-                    referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full object-cover shrink-0"
-                  />
+                  {isVideoMediaUrl(artist.tiktokProfilePic, artist.tiktokProfilePicIsVideo) ? (
+                    <video
+                      src={playerAvatar}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      className="w-8 h-8 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <img
+                      src={playerAvatar}
+                      alt={playerDisplayName}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="w-8 h-8 rounded-full object-cover shrink-0"
+                    />
+                  )}
                   <div
                     className={`flex-1 h-[38px] px-3.5 rounded-full flex items-center gap-2 ${
                       isDark ? 'bg-[#252527]' : 'bg-[#F1F1F2]'
@@ -3773,20 +3866,26 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
             <input
               ref={profilePicInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,image/gif,video/*"
               className="hidden"
               onChange={(e) => {
-                handleProfileImagePick(e.target.files?.[0], (url) => setPfpDraft(url));
+                handleProfileImagePick(e.target.files?.[0], (url, isVideo) => {
+                  setPfpDraft(url);
+                  setPfpIsVideoDraft(isVideo);
+                });
                 e.target.value = '';
               }}
             />
             <input
               ref={headerPicInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,image/gif,video/*"
               className="hidden"
               onChange={(e) => {
-                handleProfileImagePick(e.target.files?.[0], (url) => setHeaderDraft(url));
+                handleProfileImagePick(e.target.files?.[0], (url, isVideo) => {
+                  setHeaderDraft(url);
+                  setHeaderIsVideoDraft(isVideo);
+                });
                 e.target.value = '';
               }}
             />
@@ -3820,7 +3919,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     tiktokHandle: cleanHandle || playerHandle,
                     tiktokBio: bioDraft.trim() || `Official ${artist.name} TikTok`,
                     tiktokProfilePic: pfpDraft,
+                    tiktokProfilePicIsVideo: pfpIsVideoDraft,
                     tiktokHeaderPic: headerDraft,
+                    tiktokHeaderPicIsVideo: headerDraft ? headerIsVideoDraft : false,
                   });
                   setShowEditBioModal(false);
                   showToast('TikTok profile saved!');
@@ -3835,12 +3936,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               {/* Header Banner Preview & Picker */}
               <div className="relative h-[146px] w-full overflow-hidden bg-zinc-900">
                 {headerDraft ? (
-                  <img
-                    src={headerDraft}
-                    alt="Header preview"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                  isVideoMediaUrl(headerDraft, headerIsVideoDraft) ? (
+                    <video
+                      src={headerDraft}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={headerDraft}
+                      alt="Header preview"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  )
                 ) : (
                   <div
                     className={`w-full h-full ${
@@ -3862,7 +3976,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   {headerDraft && (
                     <button
                       type="button"
-                      onClick={() => setHeaderDraft(null)}
+                      onClick={() => {
+                        setHeaderDraft(null);
+                        setHeaderIsVideoDraft(false);
+                      }}
                       className="px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white/90 text-[12px] font-semibold border border-white/15"
                     >
                       Remove
@@ -3880,12 +3997,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     isDark ? 'ring-[#000000] bg-zinc-800' : 'ring-white bg-zinc-200'
                   }`}
                 >
-                  <img
-                    src={pfpDraft || artist.profilePic || POP_BASE_AVATAR}
-                    alt="Profile preview"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                  {isVideoMediaUrl(pfpDraft, pfpIsVideoDraft) && pfpDraft ? (
+                    <video
+                      src={pfpDraft}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={pfpDraft || artist.profilePic || POP_BASE_AVATAR}
+                      alt="Profile preview"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  )}
                   <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-white">
                     <Camera size={22} />
                   </div>

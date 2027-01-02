@@ -3243,7 +3243,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               <input
                 ref={countdownHeroFileInputRef}
                 type="file"
-                accept="image/*,video/*"
+                accept="image/*,image/gif,video/*"
                 className="hidden"
                 onChange={e => {
                   const file = e.target.files?.[0];
@@ -3258,7 +3258,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               <input
                 ref={countdownClipFileInputRef}
                 type="file"
-                accept="image/*,video/*"
+                accept="image/*,image/gif,video/*"
                 className="hidden"
                 onChange={e => {
                   const file = e.target.files?.[0];
@@ -3323,7 +3323,16 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   <img
                     src={heroMediaUrl}
                     alt={countdownModalProject.title}
+                    decoding="async"
                     referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const fallback = countdownModalProject.coverArt || artist.profilePic || '';
+                      if (fallback && e.currentTarget.src !== fallback) {
+                        e.currentTarget.src = fallback;
+                      } else {
+                        e.currentTarget.style.display = 'none';
+                      }
+                    }}
                     className="w-full h-full object-cover"
                   />
                 ) : null}
@@ -3516,7 +3525,9 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                             <img
                               src={clip.url}
                               alt=""
+                              decoding="async"
                               referrerPolicy="no-referrer"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
                               className="w-full h-full object-cover"
                             />
                           )}
@@ -3538,10 +3549,11 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                         onClick={() => countdownClipFileInputRef.current?.click()}
                         className="relative w-[132px] h-[220px] rounded-xl overflow-hidden bg-zinc-900 shrink-0 cursor-pointer border border-white/10 flex flex-col items-center justify-center gap-2 text-center p-3"
                       >
-                        {heroMediaUrl && !heroIsVideo && (
+                        {(countdownModalProject.coverArt || (heroMediaUrl && !heroIsVideo && !heroMediaUrl.startsWith('blob:') && !heroMediaUrl.startsWith('data:image/gif'))) && (
                           <img
-                            src={heroMediaUrl}
+                            src={countdownModalProject.coverArt || heroMediaUrl}
                             alt=""
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="absolute inset-0 w-full h-full object-cover opacity-35"
                           />
