@@ -1,18 +1,18 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { motion } from 'motion/react';
 import { ArtistProfile, MerchItem, ReleaseType, Song } from '../types';
 import {
   ShoppingBag,
   ArrowLeft,
-  Store,
   Search,
   Lock,
   Upload,
   Plus,
-  Truck,
-  Copy,
   X,
   Check,
+  PackagePlus,
+  Tag,
+  Trash2,
+  Camera,
 } from 'lucide-react';
 import { MerchMockup } from './merch/MerchMockup';
 import { CartDrawer, CartLineItem } from './merch/CartDrawer';
@@ -23,7 +23,6 @@ import {
   COLORWAY_PRESETS,
   VINYL_DESIGN_PRESETS,
   CD_DESIGN_PRESETS,
-  MERCH_RETAILERS,
   MerchTemplatePreset,
 } from './merch/MerchTemplates';
 import { POP_BASE_AVATAR } from '../constants';
@@ -59,13 +58,23 @@ const fmtCompact = (num: number): string => {
   return num.toLocaleString();
 };
 
+const getMerchTitleClass = (name: string): string => {
+  const len = (name || '').length;
+  if (len > 42) return 'text-[9.5px] leading-[1.15]';
+  if (len > 30) return 'text-[10.5px] leading-[1.18]';
+  if (len > 22) return 'text-[11.5px] leading-[1.2]';
+  if (len > 16) return 'text-[12.5px] leading-[1.22]';
+  return 'text-[13.5px] leading-[1.22]';
+};
+
 export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
   artist,
   onUpdateArtist,
   onBack,
   addNotification
 }) => {
-  const [activeTab, setActiveTab] = useState<'Storefront' | 'Retailers' | 'Create'>('Storefront');
+  const [activeTab, setActiveTab] = useState<'Storefront' | 'Create'>('Storefront');
+  const [selectedCategory, setSelectedCategory] = useState<'All' | 'Music' | 'Apparel' | 'Accessories' | 'Bundles'>('All');
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -76,11 +85,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
   const [isVipModalOpen, setIsVipModalOpen] = useState(false);
   const [isVipUnlocked, setIsVipUnlocked] = useState(false);
 
-  // Per-card quick action modals (no window.prompt / window.confirm)
-  const [retailerModalItem, setRetailerModalItem] = useState<MerchItem | null>(null);
-  const [selectedRetailerId, setSelectedRetailerId] = useState<string>(MERCH_RETAILERS[0].id);
-  const [retailerQty, setRetailerQty] = useState<number>(250);
-
+  // Per-card action modals (no window.prompt / window.confirm)
   const [restockModalItem, setRestockModalItem] = useState<MerchItem | null>(null);
   const [priceModalItem, setPriceModalItem] = useState<MerchItem | null>(null);
   const [priceDraft, setPriceDraft] = useState<string>('0');
@@ -138,16 +143,29 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     return artist.songs && artist.songs.length > 0 ? artist.songs[artist.songs.length - 1] : null;
   }, [artist.songs]);
 
+  const allItems = useMemo(() => [...(artist.merch || [])], [artist.merch]);
+
   const displayItems = useMemo(() => {
-    const all = [...(artist.merch || [])];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return all;
-    return all.filter(i =>
-      (i.name || '').toLowerCase().includes(q) ||
-      (i.type || '').toLowerCase().includes(q) ||
-      (i.formatVariant || '').toLowerCase().includes(q)
-    );
-  }, [artist.merch, searchQuery]);
+    return allItems.filter(i => {
+      const catMatch =
+        selectedCategory === 'All' ||
+        (selectedCategory === 'Music' && (i.type === 'Vinyl' || i.type === 'CD' || i.type === 'Cassingle')) ||
+        (selectedCategory === 'Apparel' && (i.type === 'Tee' || i.type === 'Hoodie' || i.type === 'Outerwear' || i.type === 'Apparel')) ||
+        (selectedCategory === 'Accessories' && (i.type === 'Hat' || i.type === 'Poster' || (i.type === 'Accessory' && !i.isBundle))) ||
+        (selectedCategory === 'Bundles' && (i.isBundle || i.category === 'Bundles'));
+      if (!catMatch) return false;
+      if (!q) return true;
+      return (
+        (i.name || '').toLowerCase().includes(q) ||
+        (i.type || '').toLowerCase().includes(q) ||
+        (i.formatVariant || '').toLowerCase().includes(q)
+      );
+    });
+  }, [allItems, selectedCategory, searchQuery]);
+
+  const totalInStock = useMemo(() => allItems.reduce((sum, i) => sum + Math.max(0, i.stock || 0), 0), [allItems]);
+  const totalSold = useMemo(() => allItems.reduce((sum, i) => sum + (i.shippedUnits ?? i.unitsSold ?? 0), 0), [allItems]);
 
   // Cart operations
   const handleAddToCart = (item: MerchItem, quantity: number, size?: string, variant?: string) => {
@@ -276,7 +294,6 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
         pendingUsaUnits: 0,
         pendingUkUnits: 0,
         shippedUnits: 0,
-        retailerAllocations: {},
       };
 
       const updatedMerch = [newItem, ...(artist.merch || [])];
@@ -331,26 +348,6 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
         'Success'
       );
     }, 450);
-  };
-
-  // Duplicate existing product right into the storefront
-  const handleDuplicate = (item: MerchItem) => {
-    const copy: MerchItem = {
-      ...item,
-      id: `merch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: `${item.name} (Copy)`,
-      unitsSold: 0,
-      shippedUnits: 0,
-      pendingUnits: 0,
-      totalRevenue: 0,
-      releaseDate: { day: artist.currentDay, month: artist.currentMonth, year: artist.currentYear },
-      retailerAllocations: {},
-    };
-    onUpdateArtist({
-      ...artist,
-      merch: [copy, ...(artist.merch || [])],
-    });
-    addNotification?.('Duplicated', `Created a copy of "${item.name}".`, 'Success');
   };
 
   // Restock handler
@@ -408,89 +405,73 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
     setRemoveModalItem(null);
   };
 
-  // Send units to a retailer partner
-  const handleConfirmSendToRetailer = () => {
-    if (!retailerModalItem) return;
-    const partner = MERCH_RETAILERS.find(r => r.id === selectedRetailerId);
-    if (!partner) return;
-    const qty = Math.max(1, Math.min(retailerQty, retailerModalItem.stock || 0));
-    if (qty <= 0 || retailerModalItem.stock <= 0) {
-      addNotification?.('Out of Stock', 'Restock this item before sending units to retailers.', 'Error');
-      return;
-    }
-
-    const updatedMerch = (artist.merch || []).map(m => {
-      if (m.id !== retailerModalItem.id) return m;
-      const prevAlloc = m.retailerAllocations || {};
-      return {
-        ...m,
-        stock: Math.max(0, m.stock - qty),
-        retailerAllocations: {
-          ...prevAlloc,
-          [partner.id]: (prevAlloc[partner.id] || 0) + qty,
-        },
-      };
-    });
-
-    onUpdateArtist({ ...artist, merch: updatedMerch });
-    setRetailerModalItem(null);
-    addNotification?.('Sent to Retailers', `Shipped ${qty.toLocaleString()} units of "${retailerModalItem.name}" to ${partner.name}.`, 'Success');
-  };
-
-  const productCount = (artist.merch || []).length;
+  const productCount = allItems.length;
   const artistNameLen = (artist.name || '').length;
 
   return (
-    <div className="h-full w-full bg-white text-black flex flex-col overflow-hidden font-sans select-none">
-      <div className="flex-1 w-full max-w-[430px] mx-auto bg-white flex flex-col overflow-hidden border-x border-neutral-200 relative">
+    <div className="h-full w-full bg-[#f6f6f7] text-black flex flex-col overflow-hidden font-sans select-none">
+      <div className="flex-1 w-full max-w-[430px] mx-auto bg-white flex flex-col overflow-hidden border-x border-neutral-200/80 shadow-xl relative">
 
-        {/* TOP HEADER (matching Olivia Rodrigo screenshot) */}
-        <header className="px-3.5 py-3 bg-white z-40 flex items-center justify-between gap-2 shrink-0 border-b border-neutral-200">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        {/* TOP HEADER */}
+        <header className="px-3.5 py-3 bg-white/95 backdrop-blur-md z-40 flex items-center justify-between gap-2 shrink-0 border-b border-neutral-100">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
               onClick={activeTab === 'Create' ? () => setActiveTab('Storefront') : onBack}
               aria-label="Back"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-800 hover:bg-neutral-100 transition-colors shrink-0"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-900 hover:bg-neutral-100 active:scale-95 transition-all shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="min-w-0 flex-1">
               <h1
-                className={`font-black uppercase tracking-tight text-black leading-none whitespace-nowrap truncate ${
-                  artistNameLen > 20 ? 'text-[14px]' : artistNameLen > 14 ? 'text-[17px]' : 'text-[20px]'
+                className={`font-black uppercase tracking-[-0.03em] text-black leading-none whitespace-nowrap truncate ${
+                  artistNameLen > 20 ? 'text-[13px]' : artistNameLen > 14 ? 'text-[16px]' : 'text-[19px]'
                 }`}
               >
                 {artist.name}
               </h1>
-              <p className="text-[11px] font-medium text-neutral-500 mt-1 leading-none truncate">
-                {productCount} {productCount === 1 ? 'Product' : 'Products'} in Store
+              <p className="text-[11px] font-semibold text-neutral-400 mt-1 leading-none truncate">
+                {productCount} {productCount === 1 ? 'product' : 'products'} · ${(artist.stats.money || 0).toLocaleString()}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               onClick={() => setActiveTab(activeTab === 'Create' ? 'Storefront' : 'Create')}
-              className="px-3 py-2 rounded-xl bg-black text-white text-[11px] font-extrabold flex items-center gap-1 hover:bg-neutral-800 transition-colors leading-tight"
+              className="h-8.5 px-3 rounded-full bg-black text-white text-[11px] font-bold flex items-center gap-1 hover:bg-neutral-800 active:scale-95 transition-all shadow-sm"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Product</span>
+              {activeTab === 'Create' ? (
+                <>
+                  <X className="w-3.5 h-3.5" />
+                  <span>Close</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </>
+              )}
             </button>
-            <button
-              onClick={() => setShowSearch(s => !s)}
-              aria-label="Search store"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-800 hover:bg-neutral-100 transition-colors"
-            >
-              <Search className="w-4.5 h-4.5" />
-            </button>
+            {activeTab === 'Storefront' && (
+              <button
+                onClick={() => setShowSearch(s => !s)}
+                aria-label="Search store"
+                className={`w-8.5 h-8.5 rounded-full flex items-center justify-center transition-colors ${
+                  showSearch ? 'bg-neutral-100 text-black' : 'text-neutral-700 hover:bg-neutral-100'
+                }`}
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            )}
             <button
               onClick={() => setIsCartOpen(true)}
               aria-label="Open bag"
-              className="relative w-9 h-9 rounded-full flex items-center justify-center text-neutral-800 hover:bg-neutral-100 transition-colors"
+              className="relative w-8.5 h-8.5 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 transition-colors"
             >
-              <ShoppingBag className="w-4.5 h-4.5" />
+              <ShoppingBag className="w-4 h-4" />
               {cart.length > 0 && (
-                <span className="absolute top-1 right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-black text-white text-[9px] font-black flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-black text-white text-[9px] font-black flex items-center justify-center tabular-nums">
                   {cart.reduce((a, b) => a + b.quantity, 0)}
                 </span>
               )}
@@ -500,7 +481,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
         {/* Expandable Search Input */}
         {showSearch && activeTab === 'Storefront' && (
-          <div className="px-3.5 py-2 bg-neutral-50 border-b border-neutral-200 flex items-center gap-2 shrink-0">
+          <div className="px-3.5 py-2 bg-neutral-50 border-b border-neutral-100 flex items-center gap-2 shrink-0">
             <Search className="w-4 h-4 text-neutral-400 shrink-0" />
             <input
               type="text"
@@ -517,51 +498,14 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
           </div>
         )}
 
-        {/* TABS: STOREFRONT | RETAILERS (5) */}
-        {activeTab !== 'Create' && (
-          <nav className="flex border-b border-neutral-200 bg-white px-3.5 gap-6 shrink-0">
-            <button
-              onClick={() => setActiveTab('Storefront')}
-              className={`relative py-3 text-[12px] uppercase tracking-[0.06em] font-black flex items-center gap-1.5 transition-colors ${
-                activeTab === 'Storefront' ? 'text-black' : 'text-neutral-500'
-              }`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Storefront</span>
-              {activeTab === 'Storefront' && (
-                <motion.div
-                  layoutId="merch-store-tab"
-                  className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black"
-                />
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('Retailers')}
-              className={`relative py-3 text-[12px] uppercase tracking-[0.06em] font-black flex items-center gap-1.5 transition-colors ${
-                activeTab === 'Retailers' ? 'text-black' : 'text-neutral-500'
-              }`}
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>Retailers ({MERCH_RETAILERS.length})</span>
-              {activeTab === 'Retailers' && (
-                <motion.div
-                  layoutId="merch-store-tab"
-                  className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black"
-                />
-              )}
-            </button>
-          </nav>
-        )}
-
         {/* SCROLLABLE CONTENT */}
-        <div className="flex-1 overflow-y-auto bg-white">
+        <div className="flex-1 overflow-y-auto bg-[#fafafa]">
 
           {/* ======================= STOREFRONT ======================= */}
           {activeTab === 'Storefront' && (
             <div className="pb-16">
-              {/* Full-width Hero Banner */}
-              <div className="relative w-full h-[200px] bg-neutral-900 overflow-hidden">
+              {/* Polished Hero Banner */}
+              <div className="relative w-full h-[188px] bg-neutral-900 overflow-hidden">
                 <img
                   loading="lazy"
                   decoding="async"
@@ -569,13 +513,15 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                   alt="Store Banner"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/30 via-transparent to-black/45 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/15 pointer-events-none" />
+
                 <button
                   type="button"
                   onClick={() => bannerInputRef.current?.click()}
-                  className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/90 text-black text-[10px] font-bold uppercase tracking-wider shadow"
+                  className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/90 hover:bg-white backdrop-blur-md text-black text-[10px] font-bold flex items-center gap-1 shadow-sm transition-colors"
                 >
-                  Edit cover
+                  <Camera className="w-3 h-3" />
+                  <span>Edit cover</span>
                 </button>
                 <input
                   type="file"
@@ -584,38 +530,99 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                   accept="image/*"
                   onChange={e => handleImageUpload(e, 'banner')}
                 />
+
+                <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/75 truncate">
+                      Official Store
+                    </p>
+                    <h2
+                      className={`font-black text-white uppercase tracking-tight leading-tight whitespace-nowrap truncate drop-shadow ${
+                        artistNameLen > 20 ? 'text-[16px]' : 'text-[22px]'
+                      }`}
+                    >
+                      {currentProject?.projectTitle || currentProject?.title || artist.name}
+                    </h2>
+                  </div>
+                </div>
               </div>
 
+              {/* Clean Minimal Store Stats Strip */}
+              <div className="bg-white border-b border-neutral-200/70 grid grid-cols-3 divide-x divide-neutral-100 py-2.5">
+                <div className="text-center px-2">
+                  <p className="text-[14px] font-black text-black tabular-nums leading-none">{productCount}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mt-1">Items</p>
+                </div>
+                <div className="text-center px-2">
+                  <p className="text-[14px] font-black text-black tabular-nums leading-none">{fmtCompact(totalInStock)}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mt-1">In Stock</p>
+                </div>
+                <div className="text-center px-2">
+                  <p className="text-[14px] font-black text-black tabular-nums leading-none">{fmtCompact(totalSold)}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mt-1">Sold</p>
+                </div>
+              </div>
+
+              {/* Category Filter Chips */}
+              {allItems.length > 0 && (
+                <div className="px-3.5 pt-3.5 pb-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(['All', 'Music', 'Apparel', 'Accessories', 'Bundles'] as const).map(cat => {
+                    const active = selectedCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat)}
+                        className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 transition-all ${
+                          active
+                            ? 'bg-black text-white shadow-sm'
+                            : 'bg-white text-neutral-600 border border-neutral-200 hover:border-neutral-400'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {displayItems.length === 0 ? (
-                <div className="px-4 py-14 text-center space-y-3">
-                  <ShoppingBag className="w-8 h-8 text-neutral-300 mx-auto" />
-                  <p className="text-[15px] font-black text-black">
-                    {searchQuery ? 'No matching products' : 'No products yet'}
-                  </p>
-                  <p className="text-[12.5px] text-neutral-500">
-                    {searchQuery ? 'Try another search term.' : 'Tap "+ Add Product" to launch a vinyl, CD, or merch drop.'}
-                  </p>
-                  {!searchQuery && (
+                <div className="mx-4 mt-6 rounded-2xl bg-white border border-neutral-200/80 py-14 px-6 text-center space-y-3 shadow-sm">
+                  <div className="w-12 h-12 rounded-2xl bg-neutral-100 flex items-center justify-center mx-auto">
+                    <ShoppingBag className="w-5 h-5 text-neutral-400" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[15px] font-black text-black">
+                      {searchQuery || selectedCategory !== 'All' ? 'No matching products' : 'Your store is empty'}
+                    </p>
+                    <p className="text-[12px] text-neutral-500">
+                      {searchQuery || selectedCategory !== 'All'
+                        ? 'Try another filter or search term.'
+                        : 'Tap “Add” above to drop a vinyl, CD, or merch item.'}
+                    </p>
+                  </div>
+                  {!searchQuery && selectedCategory === 'All' && (
                     <button
                       onClick={() => setActiveTab('Create')}
-                      className="px-5 py-2.5 rounded-xl bg-black text-white text-[12px] font-extrabold"
+                      className="px-5 py-2.5 rounded-full bg-black text-white text-[12px] font-bold shadow-sm hover:bg-neutral-800 transition-colors"
                     >
                       + Add Product
                     </button>
                   )}
                 </div>
               ) : (
-                <div className="px-3 py-4 grid grid-cols-2 gap-3">
+                <div className="px-3.5 pt-3 grid grid-cols-2 gap-3">
                   {displayItems.map(item => {
                     const isLocked = item.isVipLocked && !isVipUnlocked;
                     const soldCount = item.shippedUnits ?? item.unitsSold ?? 0;
                     const isSoldOut = (item.stock || 0) <= 0;
                     const isVinylOrCd = item.type === 'Vinyl' || item.type === 'CD';
+                    const isPreorder = (item.manufacturingDaysLeft || 0) > 0;
 
                     return (
                       <div
                         key={item.id}
-                        className="bg-white rounded-xl border border-neutral-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-2 flex flex-col gap-2"
+                        className="bg-white rounded-2xl border border-neutral-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.035)] overflow-hidden flex flex-col"
                       >
                         {/* Product Image + SOLD OUT Bar */}
                         <div
@@ -623,7 +630,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                             if (isLocked) setIsVipModalOpen(true);
                             else setSelectedProduct(item);
                           }}
-                          className="relative w-full aspect-square rounded-lg overflow-hidden bg-neutral-100 cursor-pointer"
+                          className="relative w-full aspect-square overflow-hidden bg-neutral-50 cursor-pointer border-b border-neutral-100"
                         >
                           <MerchMockup
                             item={item}
@@ -633,105 +640,98 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                             className="w-full h-full"
                           />
 
+                          {/* Subtle Format Pill */}
+                          {!isSoldOut && !isLocked && (
+                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-sm border border-black/5 text-[9px] font-extrabold uppercase tracking-wider text-neutral-800 shadow-sm">
+                              {isPreorder ? 'Pre-order' : item.type}
+                            </span>
+                          )}
+
+                          {/* Full-width SOLD OUT Bar */}
                           {isSoldOut && !isLocked && (
-                            <div className="absolute inset-x-0 bottom-0 h-[36%] bg-[#1a1a1a]/90 flex items-center justify-center">
-                              <span className="text-[#e07a5f] text-[15px] font-black tracking-[0.1em] uppercase">
+                            <div className="absolute inset-x-0 bottom-0 h-[34%] bg-[#141414]/92 backdrop-blur-[2px] flex items-center justify-center">
+                              <span className="text-[#ef8a6c] text-[13.5px] font-black tracking-[0.14em] uppercase">
                                 SOLD OUT
                               </span>
                             </div>
                           )}
 
                           {isLocked && (
-                            <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-1">
+                            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-1">
                               <Lock className="w-4 h-4 text-white" />
                               <span className="text-[10px] font-extrabold text-white uppercase tracking-wider">VIP Vault</span>
                             </div>
                           )}
                         </div>
 
-                        {/* Centered Title & Price */}
-                        <div
-                          onClick={() => {
-                            if (isLocked) setIsVipModalOpen(true);
-                            else setSelectedProduct(item);
-                          }}
-                          className="text-center px-0.5 cursor-pointer"
-                        >
-                          <p
-                            className={`font-extrabold text-black whitespace-nowrap truncate leading-snug ${
-                              item.name.length > 22 ? 'text-[11px]' : item.name.length > 16 ? 'text-[12px]' : 'text-[13px]'
-                            }`}
-                          >
-                            {item.name}
-                          </p>
-                          <p className="text-[12.5px] font-black text-black tabular-nums leading-tight mt-0.5">
-                            ${item.price.toFixed(2)} USD
-                          </p>
-                        </div>
-
-                        {/* Stock / Sold Row */}
-                        <div className="flex items-center justify-between text-[11px] px-0.5 tabular-nums">
-                          <span className="text-neutral-500">
-                            Stock:{' '}
-                            <span className={`font-extrabold ${isSoldOut ? 'text-red-600' : 'text-black'}`}>
-                              {fmtCompact(Math.max(0, item.stock || 0))}
-                            </span>
-                          </span>
-                          <span className="text-neutral-500">
-                            Sold:{' '}
-                            <span className="font-extrabold text-black">{fmtCompact(soldCount)}</span>
-                          </span>
-                        </div>
-
-                        {/* Send to Retailers */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRetailerModalItem(item);
-                            setRetailerQty(Math.min(250, Math.max(1, item.stock || 0)));
-                          }}
-                          className="w-full py-2 rounded-lg bg-[#111111] hover:bg-neutral-800 text-white text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <Truck className="w-3.5 h-3.5" />
-                          <span>Send to Retailers</span>
-                        </button>
-
-                        {/* Duplicate button */}
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicate(item)}
-                          className="w-full py-1.5 rounded-lg bg-[#f3f6ff] hover:bg-[#e8eeff] border border-[#c7d2fe] text-[#3730a3] text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <Copy className="w-3 h-3" />
-                          <span>Duplicate {item.type}</span>
-                        </button>
-
-                        {/* Restock | Price | Remove */}
-                        <div className="grid grid-cols-3 gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setRestockModalItem(item)}
-                            className="py-1.5 rounded-md border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 text-[10.5px] font-extrabold transition-colors"
-                          >
-                            Restock
-                          </button>
-                          <button
-                            type="button"
+                        {/* Card Details */}
+                        <div className="p-2.5 flex flex-col flex-1 gap-2">
+                          <div
                             onClick={() => {
-                              setPriceModalItem(item);
-                              setPriceDraft(String(item.price));
+                              if (isLocked) setIsVipModalOpen(true);
+                              else setSelectedProduct(item);
                             }}
-                            className="py-1.5 rounded-md border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-900 text-[10.5px] font-extrabold transition-colors"
+                            className="text-center cursor-pointer flex-1 flex flex-col justify-center gap-0.5 min-h-[42px]"
                           >
-                            Price
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRemoveModalItem(item)}
-                            className="py-1.5 rounded-md border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-700 text-[10.5px] font-extrabold transition-colors"
-                          >
-                            Remove
-                          </button>
+                            <p
+                              className={`font-extrabold text-black break-words text-center ${getMerchTitleClass(item.name)}`}
+                            >
+                              {item.name}
+                            </p>
+                            <p className="text-[12.5px] font-black text-black tabular-nums leading-tight mt-0.5">
+                              ${item.price.toFixed(2)} <span className="text-[10px] font-bold text-neutral-400">USD</span>
+                            </p>
+                          </div>
+
+                          {/* Stock / Sold Hairline Box */}
+                          <div className="grid grid-cols-2 divide-x divide-neutral-100 rounded-lg bg-neutral-50 border border-neutral-100 py-1.5 text-center tabular-nums">
+                            <div className="px-1">
+                              <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Stock</span>
+                              <span className={`block text-[11.5px] font-black ${isSoldOut ? 'text-red-600' : 'text-black'}`}>
+                                {fmtCompact(Math.max(0, item.stock || 0))}
+                              </span>
+                            </div>
+                            <div className="px-1">
+                              <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Sold</span>
+                              <span className="block text-[11.5px] font-black text-black">
+                                {fmtCompact(soldCount)}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Restock | Price | Remove */}
+                          <div className="grid grid-cols-3 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setRestockModalItem(item)}
+                              title="Restock"
+                              className="py-1.5 rounded-lg border border-emerald-200/90 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 text-[10px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95"
+                            >
+                              <PackagePlus className="w-3 h-3" />
+                              <span>Restock</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPriceModalItem(item);
+                                setPriceDraft(String(item.price));
+                              }}
+                              title="Edit Price"
+                              className="py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-neutral-800 text-[10px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95"
+                            >
+                              <Tag className="w-3 h-3" />
+                              <span>Price</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRemoveModalItem(item)}
+                              title="Remove"
+                              className="py-1.5 rounded-lg border border-red-200/90 bg-red-50/70 hover:bg-red-100 text-red-700 text-[10px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -741,69 +741,24 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
             </div>
           )}
 
-          {/* ======================= RETAILERS ======================= */}
-          {activeTab === 'Retailers' && (
-            <div className="p-4 space-y-3 pb-16">
-              <p className="text-[12.5px] text-neutral-600 leading-snug">
-                Allocate vinyls, CDs, and merch from your Storefront to major retail partners to expand physical reach.
-              </p>
-              {MERCH_RETAILERS.map(partner => {
-                const items = (artist.merch || []).filter(m => (m.retailerAllocations?.[partner.id] || 0) > 0);
-                const totalUnits = items.reduce((sum, m) => sum + (m.retailerAllocations?.[partner.id] || 0), 0);
-
-                return (
-                  <div
-                    key={partner.id}
-                    className="rounded-xl border border-neutral-200 bg-white p-3.5 space-y-2 shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-[14px] font-black text-black">{partner.name}</h3>
-                        <p className="text-[11.5px] text-neutral-500">{partner.subtitle}</p>
-                      </div>
-                      <span className="text-[11.5px] font-extrabold text-black tabular-nums bg-neutral-100 px-2.5 py-1 rounded-full shrink-0">
-                        {fmtCompact(totalUnits)} units
-                      </span>
-                    </div>
-
-                    {items.length > 0 ? (
-                      <div className="pt-1 border-t border-neutral-100 space-y-1">
-                        {items.map(it => (
-                          <div key={it.id} className="flex items-center justify-between text-[11.5px]">
-                            <span className="text-neutral-700 font-semibold truncate pr-2">{it.name}</span>
-                            <span className="font-bold text-black tabular-nums shrink-0">
-                              {(it.retailerAllocations?.[partner.id] || 0).toLocaleString()}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-[11px] text-neutral-400 italic">No units stocked yet. Use “Send to Retailers” on any product.</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
           {/* ======================= SIMPLIFIED CREATE PRODUCT ======================= */}
           {activeTab === 'Create' && (
-            <div className="p-4 space-y-5 pb-16">
+            <div className="p-4 space-y-5 pb-16 bg-white min-h-full">
               <div>
-                <h2 className="text-[19px] font-black text-black tracking-tight">Add Product</h2>
+                <h2 className="text-[20px] font-black text-black tracking-tight">New Product</h2>
                 <p className="text-[12px] text-neutral-500 mt-0.5">
                   Pick a format, name it whatever you want, and customize its design &amp; color.
                 </p>
               </div>
 
               {/* Live Preview Card */}
-              <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 space-y-3">
+              <div className="rounded-2xl border border-neutral-200 bg-neutral-50/80 p-4 space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-extrabold uppercase tracking-wider text-neutral-500">Preview</span>
+                  <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-neutral-400">Preview</span>
                   <button
                     type="button"
                     onClick={() => designInputRef.current?.click()}
-                    className="px-3 py-1 rounded-full bg-white border border-neutral-300 text-black text-[11px] font-bold flex items-center gap-1.5"
+                    className="px-3 py-1 rounded-full bg-white border border-neutral-200 hover:border-black text-black text-[11px] font-bold flex items-center gap-1.5 shadow-sm transition-colors"
                   >
                     <Upload className="w-3 h-3" />
                     <span>Upload art</span>
@@ -818,7 +773,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                 </div>
 
                 <div className="flex justify-center">
-                  <div className="w-[180px] aspect-square rounded-xl overflow-hidden bg-white border border-neutral-200">
+                  <div className="w-[184px] aspect-square rounded-xl overflow-hidden bg-white border border-neutral-200/90 shadow-sm">
                     <MerchMockup
                       item={{
                         id: 'preview',
@@ -846,29 +801,29 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 text-center pt-1">
+                <div className="grid grid-cols-4 gap-2 text-center pt-1 border-t border-neutral-200/70">
                   <div>
-                    <span className="block text-[10px] text-neutral-500">Cost</span>
-                    <span className="block text-[12px] font-black text-black tabular-nums">${fmtCompact(selectedProdCost)}</span>
+                    <span className="block text-[9.5px] font-bold uppercase tracking-wider text-neutral-400">Cost</span>
+                    <span className="block text-[12.5px] font-black text-black tabular-nums mt-0.5">${fmtCompact(selectedProdCost)}</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-neutral-500">Gross</span>
-                    <span className="block text-[12px] font-black text-black tabular-nums">${fmtCompact(selectedGrossRev)}</span>
+                    <span className="block text-[9.5px] font-bold uppercase tracking-wider text-neutral-400">Gross</span>
+                    <span className="block text-[12.5px] font-black text-black tabular-nums mt-0.5">${fmtCompact(selectedGrossRev)}</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-neutral-500">Margin</span>
-                    <span className="block text-[12px] font-black text-emerald-700 tabular-nums">{selectedMarginPct}%</span>
+                    <span className="block text-[9.5px] font-bold uppercase tracking-wider text-neutral-400">Margin</span>
+                    <span className="block text-[12.5px] font-black text-emerald-700 tabular-nums mt-0.5">{selectedMarginPct}%</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-neutral-500">Ships</span>
-                    <span className="block text-[12px] font-black text-black tabular-nums">{formatLeadTime(selectedLeadDays)}</span>
+                    <span className="block text-[9.5px] font-bold uppercase tracking-wider text-neutral-400">Ships</span>
+                    <span className="block text-[12.5px] font-black text-black tabular-nums mt-0.5">{formatLeadTime(selectedLeadDays)}</span>
                   </div>
                 </div>
               </div>
 
               {/* Format Grid (1 clean choice per type — 1 Vinyl, 1 CD, etc.) */}
               <div className="space-y-2">
-                <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">Format</label>
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">Format</label>
                 <div className="grid grid-cols-2 gap-2">
                   {MERCH_STORE_TEMPLATES.map(tpl => {
                     const active = selectedTemplate.id === tpl.id;
@@ -883,9 +838,9 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                           else if (tpl.type === 'CD') setSelectedDesignId(CD_DESIGN_PRESETS[0].id);
                           else setSelectedDesignId('');
                         }}
-                        className={`px-3 py-2.5 rounded-xl border text-left transition-colors ${
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
                           active
-                            ? 'bg-black text-white border-black'
+                            ? 'bg-black text-white border-black shadow-sm'
                             : 'bg-white text-black border-neutral-200 hover:border-neutral-400'
                         }`}
                       >
@@ -895,7 +850,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                             ${tpl.retailPrice}
                           </span>
                         </div>
-                        <p className={`text-[10.5px] tabular-nums mt-0.5 ${active ? 'text-white/65' : 'text-neutral-500'}`}>
+                        <p className={`text-[10.5px] tabular-nums mt-0.5 ${active ? 'text-white/65' : 'text-neutral-400'}`}>
                           Cost ${tpl.baseCost} · {formatLeadTime(getLeadTimeDays(tpl.type, tpl.isBundle))}
                         </p>
                       </button>
@@ -907,7 +862,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
               {/* Vinyl / CD Design Style Picker */}
               {activeDesignPresets.length > 0 && (
                 <div className="space-y-2">
-                  <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">
                     {selectedTemplate.type} Design
                   </label>
                   <div className="flex flex-wrap gap-1.5">
@@ -935,7 +890,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
               {/* Color Swatches */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">
                     {selectedTemplate.type === 'Vinyl' ? 'Wax Color' : selectedTemplate.type === 'CD' ? 'Disc Tint' : 'Color'}
                   </label>
                   <span className="text-[11.5px] font-semibold text-neutral-500">{selectedColor.name}</span>
@@ -951,7 +906,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                         title={c.name}
                         style={{ backgroundColor: c.hex }}
                         className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform ${
-                          active ? 'border-black scale-110' : 'border-neutral-300'
+                          active ? 'border-black scale-110 shadow-sm' : 'border-neutral-300'
                         }`}
                       >
                         {active && <Check className="w-3.5 h-3.5" style={{ color: c.textColor }} />}
@@ -963,23 +918,23 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
               {/* Product Name */}
               <div className="space-y-1.5">
-                <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">Product Name</label>
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">Product Name</label>
                 <input
                   type="text"
                   value={customName}
                   onChange={e => setCustomName(e.target.value)}
                   placeholder={`e.g. ${currentProject?.title || 'Album'} ${selectedTemplate.name}`}
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-[13px] text-black placeholder:text-neutral-400 focus:border-black focus:outline-none"
+                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 px-3 py-2.5 text-[13px] font-medium text-black placeholder:text-neutral-400 focus:border-black focus:bg-white focus:outline-none transition-colors"
                 />
               </div>
 
               {/* Linked Release */}
               <div className="space-y-1.5">
-                <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">Link Release (Chart Credit)</label>
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">Link Release (Chart Credit)</label>
                 <select
                   value={linkedProjectId}
                   onChange={e => setLinkedProjectId(e.target.value)}
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-[13px] text-black focus:border-black focus:outline-none"
+                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 px-3 py-2.5 text-[13px] font-medium text-black focus:border-black focus:bg-white focus:outline-none"
                 >
                   <option value="">General merch (unlinked)</option>
                   {uniqueAlbumProjects.filter(p => p.isAlbum).length > 0 && (
@@ -1000,21 +955,21 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
               {/* Price & Batch Size */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">Price ($)</label>
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">Price ($)</label>
                   <input
                     type="number"
                     min="1"
                     value={customRetailPrice}
                     onChange={e => setCustomRetailPrice(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-[13px] text-black tabular-nums focus:border-black focus:outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 px-3 py-2.5 text-[13px] font-bold text-black tabular-nums focus:border-black focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">Stock Batch</label>
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">Stock Batch</label>
                   <select
                     value={initialStockOrder}
                     onChange={e => setInitialStockOrder(parseInt(e.target.value))}
-                    className="w-full rounded-xl border border-neutral-300 bg-white px-2.5 py-2.5 text-[13px] text-black tabular-nums focus:border-black focus:outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 px-2.5 py-2.5 text-[13px] font-bold text-black tabular-nums focus:border-black focus:bg-white focus:outline-none"
                   >
                     {[100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000].map(q => (
                       <option key={q} value={q}>{q.toLocaleString()} units</option>
@@ -1025,15 +980,15 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
               {/* Target Region */}
               <div className="space-y-1.5">
-                <label className="text-[12px] font-black uppercase tracking-wider text-neutral-700">Target Store</label>
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">Target Store</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['Global', 'USA', 'UK'] as const).map(r => (
                     <button
                       key={r}
                       type="button"
                       onClick={() => setTargetRegion(r)}
-                      className={`py-2 rounded-xl text-[12px] font-extrabold border ${
-                        targetRegion === r ? 'bg-black text-white border-black' : 'bg-white text-neutral-700 border-neutral-300'
+                      className={`py-2 rounded-xl text-[12px] font-extrabold border transition-colors ${
+                        targetRegion === r ? 'bg-black text-white border-black' : 'bg-white text-neutral-700 border-neutral-200'
                       }`}
                     >
                       {r}
@@ -1062,67 +1017,26 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                 type="button"
                 onClick={handleCreateProduct}
                 disabled={isCreating || (artist.stats.money || 0) < selectedProdCost}
-                className="w-full py-3 rounded-xl bg-black hover:bg-neutral-800 text-white font-extrabold text-[13.5px] transition-colors disabled:opacity-40"
+                className="w-full py-3.5 rounded-full bg-black hover:bg-neutral-800 text-white font-extrabold text-[13.5px] shadow-md transition-all active:scale-[0.98] disabled:opacity-40"
               >
                 {isCreating ? 'Creating…' : `Launch Product · $${selectedProdCost.toLocaleString()}`}
               </button>
-              <p className="text-[11px] text-neutral-500 text-center tabular-nums">
+              <p className="text-[11px] text-neutral-400 text-center tabular-nums">
                 Treasury: ${(artist.stats.money || 0).toLocaleString()}
               </p>
             </div>
           )}
         </div>
 
-        {/* Send to Retailers Modal */}
-        {retailerModalItem && (
-          <div className="fixed inset-0 z-[130] bg-black/50 flex items-center justify-center p-4" onClick={() => setRetailerModalItem(null)}>
-            <div onClick={e => e.stopPropagation()} className="w-full max-w-[360px] bg-white rounded-2xl p-5 space-y-4 shadow-2xl">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[16px] font-black text-black">Send to Retailers</h3>
-                <button onClick={() => setRetailerModalItem(null)}><X className="w-5 h-5 text-neutral-500" /></button>
-              </div>
-              <p className="text-[12.5px] text-neutral-600">
-                Choose a store for <span className="font-bold text-black">{retailerModalItem.name}</span>. Available stock:{' '}
-                <span className="font-bold text-black tabular-nums">{retailerModalItem.stock.toLocaleString()}</span>
-              </p>
-              <select
-                value={selectedRetailerId}
-                onChange={e => setSelectedRetailerId(e.target.value)}
-                className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[13px] font-semibold text-black"
-              >
-                {MERCH_RETAILERS.map(r => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
-                ))}
-              </select>
-              <input
-                type="number"
-                min={1}
-                max={Math.max(1, retailerModalItem.stock)}
-                value={retailerQty}
-                onChange={e => setRetailerQty(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[13px] font-bold text-black tabular-nums"
-              />
-              <button
-                type="button"
-                onClick={handleConfirmSendToRetailer}
-                disabled={retailerModalItem.stock <= 0}
-                className="w-full py-2.5 rounded-xl bg-black text-white text-[13px] font-extrabold disabled:opacity-40"
-              >
-                Ship Units
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Restock Modal */}
         {restockModalItem && (
-          <div className="fixed inset-0 z-[130] bg-black/50 flex items-center justify-center p-4" onClick={() => setRestockModalItem(null)}>
-            <div onClick={e => e.stopPropagation()} className="w-full max-w-[360px] bg-white rounded-2xl p-5 space-y-4 shadow-2xl">
+          <div className="fixed inset-0 z-[130] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setRestockModalItem(null)}>
+            <div onClick={e => e.stopPropagation()} className="w-full max-w-[350px] bg-white rounded-2xl p-5 space-y-4 shadow-2xl">
               <div className="flex items-center justify-between">
                 <h3 className="text-[16px] font-black text-black">Restock Product</h3>
                 <button onClick={() => setRestockModalItem(null)}><X className="w-5 h-5 text-neutral-500" /></button>
               </div>
-              <p className="text-[12.5px] text-neutral-600 truncate">
+              <p className="text-[12.5px] text-neutral-600 break-words">
                 <span className="font-bold text-black">{restockModalItem.name}</span> · Cost ${restockModalItem.costPerUnit}/unit
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -1135,7 +1049,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                       type="button"
                       disabled={!canAfford}
                       onClick={() => handleRestock(restockModalItem.id, qty)}
-                      className="py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[12px] font-extrabold disabled:opacity-40"
+                      className="py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[12px] font-extrabold disabled:opacity-40 transition-colors"
                     >
                       +{qty >= 1000 ? `${qty / 1000}K` : qty} · ${fmtCompact(cost)}
                     </button>
@@ -1148,25 +1062,25 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
         {/* Price Edit Modal */}
         {priceModalItem && (
-          <div className="fixed inset-0 z-[130] bg-black/50 flex items-center justify-center p-4" onClick={() => setPriceModalItem(null)}>
+          <div className="fixed inset-0 z-[130] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setPriceModalItem(null)}>
             <div onClick={e => e.stopPropagation()} className="w-full max-w-[340px] bg-white rounded-2xl p-5 space-y-4 shadow-2xl">
               <div className="flex items-center justify-between">
                 <h3 className="text-[16px] font-black text-black">Edit Price</h3>
                 <button onClick={() => setPriceModalItem(null)}><X className="w-5 h-5 text-neutral-500" /></button>
               </div>
-              <p className="text-[12.5px] text-neutral-600 truncate">{priceModalItem.name}</p>
+              <p className="text-[12.5px] text-neutral-600 break-words">{priceModalItem.name}</p>
               <input
                 type="number"
                 min={1}
                 step="0.01"
                 value={priceDraft}
                 onChange={e => setPriceDraft(e.target.value)}
-                className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[14px] font-bold text-black tabular-nums"
+                className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[14px] font-bold text-black tabular-nums focus:border-black focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleSavePrice}
-                className="w-full py-2.5 rounded-xl bg-black text-white text-[13px] font-extrabold"
+                className="w-full py-2.5 rounded-full bg-black text-white text-[13px] font-extrabold"
               >
                 Save Price
               </button>
@@ -1176,24 +1090,24 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
         {/* Remove Confirm Modal */}
         {removeModalItem && (
-          <div className="fixed inset-0 z-[130] bg-black/50 flex items-center justify-center p-4" onClick={() => setRemoveModalItem(null)}>
+          <div className="fixed inset-0 z-[130] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setRemoveModalItem(null)}>
             <div onClick={e => e.stopPropagation()} className="w-full max-w-[340px] bg-white rounded-2xl p-5 space-y-4 shadow-2xl">
               <h3 className="text-[16px] font-black text-black">Remove Product?</h3>
-              <p className="text-[12.5px] text-neutral-600">
+              <p className="text-[12.5px] text-neutral-600 break-words">
                 Remove <span className="font-bold text-black">{removeModalItem.name}</span> from your store?
               </p>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setRemoveModalItem(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-neutral-300 text-black text-[12.5px] font-bold"
+                  className="flex-1 py-2.5 rounded-full border border-neutral-300 text-black text-[12.5px] font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmRemove}
-                  className="flex-1 py-2.5 rounded-xl bg-red-600 text-white text-[12.5px] font-extrabold"
+                  className="flex-1 py-2.5 rounded-full bg-red-600 text-white text-[12.5px] font-extrabold"
                 >
                   Remove
                 </button>

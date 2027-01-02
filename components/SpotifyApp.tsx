@@ -36,6 +36,8 @@ import {
   Trash2,
   PlusCircle,
   CheckCircle2,
+  ArrowDownCircle,
+  Share,
   Image as ImageIcon
 } from 'lucide-react';
 
@@ -73,6 +75,9 @@ interface SpotifyPlaylistCard {
   coverArt: string | null;
   accentGradient: string;
   isThisIs?: boolean;
+  isRadio?: boolean;
+  radioThumbs?: string[];
+  savesCount?: number;
   songs: Song[];
 }
 
@@ -87,8 +92,9 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   
   // Toggles & Expansion
   const [showAllPopular, setShowAllPopular] = useState<boolean>(false);
-  const [isFollowing, setIsFollowing] = useState<boolean>(true);
   const [showFullPlayer, setShowFullPlayer] = useState<boolean>(false);
+  const [canvasViewerSong, setCanvasViewerSong] = useState<Song | null>(null);
+  const [canvasMuted, setCanvasMuted] = useState<boolean>(false);
   const [showAboutModal, setShowAboutModal] = useState<boolean>(false);
   const [showActionSheet, setShowActionSheet] = useState<boolean>(false);
   const [showEditPickModal, setShowEditPickModal] = useState<boolean>(false);
@@ -256,17 +262,25 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     releasedSongs.forEach(song => {
       const rawProject = (song.projectTitle || '').trim();
       const isAnnounced = Boolean(rawProject && announcedProjectTitles.has(rawProject.toLowerCase()));
-      const isUnannouncedSingle =
-        (song.wasSingle || song.releaseType === ReleaseType.SINGLE || song.releaseType === ReleaseType.ALBUM_SINGLE) &&
-        !isAnnounced;
+      const isSingleRelease =
+        song.wasSingle ||
+        song.releaseType === ReleaseType.SINGLE ||
+        song.releaseType === ReleaseType.ALBUM_SINGLE;
 
+      // Never create a duplicate released "Album" card while that album is still announced/scheduled in Countdown.
+      // Any already-released songs from an announced album appear strictly as Singles until the full album drops.
       if (
-        !isUnannouncedSingle &&
+        !isAnnounced &&
+        !isSingleRelease &&
         (
           song.releaseType === ReleaseType.ALBUM ||
           song.releaseType === ReleaseType.DELUXE ||
           song.releaseType === ReleaseType.EP ||
-          (isAnnounced && rawProject !== song.title)
+          song.releaseType === ReleaseType.RE_UP ||
+          song.releaseType === ReleaseType.MIXTAPE ||
+          song.releaseType === ReleaseType.COLLAB_ALBUM ||
+          song.releaseType === ReleaseType.LIVE_ALBUM ||
+          song.releaseType === ReleaseType.COMPILATION
         )
       ) {
         const key = rawProject || (song.title || "Untitled Project");
@@ -403,41 +417,52 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     return projectGroups.slice(0, 5);
   }, [musicReleasesFilter, projectGroups, albumProjects]);
 
-  // Featuring [Artist] playlists
+  // Featuring [Artist] playlists — authentic "This Is" (strictly player's own released songs) & Radio & Editorial
   const featuringPlaylists = useMemo((): SpotifyPlaylistCard[] => {
+    const ownReleasedSongs = popularSongs.filter(s => !s.primaryArtist || s.primaryArtist === artist.name);
+    const totalSavesBase = Math.max(12000, Math.round((artist.stats?.followers || 50000) * 0.045));
+    const sideArtist1 = REAL_ARTISTS[0]?.photo || latestRelease?.coverArt || artist.profilePic || '';
+    const sideArtist2 = REAL_ARTISTS[1]?.photo || popularSongs[1]?.coverArt || artist.profilePic || '';
+
     return [
       {
         id: 'this-is-artist',
         title: `This Is ${artist.name}`,
-        subtitle: `This is ${artist.name}. The essential tracks, all in one playlist.`,
-        coverArt: artist.profilePic || artist.headerPic || latestRelease?.coverArt || null,
-        accentGradient: 'from-[#1ed760] to-[#0f5a2b]',
+        subtitle: `The essential tracks, all in one playlist.`,
+        coverArt: artist.spotifyProfilePic || artist.profilePic || artist.headerPic || latestRelease?.coverArt || null,
+        accentGradient: 'from-[#f9a8d4] to-[#f472b6]',
         isThisIs: true,
-        songs: popularSongs.slice(0, 10),
+        savesCount: totalSavesBase,
+        songs: ownReleasedSongs,
       },
       {
         id: 'artist-radio',
         title: `${artist.name} Radio`,
         subtitle: `With ${REAL_ARTISTS[0]?.name || 'Top Artists'}, ${REAL_ARTISTS[1]?.name || 'Stars'} and more`,
-        coverArt: latestRelease?.coverArt || artist.profilePic || null,
-        accentGradient: 'from-violet-600 to-indigo-900',
-        songs: popularSongs.slice(0, 8),
+        coverArt: artist.spotifyProfilePic || artist.profilePic || latestRelease?.coverArt || null,
+        accentGradient: 'from-[#9ef0b3] to-[#6ee7b7]',
+        isRadio: true,
+        radioThumbs: [sideArtist1, artist.spotifyProfilePic || artist.profilePic || '', sideArtist2],
+        savesCount: Math.max(5000, Math.round(totalSavesBase * 0.42)),
+        songs: ownReleasedSongs.slice(0, 12),
       },
       {
         id: 'genre-mix',
         title: `${artist.mainGenre} Mix`,
         subtitle: `${artist.name} and today's biggest ${artist.mainGenre} hits`,
-        coverArt: popularSongs[1]?.coverArt || artist.headerPic || artist.profilePic || null,
+        coverArt: popularSongs[0]?.coverArt || artist.headerPic || artist.profilePic || null,
         accentGradient: 'from-amber-500 to-rose-800',
-        songs: popularSongs.slice(0, 6),
+        savesCount: Math.max(2500, Math.round(totalSavesBase * 0.25)),
+        songs: ownReleasedSongs.slice(0, 10),
       },
     ];
-  }, [artist.name, artist.profilePic, artist.headerPic, artist.mainGenre, latestRelease, popularSongs]);
+  }, [artist.name, artist.spotifyProfilePic, artist.profilePic, artist.headerPic, artist.mainGenre, artist.stats?.followers, latestRelease, popularSongs]);
 
   // Discovered On playlists (from actual playlistPlacements + genre flagship fallback)
   const discoveredOnPlaylists = useMemo((): SpotifyPlaylistCard[] => {
     const cards: SpotifyPlaylistCard[] = [];
     const seen = new Set<string>();
+    const totalSavesBase = Math.max(150000, Math.round((artist.stats?.followers || 250000) * 0.08));
 
     (artist.playlistPlacements || []).forEach((pl, idx) => {
       if (!pl.playlistName || seen.has(pl.playlistName.toLowerCase())) return;
@@ -448,18 +473,19 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       cards.push({
         id: `pl-${idx}-${pl.playlistName}`,
         title: pl.playlistName,
-        subtitle: `Featured at #${pl.position || 1} on Spotify`,
+        subtitle: `Featured at #${pl.position || 1} on Spotify. Cover: ${artist.name}`,
         coverArt: pl.playlistCover || matchingSongs[0]?.coverArt || artist.profilePic || null,
-        accentGradient: 'from-emerald-600 to-zinc-900',
-        songs: matchingSongs.length > 0 ? matchingSongs : popularSongs.slice(0, 5),
+        accentGradient: 'from-[#9f2a1f] to-[#52150e]',
+        savesCount: Math.max(40000, Math.round(totalSavesBase * (1 - idx * 0.12))),
+        songs: matchingSongs.length > 0 ? matchingSongs : popularSongs.slice(0, 8),
       });
     });
 
-    const fallbacks: Array<{ title: string; subtitle: string; gradient: string }> = [
-      { title: "Today's Top Hits", subtitle: `${artist.name} is on top of the Hottest 50!`, gradient: 'from-rose-600 to-amber-700' },
-      { title: 'Pop Rising', subtitle: `Next-gen stars featuring ${artist.name}.`, gradient: 'from-fuchsia-600 to-purple-900' },
-      { title: 'New Music Friday', subtitle: 'The very best in new music this week.', gradient: 'from-blue-600 to-cyan-800' },
-      { title: 'Hot Hits USA', subtitle: 'The biggest songs in the country right now.', gradient: 'from-orange-500 to-red-800' },
+    const fallbacks: Array<{ title: string; subtitle: string; gradient: string; saves: number }> = [
+      { title: 'Hot Hits USA', subtitle: `The hottest tracks in the United States. Cover: ${artist.name}`, gradient: 'from-[#9f2a1f] to-[#4a120c]', saves: 1579132 },
+      { title: "Today's Top Hits", subtitle: `${artist.name} is on top of the Hottest 50!`, gradient: 'from-rose-600 to-amber-700', saves: 34210000 },
+      { title: 'Pop Rising', subtitle: `Next-gen stars featuring ${artist.name}.`, gradient: 'from-[#7e22ce] to-[#3b0764]', saves: 3120400 },
+      { title: 'New Music Friday', subtitle: 'The very best in new music this week.', gradient: 'from-blue-600 to-cyan-800', saves: 4280900 },
     ];
 
     fallbacks.forEach((fb, idx) => {
@@ -470,12 +496,13 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
         subtitle: fb.subtitle,
         coverArt: popularSongs[idx]?.coverArt || artist.profilePic || null,
         accentGradient: fb.gradient,
-        songs: popularSongs.slice(0, 6),
+        savesCount: fb.saves,
+        songs: popularSongs.slice(0, 8),
       });
     });
 
     return cards.slice(0, 6);
-  }, [artist.playlistPlacements, artist.name, artist.profilePic, releasedSongs, popularSongs]);
+  }, [artist.playlistPlacements, artist.name, artist.profilePic, artist.stats?.followers, releasedSongs, popularSongs]);
 
   // Active Pinned Artist Pick (strictly optional — only shown when the player sets one)
   const activeArtistPick = useMemo(() => {
@@ -649,8 +676,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
   };
 
   const toggleFollow = () => {
-    setIsFollowing(!isFollowing);
-    triggerToast(!isFollowing ? `Following ${artist.name}` : `Unfollowed ${artist.name}`);
+    triggerToast(`Viewing your artist profile`);
   };
 
   // Timer simulation ticker when song is playing
@@ -1086,152 +1112,273 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           </div>
         ) : viewingProject ? (
           /* ======================================================== */
-          /* VIEW 2: ALBUM / PROJECT DETAIL VIEW */
+          /* VIEW 2: ALBUM / SINGLE DETAIL VIEW (Exact Lana Screenshots) */
           /* ======================================================== */
-          <div className="flex-1 flex flex-col bg-[#121212] overflow-y-auto custom-scroll pb-28">
-            {/* Top Bar */}
-            <div className="sticky top-0 z-30 h-14 px-4 flex items-center justify-between backdrop-blur-md bg-[#121212]/80">
-              <button 
-                onClick={() => setViewingProject(null)}
-                className="w-9 h-9 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
-              >
-                <ChevronLeft size={24} className="-ml-0.5" />
-              </button>
-              <h2 className="text-sm font-bold text-white truncate max-w-[200px]">{viewingProject.title}</h2>
-              <button 
-                onClick={() => setShowActionSheet(true)}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-white active:scale-90 transition-transform"
-              >
-                <MoreHorizontal size={20} />
-              </button>
-            </div>
+          (() => {
+            const firstSong = viewingProject.songs[0];
+            const firstCanvas = firstSong ? artist.spotifySongCanvases?.[firstSong.id] : undefined;
+            const totalMinutes = Math.max(
+              viewingProject.songs.length,
+              viewingProject.songs.reduce((acc, s) => {
+                const parts = String(s.duration || '3:30').split(':');
+                const mins = parseInt(parts[0], 10) || 3;
+                const secs = parseInt(parts[1], 10) || 30;
+                return acc + mins + secs / 60;
+              }, 0)
+            );
+            const hrs = Math.floor(totalMinutes / 60);
+            const remMins = Math.max(1, Math.round(totalMinutes % 60));
+            const durationText = hrs > 0 ? `${hrs}hr ${remMins}min` : `${Math.max(1, Math.round(totalMinutes))}min`;
+            const releaseYear = viewingProject.releaseDate?.year || artist.currentYear || 2026;
+            const releaseDateFull = viewingProject.releaseDate
+              ? `${(MONTHS[viewingProject.releaseDate.month] || 'Jan').slice(0, 3)} ${viewingProject.releaseDate.day || 1}, ${releaseYear}`
+              : `${releaseYear}`;
+            const isLatest = latestRelease?.id === viewingProject.id;
+            const isSingleView = viewingProject.type === ReleaseType.SINGLE || viewingProject.songs.length === 1;
+            const moreByArtist = projectGroups.filter(p => p.id !== viewingProject.id).slice(0, 6);
 
-            {/* Project Header Info */}
-            <div className="px-6 pt-4 pb-6 flex flex-col items-center text-center space-y-4">
-              <div className="w-56 h-56 rounded-md overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.8)] bg-zinc-900 shrink-0">
-                <img src={viewingProject.coverArt || artist.profilePic || ''} alt="" className="w-full h-full object-cover" />
-              </div>
+            return (
+              <div className="flex-1 flex flex-col bg-gradient-to-b from-[#3d3a2f] via-[#121212] to-[#121212] overflow-y-auto custom-scroll pb-28 relative">
+                {/* Floating Top Bar */}
+                <div className="sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-[#121212]/20 backdrop-blur-sm">
+                  <button
+                    onClick={() => setViewingProject(null)}
+                    className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
+                  >
+                    <ChevronLeft size={24} className="-ml-0.5" />
+                  </button>
+                  <div className="w-9" />
+                </div>
 
-              <div className="space-y-1 w-full text-left">
-                <h1
-                  className={`font-black text-white tracking-tight whitespace-nowrap truncate ${
-                    (viewingProject.title || '').length > 30
-                      ? 'text-[16px]'
-                      : (viewingProject.title || '').length > 22
-                      ? 'text-[18px]'
-                      : (viewingProject.title || '').length > 16
-                      ? 'text-[21px]'
-                      : 'text-2xl'
-                  }`}
-                >
-                  {viewingProject.title}
-                </h1>
-                <div className="flex items-center gap-2 pt-1">
-                  <div className="w-5 h-5 rounded-full overflow-hidden bg-zinc-800">
-                    <img src={artist.profilePic || ''} alt="" className="w-full h-full object-cover" />
+                {/* Centered Artwork + Left-Aligned Metadata */}
+                <div className="px-4 pt-0 pb-4 flex flex-col space-y-4">
+                  <div className="w-[244px] h-[244px] mx-auto rounded-lg overflow-hidden shadow-[0_18px_46px_rgba(0,0,0,0.65)] bg-zinc-900 shrink-0">
+                    <img
+                      src={viewingProject.coverArt || artist.spotifyProfilePic || artist.profilePic || ''}
+                      alt={viewingProject.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
                   </div>
-                  <span className="text-sm font-bold text-white">{artist.name}</span>
-                </div>
-                <p className="text-xs text-[#b3b3b3] pt-0.5">
-                  {viewingProject.type} • {viewingProject.releaseDate?.year || 2025} • {viewingProject.songs.length} {viewingProject.songs.length === 1 ? 'song' : 'songs'}
-                </p>
-              </div>
 
-              {/* Action Buttons Row */}
-              <div className="flex items-center justify-between w-full pt-2">
-                <div className="flex items-center gap-4">
-                  <button 
-                    onClick={() => toggleHeart(viewingProject.id)}
-                    className="text-[#b3b3b3] hover:text-white transition-colors"
-                  >
-                    <Heart size={24} fill={likedSongIds[viewingProject.id] ? '#1ed760' : 'none'} color={likedSongIds[viewingProject.id] ? '#1ed760' : 'currentColor'} />
-                  </button>
-                  <button 
-                    onClick={() => triggerToast("Added to your library")}
-                    className="text-[#b3b3b3] hover:text-white transition-colors"
-                  >
-                    <Plus size={24} />
-                  </button>
-                  <button 
-                    onClick={() => setShowActionSheet(true)}
-                    className="text-[#b3b3b3] hover:text-white transition-colors"
-                  >
-                    <MoreHorizontal size={24} />
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <button 
-                    onClick={cycleShuffleMode}
-                    className={`relative transition-colors ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3]'}`}
-                    title={shuffleMode === 'smart' ? 'Smart Shuffle On' : isShuffle ? 'Shuffle On' : 'Shuffle Off'}
-                  >
-                    <Shuffle size={20} />
-                    {shuffleMode === 'smart' && (
-                      <Sparkles size={10} className="absolute -top-1.5 -right-1.5 text-[#1ed760]" />
-                    )}
-                  </button>
-                  <button 
-                    onClick={() => {
-                      if (viewingProject.songs.length > 0) {
-                        handleTogglePlaySong(viewingProject.songs[0]);
-                      }
-                    }}
-                    className="w-12 h-12 rounded-full bg-[#1ed760] hover:bg-[#1fdf64] hover:scale-105 active:scale-95 text-black flex items-center justify-center shadow-lg transition-transform cursor-pointer"
-                  >
-                    {isPlaying && viewingProject.songs.some(s => s.id === currentSong?.id) ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ml-0.5" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Tracklist Rows */}
-            <div className="px-4 divide-y divide-white/5">
-              {viewingProject.songs.map((song, idx) => {
-                const isThisPlaying = currentSong?.id === song.id && isPlaying;
-                return (
-                  <div
-                    key={song.id}
-                    onClick={() => handleTogglePlaySong(song)}
-                    className="py-3 flex items-center justify-between group active:bg-white/5 px-2 rounded-lg transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0 flex-1 pr-2">
-                      <span className={`w-4 text-xs font-bold text-center ${isThisPlaying ? 'text-[#1ed760]' : 'text-[#b3b3b3]'}`}>
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <h4 className={`text-sm font-bold truncate ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
-                          {song.title}
-                        </h4>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          {song.isExplicit && (
-                            <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[9px] font-black leading-none shrink-0">
-                              E
-                            </span>
-                          )}
-                          <p className="text-[11px] text-[#b3b3b3] truncate">
-                            {song.artistName || artist.name}
-                          </p>
-                        </div>
+                  <div className="space-y-1.5 text-left pt-1">
+                    <h1
+                      className={`font-black text-white tracking-tight leading-tight ${
+                        (viewingProject.title || '').length > 26
+                          ? 'text-[19px]'
+                          : 'text-[24px]'
+                      }`}
+                    >
+                      {viewingProject.title}
+                    </h1>
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-800 shrink-0">
+                        <img src={artist.spotifyProfilePic || artist.profilePic || ''} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                       </div>
+                      <span className="text-[13.5px] font-bold text-white">{artist.name}</span>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-xs text-[#b3b3b3] tabular-nums font-medium">{song.duration || '3:20'}</span>
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowActionSheet(true);
+                    <p className="text-[13px] font-medium text-[#b3b3b3]">
+                      {getReleaseTypeLabel(viewingProject.type)} • {releaseDateFull}{isLatest ? ' • Latest release' : ''}
+                    </p>
+                  </div>
+
+                  {/* Action Row (mini Canvas preview, +, Download, ... | Shuffle + Big Green Play) */}
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center gap-4">
+                      {/* Mini Canvas Card Stack */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (firstSong) setCanvasViewerSong(firstSong);
                         }}
-                        className="text-[#b3b3b3] hover:text-white p-1"
+                        className="relative w-8 h-11 rounded-[5px] overflow-hidden border border-white/25 bg-zinc-800 shadow-md active:scale-95 transition-transform shrink-0"
+                        title="Open Canvas"
                       >
-                        <MoreHorizontal size={16} />
+                        {firstCanvas?.url && !firstCanvas.isVideo ? (
+                          <img src={firstCanvas.url} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <img src={viewingProject.coverArt || artist.profilePic || ''} alt="" className="w-full h-full object-cover opacity-80" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleHeart(viewingProject.id)}
+                        className="text-[#b3b3b3] hover:text-white transition-colors"
+                      >
+                        {likedSongIds[viewingProject.id] ? (
+                          <CheckCircle2 size={24} className="text-[#1ed760]" />
+                        ) : (
+                          <PlusCircle size={24} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => triggerToast('Saved for offline listening')}
+                        className="text-[#b3b3b3] hover:text-white transition-colors"
+                      >
+                        <ArrowDownCircle size={24} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowActionSheet(true)}
+                        className="text-[#b3b3b3] hover:text-white transition-colors"
+                      >
+                        <MoreHorizontal size={22} />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <button
+                        type="button"
+                        onClick={cycleShuffleMode}
+                        className="relative text-[#1ed760] transition-colors"
+                        title="Shuffle"
+                      >
+                        <Shuffle size={22} />
+                        <span className="w-1 h-1 rounded-full bg-[#1ed760] block mx-auto mt-0.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (viewingProject.songs.length > 0) {
+                            handleTogglePlaySong(viewingProject.songs[0]);
+                          }
+                        }}
+                        className="w-13 h-13 rounded-full bg-[#1ed760] hover:bg-[#1fdf64] active:scale-95 text-black flex items-center justify-center shadow-lg transition-transform cursor-pointer"
+                      >
+                        {isPlaying && viewingProject.songs.some(s => s.id === currentSong?.id) ? (
+                          <Pause size={22} fill="currentColor" />
+                        ) : (
+                          <Play size={22} fill="currentColor" className="ml-0.5" />
+                        )}
                       </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </div>
+                </div>
+
+                {/* Clean Tracklist (matching Lana screenshots — NO track numbers clutter or durations column) */}
+                <div className="px-4 space-y-1">
+                  {viewingProject.songs.map(song => {
+                    const isThisPlaying = currentSong?.id === song.id && isPlaying;
+                    return (
+                      <div
+                        key={song.id}
+                        onClick={() => handleTogglePlaySong(song)}
+                        className="py-2.5 flex items-center justify-between gap-3 active:bg-white/5 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <h4 className={`text-[15.5px] font-bold truncate leading-snug ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                            {song.title}
+                          </h4>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            {song.isExplicit && (
+                              <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-[#b3b3b3] text-[#121212] text-[9px] font-black leading-none shrink-0">
+                                E
+                              </span>
+                            )}
+                            <p className="text-[13px] font-medium text-[#b3b3b3] truncate">
+                              {song.artistName || artist.name}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setShowActionSheet(true);
+                          }}
+                          className="text-[#b3b3b3] hover:text-white p-1 shrink-0"
+                        >
+                          <MoreHorizontal size={18} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Songs count & duration */}
+                <div className="px-4 pt-4 pb-5">
+                  <p className="text-[13.5px] font-bold text-white">
+                    {viewingProject.songs.length} {viewingProject.songs.length === 1 ? 'song' : 'songs'} • {durationText}
+                  </p>
+                </div>
+
+                {/* More by [Artist] */}
+                {moreByArtist.length > 0 && (
+                  <div className="px-4 space-y-3 pb-6">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-[19px] font-black text-white tracking-tight truncate pr-2">
+                        More by {artist.name}
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewingProject(null);
+                          setViewingReleases(true);
+                        }}
+                        className="text-[13px] font-bold text-[#b3b3b3] hover:text-white shrink-0"
+                      >
+                        Show all
+                      </button>
+                    </div>
+                    <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
+                      {moreByArtist.map(item => (
+                        <div
+                          key={`more-${item.id}`}
+                          onClick={() => setViewingProject(item)}
+                          className="w-[144px] shrink-0 space-y-2 cursor-pointer"
+                        >
+                          <div className="w-[144px] h-[144px] rounded-md overflow-hidden bg-zinc-800 shadow-md">
+                            <img src={item.coverArt || artist.profilePic || ''} alt={item.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                          </div>
+                          <div>
+                            <p className="text-[14px] font-bold text-white truncate">{item.title}</p>
+                            <p className="text-[12px] font-medium text-[#b3b3b3] truncate">
+                              {latestRelease?.id === item.id ? 'Latest' : (item.releaseDate?.year || releaseYear)} • {getReleaseTypeLabel(item.type)}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* You might also like (Album view) */}
+                {!isSingleView && discoveredOnPlaylists.length > 0 && (
+                  <div className="px-4 space-y-3 pb-6">
+                    <h2 className="text-[19px] font-black text-white tracking-tight">You might also like</h2>
+                    <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
+                      {discoveredOnPlaylists.slice(0, 4).map(pl => (
+                        <div
+                          key={`ymal-${pl.id}`}
+                          onClick={() => setActivePlaylistModal(pl)}
+                          className="w-[144px] shrink-0 space-y-2 cursor-pointer"
+                        >
+                          <div className={`w-[144px] h-[144px] rounded-md overflow-hidden bg-gradient-to-br ${pl.accentGradient} relative shadow-md`}>
+                            {pl.coverArt && (
+                              <img src={pl.coverArt} alt={pl.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                            <span className="absolute bottom-2 left-2 right-2 text-[13px] font-black text-white truncate drop-shadow">
+                              {pl.title}
+                            </span>
+                          </div>
+                          <p className="text-[12px] font-medium text-[#b3b3b3] line-clamp-2 leading-snug">{pl.subtitle}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Copyright Lines */}
+                <div className="px-4 pt-1 pb-4 space-y-0.5 text-[11.5px] font-medium text-[#b3b3b3] leading-relaxed">
+                  <p>© {releaseYear} {artist.name}, under exclusive licence</p>
+                  <p>℗ {releaseYear} {artist.name}, under exclusive licence</p>
+                </div>
+              </div>
+            );
+          })()
         ) : activeBottomNav === 'search' ? (
           /* ======================================================== */
           /* VIEW 3: SEARCH TAB */
@@ -1467,12 +1614,12 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   )}
                 </div>
 
-                {/* Follow / Following Pill */}
+                {/* Follow Pill (always Follow on player's own Spotify) */}
                 <button
                   onClick={toggleFollow}
                   className="px-4 py-1.5 rounded-full border border-zinc-500 hover:border-white text-xs font-bold text-white transition-all active:scale-95 min-h-[34px]"
                 >
-                  {isFollowing ? 'Following' : 'Follow'}
+                  Follow
                 </button>
 
                 {/* Three dots */}
@@ -1781,7 +1928,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   </div>
                 )}
 
-                {/* 2. POPULAR RELEASES (Exact Spotify layout with green active pill & upcoming countdown row at top) */}
+                {/* 2. POPULAR RELEASES (Exact Lana screenshot: uniform size & font across all pills and rows) */}
                 <div className="space-y-3 pt-1 font-[family-name:'Figtree','Plus_Jakarta_Sans',sans-serif]">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[20px] font-extrabold text-white tracking-[-0.02em] leading-none">
@@ -1796,7 +1943,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     </button>
                   </div>
 
-                  {/* Filter Chips Row matching screenshot */}
+                  {/* Filter Chips Row — identical font size, weight, height, padding */}
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                     {(
                       [
@@ -1810,7 +1957,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                         key={chip.id}
                         type="button"
                         onClick={() => setMusicReleasesFilter(chip.id)}
-                        className={`px-4 py-1.5 rounded-full text-[13px] font-bold shrink-0 transition-all cursor-pointer ${
+                        className={`h-[34px] px-4 rounded-full text-[13px] font-bold leading-none shrink-0 inline-flex items-center justify-center transition-colors cursor-pointer ${
                           musicReleasesFilter === chip.id
                             ? 'bg-[#1ed760] text-black'
                             : 'bg-[#2a2a2a] text-white hover:bg-[#333333]'
@@ -1822,7 +1969,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   </div>
 
                   {filteredScheduledReleases.length === 0 && filteredMusicReleases.length === 0 ? (
-                    <p className="text-xs text-[#b3b3b3] py-3">
+                    <p className="text-[13px] text-[#b3b3b3] py-3">
                       No releases in this category yet.
                     </p>
                   ) : (
@@ -1834,7 +1981,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                           onClick={() => setCountdownModalProject(proj)}
                           className="flex items-center gap-3.5 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
                         >
-                          <div className="w-[78px] h-[78px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                          <div className="w-[72px] h-[72px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
                             {proj.coverArt || artist.profilePic ? (
                               <img
                                 src={proj.coverArt || artist.profilePic || ''}
@@ -1849,38 +1996,31 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                             )}
                           </div>
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="text-[13.5px] font-medium text-[#b3b3b3] flex items-center gap-1.5 truncate">
-                              <Calendar size={14} className="text-[#b3b3b3] shrink-0" />
+                            <p className="text-[13px] font-medium text-[#b3b3b3] flex items-center gap-1.5 truncate">
+                              <Calendar size={13} className="text-[#b3b3b3] shrink-0" />
                               <span>Releases on {getReleaseDateShort(proj.releaseDate)}</span>
                             </p>
-                            <h3
-                              className={`font-extrabold text-white whitespace-nowrap truncate leading-snug ${
-                                proj.title.length > 26
-                                  ? 'text-[13.5px]'
-                                  : proj.title.length > 18
-                                  ? 'text-[15.5px]'
-                                  : 'text-[17px]'
-                              }`}
-                            >
+                            <h3 className="text-[15.5px] font-bold text-white whitespace-nowrap truncate leading-snug">
                               {proj.title}
                             </h3>
-                            <p className="text-[13.5px] font-medium text-[#b3b3b3] truncate">
+                            <p className="text-[13px] font-medium text-[#b3b3b3] truncate">
                               {getReleaseTypeLabel(proj.type)} • {proj.releaseDate?.year || artist.currentYear || 2027}
                             </p>
                           </div>
                         </div>
                       ))}
 
-                      {/* Released projects */}
-                      {filteredMusicReleases.map(release => {
+                      {/* Released projects — uniform 72x72 cover, uniform 15.5px bold title, uniform 13px subtitle */}
+                      {filteredMusicReleases.slice(0, 4).map(release => {
                         const isExplicitRelease = release.songs.some(s => s.isExplicit);
+                        const isLatest = latestRelease?.id === release.id;
                         return (
                           <div
                             key={release.id}
                             onClick={() => setViewingProject(release)}
                             className="flex items-center gap-3.5 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
                           >
-                            <div className="w-[78px] h-[78px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                            <div className="w-[72px] h-[72px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
                               {release.coverArt || artist.profilePic ? (
                                 <img
                                   src={release.coverArt || artist.profilePic || ''}
@@ -1895,15 +2035,12 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                               )}
                             </div>
                             <div className="min-w-0 flex-1 space-y-0.5">
-                              <h3
-                                className={`font-extrabold text-white whitespace-nowrap truncate leading-snug ${
-                                  release.title.length > 26
-                                    ? 'text-[13.5px]'
-                                    : release.title.length > 18
-                                    ? 'text-[15.5px]'
-                                    : 'text-[17px]'
-                                }`}
-                              >
+                              {isLatest && (
+                                <p className="text-[13px] font-medium text-[#b3b3b3] leading-tight">
+                                  Latest release
+                                </p>
+                              )}
+                              <h3 className="text-[15.5px] font-bold text-white whitespace-nowrap truncate leading-snug">
                                 {release.title}
                               </h3>
                               <div className="flex items-center gap-1.5">
@@ -1912,7 +2049,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                                     E
                                   </span>
                                 )}
-                                <p className="text-[13.5px] font-medium text-[#b3b3b3] truncate">
+                                <p className="text-[13px] font-medium text-[#b3b3b3] truncate">
                                   {getReleaseTypeLabel(release.type)} • {release.releaseDate?.year || artist.currentYear || 2026}
                                 </p>
                               </div>
@@ -1927,66 +2064,16 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     <button
                       type="button"
                       onClick={() => setViewingReleases(true)}
-                      className="px-6 py-2.5 rounded-full border border-zinc-700 bg-transparent hover:bg-white/5 active:scale-95 text-xs font-bold text-white transition-all cursor-pointer"
+                      className="px-6 py-2 rounded-full border border-[#6e6e6e] bg-transparent hover:border-white active:scale-95 text-[13.5px] font-bold text-white transition-all cursor-pointer"
                     >
                       See discography
                     </button>
                   </div>
                 </div>
 
-                {/* 2B. COMPACT MERCH STRIP ON MUSIC TAB */}
-                {merchItems.length > 0 && (
-                  <div className="space-y-3 pt-2">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-xl font-black text-white tracking-tight">Merch</h2>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('Merch')}
-                        className="text-xs font-bold text-[#b3b3b3] hover:text-white transition-colors"
-                      >
-                        Shop all
-                      </button>
-                    </div>
-                    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-                      {merchItems.slice(0, 3).map(item => (
-                        <div
-                          key={`music-merch-${item.id}`}
-                          onClick={() => setActiveTab('Merch')}
-                          className="w-36 shrink-0 rounded-xl bg-[#181818] border border-white/5 p-2.5 space-y-2 cursor-pointer hover:bg-[#222222] transition-colors"
-                        >
-                          <div className="aspect-square rounded-lg bg-[#242424] overflow-hidden flex items-center justify-center p-2">
-                            {item.productImage || artist.profilePic ? (
-                              <img
-                                src={item.productImage || artist.profilePic || ''}
-                                alt={item.name}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-contain"
-                              />
-                            ) : (
-                              <ShoppingBag size={24} className="text-zinc-500" />
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-white truncate">{item.name}</p>
-                            <p className="text-[11px] text-[#b3b3b3] tabular-nums mt-0.5">${item.price}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* 3. FEATURING [ARTIST] PLAYLIST SHELF */}
+                {/* 3. FEATURING [ARTIST] PLAYLIST SHELF (Exact Lana "This Is" & "Radio" card designs) */}
                 <div className="space-y-3 pt-2">
-                  <h2
-                    className={`font-black text-white tracking-tight whitespace-nowrap truncate ${
-                      `Featuring ${artist.name}`.length > 28
-                        ? 'text-[15px]'
-                        : `Featuring ${artist.name}`.length > 22
-                        ? 'text-[17px]'
-                        : 'text-xl'
-                    }`}
-                  >
+                  <h2 className="text-[20px] font-black text-white tracking-tight whitespace-nowrap truncate">
                     Featuring {artist.name}
                   </h2>
                   <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
@@ -1994,25 +2081,93 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                       <div
                         key={pl.id}
                         onClick={() => setActivePlaylistModal(pl)}
-                        className="w-36 shrink-0 space-y-2 cursor-pointer group"
+                        className="w-[152px] shrink-0 space-y-2 cursor-pointer group"
                       >
-                        <div className={`aspect-square rounded-lg overflow-hidden bg-gradient-to-br ${pl.accentGradient} relative shadow-lg p-2.5 flex flex-col justify-between`}>
-                          {pl.coverArt && (
-                            <img
-                              src={pl.coverArt}
-                              alt={pl.title}
-                              referrerPolicy="no-referrer"
-                              className="w-20 h-20 rounded-md object-cover shadow-xl mx-auto mt-1 group-hover:scale-105 transition-transform"
-                            />
-                          )}
-                          <p className="text-[11px] font-black text-white tracking-tight leading-tight drop-shadow mt-auto truncate">
-                            {pl.title}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold text-white truncate">{pl.title}</p>
-                          <p className="text-[11px] text-[#b3b3b3] line-clamp-2 leading-snug">{pl.subtitle}</p>
-                        </div>
+                        {pl.isThisIs ? (
+                          <div className="w-[152px] h-[152px] rounded-md overflow-hidden relative shadow-lg bg-white flex flex-col justify-between">
+                            {/* Top White Strip with Spotify icon + THIS IS */}
+                            <div className="relative h-[44%] bg-white px-2 pt-2 flex flex-col items-center justify-start">
+                              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-black absolute top-2 left-2">
+                                <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" />
+                              </svg>
+                              <span className="text-[13px] font-black text-black tracking-[0.04em] uppercase mt-0.5">
+                                THIS IS
+                              </span>
+                            </div>
+                            {/* Bottom Pink Half with centered artist name */}
+                            <div className="h-[56%] bg-[#f59dc9] px-1.5 pb-2 flex items-end justify-center">
+                              <span
+                                className={`font-black text-black tracking-tight leading-none text-center whitespace-nowrap truncate w-full ${
+                                  artist.name.length > 16 ? 'text-[10px]' : artist.name.length > 12 ? 'text-[12px]' : 'text-[14px]'
+                                }`}
+                              >
+                                {artist.name}
+                              </span>
+                            </div>
+                            {/* Overlapping Square Photo */}
+                            {pl.coverArt && (
+                              <img
+                                src={pl.coverArt}
+                                alt={pl.title}
+                                referrerPolicy="no-referrer"
+                                className="absolute top-[22%] left-1/2 -translate-x-1/2 w-[90px] h-[90px] object-cover shadow-md group-hover:scale-105 transition-transform"
+                              />
+                            )}
+                          </div>
+                        ) : pl.isRadio ? (
+                          <div className="w-[152px] h-[152px] rounded-md overflow-hidden relative shadow-lg bg-[#9bf0b3] p-2.5 flex flex-col justify-between">
+                            <div className="flex items-center justify-between">
+                              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-black">
+                                <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" />
+                              </svg>
+                              <span className="text-[9.5px] font-black text-black tracking-[0.06em] uppercase">RADIO</span>
+                            </div>
+                            <div className="relative flex items-center justify-center my-auto">
+                              <img
+                                src={pl.radioThumbs?.[0] || pl.coverArt || ''}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="w-11 h-11 rounded-full object-cover absolute left-0 opacity-95"
+                              />
+                              <img
+                                src={pl.radioThumbs?.[2] || pl.coverArt || ''}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="w-11 h-11 rounded-full object-cover absolute right-0 opacity-95"
+                              />
+                              <img
+                                src={pl.coverArt || ''}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="w-[74px] h-[74px] rounded-full object-cover relative z-10 shadow-md group-hover:scale-105 transition-transform"
+                              />
+                            </div>
+                            <span
+                              className={`font-black text-black tracking-tight leading-none text-center whitespace-nowrap truncate w-full ${
+                                artist.name.length > 16 ? 'text-[11px]' : artist.name.length > 12 ? 'text-[13px]' : 'text-[15px]'
+                              }`}
+                            >
+                              {artist.name}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className={`w-[152px] h-[152px] rounded-md overflow-hidden bg-gradient-to-br ${pl.accentGradient} relative shadow-lg p-3 flex flex-col justify-between`}>
+                            {pl.coverArt && (
+                              <img
+                                src={pl.coverArt}
+                                alt={pl.title}
+                                referrerPolicy="no-referrer"
+                                className="w-24 h-24 rounded-md object-cover shadow-xl mx-auto mt-1 group-hover:scale-105 transition-transform"
+                              />
+                            )}
+                            <p className="text-[12px] font-black text-white tracking-tight leading-tight drop-shadow mt-auto truncate text-center">
+                              {pl.title}
+                            </p>
+                          </div>
+                        )}
+                        <p className="text-[12.5px] font-medium text-[#b3b3b3] line-clamp-2 leading-snug">
+                          {pl.subtitle}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -2020,15 +2175,15 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
                 {/* 4. DISCOVERED ON PLAYLIST CAROUSEL */}
                 <div className="space-y-3 pt-2">
-                  <h2 className="text-xl font-black text-white tracking-tight">Discovered on</h2>
+                  <h2 className="text-[20px] font-black text-white tracking-tight">Discovered on</h2>
                   <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
                     {discoveredOnPlaylists.map(pl => (
                       <div
                         key={pl.id}
                         onClick={() => setActivePlaylistModal(pl)}
-                        className="w-36 shrink-0 space-y-2 cursor-pointer group"
+                        className="w-[152px] shrink-0 space-y-2 cursor-pointer group"
                       >
-                        <div className={`aspect-square rounded-lg overflow-hidden bg-gradient-to-br ${pl.accentGradient} relative shadow-lg`}>
+                        <div className={`w-[152px] h-[152px] rounded-md overflow-hidden bg-gradient-to-br ${pl.accentGradient} relative shadow-lg`}>
                           {pl.coverArt ? (
                             <img
                               src={pl.coverArt}
@@ -2041,15 +2196,12 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                               <ListMusic size={28} className="text-white/80" />
                             </div>
                           )}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                          <span className="absolute bottom-2 left-2 right-2 text-xs font-black text-white drop-shadow truncate">
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+                          <span className="absolute bottom-2.5 left-2.5 right-2.5 text-[14px] font-black text-white drop-shadow leading-tight truncate">
                             {pl.title}
                           </span>
                         </div>
-                        <div>
-                          <p className="text-xs font-bold text-white truncate">{pl.title}</p>
-                          <p className="text-[11px] text-[#b3b3b3] truncate">{pl.subtitle}</p>
-                        </div>
+                        <p className="text-[12.5px] font-medium text-[#b3b3b3] line-clamp-2 leading-snug">{pl.subtitle}</p>
                       </div>
                     ))}
                   </div>
@@ -2115,7 +2267,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                           }}
                           className="px-5 py-1.5 rounded-full border border-[#8e8e8e] hover:border-white text-[13.5px] font-bold text-white shrink-0 transition-colors"
                         >
-                          {isFollowing ? 'Following' : 'Follow'}
+                          Follow
                         </button>
                       </div>
 
@@ -2711,7 +2863,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                 className="w-full py-3 flex items-center gap-3 hover:bg-white/5 px-3 rounded-xl transition-colors"
               >
                 <Check size={18} className="text-[#1ed760]" />
-                <span>{isFollowing ? 'Unfollow' : 'Follow'}</span>
+                <span>Follow</span>
               </button>
 
               <button 
@@ -3466,66 +3618,353 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       })()}
 
       {/* ======================================================== */}
-      {/* SPOTIFY PLAYLIST PREVIEW MODAL (Featuring / Discovered On) */}
+      {/* FULL-SCREEN SPOTIFY PLAYLIST VIEW (Exact Lana Screenshots) */}
       {/* ======================================================== */}
-      {activePlaylistModal && (
-        <div
-          onClick={() => setActivePlaylistModal(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="w-full max-w-[430px] max-h-[84vh] bg-[#181818] rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-4 border border-white/10 shadow-2xl overflow-y-auto custom-scroll"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#1ed760]">Spotify Playlist</span>
+      {activePlaylistModal && (() => {
+        const isThisIs = Boolean(activePlaylistModal.isThisIs);
+        const totalSaves = activePlaylistModal.savesCount || 1579132;
+        const totalMins = Math.max(
+          activePlaylistModal.songs.length * 3,
+          Math.round(
+            activePlaylistModal.songs.reduce((acc, s) => {
+              const parts = String(s.duration || '3:30').split(':');
+              return acc + (parseInt(parts[0], 10) || 3) + (parseInt(parts[1], 10) || 30) / 60;
+            }, 0)
+          )
+        );
+        const hrs = Math.floor(totalMins / 60);
+        const rem = totalMins % 60;
+        const durText = hrs > 0 ? `${hrs}h ${rem}m` : `${totalMins}m`;
+        const firstSong = activePlaylistModal.songs[0];
+        const firstCanvas = firstSong ? artist.spotifySongCanvases?.[firstSong.id] : undefined;
+
+        return (
+          <div className="fixed inset-0 z-[70] bg-[#121212] flex flex-col max-w-[430px] mx-auto overflow-y-auto custom-scroll animate-in slide-in-from-right duration-200 pb-24">
+            {/* Tall Full-Bleed Hero Cover with title bottom-left */}
+            <div className="relative w-full aspect-[4/4.2] shrink-0 overflow-hidden bg-zinc-900">
+              {activePlaylistModal.coverArt ? (
+                <img
+                  src={activePlaylistModal.coverArt}
+                  alt={activePlaylistModal.title}
+                  referrerPolicy="no-referrer"
+                  className={`w-full h-full object-cover object-top ${isThisIs ? 'grayscale contrast-110' : ''}`}
+                />
+              ) : (
+                <div className={`w-full h-full bg-gradient-to-br ${activePlaylistModal.accentGradient}`} />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#121212] via-black/15 to-black/30" />
+
               <button
                 type="button"
                 onClick={() => setActivePlaylistModal(null)}
-                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white"
+                className="absolute top-4 left-4 w-9 h-9 rounded-full bg-black/45 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
               >
-                <X size={16} />
+                <ChevronLeft size={24} className="-ml-0.5" />
               </button>
+
+              <h1
+                className={`absolute bottom-4 left-4 right-4 font-black text-white tracking-tight leading-[1.02] drop-shadow-xl ${
+                  activePlaylistModal.title.length > 22 ? 'text-[30px]' : 'text-[38px]'
+                }`}
+              >
+                {activePlaylistModal.title}
+              </h1>
             </div>
 
-            <div className="flex items-center gap-3.5">
-              <div className={`w-20 h-20 rounded-lg overflow-hidden bg-gradient-to-br ${activePlaylistModal.accentGradient} shrink-0 shadow-lg`}>
-                {activePlaylistModal.coverArt && (
-                  <img src={activePlaylistModal.coverArt} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+            {/* Metadata Body */}
+            <div className="px-4 pt-3 pb-2 space-y-2.5">
+              <p className="text-[13.5px] font-medium text-[#b3b3b3] leading-snug">
+                {activePlaylistModal.subtitle}
+              </p>
+
+              {/* Spotify Attribution Row */}
+              <div className="flex items-center gap-2 text-[13.5px] font-bold text-white flex-wrap">
+                <span className="w-5 h-5 rounded-full bg-[#1ed760] flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-black">
+                    <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" />
+                  </svg>
+                </span>
+                <span>Spotify</span>
+                {isThisIs && (
+                  <>
+                    <span className="text-[#b3b3b3]">•</span>
+                    <img
+                      src={artist.spotifyProfilePic || artist.profilePic || ''}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-5 h-5 rounded-full object-cover shrink-0"
+                    />
+                    <span>{artist.name}</span>
+                  </>
                 )}
               </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-black text-white truncate">{activePlaylistModal.title}</h3>
-                <p className="text-xs text-[#b3b3b3] line-clamp-2 mt-0.5">{activePlaylistModal.subtitle}</p>
+
+              <p className="text-[13px] font-medium text-[#b3b3b3] tabular-nums">
+                {totalSaves.toLocaleString()} saves • {durText}
+              </p>
+
+              {/* Action Row */}
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => firstSong && setCanvasViewerSong(firstSong)}
+                    className="w-8 h-11 rounded-[5px] overflow-hidden border border-white/25 bg-zinc-800 shadow-md shrink-0"
+                  >
+                    <img
+                      src={(firstCanvas?.url && !firstCanvas.isVideo ? firstCanvas.url : firstSong?.coverArt) || activePlaylistModal.coverArt || ''}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleHeart(activePlaylistModal.id)}
+                    className="text-[#b3b3b3] hover:text-white"
+                  >
+                    {likedSongIds[activePlaylistModal.id] ? (
+                      <CheckCircle2 size={24} className="text-[#1ed760]" />
+                    ) : (
+                      <PlusCircle size={24} />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => triggerToast('Downloaded playlist')}
+                    className="text-[#b3b3b3] hover:text-white"
+                  >
+                    <ArrowDownCircle size={24} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => triggerToast('Link copied!')}
+                    className="text-[#b3b3b3] hover:text-white"
+                  >
+                    <MoreHorizontal size={22} />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={cycleShuffleMode}
+                    className="text-[#1ed760]"
+                  >
+                    <Shuffle size={22} />
+                    <span className="w-1 h-1 rounded-full bg-[#1ed760] block mx-auto mt-0.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (firstSong) handleTogglePlaySong(firstSong);
+                    }}
+                    className="w-13 h-13 rounded-full bg-[#1ed760] hover:bg-[#1fdf64] active:scale-95 text-black flex items-center justify-center shadow-lg transition-transform"
+                  >
+                    {isPlaying && activePlaylistModal.songs.some(s => s.id === currentSong?.id) ? (
+                      <Pause size={22} fill="currentColor" />
+                    ) : (
+                      <Play size={22} fill="currentColor" className="ml-0.5" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="space-y-1.5 divide-y divide-white/5">
+            {/* Song Rows */}
+            <div className="px-4 pt-3 space-y-2.5">
               {activePlaylistModal.songs.length === 0 ? (
-                <p className="text-xs text-[#b3b3b3] py-4">Release songs to see playlist placements.</p>
+                <p className="text-[13px] text-[#b3b3b3] py-6 text-center">
+                  Release songs to fill this playlist.
+                </p>
               ) : (
-                activePlaylistModal.songs.map((song, idx) => (
-                  <div
-                    key={`pl-song-${song.id}-${idx}`}
-                    onClick={() => handleTogglePlaySong(song)}
-                    className="pt-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/5 p-1.5 rounded-lg"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="text-xs font-bold text-[#b3b3b3] w-4 tabular-nums">{idx + 1}</span>
-                      <img src={song.coverArt || artist.profilePic || ''} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded object-cover shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-white truncate">{song.title}</p>
-                        <p className="text-[11px] text-[#b3b3b3] truncate">{song.artistName || artist.name}</p>
+                activePlaylistModal.songs.map((song, idx) => {
+                  const isThisPlaying = currentSong?.id === song.id && isPlaying;
+                  return (
+                    <div
+                      key={`pl-song-${song.id}-${idx}`}
+                      onClick={() => handleTogglePlaySong(song)}
+                      className="flex items-center justify-between gap-3 cursor-pointer active:bg-white/5 py-1 rounded-lg"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <img
+                          src={song.coverArt || song.originalCoverArt || artist.profilePic || ''}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-[4px] object-cover shrink-0 bg-zinc-800"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className={`text-[15px] font-bold truncate leading-snug ${isThisPlaying ? 'text-[#1ed760]' : 'text-white'}`}>
+                            {song.title}
+                          </p>
+                          <p className="text-[13px] font-medium text-[#b3b3b3] truncate">
+                            {isThisIs ? artist.name : (song.artistName || artist.name)}
+                          </p>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          triggerToast(`${song.title} options`);
+                        }}
+                        className="text-[#b3b3b3] hover:text-white p-1 shrink-0"
+                      >
+                        <MoreHorizontal size={18} />
+                      </button>
                     </div>
-                    <Play size={16} className="text-[#1ed760] shrink-0" />
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* ======================================================== */}
+      {/* FULL-SCREEN CANVAS VIEWER (Exact Calico Christmas Screenshot) */}
+      {/* ======================================================== */}
+      {canvasViewerSong && (() => {
+        const songCanvas = artist.spotifySongCanvases?.[canvasViewerSong.id];
+        const coverSrc = canvasViewerSong.coverArt || canvasViewerSong.originalCoverArt || artist.profilePic || '';
+        const genreTag = (artist.mainGenre || 'pop').toLowerCase().replace(/\s+/g, '');
+        const tags = [`#${genreTag}`, `#${artist.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'music'}`, '#nowplaying'];
+
+        return (
+          <div className="fixed inset-0 z-[90] bg-black flex flex-col max-w-[430px] mx-auto overflow-hidden animate-in fade-in duration-200">
+            {/* Full-Bleed Canvas Media */}
+            <div className="absolute inset-0">
+              {songCanvas?.url ? (
+                songCanvas.isVideo ? (
+                  <video
+                    src={songCanvas.url}
+                    autoPlay
+                    loop
+                    muted={canvasMuted}
+                    playsInline
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <img src={songCanvas.url} alt="" className="w-full h-full object-cover" />
+                )
+              ) : (
+                <img src={coverSrc} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover blur-[1px] scale-105 opacity-75" />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/90 pointer-events-none" />
+            </div>
+
+            {/* Top Bar */}
+            <div className="relative z-10 flex items-center justify-between px-4 pt-5 pb-3">
+              <button
+                type="button"
+                onClick={() => setCanvasViewerSong(null)}
+                className="p-1.5 text-white active:scale-90 transition-transform"
+              >
+                <ChevronLeft size={28} />
+              </button>
+              <p className="text-[15px] font-bold text-white truncate max-w-[230px]">
+                {canvasViewerSong.title}
+              </p>
+              <button
+                type="button"
+                onClick={() => setCanvasMuted(m => !m)}
+                className="p-1.5 text-white active:scale-90 transition-transform"
+              >
+                {canvasMuted ? <VolumeX size={24} /> : <Volume2 size={24} />}
+              </button>
+            </div>
+
+            {/* Bottom Overlay */}
+            <div className="relative z-10 mt-auto px-4 pb-6 space-y-3.5">
+              {/* Artist Row */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={artist.spotifyProfilePic || artist.profilePic || ''}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-10 h-10 rounded-full object-cover border border-white/20 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[15px] font-bold text-white truncate">{artist.name}</span>
+                      <button
+                        type="button"
+                        onClick={toggleFollow}
+                        className="px-3.5 py-0.5 rounded-full border border-white/70 text-[12px] font-bold text-white shrink-0"
+                      >
+                        Follow
+                      </button>
+                    </div>
+                    <p className="text-[12px] font-medium text-white/80 tabular-nums">
+                      {formatMonthlyListeners(artist.stats?.followers || 0)} followers
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => triggerToast('Canvas link copied!')}
+                  className="text-white p-1 shrink-0"
+                >
+                  <Share size={21} />
+                </button>
+              </div>
+
+              {/* Tags + More Row */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3 text-[13.5px] font-bold text-white">
+                  {tags.map(t => (
+                    <span key={t}>{t}</span>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowActionSheet(true)}
+                  className="text-white p-1"
+                >
+                  <MoreHorizontal size={20} />
+                </button>
+              </div>
+
+              {/* Frosted Song Bar at Bottom */}
+              <div
+                onClick={() => {
+                  handleTogglePlaySong(canvasViewerSong);
+                  setCanvasViewerSong(null);
+                  setShowFullPlayer(true);
+                }}
+                className="relative rounded-xl bg-white/15 backdrop-blur-md border border-white/10 p-2.5 flex items-center justify-between gap-3 cursor-pointer overflow-hidden"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <img src={coverSrc} alt="" referrerPolicy="no-referrer" className="w-11 h-11 rounded-md object-cover shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-white truncate">{canvasViewerSong.title}</p>
+                    <p className="text-[12.5px] font-medium text-white/80 truncate">{canvasViewerSong.artistName || artist.name}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    toggleHeart(canvasViewerSong.id);
+                  }}
+                  className="text-white p-1 shrink-0"
+                >
+                  {likedSongIds[canvasViewerSong.id] ? (
+                    <CheckCircle2 size={24} className="text-[#1ed760]" />
+                  ) : (
+                    <PlusCircle size={24} />
+                  )}
+                </button>
+                <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/20">
+                  <div className="h-full w-1/3 bg-white rounded-full" />
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );
