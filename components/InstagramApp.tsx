@@ -26,6 +26,7 @@ import {
   VolumeX,
   Pin,
   Layers,
+  Trash2,
 } from 'lucide-react';
 
 interface InstagramAppProps {
@@ -76,7 +77,11 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
   // Likes & interaction state
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
   const [savedPosts, setSavedPosts] = useState<Set<string>>(new Set());
+  const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
+  const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
+  const [replyingTo, setReplyingTo] = useState<{ commentId: string; username: string } | null>(null);
   const [commentInputText, setCommentInputText] = useState<string>('');
+  const [shareToast, setShareToast] = useState<boolean>(false);
   
   // Creation modals
   const [isCreatingPost, setIsCreatingPost] = useState(false);
@@ -332,8 +337,45 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
     setIsEditingProfile(false);
   };
 
+  const getTotalCommentCount = (comments: InstagramComment[] = []) =>
+    comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
+
+  const toggleCommentLike = (commentId: string) => {
+    setLikedComments((prev) => {
+      const next = new Set(prev);
+      if (next.has(commentId)) next.delete(commentId);
+      else next.add(commentId);
+      return next;
+    });
+  };
+
+  const toggleExpandReplies = (commentId: string) => {
+    setExpandedReplies((prev) => {
+      const next = new Set(prev);
+      if (next.has(commentId)) next.delete(commentId);
+      else next.add(commentId);
+      return next;
+    });
+  };
+
+  const handleDeleteComment = (commentId: string, parentCommentId?: string) => {
+    if (!activePostForComments) return;
+    const updatedComments = parentCommentId
+      ? (activePostForComments.comments || []).map((c) =>
+          c.id === parentCommentId
+            ? { ...c, replies: (c.replies || []).filter((r) => r.id !== commentId) }
+            : c
+        )
+      : (activePostForComments.comments || []).filter((c) => c.id !== commentId);
+
+    const updatedPostsList = (artist.instagramPosts || []).map((p) =>
+      p.id === activePostForComments.id ? { ...p, comments: updatedComments } : p
+    );
+    onUpdateArtist({ ...artist, instagramPosts: updatedPostsList });
+  };
+
   const handleAddComment = (textToAdd?: string) => {
-    const text = textToAdd || commentInputText;
+    const text = textToAdd ?? commentInputText;
     if (!text.trim() || !activePostForComments) return;
 
     const newComment: InstagramComment = {
@@ -341,14 +383,27 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
       username: username,
       avatar: instaProfilePic,
       text: text.trim(),
-      time: 'Just now',
-      likes: 1,
+      time: 'Now',
+      likes: 0,
+      isAuthor: true,
     };
 
-    const updatedComments = [...(activePostForComments.comments || []), newComment];
-    const updatedPost = { ...activePostForComments, comments: updatedComments };
+    const updatedComments = replyingTo
+      ? (activePostForComments.comments || []).map((c) =>
+          c.id === replyingTo.commentId
+            ? { ...c, replies: [...(c.replies || []), newComment] }
+            : c
+        )
+      : [...(activePostForComments.comments || []), newComment];
 
-    const updatedPostsList = allPosts.map((p) => (p.id === activePostForComments.id ? updatedPost : p));
+    if (replyingTo) {
+      setExpandedReplies((prev) => new Set(prev).add(replyingTo.commentId));
+    }
+
+    const updatedPost = { ...activePostForComments, comments: updatedComments };
+    const updatedPostsList = (artist.instagramPosts || []).map((p) =>
+      p.id === activePostForComments.id ? updatedPost : p
+    );
 
     onUpdateArtist({
       ...artist,
@@ -356,6 +411,7 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
     });
 
     setCommentInputText('');
+    setReplyingTo(null);
   };
 
   const handleCreateStory = () => {
@@ -574,16 +630,16 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                   className="flex items-center gap-1.5 text-white hover:opacity-80 transition-opacity"
                 >
                   <MessageCircle className="w-6 h-6 stroke-[2] -scale-x-100" />
-                  <span className="text-sm font-bold tracking-tight">
-                    {formatNumber(activePostForDetail.comments.length ? activePostForDetail.comments.length + 19400 : 19400)}
+                  <span className="text-sm font-bold tracking-tight tabular-nums">
+                    {formatNumber(getTotalCommentCount(activePostForDetail.comments))}
                   </span>
                 </button>
 
                 {/* Repost / Cycle */}
                 <button className="flex items-center gap-1.5 text-white hover:opacity-80 transition-opacity">
                   <Repeat2 className="w-6 h-6 stroke-[2]" />
-                  <span className="text-sm font-bold tracking-tight">
-                    {formatNumber(Math.floor(activePostForDetail.likes * 0.06) || 74300)}
+                  <span className="text-sm font-bold tracking-tight tabular-nums">
+                    {formatNumber(Math.floor(activePostForDetail.likes * 0.04))}
                   </span>
                 </button>
 
@@ -596,8 +652,8 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                   className="flex items-center gap-1.5 text-white hover:opacity-80 transition-opacity"
                 >
                   <Send className="w-6 h-6 stroke-[2]" />
-                  <span className="text-sm font-bold tracking-tight">
-                    {formatNumber(Math.floor(activePostForDetail.likes * 0.03) || 58000)}
+                  <span className="text-sm font-bold tracking-tight tabular-nums">
+                    {formatNumber(Math.floor(activePostForDetail.likes * 0.025))}
                   </span>
                 </button>
               </div>
@@ -630,15 +686,25 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
               {/* Real comments preview */}
               {activePostForDetail.comments.length > 0 && (
                 <div className="pt-2 space-y-1 text-[13px]">
-                  {activePostForDetail.comments.slice(0, 2).map((c) => (
-                    <div key={c.id} className="flex items-center justify-between">
-                      <p>
-                        <span className="font-bold text-white mr-2">{c.username}</span>
-                        <span className="text-zinc-200">{c.text}</span>
-                      </p>
-                      <Heart className="w-3.5 h-3.5 text-zinc-500 hover:text-red-500 cursor-pointer" />
-                    </div>
-                  ))}
+                  {activePostForDetail.comments.slice(0, 2).map((c) => {
+                    const isLiked = likedComments.has(c.id);
+                    return (
+                      <div key={c.id} className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 truncate">
+                          <span className="font-bold text-white mr-2">{c.username}</span>
+                          <span className="text-zinc-200">{c.text}</span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => toggleCommentLike(c.id)}
+                          aria-label="Like comment"
+                          className="shrink-0 cursor-pointer"
+                        >
+                          <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-[#FF3040] text-[#FF3040]' : 'text-zinc-500 hover:text-zinc-300'}`} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -648,10 +714,10 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                   setCommentsPostId(activePostForDetail.id);
                   setShowCommentsModal(true);
                 }}
-                className="text-xs text-zinc-400 font-medium pt-1 block hover:text-zinc-300"
+                className="text-xs text-zinc-400 font-medium pt-1 block hover:text-zinc-300 cursor-pointer"
               >
-                {activePostForDetail.comments.length > 0
-                  ? `View all ${activePostForDetail.comments.length} comments`
+                {getTotalCommentCount(activePostForDetail.comments) > 0
+                  ? `View all ${getTotalCommentCount(activePostForDetail.comments)} ${getTotalCommentCount(activePostForDetail.comments) === 1 ? 'comment' : 'comments'}`
                   : 'Add a comment...'}
               </button>
 
@@ -742,37 +808,37 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                 )}
               </div>
 
-              {/* Authentic IG Mobile Action Buttons Row */}
+              {/* Authentic IG Mobile Own-Profile Action Buttons Row */}
               <div className="mt-3.5 flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setIsFollowing(!isFollowing)}
-                  className={`flex-1 h-[34px] rounded-[8px] font-semibold text-[13.5px] transition-colors flex items-center justify-center cursor-pointer active:opacity-80 ${
-                    isFollowing
-                      ? 'bg-[#262626] hover:bg-[#363636] text-[#F5F5F5]'
-                      : 'bg-[#0095F6] hover:bg-[#1877F2] text-white'
-                  }`}
+                  onClick={() => {
+                    setEditBio(instaBio);
+                    setEditPic(instaProfilePic);
+                    setIsEditingProfile(true);
+                  }}
+                  className="flex-1 h-[34px] bg-[#262626] hover:bg-[#363636] text-[#F5F5F5] rounded-[8px] font-semibold text-[13.5px] transition-colors flex items-center justify-center cursor-pointer active:opacity-80"
                 >
-                  {isFollowing ? 'Following' : 'Follow'}
+                  Edit profile
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
-                    setCommentsPostId(allPosts[0]?.id || null);
-                    setShowCommentsModal(true);
+                    setShareToast(true);
+                    window.setTimeout(() => setShareToast(false), 1800);
                   }}
                   className="flex-1 h-[34px] bg-[#262626] hover:bg-[#363636] text-[#F5F5F5] rounded-[8px] font-semibold text-[13.5px] transition-colors flex items-center justify-center cursor-pointer active:opacity-80"
                 >
-                  Message
+                  {shareToast ? 'Link copied' : 'Share profile'}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setIsEditingProfile(true)}
+                  onClick={() => setIsCreatingPost(true)}
                   className="w-[34px] h-[34px] bg-[#262626] hover:bg-[#363636] text-[#F5F5F5] rounded-[8px] flex items-center justify-center transition-colors shrink-0 cursor-pointer active:opacity-80"
-                  title="Edit Profile"
-                  aria-label="Edit Profile"
+                  title="New post"
+                  aria-label="New post"
                 >
                   <UserPlus className="w-[16px] h-[16px] stroke-[2]" />
                 </button>
@@ -910,7 +976,7 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
                         </div>
                         <div className="flex items-center gap-1">
                           <MessageCircle className="w-4 h-4 fill-white" />
-                          <span>{formatNumber(post.comments.length || 24)}</span>
+                          <span>{formatNumber(getTotalCommentCount(post.comments))}</span>
                         </div>
                       </div>
                     </div>
@@ -1058,107 +1124,308 @@ export const InstagramApp: React.FC<InstagramAppProps> = ({ artist, onUpdateArti
         </button>
       </nav>
 
-      {/* COMMENTS MODAL DRAWER (Screenshot 2) */}
+      {/* AUTHENTIC REALISTIC INSTAGRAM COMMENTS SHEET */}
       <AnimatePresence>
         {showCommentsModal && activePostForComments && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[150] bg-black/70 backdrop-blur-xs flex flex-col justify-end max-w-[430px] mx-auto"
-            onClick={() => setShowCommentsModal(false)}
+            onClick={() => {
+              setShowCommentsModal(false);
+              setReplyingTo(null);
+            }}
           >
-            <motion.div 
+            <motion.div
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-              className="bg-[#121212] border-t border-zinc-800 rounded-t-[24px] max-h-[85vh] h-[650px] flex flex-col overflow-hidden text-white"
+              className="bg-[#1C1C1E] border-t border-white/10 rounded-t-[20px] max-h-[85vh] h-[640px] flex flex-col overflow-hidden text-white"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Drag Handle Bar */}
-              <div className="w-10 h-1 bg-zinc-600 rounded-full mx-auto my-3 shrink-0" />
+              {/* Drag Handle */}
+              <div className="w-10 h-1 bg-zinc-500/70 rounded-full mx-auto mt-2.5 mb-2 shrink-0" />
 
               {/* Header */}
-              <div className="px-4 pb-3 border-b border-white/10 flex items-center justify-between shrink-0">
+              <div className="px-4 pb-3 border-b border-white/[0.08] flex items-center justify-between shrink-0">
                 <div className="w-6" />
-                <h3 className="font-bold text-[15px] text-white">Comments</h3>
-                <button className="text-zinc-400 hover:text-white">
-                  <Send className="w-5 h-5 -rotate-12" />
-                </button>
+                <h3 className="font-bold text-[15px] text-[#F5F5F5] tracking-[-0.01em]">
+                  Comments
+                </h3>
+                <span className="text-[12px] text-[#A8A8A8] tabular-nums min-w-[24px] text-right">
+                  {getTotalCommentCount(activePostForComments.comments)}
+                </span>
               </div>
 
-              {/* Comments List */}
-              <div className="flex-1 overflow-y-auto px-4 py-3 space-y-5 no-scrollbar">
-                {(activePostForComments.comments || []).length === 0 && (
-                  <p className="text-center text-xs text-zinc-500 py-10">No comments yet.</p>
-                )}
-                {/* Additional user comments */}
-                {activePostForComments.comments.map((comment) => (
-                  <div key={comment.id} className="flex items-start justify-between gap-3 pt-2">
-                    <div className="flex items-start gap-3 flex-1">
-                      <div className="w-9 h-9 rounded-full overflow-hidden bg-zinc-800 shrink-0">
-                        <img src={comment.avatar || instaProfilePic} className="w-full h-full object-cover" alt={comment.username} />
-                      </div>
-                      <div className="flex-1 space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-[13px] text-white">{comment.username}</span>
-                          <span className="text-xs text-zinc-500 font-normal">{comment.time}</span>
-                        </div>
-                        <p className="text-[13px] text-zinc-100">{comment.text}</p>
-                        <div className="flex items-center gap-4 text-xs text-zinc-400 font-bold">
-                          <button>Reply</button>
-                        </div>
-                      </div>
+              {/* Scrollable Comments Feed */}
+              <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 no-scrollbar">
+                {/* Post Caption Row (Authentic IG Comments top row) */}
+                {activePostForComments.caption && (
+                  <div className="flex items-start gap-3 pb-3.5 border-b border-white/[0.07]">
+                    <div className="w-8 h-8 rounded-full overflow-hidden bg-zinc-800 shrink-0">
+                      <img
+                        src={activePostForComments.avatar || instaProfilePic}
+                        className="w-full h-full object-cover"
+                        alt={username}
+                        referrerPolicy="no-referrer"
+                      />
                     </div>
-                    <div className="flex flex-col items-center gap-1 shrink-0 pt-1">
-                      <Heart className="w-4 h-4 text-zinc-400 hover:text-rose-500 cursor-pointer" />
-                      <span className="text-[11px] text-zinc-400 font-medium">{comment.likes || 1}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13.5px] leading-[1.38] text-[#F5F5F5] break-words">
+                        <span className="font-semibold mr-1.5 inline-flex items-center gap-1">
+                          <span>{username}</span>
+                          <VerifiedBadge size={12} />
+                        </span>
+                        <span className="whitespace-pre-wrap">{activePostForComments.caption}</span>
+                      </p>
+                      <span className="text-[12px] text-[#A8A8A8] mt-1 inline-block">
+                        {activePostForComments.time}
+                      </span>
                     </div>
                   </div>
-                ))}
+                )}
+
+                {(activePostForComments.comments || []).length === 0 ? (
+                  <div className="py-16 text-center space-y-1.5">
+                    <p className="text-[20px] font-bold text-[#F5F5F5]">No comments yet</p>
+                    <p className="text-[13.5px] text-[#A8A8A8]">Start the conversation.</p>
+                  </div>
+                ) : (
+                  activePostForComments.comments.map((comment) => {
+                    const isLiked = likedComments.has(comment.id);
+                    const likeTotal = (comment.likes || 0) + (isLiked ? 1 : 0);
+                    const replies = comment.replies || [];
+                    const isExpanded = expandedReplies.has(comment.id);
+                    const isOwn = comment.isAuthor || comment.username === username;
+
+                    return (
+                      <div key={comment.id} className="space-y-2.5">
+                        <div className="flex items-start gap-3">
+                          <div className="w-8 h-8 rounded-full overflow-hidden bg-zinc-800 shrink-0 mt-0.5">
+                            <img
+                              src={comment.avatar || instaProfilePic}
+                              className="w-full h-full object-cover"
+                              alt={comment.username}
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-[13px] text-[#F5F5F5]">
+                                {comment.username}
+                              </span>
+                              {isOwn && <VerifiedBadge size={11} />}
+                              <span className="text-[12px] text-[#A8A8A8]">{comment.time}</span>
+                              {isOwn && (
+                                <span className="text-[11px] font-medium text-[#A8A8A8]">· Author</span>
+                              )}
+                            </div>
+                            <p className="text-[13.5px] text-[#F5F5F5] leading-[1.35] break-words">
+                              {comment.text}
+                            </p>
+                            <div className="flex items-center gap-4 pt-0.5 text-[12px] text-[#A8A8A8] font-semibold">
+                              {likeTotal > 0 && (
+                                <span className="tabular-nums font-medium">
+                                  {formatNumber(likeTotal)} {likeTotal === 1 ? 'like' : 'likes'}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReplyingTo({ commentId: comment.id, username: comment.username })
+                                }
+                                className="hover:text-white cursor-pointer"
+                              >
+                                Reply
+                              </button>
+                              {isOwn && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteComment(comment.id)}
+                                  className="text-zinc-500 hover:text-rose-400 cursor-pointer flex items-center gap-1"
+                                  aria-label="Delete comment"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleCommentLike(comment.id)}
+                            className="flex flex-col items-center gap-0.5 shrink-0 pt-1.5 cursor-pointer active:scale-125 transition-transform"
+                            aria-label={isLiked ? 'Unlike comment' : 'Like comment'}
+                          >
+                            <Heart
+                              className={`w-[15px] h-[15px] stroke-[1.9] ${
+                                isLiked ? 'fill-[#FF3040] text-[#FF3040]' : 'text-[#A8A8A8] hover:text-white'
+                              }`}
+                            />
+                            {likeTotal > 0 && (
+                              <span className="text-[11px] text-[#A8A8A8] tabular-nums">
+                                {formatNumber(likeTotal)}
+                              </span>
+                            )}
+                          </button>
+                        </div>
+
+                        {/* Nested Replies Toggle & Thread */}
+                        {replies.length > 0 && (
+                          <div className="pl-11 space-y-2.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleExpandReplies(comment.id)}
+                              className="flex items-center gap-2 text-[12px] font-semibold text-[#A8A8A8] hover:text-white cursor-pointer"
+                            >
+                              <span className="w-6 h-[1px] bg-[#A8A8A8]/50 inline-block" />
+                              <span>
+                                {isExpanded
+                                  ? 'Hide replies'
+                                  : `View ${replies.length} more ${replies.length === 1 ? 'reply' : 'replies'}`}
+                              </span>
+                            </button>
+
+                            {isExpanded &&
+                              replies.map((reply) => {
+                                const rLiked = likedComments.has(reply.id);
+                                const rLikeTotal = (reply.likes || 0) + (rLiked ? 1 : 0);
+                                const rOwn = reply.isAuthor || reply.username === username;
+                                return (
+                                  <div key={reply.id} className="flex items-start gap-2.5">
+                                    <div className="w-6 h-6 rounded-full overflow-hidden bg-zinc-800 shrink-0 mt-0.5">
+                                      <img
+                                        src={reply.avatar || instaProfilePic}
+                                        className="w-full h-full object-cover"
+                                        alt={reply.username}
+                                        referrerPolicy="no-referrer"
+                                      />
+                                    </div>
+                                    <div className="flex-1 min-w-0 space-y-0.5">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-semibold text-[12.5px] text-[#F5F5F5]">
+                                          {reply.username}
+                                        </span>
+                                        {rOwn && <VerifiedBadge size={10} />}
+                                        <span className="text-[11.5px] text-[#A8A8A8]">{reply.time}</span>
+                                      </div>
+                                      <p className="text-[13px] text-[#F5F5F5] leading-[1.35] break-words">
+                                        {reply.text}
+                                      </p>
+                                      <div className="flex items-center gap-3 pt-0.5 text-[11.5px] text-[#A8A8A8] font-semibold">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setReplyingTo({
+                                              commentId: comment.id,
+                                              username: reply.username,
+                                            })
+                                          }
+                                          className="hover:text-white cursor-pointer"
+                                        >
+                                          Reply
+                                        </button>
+                                        {rOwn && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleDeleteComment(reply.id, comment.id)}
+                                            className="text-zinc-500 hover:text-rose-400 cursor-pointer"
+                                            aria-label="Delete reply"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleCommentLike(reply.id)}
+                                      className="flex flex-col items-center gap-0.5 shrink-0 pt-1 cursor-pointer active:scale-125 transition-transform"
+                                      aria-label={rLiked ? 'Unlike reply' : 'Like reply'}
+                                    >
+                                      <Heart
+                                        className={`w-[13px] h-[13px] stroke-[1.9] ${
+                                          rLiked ? 'fill-[#FF3040] text-[#FF3040]' : 'text-[#A8A8A8]'
+                                        }`}
+                                      />
+                                      {rLikeTotal > 0 && (
+                                        <span className="text-[10.5px] text-[#A8A8A8] tabular-nums">
+                                          {formatNumber(rLikeTotal)}
+                                        </span>
+                                      )}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
               </div>
 
-              {/* Bottom Quick Emoji Reactions Row (Screenshot 2) */}
-              <div className="px-4 py-2 border-t border-white/10 bg-[#121212] flex justify-between items-center text-xl shrink-0">
-                {['❤️', '😭', '🔥', '👑', '✨', '😍', '💗', '💛'].map((emoji) => (
-                  <button 
+              {/* Replying-to Indicator */}
+              {replyingTo && (
+                <div className="px-4 py-2 bg-[#262626] border-t border-white/[0.08] flex items-center justify-between text-[12px] text-[#A8A8A8] shrink-0">
+                  <span>
+                    Replying to <strong className="text-white">@{replyingTo.username}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyingTo(null)}
+                    className="text-zinc-400 hover:text-white cursor-pointer"
+                    aria-label="Cancel reply"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {/* Quick Emoji Reactions Bar */}
+              <div className="px-4 py-2 border-t border-white/[0.08] bg-[#1C1C1E] flex justify-between items-center text-[21px] shrink-0">
+                {['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'].map((emoji) => (
+                  <button
                     key={emoji}
+                    type="button"
                     onClick={() => handleAddComment(emoji)}
-                    className="hover:scale-125 active:scale-95 transition-transform p-1"
+                    className="hover:scale-125 active:scale-95 transition-transform p-0.5 cursor-pointer"
                   >
                     {emoji}
                   </button>
                 ))}
               </div>
 
-              {/* Comment Input Field (Screenshot 2) */}
-              <div className="p-3 bg-black border-t border-white/10 flex items-center gap-3 shrink-0">
+              {/* Comment Input Composer */}
+              <div className="px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-[#121212] border-t border-white/[0.08] flex items-center gap-2.5 shrink-0">
                 <div className="w-8 h-8 rounded-full overflow-hidden bg-zinc-800 shrink-0">
-                  <img src={instaProfilePic} className="w-full h-full object-cover" alt="me" />
+                  <img src={instaProfilePic} className="w-full h-full object-cover" alt={username} referrerPolicy="no-referrer" />
                 </div>
-                <div className="flex-1 bg-zinc-900 rounded-full px-4 py-2 flex items-center justify-between border border-zinc-800">
-                  <input 
-                    type="text" 
+                <div className="flex-1 bg-transparent rounded-full px-3.5 py-2 flex items-center border border-white/20 focus-within:border-white/40 transition-colors">
+                  <input
+                    type="text"
                     value={commentInputText}
                     onChange={(e) => setCommentInputText(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleAddComment();
                     }}
-                    placeholder="Join the conversation..." 
-                    className="bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none w-full mr-2"
+                    placeholder={
+                      replyingTo
+                        ? `Reply to @${replyingTo.username}...`
+                        : `Add a comment for ${username}...`
+                    }
+                    className="bg-transparent text-[13.5px] text-white placeholder:text-[#A8A8A8] outline-none w-full mr-2"
                   />
-                  <span className="text-[10px] font-black bg-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded uppercase border border-zinc-700 tracking-wider">
-                    GIF
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleAddComment()}
+                    disabled={!commentInputText.trim()}
+                    className="text-[#0095F6] font-semibold text-[13.5px] disabled:opacity-35 hover:text-blue-400 transition-colors shrink-0 cursor-pointer"
+                  >
+                    Post
+                  </button>
                 </div>
-                <button 
-                  onClick={() => handleAddComment()}
-                  disabled={!commentInputText.trim()}
-                  className="text-[#0095F6] font-bold text-sm disabled:opacity-30 disabled:hover:text-[#0095F6] hover:text-blue-400 transition-colors shrink-0"
-                >
-                  Post
-                </button>
               </div>
             </motion.div>
           </motion.div>

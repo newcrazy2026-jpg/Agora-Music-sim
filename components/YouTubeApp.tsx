@@ -405,6 +405,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
   const [selectedVideoType, setSelectedVideoType] = useState<VideoType>(
     "Official Music Video",
   );
+  const [vlogTitle, setVlogTitle] = useState("");
   const [selectedDirectorType, setSelectedDirectorType] = useState<
     "A-List" | "Indie" | "Standard"
   >("Standard");
@@ -1112,6 +1113,78 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
   };
 
   const handleUpload = () => {
+    if (selectedVideoType === "Vlog") {
+      const trimmedTitle = vlogTitle.trim();
+      if (!trimmedTitle) {
+        showToast("Enter a title for your vlog first.", "warning");
+        return;
+      }
+      const subs = Math.max(0, Number(artist.stats?.youtubeSubscribers) || 0);
+      const followers = Math.max(0, Number(artist.stats?.followers) || 0);
+      const curDateSnapshot = {
+        day: artist.currentDay,
+        month: artist.currentMonth,
+        year: artist.currentYear,
+      };
+      // Realistic Day-1 vlog views scaled sublinearly to real channel size
+      const effectiveSubs = Math.max(subs, Math.floor(followers * 0.12));
+      const engagementRate =
+        effectiveSubs < 1_000
+          ? 0.22
+          : effectiveSubs < 10_000
+          ? 0.16
+          : effectiveSubs < 100_000
+          ? 0.11
+          : effectiveSubs < 1_000_000
+          ? 0.065
+          : effectiveSubs < 10_000_000
+          ? 0.032
+          : 0.016;
+      const variance = 0.8 + Math.random() * 0.48;
+      const rawDay1 = Math.max(45, Math.floor(effectiveSubs * engagementRate * variance));
+      const maxRealistic = Math.max(250, Math.floor(Math.max(effectiveSubs, 500) * 0.42));
+      const initialViews = Math.min(rawDay1, maxRealistic);
+      const initialLikes = Math.max(4, Math.floor(initialViews * (0.042 + Math.random() * 0.022)));
+      const initialDislikes = Math.floor(initialLikes * 0.008);
+      const initialComments = Math.max(1, Math.floor(initialViews * (0.004 + Math.random() * 0.004)));
+      const subGain = Math.max(2, Math.min(Math.floor(Math.max(subs, 200) * 0.008), Math.floor(initialViews * (0.003 + Math.random() * 0.004))));
+
+      const newVlog: YouTubeVideo = {
+        id: Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
+        songId: "",
+        memberId: artist.activeMemberPerspectiveId || undefined,
+        title: trimmedTitle,
+        type: "Vlog",
+        views: initialViews,
+        initialViews,
+        likes: initialLikes,
+        dislikes: initialDislikes,
+        commentsCount: initialComments,
+        thumbnail: thumbnail || artist.youtubeProfilePic || artist.profilePic || null,
+        isVevo: false,
+        uploadDate: curDateSnapshot,
+      };
+
+      onUpdateArtist({
+        ...artist,
+        stats: {
+          ...artist.stats,
+          youtubeSubscribers: (artist.stats.youtubeSubscribers || 0) + subGain,
+          followers: (artist.stats.followers || 0) + subGain,
+        },
+        youtubeVideos: [...(artist.youtubeVideos || []), newVlog],
+      });
+      setShowUploadModal(false);
+      setVlogTitle("");
+      setSelectedSongId("");
+      setUploadSongSearch("");
+      setThumbnail(null);
+      setIsVevoBranded(false);
+      setSelectedDirectorType("Standard");
+      showToast(`Vlog uploaded! ${initialViews.toLocaleString()} early views (+${subGain.toLocaleString()} subs)`, "success");
+      return;
+    }
+
     const song = artist.songs.find((s) => s.id === selectedSongId);
     if (!song) return;
 
@@ -1485,10 +1558,12 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
 
     const hash = Math.abs(getVideoDeterministicHash(video));
 
-    if (video.type === "Live Performance" || video.type === "Interview") {
-      const likes = Math.floor(views * 0.04);
+    if (video.type === "Live Performance" || video.type === "Interview" || video.type === "Vlog") {
+      const likeRate = video.type === "Vlog" ? 0.052 + (hash % 14) / 1000 : 0.04;
+      const commentRate = video.type === "Vlog" ? 0.0055 + (hash % 7) / 2000 : 0.003;
+      const likes = Math.floor(views * likeRate);
       const dislikes = Math.floor(likes * (0.005 + (hash % 10) / 1000));
-      const comments = Math.floor(views * 0.003);
+      const comments = Math.floor(views * commentRate);
       return { views, likes, dislikes, comments };
     }
 
@@ -3834,6 +3909,7 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                 </label>
                 <div className="grid grid-cols-1 gap-2">
                   {[
+                    { type: "Vlog" as VideoType, label: "Vlog", desc: "Custom title vlog · Realistic views" },
                     { type: "Official Music Video" as VideoType, label: "Official Music Video", desc: "High-impact visual release" },
                     { type: "Choreography Version" as VideoType, label: "(Choreography Ver.)", desc: "MV dance choreography version" },
                     { type: "Performance Video" as VideoType, label: "Performance Video", desc: "Visual single performance stage" },
@@ -3964,7 +4040,43 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                 </div>
               </div>
 
-              {/* Song Selection */}
+              {/* Song Selection or Vlog Title */}
+              {selectedVideoType === "Vlog" ? (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
+                      Vlog Title
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={vlogTitle}
+                      onChange={(e) => setVlogTitle(e.target.value)}
+                      placeholder="e.g., Studio Day, Tour Diary, Q&A, Day In My Life..."
+                      className="w-full h-11 px-3.5 rounded-xl bg-zinc-900/90 border border-white/10 text-sm font-medium text-white placeholder:text-zinc-500 outline-none focus:border-red-500/70 transition-colors"
+                    />
+                    <div className="flex items-center justify-between text-[10px] text-zinc-500">
+                      <span>No song required — posts directly to your channel.</span>
+                      <span className="tabular-nums">{vlogTitle.length}/100</span>
+                    </div>
+                  </div>
+                  <div className="p-3 bg-white/5 rounded-xl border border-white/10 flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                      Est. First-Day Views
+                    </span>
+                    <span className="text-xs font-bold text-white tabular-nums">
+                      ~{(() => {
+                        const subs = Math.max(0, Number(artist.stats.youtubeSubscribers) || 0);
+                        const followers = Math.max(0, Number(artist.stats.followers) || 0);
+                        const baseReach = subs > 0 ? subs : Math.max(800, followers * 0.12);
+                        const est = Math.max(450, Math.floor(Math.pow(baseReach, 0.86) * 0.85));
+                        return formatNumber(est);
+                      })()}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
               {(() => {
                 const allSongs = artist.songs || [];
                 const videos = artist.youtubeVideos || [];
@@ -4220,6 +4332,8 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                   />
                 </div>
               )}
+                </>
+              )}
 
               {selectedVideoType === "Official Music Video" && (
                 <div className="space-y-2 animate-in slide-in-from-top-2 duration-300">
@@ -4266,29 +4380,31 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
                 </div>
               )}
 
-              <div
-                className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10 group cursor-pointer hover:border-white/20 transition-all"
-                onClick={() => setIsVevoBranded(!isVevoBranded)}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                      VEVO Branding
-                    </p>
-                    <VevoLogo className="h-2.5 text-zinc-300" />
-                  </div>
-                  <p className="text-xs font-bold text-zinc-200">
-                    Apply official VEVO watermark to video thumbnail & player
-                  </p>
-                </div>
+              {selectedVideoType !== "Vlog" && (
                 <div
-                  className={`w-12 h-6 rounded-full transition-all relative ${isVevoBranded ? "bg-red-600" : "bg-zinc-700"}`}
+                  className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10 group cursor-pointer hover:border-white/20 transition-all"
+                  onClick={() => setIsVevoBranded(!isVevoBranded)}
                 >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                        VEVO Branding
+                      </p>
+                      <VevoLogo className="h-2.5 text-zinc-300" />
+                    </div>
+                    <p className="text-xs font-bold text-zinc-200">
+                      Apply official VEVO watermark to video thumbnail & player
+                    </p>
+                  </div>
                   <div
-                    className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${isVevoBranded ? "left-7" : "left-1"}`}
-                  />
+                    className={`w-12 h-6 rounded-full transition-all relative ${isVevoBranded ? "bg-red-600" : "bg-zinc-700"}`}
+                  >
+                    <div
+                      className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${isVevoBranded ? "left-7" : "left-1"}`}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
@@ -4366,10 +4482,10 @@ const YouTubeApp: React.FC<YouTubeAppProps> = ({
 
               <button
                 onClick={handleUpload}
-                disabled={!selectedSongId}
-                className="w-full py-4 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl font-black uppercase tracking-[0.2em] transition-all"
+                disabled={selectedVideoType === "Vlog" ? !vlogTitle.trim() : !selectedSongId}
+                className="w-full py-4 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl font-black uppercase tracking-[0.2em] transition-all cursor-pointer"
               >
-                Post Video
+                {selectedVideoType === "Vlog" ? "Post Vlog" : "Post Video"}
               </button>
             </div>
           </div>

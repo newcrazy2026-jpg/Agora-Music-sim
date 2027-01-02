@@ -328,7 +328,7 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
         : releasedSongs.slice(0, 3).map((s, idx) => ({
             id: `live-${s.id}-${idx}`,
             title: `${artist.name} – ${s.title} (Live)`,
-            thumbnail: artist.youtubeHeaderPic || artist.headerPic || s.coverArt || artist.profilePic,
+            thumbnail: s.coverArt || artist.profilePic || artist.youtubeProfilePic || artist.headerPic,
             views: Math.max(8500, Math.floor((s.youtubeMusicStreams || 12000) * 1.4)),
             uploadDate: s.releaseDate || { day: 1, month: 1, year: artist.currentYear },
             songId: s.id,
@@ -522,8 +522,8 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
     return releasedSongs.filter((s) => s.title.toLowerCase().includes(searchQuery.toLowerCase()));
   }, [releasedSongs, searchQuery]);
 
-  const artistAvatar = artist.youtubeProfilePic || artist.profilePic || POP_BASE_AVATAR;
-  const artistHero = artist.youtubeHeaderPic || artist.headerPic || artist.profilePic || POP_BASE_AVATAR;
+  const artistAvatar = artist.profilePic || artist.youtubeProfilePic || POP_BASE_AVATAR;
+  const artistHero = artist.profilePic || artist.youtubeProfilePic || POP_BASE_AVATAR;
 
   const getSongSubtitle = (song: Song) => {
     const own = (artist.name || '').trim();

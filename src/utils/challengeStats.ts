@@ -343,7 +343,7 @@ function getSongDailyPairHelper(song: ArtistProfile['songs'][number]): { daily: 
     const val = safeNonNeg(gains[i]);
     if (val > 0) positives.push(val);
   }
-  const daily = positives[0] ?? safeNonNeg(song.firstDayStreams);
+  const daily = positives[0] ?? 0;
   const prevDaily = positives[1] ?? 0;
   return { daily, prevDaily };
 }
@@ -419,7 +419,7 @@ export function computeArtistReleasedEras(
     const streamVal = safeNonNeg(s.streams);
     const { daily, prevDaily } = getSongDailyPairHelper(s);
     const debutVal = safeNonNeg(s.firstDayStreams);
-    const salesVal = safeNonNeg((Number(s.sales) || 0) + (Number(s.itunesSales) || 0));
+    const salesVal = safeNonNeg(Math.max(Number(s.sales) || 0, Number(s.itunesSales) || 0));
     const relKey = formatReleaseKeyHelper(s.releaseDate);
     const coverCandidate = s.coverArt || s.originalCoverArt || artist.profilePic || null;
     const trackClean = cleanTitleForMatching(s.title);
@@ -811,7 +811,7 @@ export function computeArtistReleasedSongsDetailed(
       dailyStreams: daily,
       prevDailyStreams: prevDaily,
       firstDayStreams: safeNonNeg(s.firstDayStreams),
-      sales: safeNonNeg((Number(s.sales) || 0) + (Number(s.itunesSales) || 0)),
+      sales: safeNonNeg(Math.max(Number(s.sales) || 0, Number(s.itunesSales) || 0)),
       hot100Peak,
       hot100Weeks,
       grammyWins,

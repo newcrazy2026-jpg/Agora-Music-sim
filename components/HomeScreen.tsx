@@ -26,7 +26,7 @@ const InstagramApp = React.lazy(() => import('./InstagramApp'));
 const GrammyCeremony = React.lazy(() => import('./GrammyCeremony'));
 const BillboardMusicAwardsCeremony = React.lazy(() => import('./BillboardMusicAwardsCeremony'));
 const StationheadApp = React.lazy(() => import('./StationheadApp'));
-import { Film, Trophy, Newspaper, Ticket, ArrowLeftRight, ChevronRight, Search, X, Briefcase, CalendarDays, Leaf } from 'lucide-react';
+import { Film, Trophy, Newspaper, Ticket, ArrowLeftRight, ChevronRight, Search, X, Briefcase, CalendarDays, Leaf, Lock } from 'lucide-react';
 const TouringApp = React.lazy(() => import('./TouringApp'));
 const TouringHistoryApp = React.lazy(() => import('./TouringHistoryApp'));
 const ConcertFilmsApp = React.lazy(() => import('./ConcertFilmsApp'));
@@ -336,7 +336,44 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const [appsSubTab, setAppsSubTab] = useState<'all' | 'email'>('all');
   const [appsCategory, setAppsCategory] = useState<'hub' | 'streaming' | 'awards' | 'socials' | 'charts' | 'touring' | 'team' | 'other'>('hub');
   const [appsSearch, setAppsSearch] = useState('');
+  const [teamUnlocked, setTeamUnlocked] = useState(false);
+  const [stationheadUnlocked, setStationheadUnlocked] = useState(false);
+  const [lockPrompt, setLockPrompt] = useState<{ target: 'team' | 'stationhead'; onSuccess: () => void } | null>(null);
+  const [lockInput, setLockInput] = useState('');
+  const [lockError, setLockError] = useState('');
   const [awardReturnTab, setAwardReturnTab] = useState<'dashboard' | 'distribution'>('dashboard');
+
+  const requestUnlock = (target: 'team' | 'stationhead', onSuccess: () => void) => {
+    if (target === 'team' && teamUnlocked) {
+      onSuccess();
+      return;
+    }
+    if (target === 'stationhead' && stationheadUnlocked) {
+      onSuccess();
+      return;
+    }
+    setLockInput('');
+    setLockError('');
+    setLockPrompt({ target, onSuccess });
+  };
+
+  const handleConfirmUnlock = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!lockPrompt) return;
+    const entered = lockInput.trim().toUpperCase();
+    const expected = lockPrompt.target === 'team' ? 'KATSEYE IS 6 AGORA HILLS ATE' : 'LITTLE MIX';
+    if (entered === expected) {
+      if (lockPrompt.target === 'team') setTeamUnlocked(true);
+      else setStationheadUnlocked(true);
+      const cb = lockPrompt.onSuccess;
+      setLockPrompt(null);
+      setLockInput('');
+      setLockError('');
+      cb();
+    } else {
+      setLockError('Incorrect code. Please try again.');
+    }
+  };
   const [showEvergreenModal, setShowEvergreenModal] = useState<boolean>(false);
   const [evergreenInitialTab, setEvergreenInitialTab] = useState<'catalog' | 'hiatus'>('catalog');
   
@@ -3619,7 +3656,13 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   </svg>
                 </div>
               ),
-              onClick: () => { setAwardReturnTab('distribution'); setActiveTab('stationhead'); },
+              badge: !stationheadUnlocked ? 'Locked' : undefined,
+              badgeTone: !stationheadUnlocked ? 'amber' : undefined,
+              onClick: () =>
+                requestUnlock('stationhead', () => {
+                  setAwardReturnTab('distribution');
+                  setActiveTab('stationhead');
+                }),
             },
             {
               id: 'radio',
@@ -3959,7 +4002,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                   <Briefcase size={18} />
                 </div>
               ),
-              onClick: () => setOpenApp('managers'),
+              badge: !teamUnlocked ? 'Locked' : undefined,
+              badgeTone: !teamUnlocked ? 'amber' : undefined,
+              onClick: () => requestUnlock('team', () => setOpenApp('managers')),
             },
             {
               id: 'management',
@@ -3967,12 +4012,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
               description: 'Promo ideas, calendar & history',
               section: 'Representation',
               category: 'team',
+              badge: !teamUnlocked ? 'Locked' : undefined,
+              badgeTone: !teamUnlocked ? 'amber' : undefined,
               icon: (
                 <div className="w-9 h-9 rounded-[10px] bg-indigo-500 flex items-center justify-center text-white shrink-0">
                   <CalendarDays size={18} />
                 </div>
               ),
-              onClick: () => setOpenApp('management'),
+              onClick: () => requestUnlock('team', () => setOpenApp('management')),
             },
 
             // Other — Server (when joined)
@@ -4449,9 +4496,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                 const meta = categoryMeta[catKey];
                                 const count = allEntries.filter(e => e.category === catKey).length;
                                 return (
-                                  <button
+                                    <button
                                     key={catKey}
-                                    onClick={() => setAppsCategory(catKey)}
+                                    onClick={() => {
+                                      if (catKey === 'team') {
+                                        requestUnlock('team', () => setAppsCategory('team'));
+                                      } else {
+                                        setAppsCategory(catKey);
+                                      }
+                                    }}
                                     className="w-full text-left px-3.5 py-3 flex items-center gap-3 hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors cursor-pointer"
                                   >
                                     <div className="relative w-9 h-9 rounded-[10px] bg-white/[0.06] border border-white/[0.06] flex items-center justify-center shrink-0">
@@ -4466,8 +4519,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                                       )}
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                      <h3 className="text-[14px] font-semibold text-zinc-100 leading-tight">
-                                        {meta.label}
+                                      <h3 className="text-[14px] font-semibold text-zinc-100 leading-tight flex items-center gap-1.5">
+                                        <span>{meta.label}</span>
+                                        {catKey === 'team' && !teamUnlocked && (
+                                          <Lock size={12} className="text-amber-400 shrink-0" />
+                                        )}
                                       </h3>
                                       <p className="text-[12px] text-zinc-400 truncate leading-snug mt-0.5">
                                         {meta.summary}
@@ -4587,6 +4643,76 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
           onUpdateArtist={handleUpdateArtistEffective}
           initialTab={evergreenInitialTab}
         />
+      )}
+
+      {/* Passcode Lock Modal for Team & Stationhead */}
+      {lockPrompt && (
+        <div
+          className="fixed inset-0 z-[220] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => {
+            setLockPrompt(null);
+            setLockInput('');
+            setLockError('');
+          }}
+        >
+          <form
+            onSubmit={handleConfirmUnlock}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[360px] rounded-3xl bg-[#141418] border border-white/10 p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-400">
+                <Lock size={22} />
+              </div>
+              <h3 className="text-[17px] font-bold text-white">
+                {lockPrompt.target === 'team' ? 'Team Locked' : 'Stationhead Locked'}
+              </h3>
+              <p className="text-[12.5px] text-zinc-400 leading-snug">
+                Enter the passcode to unlock{' '}
+                {lockPrompt.target === 'team' ? 'the Team & Managers tab' : 'Stationhead'}.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <input
+                type="password"
+                autoFocus
+                value={lockInput}
+                onChange={(e) => {
+                  setLockInput(e.target.value);
+                  if (lockError) setLockError('');
+                }}
+                placeholder="Enter passcode"
+                className="w-full h-11 px-3.5 rounded-xl bg-black/60 border border-white/15 text-[14px] text-white placeholder:text-zinc-500 outline-none focus:border-amber-400 transition-colors"
+              />
+              {lockError && (
+                <p className="text-[12px] font-medium text-rose-400 text-center">
+                  {lockError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setLockPrompt(null);
+                  setLockInput('');
+                  setLockError('');
+                }}
+                className="flex-1 h-11 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-[13px] font-semibold text-zinc-200 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="flex-1 h-11 rounded-xl bg-white hover:bg-zinc-200 text-[13px] font-bold text-black transition-colors cursor-pointer"
+              >
+                Unlock
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

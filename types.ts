@@ -39,7 +39,7 @@ export interface CountryPopularity {
   fans: number;
 }
 
-export type VideoType = 'Official Music Video' | 'Official Lyric Video' | 'Official Audio' | 'Official Visualizer' | 'Live Performance' | 'Interview' | 'MV Teaser' | 'Behind The Scenes' | 'Choreography Version' | 'Performance Video' | 'Official Trailer';
+export type VideoType = 'Official Music Video' | 'Official Lyric Video' | 'Official Audio' | 'Official Visualizer' | 'Live Performance' | 'Interview' | 'MV Teaser' | 'Behind The Scenes' | 'Choreography Version' | 'Performance Video' | 'Official Trailer' | 'Vlog';
 export type DirectorType = 'A-List' | 'Indie' | 'Standard';
 export type VideoBudgetTier = 'DIY' | 'Lyric' | 'Standard' | 'Cinematic' | 'Lyric Video' | 'Standard MV' | 'Big-Budget MV' | 'Cinematic Blockbuster MV';
 export type StudioTier = 'Home' | 'Indie' | 'TopTier' | 'Bedroom' | 'Local' | 'Commercial' | 'Legendary' | 'Home Studio ($250)' | 'Indie Studio ($1,200)' | 'Top Tier Studio ($5,000)';
@@ -1038,6 +1038,8 @@ export interface InstagramComment {
   text: string;
   time: string;
   likes: number;
+  isAuthor?: boolean;
+  replies?: InstagramComment[];
 }
 
 export interface InstagramPost {

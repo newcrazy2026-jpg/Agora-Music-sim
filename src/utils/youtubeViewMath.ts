@@ -294,14 +294,21 @@ export const computeYouTubeVideoViews = (
   const upTotal = toGameDays(video.uploadDate);
   const daysSinceUpload = Math.max(0, curTotal - upTotal);
 
-  if (video.type === 'Live Performance' || video.type === 'Interview') {
+  if (video.type === 'Live Performance' || video.type === 'Interview' || video.type === 'Vlog') {
     // Always grow from the locked initialViews baseline so daily ticks never compound exponentially
     const rawBase = Number(video.initialViews ?? video.views) || 0;
     const baseViews = Math.max(0, rawBase);
     let growthFactor = 1.0;
-    if (daysSinceUpload <= 1) growthFactor = 1.0;
-    else if (daysSinceUpload <= 7) growthFactor = 1.0 + (daysSinceUpload - 1) * 0.015;
-    else growthFactor = 1.09 + Math.min(0.18, Math.log10(1 + (daysSinceUpload - 7) / 14) * 0.12);
+    if (video.type === 'Vlog') {
+      if (daysSinceUpload <= 0) growthFactor = 1.0;
+      else if (daysSinceUpload === 1) growthFactor = 1.22;
+      else if (daysSinceUpload <= 7) growthFactor = 1.22 + (daysSinceUpload - 1) * 0.085;
+      else growthFactor = 1.73 + Math.min(0.65, Math.log10(1 + (daysSinceUpload - 7) / 10) * 0.42);
+    } else {
+      if (daysSinceUpload <= 1) growthFactor = 1.0;
+      else if (daysSinceUpload <= 7) growthFactor = 1.0 + (daysSinceUpload - 1) * 0.015;
+      else growthFactor = 1.09 + Math.min(0.18, Math.log10(1 + (daysSinceUpload - 7) / 14) * 0.12);
+    }
     return Math.max(0, Math.floor(baseViews * growthFactor));
   }
 

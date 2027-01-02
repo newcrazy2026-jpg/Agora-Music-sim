@@ -188,10 +188,15 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
     [artist.currentMonth, artist.currentDay, artist.currentYear]
   );
 
-  const releasedSongs = useMemo(
-    () => (artist.songs || []).filter((s) => s.status === 'Released' && !s.memberId),
-    [artist.songs]
-  );
+  const releasedSongs = useMemo(() => {
+    const all = (artist.songs || []).filter((s) => s.status === 'Released');
+    if (artist.activeMemberPerspectiveId) {
+      const scoped = all.filter((s) => s.memberId === artist.activeMemberPerspectiveId || !s.memberId);
+      return scoped.length > 0 ? scoped : all;
+    }
+    const main = all.filter((s) => !s.memberId);
+    return main.length > 0 ? main : all;
+  }, [artist.songs, artist.activeMemberPerspectiveId]);
 
   const albumProjects = useMemo(() => {
     const map = new Map<string, { title: string; type: ReleaseType; coverArt: string | null; tracks: Song[] }>();
@@ -307,7 +312,8 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
     },
   ]);
 
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const trackElapsedRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = (msg: string) => {
@@ -617,7 +623,10 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
       focusTitle = selectedFocusSong.title;
     }
 
-    if (finalQueue.length === 0) return;
+    if (finalQueue.length === 0) {
+      showToast('Select at least one released song to go on air.');
+      return;
+    }
 
     const modeTurnoutFactor = setupMode === 'buying' ? 0.72 : setupMode === 'album' ? 0.92 : 1.0;
     const initialTurnout = Math.max(
@@ -723,6 +732,7 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
     trackDuration: currentPlayingSong?.duration,
     trackTitle: currentPlayingSong?.title,
   };
+  trackElapsedRef.current = trackElapsedSec;
 
   // Live simulation loop (ref-backed to avoid per-second interval resets or nested setStates)
   useEffect(() => {
@@ -736,15 +746,15 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
 
       // Track progress scrubber & auto-advance / loop queue
       const durSec = parseDurationSeconds(snap.trackDuration);
-      setTrackElapsedSec((prev) => {
-        if (prev + 3 >= durSec) {
-          if (isHosting && (!snap.loopFocus || roomMode === 'album') && snap.activeQueueSongs.length > 1) {
-            setQueueIndex((qi) => (qi + 1) % snap.activeQueueSongs.length);
-          }
-          return 0;
-        }
-        return prev + 3;
-      });
+      setTrackElapsedSec((prev) => (prev + 3 >= durSec ? 0 : prev + 3));
+      if (
+        isHosting &&
+        trackElapsedRef.current + 3 >= durSec &&
+        (!snap.loopFocus || roomMode === 'album') &&
+        snap.activeQueueSongs.length > 1
+      ) {
+        setQueueIndex((qi) => (qi + 1) % snap.activeQueueSongs.length);
+      }
 
       // Realistic listener growth & gentle natural fluctuation
       const modeTurnoutFactor = roomMode === 'buying' ? 0.72 : roomMode === 'album' ? 0.92 : 1.0;
@@ -826,8 +836,8 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
   }, [isRoomActive, isHosting, roomMode]);
 
   useEffect(() => {
-    if (!isRoomMinimized) {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!isRoomMinimized && chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
     }
   }, [chat, isRoomMinimized]);
 
@@ -1275,8 +1285,8 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
     const buyingPct = buyingGoal > 0 ? Math.min(100, (liveBuyingCount / buyingGoal) * 100) : 0;
 
     return (
-      <div className="h-full w-full bg-[#050507] text-white flex justify-center overflow-hidden select-none">
-        <div className="h-full w-full max-w-[430px] mx-auto bg-[#09090D] border-x border-white/10 shadow-2xl flex flex-col relative overflow-hidden">
+      <div className="fixed inset-0 z-[120] h-[100dvh] w-full bg-[#050507] text-white flex justify-center overflow-hidden select-none">
+        <div className="h-full w-full max-w-[430px] mx-auto bg-[#09090D] border-x border-white/10 shadow-2xl flex flex-col min-h-0 relative overflow-hidden">
           {/* Ambient Blurred Cover Art Backdrop */}
           {currentPlayingSong?.coverArt && (
             <img
@@ -1430,8 +1440,8 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
             {/* Now Playing Card */}
             {currentPlayingSong && (
               <div className="bg-[#15151C]/90 border border-white/[0.08] rounded-2xl p-3 space-y-2.5 shadow-xl">
-                <div className="flex items-center gap-3">
-                  <div className="w-16 h-16 rounded-xl overflow-hidden bg-zinc-800 shrink-0 shadow-md relative">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-12 h-12 rounded-xl overflow-hidden bg-zinc-800 shrink-0 shadow-md relative">
                     {currentPlayingSong.coverArt ? (
                       <img
                         src={currentPlayingSong.coverArt}
@@ -1549,7 +1559,7 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
           </div>
 
           {/* 4. LIVE CHAT FEED */}
-          <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2.5 custom-scroll">
+          <div ref={chatContainerRef} className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 py-2.5 space-y-2 custom-scroll">
             {chat.map((m) => (
               <div key={m.id} className="text-xs leading-snug">
                 {m.role === 'system' ? (
@@ -1590,11 +1600,10 @@ const StationheadApp: React.FC<StationheadAppProps> = ({ artist, onUpdateArtist,
                 )}
               </div>
             ))}
-            <div ref={chatEndRef} />
           </div>
 
           {/* 5. CHAT INPUT & HOST STUDIO CONTROLS */}
-          <div className="relative z-20 px-3 pt-2 pb-3 border-t border-white/[0.08] bg-black/80 backdrop-blur-md space-y-2 shrink-0">
+          <div className="relative z-20 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/[0.08] bg-black/85 backdrop-blur-md space-y-2 shrink-0">
             <form onSubmit={handleSendChat} className="flex items-center gap-2">
               <input
                 type="text"

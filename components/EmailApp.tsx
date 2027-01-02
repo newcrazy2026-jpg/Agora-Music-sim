@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Search, Trash2 } from 'lucide-react';
 import { ArtistProfile, BookedFestival, Email, FestivalEmailOffer, FilmOffer, FilmShoot, AwardPerformanceOffer, ActiveBoost, YouTubeVideo, Tweet, Song } from '../types';
 import { Icons, MONTHS, POP_BASE_AVATAR, COLLAB_REAL_ARTISTS } from '../constants';
 import { isAiArtistRemoved } from '../src/utils/aiArtistRemoval';
@@ -17,6 +17,17 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
   const [activeTab, setActiveTab] = useState<'inbox' | 'awards' | 'festivals' | 'acting'>('inbox');
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedStorageKey = `email_inbox_cleared_${(artist.name || 'artist').toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+  const [inboxCleared, setInboxCleared] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(clearedStorageKey) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Festival Invite Booking State
   const [festSelectedSongIds, setFestSelectedSongIds] = useState<string[]>([]);
@@ -50,7 +61,7 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
     );
     let seededAny = currentEmails.length !== rawEmails.length;
 
-    if (currentEmails.length === 0) {
+    if (currentEmails.length === 0 && !inboxCleared) {
       seededAny = true;
       const welcomeEmail: Email = {
         id: 'welcome-email-inbox',
@@ -66,34 +77,36 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
       currentEmails = [welcomeEmail];
     }
 
-    // Sync official Award Show performance invites strictly for shows with >= 1 nomination
-    const awardSync = syncAwardPerformanceOffers({
-      ...artist,
-      emails: currentEmails
-    });
-    if (awardSync.changed) {
-      currentEmails = awardSync.emails;
-      seededAny = true;
-    }
-
-    // Seed an upcoming qualifying festival invite if the player hasn't received any festival emails yet
-    const hasAnyFestivalEmail = currentEmails.some(e => e.type === 'festival_offer');
-    if (!hasAnyFestivalEmail) {
-      const upcomingQualifying = getUpcomingQualifyingFestivals(
-        artist,
-        artist.currentDay,
-        artist.currentMonth,
-        artist.currentYear,
-        90
-      );
-      if (upcomingQualifying.length > 0) {
-        const festEmail = createFestivalOfferEmail(
-          artist,
-          upcomingQualifying[0].festival,
-          upcomingQualifying[0].targetYear
-        );
-        currentEmails = [festEmail, ...currentEmails];
+    if (!inboxCleared) {
+      // Sync official Award Show performance invites strictly for shows with >= 1 nomination
+      const awardSync = syncAwardPerformanceOffers({
+        ...artist,
+        emails: currentEmails
+      });
+      if (awardSync.changed) {
+        currentEmails = awardSync.emails;
         seededAny = true;
+      }
+
+      // Seed an upcoming qualifying festival invite if the player hasn't received any festival emails yet
+      const hasAnyFestivalEmail = currentEmails.some(e => e.type === 'festival_offer');
+      if (!hasAnyFestivalEmail) {
+        const upcomingQualifying = getUpcomingQualifyingFestivals(
+          artist,
+          artist.currentDay,
+          artist.currentMonth,
+          artist.currentYear,
+          90
+        );
+        if (upcomingQualifying.length > 0) {
+          const festEmail = createFestivalOfferEmail(
+            artist,
+            upcomingQualifying[0].festival,
+            upcomingQualifying[0].targetYear
+          );
+          currentEmails = [festEmail, ...currentEmails];
+          seededAny = true;
+        }
       }
     }
 
@@ -106,7 +119,7 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
       }, 0);
     }
     return currentEmails;
-  }, [artist, onUpdateArtist]);
+  }, [artist, onUpdateArtist, inboxCleared]);
 
   // Filter emails
   const filteredEmails = useMemo(() => {
@@ -235,9 +248,61 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
   const handleDeleteEmail = (id: string) => {
     const updated = emailsList.filter(e => e.id !== id);
     if (selectedEmailId === id) setSelectedEmailId(null);
+    if (updated.length === 0) {
+      setInboxCleared(true);
+      try { localStorage.setItem(clearedStorageKey, '1'); } catch {}
+    }
     onUpdateArtist({
       ...artist,
       emails: updated
+    });
+  };
+
+  const toggleSelectEmail = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAll = () => {
+    const allVisibleSelected =
+      filteredEmails.length > 0 && filteredEmails.every(e => selectedIds.has(e.id));
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredEmails.map(e => e.id)));
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.size === 0) return;
+    const updated = emailsList.filter(e => !selectedIds.has(e.id));
+    if (selectedEmailId && selectedIds.has(selectedEmailId)) setSelectedEmailId(null);
+    if (updated.length === 0) {
+      setInboxCleared(true);
+      try { localStorage.setItem(clearedStorageKey, '1'); } catch {}
+    }
+    onUpdateArtist({
+      ...artist,
+      emails: updated
+    });
+    setSelectedIds(new Set());
+    setIsSelectMode(false);
+  };
+
+  const handleClearInbox = () => {
+    setInboxCleared(true);
+    try { localStorage.setItem(clearedStorageKey, '1'); } catch {}
+    setSelectedEmailId(null);
+    setSelectedIds(new Set());
+    setIsSelectMode(false);
+    setConfirmClearOpen(false);
+    onUpdateArtist({
+      ...artist,
+      emails: []
     });
   };
 
@@ -568,20 +633,74 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
                   <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
                   <span className="text-[17px] font-normal tracking-tight">Mailboxes</span>
                 </button>
-                <span className="text-[13px] font-medium text-[#8e8e93]">
-                  {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
-                </span>
+                <div className="flex items-center gap-3">
+                  {!isSelectMode && emailsList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearOpen(prev => !prev)}
+                      className="text-[15px] font-normal text-[#ff453a] hover:opacity-80 active:opacity-60 transition cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  {emailsList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSelectMode) {
+                          setIsSelectMode(false);
+                          setSelectedIds(new Set());
+                        } else {
+                          setConfirmClearOpen(false);
+                          setIsSelectMode(true);
+                        }
+                      }}
+                      className="text-[17px] font-normal text-[#0a84ff] hover:opacity-80 active:opacity-60 transition cursor-pointer"
+                    >
+                      {isSelectMode ? 'Cancel' : 'Select'}
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <h1 className="text-[34px] font-bold tracking-tight leading-tight text-white mt-0.5">
-                {activeTab === 'inbox'
-                  ? 'Inbox'
-                  : activeTab === 'awards'
-                  ? 'Awards'
-                  : activeTab === 'festivals'
-                  ? 'Festivals'
-                  : 'Acting'}
-              </h1>
+              {confirmClearOpen && !isSelectMode && (
+                <div className="mt-2 px-3 py-2.5 rounded-xl bg-[#1c1c1e] border border-[#ff453a]/35 flex items-center justify-between gap-2">
+                  <span className="text-[13px] text-white font-medium">
+                    Clear all {emailsList.length} {emailsList.length === 1 ? 'message' : 'messages'}?
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearOpen(false)}
+                      className="px-2.5 py-1 rounded-lg bg-[#2c2c2e] text-[12px] font-medium text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearInbox}
+                      className="px-2.5 py-1 rounded-lg bg-[#ff453a] text-[12px] font-semibold text-white cursor-pointer"
+                    >
+                      Clear Inbox
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-baseline justify-between mt-0.5">
+                <h1 className="text-[34px] font-bold tracking-tight leading-tight text-white">
+                  {activeTab === 'inbox'
+                    ? 'Inbox'
+                    : activeTab === 'awards'
+                    ? 'Awards'
+                    : activeTab === 'festivals'
+                    ? 'Festivals'
+                    : 'Acting'}
+                </h1>
+                <span className="text-[13px] font-medium text-[#8e8e93]">
+                  {unreadCount > 0 ? `${unreadCount} unread` : emailsList.length > 0 ? 'All caught up' : 'Empty'}
+                </span>
+              </div>
 
               {/* Authentic iOS Search Bar */}
               <div className="relative mt-2.5">
@@ -651,19 +770,39 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
               ) : (
                 filteredEmails.map(email => {
                   const preview = email.content.replace(/\\n/g, ' ').replace(/\n+/g, ' ').trim();
+                  const isSelected = selectedIds.has(email.id);
                   return (
                     <button
                       key={email.id}
                       type="button"
-                      onClick={() => handleReadEmail(email.id)}
-                      className="w-full flex items-start pl-2.5 pr-3.5 py-3 text-left hover:bg-[#1c1c1e]/70 active:bg-[#2c2c2e]/70 transition cursor-pointer relative group"
+                      onClick={() => {
+                        if (isSelectMode) toggleSelectEmail(email.id);
+                        else handleReadEmail(email.id);
+                      }}
+                      className={`w-full flex items-start pl-2.5 pr-3.5 py-3 text-left transition cursor-pointer relative group ${
+                        isSelectMode && isSelected ? 'bg-[#0a84ff]/12' : 'hover:bg-[#1c1c1e]/70 active:bg-[#2c2c2e]/70'
+                      }`}
                     >
-                      {/* iOS Unread Blue Dot */}
-                      <div className="w-4 pt-[7px] flex justify-center shrink-0">
-                        {!email.isRead && (
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#0a84ff] block" />
-                        )}
-                      </div>
+                      {/* Checkbox in Select Mode OR Unread Blue Dot */}
+                      {isSelectMode ? (
+                        <div className="w-7 pt-2.5 pr-1 flex justify-center shrink-0">
+                          <span
+                            className={`w-[22px] h-[22px] rounded-full border flex items-center justify-center transition ${
+                              isSelected
+                                ? 'bg-[#0a84ff] border-[#0a84ff] text-white'
+                                : 'border-[#636366] bg-transparent'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="w-4 pt-[7px] flex justify-center shrink-0">
+                          {!email.isRead && (
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#0a84ff] block" />
+                          )}
+                        </div>
+                      )}
 
                       <div className="flex-1 min-w-0 pb-3 border-b border-[#38383a]/60 -mb-3">
                         <div className="flex items-center justify-between gap-2">
@@ -731,15 +870,40 @@ export const EmailApp: React.FC<EmailAppProps> = ({ artist, onUpdateArtist, onBa
             </div>
 
             {/* Authentic iOS Mail Bottom Toolbar */}
-            <footer className="shrink-0 h-[50px] bg-[#1c1c1e]/90 backdrop-blur-2xl border-t border-[#38383a]/70 px-4 flex items-center justify-between">
-              <div className="w-6" />
-              <div className="text-center leading-tight">
-                <p className="text-[11px] font-medium text-white">Updated Just Now</p>
-                <p className="text-[10px] text-[#8e8e93]">
-                  {unreadCount > 0 ? `${unreadCount} Unread` : `${emailsList.length} Messages`}
-                </p>
-              </div>
-              <div className="w-6" />
+            <footer className="shrink-0 h-[52px] bg-[#1c1c1e]/95 backdrop-blur-2xl border-t border-[#38383a]/70 px-4 flex items-center justify-between">
+              {isSelectMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleToggleSelectAll}
+                    className="text-[15px] font-medium text-[#0a84ff] hover:opacity-80 cursor-pointer"
+                  >
+                    {filteredEmails.length > 0 && filteredEmails.every(e => selectedIds.has(e.id))
+                      ? 'Deselect All'
+                      : 'Select All'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteSelected}
+                    disabled={selectedIds.size === 0}
+                    className="flex items-center gap-1.5 text-[15px] font-semibold text-[#ff453a] disabled:opacity-35 hover:opacity-80 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Delete{selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="w-10" />
+                  <div className="text-center leading-tight">
+                    <p className="text-[11px] font-medium text-white">Updated Just Now</p>
+                    <p className="text-[10px] text-[#8e8e93]">
+                      {unreadCount > 0 ? `${unreadCount} Unread` : `${emailsList.length} Messages`}
+                    </p>
+                  </div>
+                  <div className="w-10" />
+                </>
+              )}
             </footer>
           </>
         ) : (
