@@ -1517,6 +1517,16 @@ export interface ArtistProfile {
   };
   spotifyPreSavedProjectTitles?: string[];
   appleMusicFavorite?: boolean;
+  appleMusicReleaseStyles?: Record<string, {
+    fontPreset?: 'clean' | 'script' | 'thin_wide' | 'tech' | 'condensed' | 'editorial' | 'brush';
+    titleColor?: string;
+    bgTint?: string;
+    titleScale?: number;
+    logoUrl?: string | null;
+    artistSubtitleStyle?: 'clean' | 'thin_wide' | 'bold_caps' | 'italic';
+  }>;
+  appleMusicPinnedIds?: string[];
+  appleMusicLikedSongIds?: string[];
   itunesPurchasedIds?: string[];
   salesGraphColors?: Record<string, string>;
   stationheadData?: StationheadData;
