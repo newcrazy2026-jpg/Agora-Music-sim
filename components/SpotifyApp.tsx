@@ -255,33 +255,51 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     return set;
   }, [artist.songs]);
 
+  // Projects that still have at least one Scheduled track (active in Countdown)
+  const scheduledProjectKeys = useMemo(() => {
+    const set = new Set<string>();
+    (artist.songs || []).forEach(s => {
+      if (s.status === 'Scheduled') {
+        const pt = (s.projectTitle || '').trim().toLowerCase();
+        if (pt) set.add(pt);
+      }
+    });
+    return set;
+  }, [artist.songs]);
+
   const projectGroups = useMemo((): ProjectGroup[] => {
     const albumMap: Record<string, ProjectGroup> = {};
     const singlesList: ProjectGroup[] = [];
 
+    const isProjectReleaseType = (rt?: ReleaseType) =>
+      rt === ReleaseType.ALBUM ||
+      rt === ReleaseType.DELUXE ||
+      rt === ReleaseType.EP ||
+      rt === ReleaseType.RE_UP ||
+      rt === ReleaseType.MIXTAPE ||
+      rt === ReleaseType.COLLAB_ALBUM ||
+      rt === ReleaseType.LIVE_ALBUM ||
+      rt === ReleaseType.COMPILATION;
+
     releasedSongs.forEach(song => {
       const rawProject = (song.projectTitle || '').trim();
-      const isAnnounced = Boolean(rawProject && announcedProjectTitles.has(rawProject.toLowerCase()));
+      const rawProjectKey = rawProject.toLowerCase();
+      const isStillScheduled = Boolean(rawProject && scheduledProjectKeys.has(rawProjectKey));
+      const isPartOfReleasedProject = Boolean(
+        rawProject &&
+        announcedProjectTitles.has(rawProjectKey) &&
+        !isStillScheduled
+      );
       const isSingleRelease =
         song.wasSingle ||
         song.releaseType === ReleaseType.SINGLE ||
         song.releaseType === ReleaseType.ALBUM_SINGLE;
 
-      // Never create a duplicate released "Album" card while that album is still announced/scheduled in Countdown.
-      // Any already-released songs from an announced album appear strictly as Singles until the full album drops.
+      // Released album/EP/deluxe: keep ALL tracks (including pre-release lead singles) grouped under the album card.
+      // Scheduled/Countdown album: do NOT create a duplicate released "Album" card — only show its released pre-singles as Singles.
       if (
-        !isAnnounced &&
-        !isSingleRelease &&
-        (
-          song.releaseType === ReleaseType.ALBUM ||
-          song.releaseType === ReleaseType.DELUXE ||
-          song.releaseType === ReleaseType.EP ||
-          song.releaseType === ReleaseType.RE_UP ||
-          song.releaseType === ReleaseType.MIXTAPE ||
-          song.releaseType === ReleaseType.COLLAB_ALBUM ||
-          song.releaseType === ReleaseType.LIVE_ALBUM ||
-          song.releaseType === ReleaseType.COMPILATION
-        )
+        isPartOfReleasedProject ||
+        (!isStillScheduled && !isSingleRelease && isProjectReleaseType(song.releaseType))
       ) {
         const key = rawProject || (song.title || "Untitled Project");
         if (!albumMap[key]) {
@@ -295,6 +313,15 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             songs: [],
             status: 'Released'
           };
+        } else if (!isSingleRelease && isProjectReleaseType(song.releaseType)) {
+          albumMap[key].type = song.releaseType;
+          if (song.coverArt) albumMap[key].coverArt = song.coverArt;
+          if (song.releaseDate) {
+            const cur = albumMap[key].releaseDate;
+            const curVal = cur ? cur.year * 10000 + cur.month * 100 + cur.day : 0;
+            const nextVal = song.releaseDate.year * 10000 + song.releaseDate.month * 100 + song.releaseDate.day;
+            if (nextVal > curVal) albumMap[key].releaseDate = song.releaseDate;
+          }
         }
         albumMap[key].songs.push(song);
       } else {
@@ -321,7 +348,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       const dateB = b.releaseDate ? b.releaseDate.year * 10000 + b.releaseDate.month * 100 + b.releaseDate.day : 0;
       return dateB - dateA;
     });
-  }, [releasedSongs, artist.name, announcedProjectTitles]);
+  }, [releasedSongs, artist.name, announcedProjectTitles, scheduledProjectKeys]);
 
   // Separate Albums, Singles/EPs & Compilations
   const albumProjects = useMemo(() => {
@@ -1973,15 +2000,15 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                       No releases in this category yet.
                     </p>
                   ) : (
-                    <div className="space-y-3.5 pt-0.5">
-                      {/* Scheduled Countdown Releases shown right at the top of Popular Releases */}
-                      {filteredScheduledReleases.map(proj => (
+                    <div className="space-y-3.5 pt-1">
+                      {/* Cap total visible Popular Releases strictly to 4 items matching reference screenshot */}
+                      {filteredScheduledReleases.slice(0, 4).map(proj => (
                         <div
                           key={proj.id}
                           onClick={() => setCountdownModalProject(proj)}
-                          className="flex items-center gap-3.5 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
+                          className="flex items-center gap-4 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
                         >
-                          <div className="w-[72px] h-[72px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                          <div className="w-[88px] h-[88px] rounded-[6px] overflow-hidden bg-zinc-800 shrink-0 shadow-md">
                             {proj.coverArt || artist.profilePic ? (
                               <img
                                 src={proj.coverArt || artist.profilePic || ''}
@@ -1991,36 +2018,36 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                               />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                                <Music size={22} />
+                                <Music size={26} />
                               </div>
                             )}
                           </div>
-                          <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="min-w-0 flex-1 space-y-1">
                             <p className="text-[13px] font-medium text-[#b3b3b3] flex items-center gap-1.5 truncate">
                               <Calendar size={13} className="text-[#b3b3b3] shrink-0" />
                               <span>Releases on {getReleaseDateShort(proj.releaseDate)}</span>
                             </p>
-                            <h3 className="text-[15.5px] font-bold text-white whitespace-nowrap truncate leading-snug">
+                            <h3 className="text-[16px] font-bold text-white whitespace-nowrap truncate leading-snug">
                               {proj.title}
                             </h3>
-                            <p className="text-[13px] font-medium text-[#b3b3b3] truncate">
+                            <p className="text-[13.5px] font-medium text-[#b3b3b3] truncate">
                               {getReleaseTypeLabel(proj.type)} • {proj.releaseDate?.year || artist.currentYear || 2027}
                             </p>
                           </div>
                         </div>
                       ))}
 
-                      {/* Released projects — uniform 72x72 cover, uniform 15.5px bold title, uniform 13px subtitle */}
-                      {filteredMusicReleases.slice(0, 4).map(release => {
+                      {/* Released projects — fill remaining slots up to 4 total, 88x88 cover */}
+                      {filteredMusicReleases.slice(0, Math.max(0, 4 - filteredScheduledReleases.length)).map(release => {
                         const isExplicitRelease = release.songs.some(s => s.isExplicit);
                         const isLatest = latestRelease?.id === release.id;
                         return (
                           <div
                             key={release.id}
                             onClick={() => setViewingProject(release)}
-                            className="flex items-center gap-3.5 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
+                            className="flex items-center gap-4 rounded-xl hover:bg-white/5 active:bg-white/10 cursor-pointer transition-colors"
                           >
-                            <div className="w-[72px] h-[72px] rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md">
+                            <div className="w-[88px] h-[88px] rounded-[6px] overflow-hidden bg-zinc-800 shrink-0 shadow-md">
                               {release.coverArt || artist.profilePic ? (
                                 <img
                                   src={release.coverArt || artist.profilePic || ''}
@@ -2030,17 +2057,17 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                                 />
                               ) : (
                                 <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                                  <Music size={22} />
+                                  <Music size={26} />
                                 </div>
                               )}
                             </div>
-                            <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="min-w-0 flex-1 space-y-1">
                               {isLatest && (
                                 <p className="text-[13px] font-medium text-[#b3b3b3] leading-tight">
                                   Latest release
                                 </p>
                               )}
-                              <h3 className="text-[15.5px] font-bold text-white whitespace-nowrap truncate leading-snug">
+                              <h3 className="text-[16px] font-bold text-white whitespace-nowrap truncate leading-snug">
                                 {release.title}
                               </h3>
                               <div className="flex items-center gap-1.5">
@@ -2049,7 +2076,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                                     E
                                   </span>
                                 )}
-                                <p className="text-[13px] font-medium text-[#b3b3b3] truncate">
+                                <p className="text-[13.5px] font-medium text-[#b3b3b3] truncate">
                                   {getReleaseTypeLabel(release.type)} • {release.releaseDate?.year || artist.currentYear || 2026}
                                 </p>
                               </div>

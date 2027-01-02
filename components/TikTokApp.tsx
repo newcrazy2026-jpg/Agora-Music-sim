@@ -40,6 +40,15 @@ import {
   SlidersHorizontal,
   Pin,
   ChevronRight,
+  UserPlus,
+  ThumbsDown,
+  Smile,
+  AtSign,
+  Camera,
+  Sun,
+  Moon,
+  LayoutGrid,
+  Repeat2,
 } from 'lucide-react';
 
 interface TikTokAppProps {
@@ -424,11 +433,49 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
   const [expandedSimilarIds, setExpandedSimilarIds] = useState<Set<string>>(() => new Set());
   const [showArtistAccountBanner, setShowArtistAccountBanner] = useState(true);
 
-  // Profile Edit & Bio state
+  // Persistent Light/Dark Mode (stays until changed back, even after closing app)
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem('tiktok_theme_mode');
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const isDark = themeMode === 'dark';
+
+  const handleSetThemeMode = (mode: 'light' | 'dark') => {
+    setThemeMode(mode);
+    try {
+      window.localStorage.setItem('tiktok_theme_mode', mode);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  // Profile videos sort popover (Latest / Popular)
+  const [videoSortMode, setVideoSortMode] = useState<'latest' | 'popular'>('latest');
+  const [showVideoSortMenu, setShowVideoSortMenu] = useState(false);
+
+  // Full Edit Profile screen state
   const [showEditBioModal, setShowEditBioModal] = useState(false);
   const [bioDraft, setBioDraft] = useState(
     artist.tiktokBio || `Official ${artist.name} TikTok`
   );
+  const [displayNameDraft, setDisplayNameDraft] = useState(
+    artist.tiktokDisplayName || artist.name
+  );
+  const [handleDraft, setHandleDraft] = useState(
+    artist.tiktokHandle || artist.name.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() || 'artist'
+  );
+  const [pfpDraft, setPfpDraft] = useState<string | null>(
+    artist.tiktokProfilePic ?? artist.profilePic ?? null
+  );
+  const [headerDraft, setHeaderDraft] = useState<string | null>(
+    artist.tiktokHeaderPic ?? artist.headerPic ?? null
+  );
+  const profilePicInputRef = useRef<HTMLInputElement>(null);
+  const headerPicInputRef = useRef<HTMLInputElement>(null);
 
   // Full-Screen Video Player & Comment Section
   const [activeVideoList, setActiveVideoList] = useState<FeedVideoItem[]>([]);
@@ -494,10 +541,54 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
   );
   const allRecordedSongs = useMemo(() => artist.songs || [], [artist.songs]);
 
-  const playerHandle = useMemo(
-    () => artist.name.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() || 'artist',
-    [artist.name]
+  const playerDisplayName = useMemo(
+    () => (artist.tiktokDisplayName || '').trim() || artist.name,
+    [artist.tiktokDisplayName, artist.name]
   );
+
+  const playerAvatar = useMemo(
+    () => artist.tiktokProfilePic || artist.profilePic || POP_BASE_AVATAR,
+    [artist.tiktokProfilePic, artist.profilePic]
+  );
+
+  const playerHeaderPic = useMemo(
+    () => artist.tiktokHeaderPic || artist.headerPic || null,
+    [artist.tiktokHeaderPic, artist.headerPic]
+  );
+
+  const playerHandle = useMemo(
+    () =>
+      (artist.tiktokHandle || '')
+        .replace(/^@/, '')
+        .replace(/[^a-zA-Z0-9_.]/g, '')
+        .toLowerCase() ||
+      artist.name.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() ||
+      'artist',
+    [artist.tiktokHandle, artist.name]
+  );
+
+  const openEditProfile = () => {
+    setDisplayNameDraft(playerDisplayName);
+    setHandleDraft(playerHandle);
+    setBioDraft(artist.tiktokBio || `Official ${artist.name} TikTok`);
+    setPfpDraft(artist.tiktokProfilePic ?? artist.profilePic ?? null);
+    setHeaderDraft(artist.tiktokHeaderPic ?? artist.headerPic ?? null);
+    setShowEditBioModal(true);
+  };
+
+  const handleProfileImagePick = (
+    file: File | undefined,
+    onDone: (dataUrl: string) => void
+  ) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        onDone(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Build Official Sounds for Player Artist Profile (Screenshots 2 & 4)
   const playerOfficialSounds: SoundEntry[] = useMemo(() => {
@@ -516,10 +607,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
         id: `sound-player-${song.id}`,
         songId: song.id,
         title: song.title,
-        artistName: artist.name,
-        artistAvatar: artist.profilePic || POP_BASE_AVATAR,
+        artistName: playerDisplayName,
+        artistAvatar: playerAvatar,
         handle: playerHandle,
-        coverArt: song.coverArt || song.originalCoverArt || artist.profilePic || POP_BASE_AVATAR,
+        coverArt: song.coverArt || song.originalCoverArt || playerAvatar,
         creations,
         duration: idx === 0 ? '00:42' : '01:00',
         isPinned: song.id === pinnedId,
@@ -708,9 +799,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
           videoUrl: v.videoUrl || (isVideoMedia(v.thumbnail) ? v.thumbnail : null),
           thumbnail: (!isVideoMedia(v.thumbnail) && v.thumbnail) ? v.thumbnail : sCover,
           caption: v.caption,
-          authorName: artist.name,
+          authorName: playerDisplayName,
           authorHandle: playerHandle,
-          authorAvatar: artist.profilePic || POP_BASE_AVATAR,
+          authorAvatar: playerAvatar,
           isAuthorVerified: true,
           isArtistPost: true,
           isPlayerPost: true,
@@ -755,11 +846,12 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
     if (!viewingArtistName || viewingArtistName.toLowerCase() === artist.name.toLowerCase()) {
       return {
         isSelf: true,
-        name: artist.name,
+        name: playerDisplayName,
         handle: playerHandle,
-        avatar: artist.profilePic || POP_BASE_AVATAR,
+        avatar: playerAvatar,
+        headerPic: playerHeaderPic,
         bio: artist.tiktokBio || `Official ${artist.name} TikTok account`,
-        link: `instagram.com/${playerHandle}`,
+        link: `${playerDisplayName} world`,
         following: 0,
         followers: artist.stats.tiktokFollowers || 0,
         likes: artist.stats.tiktokLikes || 0,
@@ -824,8 +916,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
       name: npcName,
       handle,
       avatar: npcAvatar,
+      headerPic: npcAvatar,
       bio: `Official ${npcName} TikTok`,
-      link: `instagram.com/${handle}`,
+      link: `${npcName} world`,
       following: h % 12,
       followers,
       likes: followers * 7,
@@ -835,7 +928,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
   }, [
     viewingArtistName,
     artist,
+    playerDisplayName,
     playerHandle,
+    playerAvatar,
+    playerHeaderPic,
     enrichedPlayerSounds,
     playerFeedVideos,
     top50Sounds,
@@ -1178,11 +1274,25 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
     );
   }, [selectedSoundPage, playerVideos, artist, soundPageSearchQuery]);
 
-  const isDarkBottomBar = activeTab === 'ForYou' || activeVideo !== null;
+  const sortedProfileVideos = useMemo(() => {
+    const list = [...viewedArtistData.videos];
+    if (videoSortMode === 'popular') {
+      return list.sort((a, b) => (b.views || 0) - (a.views || 0));
+    }
+    return list.sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
+  }, [viewedArtistData.videos, videoSortMode]);
+
+  const isDarkBottomBar = isDark || activeTab === 'ForYou' || activeVideo !== null;
 
   return (
     <div className="h-full w-full bg-[#09090B] flex justify-center overflow-hidden select-none font-sans">
-      <div className="h-full w-full max-w-[430px] mx-auto bg-white text-[#161823] flex flex-col overflow-hidden relative border-x border-black/15 shadow-2xl">
+      <div
+        className={`h-full w-full max-w-[430px] mx-auto flex flex-col overflow-hidden relative border-x shadow-2xl transition-colors duration-200 ${
+          isDark
+            ? 'bg-[#000000] text-white border-white/10'
+            : 'bg-white text-[#161823] border-black/15'
+        }`}
+      >
         {/* Toast Pill */}
         {toastMsg && (
           <div className="absolute top-12 left-1/2 -translate-x-1/2 z-[140] max-w-[380px] w-[calc(100%-32px)] px-4 py-2.5 rounded-xl bg-[#161823]/95 text-white text-[12.5px] font-semibold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
@@ -1199,34 +1309,34 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               OVERLAY VIEW A: SOUND PAGE (Exact Screenshot 1 QqJLm5c6!)
              ============================================================ */}
           {selectedSoundPage ? (
-            <div className="min-h-full bg-white text-[#161823] pb-24">
+            <div className={`min-h-full pb-24 ${isDark ? 'bg-[#000000] text-white' : 'bg-white text-[#161823]'}`}>
               {/* Sticky Search Top Bar */}
-              <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md px-3 py-2.5 flex items-center gap-2.5 border-b border-zinc-100">
+              <header className={`sticky top-0 z-30 backdrop-blur-md px-3 py-2.5 flex items-center gap-2.5 border-b ${isDark ? 'bg-black/90 border-zinc-800' : 'bg-white/95 border-zinc-100'}`}>
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedSoundPage(null);
                     setSoundPageSearchQuery('');
                   }}
-                  className="p-1 text-[#161823] hover:opacity-70"
+                  className={`p-1 hover:opacity-70 ${isDark ? 'text-white' : 'text-[#161823]'}`}
                   aria-label="Back"
                 >
                   <ChevronLeft size={24} strokeWidth={2.2} />
                 </button>
-                <div className="flex-1 h-[36px] rounded-[8px] border border-zinc-300 bg-white px-2.5 flex items-center gap-2">
+                <div className={`flex-1 h-[36px] rounded-[8px] border px-2.5 flex items-center gap-2 ${isDark ? 'border-zinc-700 bg-zinc-900' : 'border-zinc-300 bg-white'}`}>
                   <Search size={16} className="text-zinc-500 shrink-0" />
                   <input
                     type="text"
                     value={soundPageSearchQuery}
                     onChange={(e) => setSoundPageSearchQuery(e.target.value)}
                     placeholder={selectedSoundPage.title}
-                    className="w-full text-[14px] text-[#161823] placeholder:text-zinc-500 outline-none bg-transparent"
+                    className={`w-full text-[14px] placeholder:text-zinc-500 outline-none bg-transparent ${isDark ? 'text-white' : 'text-[#161823]'}`}
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => showToast(`Copied link to "${selectedSoundPage.title}" sound`)}
-                  className="p-1 text-[#161823] hover:opacity-70"
+                  className={`p-1 hover:opacity-70 ${isDark ? 'text-white' : 'text-[#161823]'}`}
                   aria-label="Share Sound"
                 >
                   <Share2 size={21} />
@@ -1262,7 +1372,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
 
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h1 className="text-[19px] font-bold text-[#161823] leading-tight">
+                      <h1 className={`text-[19px] font-bold leading-tight ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                         {selectedSoundPage.title}
                       </h1>
                       {selectedSoundPage.isNew && (
@@ -1288,7 +1398,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                           referrerPolicy="no-referrer"
                           className="w-5 h-5 rounded-full object-cover"
                         />
-                        <span className="text-[13.5px] font-semibold text-[#161823]">
+                        <span className={`text-[13.5px] font-semibold ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                           {selectedSoundPage.artistName}
                         </span>
                         {selectedSoundPage.isVerified && <VerifiedBadge size={13} />}
@@ -1330,9 +1440,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                             setSelectedSoundPage(null);
                             setActiveTab('Charts');
                           }}
-                          className="px-2 py-0.5 rounded-[5px] bg-zinc-100 hover:bg-zinc-200 text-[#161823] text-[12px] font-semibold flex items-center gap-1"
+                          className={`px-2 py-0.5 rounded-[5px] text-[12px] font-semibold flex items-center gap-1 ${isDark ? 'bg-zinc-900 hover:bg-zinc-800 text-white' : 'bg-zinc-100 hover:bg-zinc-200 text-[#161823]'}`}
                         >
-                          <TrendingUp size={12} className="text-[#161823]" />
+                          <TrendingUp size={12} className={isDark ? 'text-white' : 'text-[#161823]'} />
                           <span>
                             {selectedSoundPage.chartRank
                               ? `Top 50 No. ${selectedSoundPage.chartRank}`
@@ -1348,13 +1458,15 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 <button
                   type="button"
                   onClick={() => handleToggleSaveSound(selectedSoundPage.id)}
-                  className="w-full py-2.5 rounded-[8px] bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823] text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors"
+                  className={`w-full py-2.5 rounded-[8px] text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors ${isDark ? 'bg-zinc-900 hover:bg-zinc-800 text-white' : 'bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823]'}`}
                 >
                   <Bookmark
                     size={16}
                     className={
                       savedSounds.has(selectedSoundPage.id)
-                        ? 'fill-[#161823] text-[#161823]'
+                        ? isDark
+                          ? 'fill-white text-white'
+                          : 'fill-[#161823] text-[#161823]'
                         : ''
                     }
                   />
@@ -1417,7 +1529,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   onClick={() =>
                     showToast(`Shared "${selectedSoundPage.title}" to your Story!`)
                   }
-                  className="pointer-events-auto flex-1 h-[44px] rounded-full bg-white text-[#161823] border border-zinc-200 shadow-lg text-[14px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                  className={`pointer-events-auto flex-1 h-[44px] rounded-full border shadow-lg text-[14px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${isDark ? 'bg-zinc-900 text-white border-zinc-700' : 'bg-white text-[#161823] border-zinc-200'}`}
                 >
                   <Music size={16} />
                   <span>Add to Story</span>
@@ -1438,24 +1550,24 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
             /* ============================================================
                TAB 2: TIKTOK MUSIC CHARTS (Exact Screenshots 3 & 5!)
                ============================================================ */
-            <div className="min-h-full bg-white text-[#161823] pb-20">
+            <div className={`min-h-full pb-20 ${isDark ? 'bg-[#000000] text-white' : 'bg-white text-[#161823]'}`}>
               {/* Top Header with Scalloped #1 Artwork Badge */}
               <div className="px-4 pt-3 pb-2 flex items-start justify-between">
                 <div className="space-y-2">
                   <button
                     type="button"
                     onClick={() => setActiveTab('Profile')}
-                    className="p-1 -ml-1 text-[#161823]"
+                    className={`p-1 -ml-1 ${isDark ? 'text-white' : 'text-[#161823]'}`}
                     aria-label="Back"
                   >
                     <ChevronLeft size={24} strokeWidth={2.2} />
                   </button>
                   <div>
-                    <div className="flex items-center gap-1 text-[16px] font-black tracking-tight text-[#161823]">
+                    <div className={`flex items-center gap-1 text-[16px] font-black tracking-tight ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                       <Music size={16} className="stroke-[2.6]" />
                       <span>TikTok</span>
                     </div>
-                    <h1 className="text-[30px] font-black tracking-tight text-[#161823] leading-[0.95] mt-0.5">
+                    <h1 className={`text-[30px] font-black tracking-tight leading-[0.95] mt-0.5 ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                       Music
                       <br />
                       Charts
@@ -1474,14 +1586,14 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       title={topOne ? `#1 ${topOne.title}` : ''}
                     >
                       <div
-                        className="w-full h-full overflow-hidden shadow-md border-2 border-zinc-100"
+                        className={`w-full h-full overflow-hidden shadow-md border-2 ${isDark ? 'border-zinc-800' : 'border-zinc-100'}`}
                         style={{
                           clipPath:
                             'polygon(50% 0%, 61% 6%, 73% 3%, 81% 13%, 93% 15%, 95% 27%, 100% 38%, 95% 50%, 100% 62%, 95% 73%, 93% 85%, 81% 87%, 73% 97%, 61% 94%, 50% 100%, 39% 94%, 27% 97%, 19% 87%, 7% 85%, 5% 73%, 0% 62%, 5% 50%, 0% 38%, 5% 27%, 7% 15%, 19% 13%, 27% 3%, 39% 6%)',
                         }}
                       >
                         <img
-                          src={topOne?.coverArt || artist.profilePic || POP_BASE_AVATAR}
+                          src={topOne?.coverArt || playerAvatar}
                           alt={topOne?.title || 'Chart #1'}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
@@ -1493,7 +1605,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               </div>
 
               {/* Sticky Chart Segment Bar: Top 50 | Viral 50 + US Region Pill */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-zinc-200 px-4 pt-2 flex items-center justify-between">
+              <div className={`sticky top-0 z-20 backdrop-blur-md border-b px-4 pt-2 flex items-center justify-between ${isDark ? 'bg-black/90 border-zinc-800' : 'bg-white/95 border-zinc-200'}`}>
                 <div className="flex items-center gap-6">
                   {(['Top 50', 'Viral 50'] as ChartType[]).map((t) => (
                     <button
@@ -1502,7 +1614,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       onClick={() => setChartType(t)}
                       className={`pb-2.5 text-[15px] font-bold border-b-2 transition-colors ${
                         chartType === t
-                          ? 'border-[#161823] text-[#161823]'
+                          ? isDark
+                            ? 'border-white text-white'
+                            : 'border-[#161823] text-[#161823]'
                           : 'border-transparent text-zinc-400 hover:text-zinc-600'
                       }`}
                     >
@@ -1515,14 +1629,14 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   <button
                     type="button"
                     onClick={() => setShowRegionMenu(!showRegionMenu)}
-                    className="px-3 py-1 rounded-full bg-zinc-100 hover:bg-zinc-200 text-[#161823] text-[13px] font-bold flex items-center gap-1"
+                    className={`px-3 py-1 rounded-full text-[13px] font-bold flex items-center gap-1 ${isDark ? 'bg-zinc-900 hover:bg-zinc-800 text-white' : 'bg-zinc-100 hover:bg-zinc-200 text-[#161823]'}`}
                   >
                     <span>{chartRegion}</span>
                     <ChevronDown size={14} />
                   </button>
 
                   {showRegionMenu && (
-                    <div className="absolute right-0 mt-1 w-28 bg-white rounded-xl shadow-xl border border-zinc-200 py-1 z-30">
+                    <div className={`absolute right-0 mt-1 w-28 rounded-xl shadow-xl border py-1 z-30 ${isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-zinc-200'}`}>
                       {(['US', 'Global', 'UK'] as ChartRegion[]).map((reg) => (
                         <button
                           key={reg}
@@ -1531,8 +1645,8 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                             setChartRegion(reg);
                             setShowRegionMenu(false);
                           }}
-                          className={`w-full px-3 py-2 text-left text-[13px] font-semibold flex items-center justify-between hover:bg-zinc-50 ${
-                            chartRegion === reg ? 'text-[#FE2C55]' : 'text-[#161823]'
+                          className={`w-full px-3 py-2 text-left text-[13px] font-semibold flex items-center justify-between ${isDark ? 'hover:bg-zinc-800' : 'hover:bg-zinc-50'} ${
+                            chartRegion === reg ? 'text-[#FE2C55]' : isDark ? 'text-white' : 'text-[#161823]'
                           }`}
                         >
                           <span>{reg}</span>
@@ -1545,7 +1659,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               </div>
 
               {/* Ranked Chart Entries (Matching Screenshots 3 & 5!) */}
-              <div className="divide-y divide-zinc-100">
+              <div className={`divide-y ${isDark ? 'divide-zinc-900' : 'divide-zinc-100'}`}>
                 {(chartType === 'Top 50' ? top50Sounds : viral50Sounds).map((entry, idx) => {
                   const rank = idx + 1;
                   const sampleVideos = buildCreatorVideosForSound(
@@ -1575,11 +1689,11 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                           className="min-w-0 flex-1 cursor-pointer"
                         >
                           <div className="flex items-center gap-1.5">
-                            <p className="text-[15px] font-bold text-[#161823] truncate">
+                            <p className={`text-[15px] font-bold truncate ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                               {entry.title}
                             </p>
                             {entry.isPlayer && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#FE2C55]/10 text-[#FE2C55] text-[10px] font-bold shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-[#FE2C55]/15 text-[#FE2C55] text-[10px] font-bold shrink-0">
                                 You
                               </span>
                             )}
@@ -1590,7 +1704,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                               setViewingArtistName(entry.artistName);
                               setActiveTab('Profile');
                             }}
-                            className="text-[13.5px] text-zinc-500 hover:underline truncate"
+                            className={`text-[13.5px] hover:underline truncate ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}
                           >
                             {entry.artistName}
                           </p>
@@ -1609,7 +1723,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       {/* Left Rank Column + Horizontal Portrait Video Cards */}
                       <div className="flex items-start pl-4">
                         <div className="w-[46px] mr-3 pt-1 flex flex-col items-center shrink-0">
-                          <span className="text-[18px] font-black text-[#161823] tabular-nums leading-none">
+                          <span className={`text-[18px] font-black tabular-nums leading-none ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                             {rank}
                           </span>
                           {entry.movement > 0 ? (
@@ -1831,18 +1945,18 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
             /* ============================================================
                TAB 3: REAL iOS TIKTOK POST SCREEN
                ============================================================ */
-            <div className="min-h-full bg-white text-[#161823] flex flex-col">
+            <div className={`min-h-full flex flex-col ${isDark ? 'bg-[#000000] text-white' : 'bg-white text-[#161823]'}`}>
               {/* Top Header */}
-              <header className="px-4 py-3 border-b border-zinc-200 flex items-center justify-between shrink-0">
+              <header className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${isDark ? 'border-zinc-800' : 'border-zinc-200'}`}>
                 <button
                   type="button"
                   onClick={() => setActiveTab('Profile')}
-                  className="p-1 -ml-1 text-[#161823]"
+                  className={`p-1 -ml-1 ${isDark ? 'text-white' : 'text-[#161823]'}`}
                   aria-label="Back"
                 >
                   <ChevronLeft size={24} />
                 </button>
-                <h2 className="text-[16px] font-bold text-[#161823]">Post</h2>
+                <h2 className={`text-[16px] font-bold ${isDark ? 'text-white' : 'text-[#161823]'}`}>Post</h2>
                 <button
                   type="button"
                   onClick={() => {
@@ -1859,20 +1973,20 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
 
               <div className="flex-1 p-4 space-y-4">
                 {/* Authentic Top Split: Caption Left + 9:16 Cover Preview Right */}
-                <div className="flex gap-3 pb-3 border-b border-zinc-100">
+                <div className={`flex gap-3 pb-3 border-b ${isDark ? 'border-zinc-800' : 'border-zinc-100'}`}>
                   <div className="flex-1 flex flex-col justify-between min-h-[144px]">
                     <textarea
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
                       maxLength={4000}
                       placeholder="Create more informative content when you go into greater detail with 4000 characters."
-                      className="w-full h-[108px] text-[14px] text-[#161823] placeholder:text-zinc-400 outline-none resize-none leading-snug"
+                      className={`w-full h-[108px] bg-transparent text-[14px] placeholder:text-zinc-400 outline-none resize-none leading-snug ${isDark ? 'text-white' : 'text-[#161823]'}`}
                     />
                     <div className="flex items-center gap-1.5 flex-wrap pt-1">
                       <button
                         type="button"
                         onClick={() => setCaption((c) => `${c} #newmusic`.trim())}
-                        className="px-2.5 py-1 rounded-[5px] bg-zinc-100 text-[12px] font-semibold text-[#161823]"
+                        className={`px-2.5 py-1 rounded-[5px] text-[12px] font-semibold ${isDark ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-[#161823]'}`}
                       >
                         # Hashtags
                       </button>
@@ -1881,7 +1995,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                         onClick={() =>
                           setCaption((c) => `${c} @${playerHandle}`.trim())
                         }
-                        className="px-2.5 py-1 rounded-[5px] bg-zinc-100 text-[12px] font-semibold text-[#161823]"
+                        className={`px-2.5 py-1 rounded-[5px] text-[12px] font-semibold ${isDark ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-[#161823]'}`}
                       >
                         @ Mention
                       </button>
@@ -1951,7 +2065,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   <button
                     type="button"
                     onClick={() => mediaInputRef.current?.click()}
-                    className="py-2.5 px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[#161823] text-[12.5px] font-semibold flex items-center justify-center gap-1.5"
+                    className={`py-2.5 px-3 rounded-lg text-[12.5px] font-semibold flex items-center justify-center gap-1.5 ${isDark ? 'bg-zinc-900 hover:bg-zinc-800 text-white' : 'bg-zinc-100 hover:bg-zinc-200 text-[#161823]'}`}
                   >
                     <Film size={15} className="text-[#FE2C55]" />
                     <span>{uploadedVideoUrl ? 'Change Video' : 'Upload Video'}</span>
@@ -1959,7 +2073,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   <button
                     type="button"
                     onClick={() => thumbInputRef.current?.click()}
-                    className="py-2.5 px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[#161823] text-[12.5px] font-semibold flex items-center justify-center gap-1.5"
+                    className={`py-2.5 px-3 rounded-lg text-[12.5px] font-semibold flex items-center justify-center gap-1.5 ${isDark ? 'bg-zinc-900 hover:bg-zinc-800 text-white' : 'bg-zinc-100 hover:bg-zinc-200 text-[#161823]'}`}
                   >
                     <ImageIcon size={15} className="text-[#20D5EC]" />
                     <span>{thumbnailPic ? 'Cover Set ✓' : 'Thumbnail Pic'}</span>
@@ -1967,7 +2081,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 </div>
 
                 {/* Real TikTok Settings Rows */}
-                <div className="divide-y divide-zinc-100 border-t border-zinc-100">
+                <div className={`divide-y border-t ${isDark ? 'divide-zinc-800 border-zinc-800' : 'divide-zinc-100 border-zinc-100'}`}>
                   {/* Add Sound */}
                   <button
                     type="button"
@@ -1975,9 +2089,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     className="w-full py-3.5 flex items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <Music size={18} className="text-[#161823] shrink-0" />
+                      <Music size={18} className={`shrink-0 ${isDark ? 'text-white' : 'text-[#161823]'}`} />
                       <div className="min-w-0">
-                        <p className="text-[14.5px] font-medium text-[#161823]">
+                        <p className={`text-[14.5px] font-medium ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                           Add sound
                         </p>
                         {selectedSongId && (
@@ -2002,8 +2116,8 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     className="w-full py-3.5 flex items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-3">
-                      <MapPin size={18} className="text-[#161823]" />
-                      <span className="text-[14.5px] font-medium text-[#161823]">
+                      <MapPin size={18} className={isDark ? 'text-white' : 'text-[#161823]'} />
+                      <span className={`text-[14.5px] font-medium ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                         Location
                       </span>
                     </div>
@@ -2027,8 +2141,8 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     className="w-full py-3.5 flex items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-3">
-                      <User size={18} className="text-[#161823]" />
-                      <span className="text-[14.5px] font-medium text-[#161823]">
+                      <User size={18} className={isDark ? 'text-white' : 'text-[#161823]'} />
+                      <span className={`text-[14.5px] font-medium ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                         Who can watch this video
                       </span>
                     </div>
@@ -2040,8 +2154,8 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   {/* Allow comments */}
                   <div className="py-3.5 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <MessageCircle size={18} className="text-[#161823]" />
-                      <span className="text-[14.5px] font-medium text-[#161823]">
+                      <MessageCircle size={18} className={isDark ? 'text-white' : 'text-[#161823]'} />
+                      <span className={`text-[14.5px] font-medium ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                         Allow comments
                       </span>
                     </div>
@@ -2049,7 +2163,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       type="button"
                       onClick={() => setAllowComments(!allowComments)}
                       className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-                        allowComments ? 'bg-[#20D5EC]' : 'bg-zinc-300'
+                        allowComments ? 'bg-[#20D5EC]' : 'bg-zinc-600'
                       }`}
                     >
                       <div
@@ -2063,8 +2177,8 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   {/* Pin to profile */}
                   <div className="py-3.5 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <Pin size={18} className="text-[#161823]" />
-                      <span className="text-[14.5px] font-medium text-[#161823]">
+                      <Pin size={18} className={isDark ? 'text-white' : 'text-[#161823]'} />
+                      <span className={`text-[14.5px] font-medium ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                         Pin to profile
                       </span>
                     </div>
@@ -2072,7 +2186,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       type="button"
                       onClick={() => setPinToProfile(!pinToProfile)}
                       className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-                        pinToProfile ? 'bg-[#FE2C55]' : 'bg-zinc-300'
+                        pinToProfile ? 'bg-[#FE2C55]' : 'bg-zinc-600'
                       }`}
                     >
                       <div
@@ -2086,14 +2200,14 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               </div>
 
               {/* Bottom Sticky Post Buttons */}
-              <div className="p-4 border-t border-zinc-200 bg-white flex items-center gap-3 shrink-0 pb-5">
+              <div className={`p-4 border-t flex items-center gap-3 shrink-0 pb-5 ${isDark ? 'border-zinc-800 bg-black' : 'border-zinc-200 bg-white'}`}>
                 <button
                   type="button"
                   onClick={() => {
                     showToast('Saved to Drafts');
                     setActiveTab('Profile');
                   }}
-                  className="flex-1 h-[44px] rounded-[8px] bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823] text-[14.5px] font-bold"
+                  className={`flex-1 h-[44px] rounded-[8px] text-[14.5px] font-bold ${isDark ? 'bg-zinc-900 hover:bg-zinc-800 text-white' : 'bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823]'}`}
                 >
                   Drafts
                 </button>
@@ -2111,7 +2225,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
             /* ============================================================
                TAB 4: TIKTOK CREATOR STUDIO ANALYTICS
                ============================================================ */
-            <div className="min-h-full bg-[#F8F8F9] text-[#161823] p-4 space-y-4 pb-20">
+            <div className={`min-h-full p-4 space-y-4 pb-20 ${isDark ? 'bg-[#000000] text-white' : 'bg-[#F8F8F9] text-[#161823]'}`}>
               <div className="flex items-center justify-between">
                 <div>
                   <h1 className="text-[22px] font-black tracking-tight">Creator Studio</h1>
@@ -2122,7 +2236,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 <button
                   type="button"
                   onClick={() => setActiveTab('Charts')}
-                  className="px-3 py-1.5 rounded-full bg-white border border-zinc-200 text-[12px] font-bold text-[#161823]"
+                  className={`px-3 py-1.5 rounded-full border text-[12px] font-bold ${isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-white border-zinc-200 text-[#161823]'}`}
                 >
                   View Charts
                 </button>
@@ -2158,12 +2272,12 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    className="bg-white rounded-xl border border-zinc-200/80 p-3.5 space-y-1"
+                    className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-zinc-200/80'}`}
                   >
-                    <p className="text-[11px] font-semibold text-zinc-500 uppercase">
+                    <p className={`text-[11px] font-semibold uppercase ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
                       {stat.label}
                     </p>
-                    <p className="text-[22px] font-black text-[#161823] tabular-nums leading-tight">
+                    <p className={`text-[22px] font-black tabular-nums leading-tight ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                       {stat.val}
                     </p>
                     <p className="text-[11px] text-zinc-400">{stat.sub}</p>
@@ -2172,9 +2286,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               </div>
 
               {/* Deterministic 14-day Growth Chart */}
-              <div className="bg-white rounded-xl border border-zinc-200/80 p-4 space-y-3">
+              <div className={`rounded-xl border p-4 space-y-3 ${isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-zinc-200/80'}`}>
                 <div className="flex items-center justify-between">
-                  <h2 className="text-[14px] font-bold text-[#161823]">
+                  <h2 className={`text-[14px] font-bold ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                     14-Day Engagement Trend
                   </h2>
                   <span className="text-[11px] font-semibold text-[#10B981]">
@@ -2197,8 +2311,8 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               </div>
 
               {/* Top Sounds Breakdown */}
-              <div className="bg-white rounded-xl border border-zinc-200/80 p-4 space-y-3">
-                <h2 className="text-[14px] font-bold text-[#161823]">
+              <div className={`rounded-xl border p-4 space-y-3 ${isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-zinc-200/80'}`}>
+                <h2 className={`text-[14px] font-bold ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                   Top Official Sounds
                 </h2>
                 {enrichedPlayerSounds.length === 0 ? (
@@ -2206,7 +2320,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     Release songs to track TikTok sound creations and chart ranks.
                   </p>
                 ) : (
-                  <div className="divide-y divide-zinc-100">
+                  <div className={`divide-y ${isDark ? 'divide-zinc-800' : 'divide-zinc-100'}`}>
                     {enrichedPlayerSounds.slice(0, 6).map((snd) => (
                       <div
                         key={snd.id}
@@ -2220,19 +2334,19 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                           className="w-10 h-10 rounded-[4px] object-cover shrink-0"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-[13.5px] font-bold text-[#161823] truncate">
+                          <p className={`text-[13.5px] font-bold truncate ${isDark ? 'text-white' : 'text-[#161823]'}`}>
                             {snd.title}
                           </p>
-                          <p className="text-[11.5px] text-zinc-500 tabular-nums">
+                          <p className={`text-[11.5px] tabular-nums ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
                             {formatNumber(snd.creations)} videos created
                           </p>
                         </div>
                         {snd.chartRank ? (
-                          <span className="px-2 py-0.5 rounded bg-zinc-100 text-[11px] font-bold text-[#161823]">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${isDark ? 'bg-zinc-800 text-white' : 'bg-zinc-100 text-[#161823]'}`}>
                             Top 50 #{snd.chartRank}
                           </span>
                         ) : snd.viralRank ? (
-                          <span className="px-2 py-0.5 rounded bg-[#FE2C55]/10 text-[11px] font-bold text-[#FE2C55]">
+                          <span className="px-2 py-0.5 rounded bg-[#FE2C55]/15 text-[11px] font-bold text-[#FE2C55]">
                             Viral #{snd.viralRank}
                           </span>
                         ) : (
@@ -2246,307 +2360,409 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
             </div>
           ) : (
             /* ============================================================
-               TAB 5: OFFICIAL ARTIST PROFILE (Exact Screenshots 2, 4, 6!)
+               TAB 5: OFFICIAL ARTIST PROFILE (KATSEYE Reference Layout)
                ============================================================ */
-            <div className="min-h-full bg-white text-[#161823] pb-20">
-              {/* Top Profile Header Bar */}
-              <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md px-3.5 h-[46px] flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!viewedArtistData.isSelf) {
-                      setViewingArtistName(null);
-                    } else {
-                      onBack();
-                    }
-                  }}
-                  className="p-1 -ml-1 text-[#161823]"
-                  aria-label="Back"
-                >
-                  <ChevronLeft size={24} strokeWidth={2.2} />
-                </button>
-
-                <span className="text-[15px] font-bold text-[#161823] truncate max-w-[190px]">
-                  {viewedArtistData.name}
-                </span>
-
-                <div className="flex items-center gap-3 text-[#161823]">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('Charts')}
-                    aria-label="Music Charts"
-                    className="hover:opacity-70"
-                  >
-                    <Bell size={20} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast(`Copied @${viewedArtistData.handle} profile link`)
-                    }
-                    aria-label="Share Profile"
-                    className="hover:opacity-70"
-                  >
-                    <Share2 size={20} strokeWidth={2} />
-                  </button>
-                </div>
-              </header>
-
-              {/* Centered Profile Identity */}
-              <div className="px-4 pt-2 pb-4 flex flex-col items-center text-center">
-                <div className="w-[90px] h-[90px] rounded-full overflow-hidden border border-black/10 mb-2.5 bg-zinc-100">
-                  <img
-                    src={viewedArtistData.avatar}
-                    alt={viewedArtistData.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                <h1 className="text-[18px] font-bold text-[#161823] leading-tight">
-                  {viewedArtistData.name}
-                </h1>
-
-                <div className="flex items-center gap-1 mt-0.5">
-                  <span className="text-[13.5px] font-medium text-[#161823]">
-                    @{viewedArtistData.handle}
-                  </span>
-                  <VerifiedBadge size={13} />
-                </div>
-
-                <span className="text-[12.5px] text-zinc-500 mt-0.5 font-medium">
-                  Artist
-                </span>
-
-                {/* Stats Row: Following | Followers | Likes */}
-                <div className="flex items-center justify-center gap-6 mt-3.5">
-                  <div className="flex flex-col items-center">
-                    <span className="text-[17px] font-bold text-[#161823] tabular-nums leading-tight">
-                      {formatNumber(viewedArtistData.following)}
-                    </span>
-                    <span className="text-[12px] text-zinc-500">Following</span>
-                  </div>
-                  <div className="h-5 w-[1px] bg-zinc-200" />
-                  <div className="flex flex-col items-center">
-                    <span className="text-[17px] font-bold text-[#161823] tabular-nums leading-tight">
-                      {formatNumber(viewedArtistData.followers)}
-                    </span>
-                    <span className="text-[12px] text-zinc-500">Followers</span>
-                  </div>
-                  <div className="h-5 w-[1px] bg-zinc-200" />
-                  <div className="flex flex-col items-center">
-                    <span className="text-[17px] font-bold text-[#161823] tabular-nums leading-tight">
-                      {formatNumber(viewedArtistData.likes)}
-                    </span>
-                    <span className="text-[12px] text-zinc-500">Likes</span>
-                  </div>
-                </div>
-
-                {/* Action Buttons Row */}
-                <div className="flex items-center justify-center gap-1.5 mt-4">
-                  {viewedArtistData.isSelf ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('Upload')}
-                        className="h-[42px] px-7 rounded-[6px] bg-[#FE2C55] hover:bg-[#ef294e] text-white text-[14.5px] font-bold transition-colors"
-                      >
-                        Post video
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('Analytics')}
-                        className="h-[42px] px-5 rounded-[6px] bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823] text-[14.5px] font-semibold transition-colors"
-                      >
-                        Analytics
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBioDraft(
-                            artist.tiktokBio || `Official ${artist.name} TikTok account`
-                          );
-                          setShowEditBioModal(true);
-                        }}
-                        className="w-[42px] h-[42px] rounded-[6px] bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823] flex items-center justify-center"
-                        aria-label="Edit profile"
-                      >
-                        <ChevronDown size={17} />
-                      </button>
-                    </>
+            <div
+              className={`min-h-full pb-20 transition-colors duration-200 ${
+                isDark ? 'bg-[#000000] text-white' : 'bg-white text-[#161823]'
+              }`}
+            >
+              {/* Hidden edge-to-edge Header Banner with soft fade into background */}
+              <div className="relative w-full overflow-hidden">
+                <div className="relative h-[196px] w-full overflow-hidden bg-zinc-900">
+                  {viewedArtistData.headerPic ? (
+                    <img
+                      src={viewedArtistData.headerPic}
+                      alt={`${viewedArtistData.name} header`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover object-center"
+                    />
                   ) : (
-                    <>
+                    <div
+                      className={`w-full h-full ${
+                        isDark
+                          ? 'bg-gradient-to-br from-zinc-800 via-zinc-900 to-black'
+                          : 'bg-gradient-to-br from-zinc-200 via-zinc-100 to-white'
+                      }`}
+                    />
+                  )}
+                  {/* Smooth fade into page background */}
+                  <div
+                    className={`absolute inset-0 bg-gradient-to-b pointer-events-none ${
+                      isDark
+                        ? 'from-black/30 via-black/15 to-[#000000]'
+                        : 'from-black/20 via-white/10 to-white'
+                    }`}
+                  />
+
+                  {/* Floating circular top bar */}
+                  <header className="absolute top-0 inset-x-0 z-20 px-3.5 pt-3 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!viewedArtistData.isSelf) {
+                          setViewingArtistName(null);
+                        } else {
+                          onBack();
+                        }
+                      }}
+                      className="w-9 h-9 rounded-full bg-black/38 backdrop-blur-md text-white flex items-center justify-center active:scale-90 transition-transform"
+                      aria-label="Back"
+                    >
+                      <ChevronLeft size={22} strokeWidth={2.3} />
+                    </button>
+
+                    <div className="flex items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          setFollowedArtists((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(viewedArtistData.name)) {
-                              next.delete(viewedArtistData.name);
-                            } else {
-                              next.add(viewedArtistData.name);
-                              showToast(`Following ${viewedArtistData.name}`);
-                            }
-                            return next;
-                          });
-                        }}
-                        className={`h-[42px] px-8 rounded-[6px] text-[14.5px] font-bold transition-colors ${
-                          followedArtists.has(viewedArtistData.name)
-                            ? 'bg-[#F1F1F2] text-[#161823]'
-                            : 'bg-[#FE2C55] text-white'
-                        }`}
+                        onClick={() => setActiveTab('Charts')}
+                        aria-label="Music Charts"
+                        className="w-9 h-9 rounded-full bg-black/38 backdrop-blur-md text-white flex items-center justify-center active:scale-90 transition-transform"
                       >
-                        {followedArtists.has(viewedArtistData.name)
-                          ? 'Following'
-                          : 'Follow'}
+                        <Bell size={18} strokeWidth={2.1} />
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          showToast(`Sent collab DM request to ${viewedArtistData.name}`)
+                          showToast(`Copied @${viewedArtistData.handle} profile link`)
                         }
-                        className="h-[42px] px-6 rounded-[6px] bg-[#F1F1F2] text-[#161823] text-[14.5px] font-semibold"
+                        aria-label="Share Profile"
+                        className="w-9 h-9 rounded-full bg-black/38 backdrop-blur-md text-white flex items-center justify-center active:scale-90 transition-transform"
                       >
-                        Message
+                        <Share2 size={18} strokeWidth={2.1} />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewingArtistName(null)}
-                        className="w-[42px] h-[42px] rounded-[6px] bg-[#F1F1F2] text-[#161823] flex items-center justify-center"
-                        aria-label="Return to my profile"
-                      >
-                        <ChevronDown size={17} />
-                      </button>
-                    </>
-                  )}
+                    </div>
+                  </header>
                 </div>
 
-                {/* Bio + Link */}
-                <p className="text-[13.5px] text-[#161823] mt-3.5 max-w-[300px] leading-snug">
-                  {viewedArtistData.bio}
-                </p>
-                <div className="flex items-center gap-1 mt-1 text-[13px] font-semibold text-[#161823]">
-                  <LinkIcon size={13} />
-                  <span>{viewedArtistData.link}</span>
+                {/* Asymmetric Identity Row overlapping bottom fade */}
+                <div className="relative z-10 px-4 -mt-[78px] pb-3">
+                  <div className="flex items-end justify-between gap-3">
+                    <div className="min-w-0 flex-1 pb-0.5">
+                      <h1
+                        className={`font-black tracking-[-0.03em] leading-[1.05] whitespace-nowrap truncate ${
+                          viewedArtistData.name.length > 22
+                            ? 'text-[19px]'
+                            : viewedArtistData.name.length > 15
+                            ? 'text-[23px]'
+                            : 'text-[28px]'
+                        } ${isDark ? 'text-white' : 'text-[#000000]'}`}
+                      >
+                        {viewedArtistData.name}
+                      </h1>
+
+                      <div className="flex items-center gap-1 mt-1">
+                        <span
+                          className={`text-[13.5px] font-medium truncate ${
+                            isDark ? 'text-zinc-300' : 'text-zinc-600'
+                          }`}
+                        >
+                          @{viewedArtistData.handle}
+                        </span>
+                        <VerifiedBadge size={13} />
+                        <span
+                          className={`text-[13px] font-medium shrink-0 ${
+                            isDark ? 'text-zinc-400' : 'text-zinc-500'
+                          }`}
+                        >
+                          • Artist
+                        </span>
+                      </div>
+
+                      {/* Stats Row inline left-aligned (Following | Followers | Likes) */}
+                      <div className="flex items-center gap-5 mt-3">
+                        <div className="flex flex-col leading-tight">
+                          <span
+                            className={`text-[16px] font-extrabold tabular-nums ${
+                              isDark ? 'text-white' : 'text-[#000000]'
+                            }`}
+                          >
+                            {formatNumber(viewedArtistData.following)}
+                          </span>
+                          <span
+                            className={`text-[11.5px] font-medium ${
+                              isDark ? 'text-zinc-400' : 'text-zinc-500'
+                            }`}
+                          >
+                            Following
+                          </span>
+                        </div>
+                        <div className="flex flex-col leading-tight">
+                          <span
+                            className={`text-[16px] font-extrabold tabular-nums ${
+                              isDark ? 'text-white' : 'text-[#000000]'
+                            }`}
+                          >
+                            {formatNumber(viewedArtistData.followers)}
+                          </span>
+                          <span
+                            className={`text-[11.5px] font-medium ${
+                              isDark ? 'text-zinc-400' : 'text-zinc-500'
+                            }`}
+                          >
+                            Followers
+                          </span>
+                        </div>
+                        <div className="flex flex-col leading-tight">
+                          <span
+                            className={`text-[16px] font-extrabold tabular-nums ${
+                              isDark ? 'text-white' : 'text-[#000000]'
+                            }`}
+                          >
+                            {formatNumber(viewedArtistData.likes)}
+                          </span>
+                          <span
+                            className={`text-[11.5px] font-medium ${
+                              isDark ? 'text-zinc-400' : 'text-zinc-500'
+                            }`}
+                          >
+                            Likes
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right circular avatar */}
+                    <button
+                      type="button"
+                      onClick={() => viewedArtistData.isSelf && openEditProfile()}
+                      className={`w-[92px] h-[92px] rounded-full overflow-hidden shrink-0 shadow-lg ring-[3px] ${
+                        isDark ? 'ring-[#000000] bg-zinc-800' : 'ring-white bg-zinc-100'
+                      } ${viewedArtistData.isSelf ? 'cursor-pointer active:scale-95 transition-transform' : ''}`}
+                      aria-label={viewedArtistData.isSelf ? 'Edit profile picture' : viewedArtistData.name}
+                    >
+                      <img
+                        src={viewedArtistData.avatar}
+                        alt={viewedArtistData.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  </div>
+
+                  {/* Action Buttons Row — NEVER Follow/Message on own account! */}
+                  <div className="flex items-center gap-2 mt-4">
+                    {viewedArtistData.isSelf ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={openEditProfile}
+                          className={`flex-1 h-[40px] rounded-full text-[14px] font-bold transition-colors active:scale-[0.98] ${
+                            isDark
+                              ? 'bg-[#252527] hover:bg-[#2f2f32] text-white'
+                              : 'bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823]'
+                          }`}
+                        >
+                          Edit profile
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('Upload')}
+                          className="flex-1 h-[40px] rounded-full bg-[#FE2C55] hover:bg-[#ef294e] text-white text-[14px] font-bold transition-colors active:scale-[0.98]"
+                        >
+                          Post video
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('Analytics')}
+                          className={`w-[40px] h-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                            isDark
+                              ? 'bg-[#252527] hover:bg-[#2f2f32] text-white'
+                              : 'bg-[#F1F1F2] hover:bg-zinc-200 text-[#161823]'
+                          }`}
+                          aria-label="Analytics Studio"
+                        >
+                          <BarChart2 size={17} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFollowedArtists((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(viewedArtistData.name)) {
+                                next.delete(viewedArtistData.name);
+                              } else {
+                                next.add(viewedArtistData.name);
+                                showToast(`Following ${viewedArtistData.name}`);
+                              }
+                              return next;
+                            });
+                          }}
+                          className={`flex-1 h-[40px] rounded-full text-[14px] font-bold transition-colors ${
+                            followedArtists.has(viewedArtistData.name)
+                              ? isDark
+                                ? 'bg-[#252527] text-white'
+                                : 'bg-[#F1F1F2] text-[#161823]'
+                              : 'bg-[#FE2C55] text-white'
+                          }`}
+                        >
+                          {followedArtists.has(viewedArtistData.name)
+                            ? 'Following'
+                            : 'Follow'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            showToast(`Sent collab DM request to ${viewedArtistData.name}`)
+                          }
+                          className={`flex-1 h-[40px] rounded-full text-[14px] font-bold transition-colors ${
+                            isDark
+                              ? 'bg-[#252527] text-white'
+                              : 'bg-[#F1F1F2] text-[#161823]'
+                          }`}
+                        >
+                          Message
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewingArtistName(null)}
+                          className={`w-[40px] h-[40px] rounded-full flex items-center justify-center shrink-0 ${
+                            isDark
+                              ? 'bg-[#252527] text-white'
+                              : 'bg-[#F1F1F2] text-[#161823]'
+                          }`}
+                          aria-label="Return to my profile"
+                        >
+                          <UserPlus size={17} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Bio + Artist pill tag */}
+                  <p
+                    className={`text-[13.5px] mt-3.5 leading-snug whitespace-pre-line ${
+                      isDark ? 'text-zinc-100' : 'text-[#161823]'
+                    }`}
+                  >
+                    {viewedArtistData.bio}
+                  </p>
+                  <div className="mt-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[12px] font-bold ${
+                        isDark
+                          ? 'border-zinc-700 bg-zinc-900 text-white'
+                          : 'border-zinc-200 bg-white text-[#161823]'
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-[#FE2C55]/15 text-[#FE2C55] flex items-center justify-center text-[9px]">
+                        ●
+                      </span>
+                      <span className="truncate max-w-[200px]">{viewedArtistData.link}</span>
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              {/* 3-Icon Profile Tab Bar (♪ Music | ||| Videos | ♡ Liked) */}
-              <div className="border-t border-b border-zinc-200 grid grid-cols-3 h-[42px]">
+              {/* 3-Icon Profile Tab Bar (♪ Sounds | Grid + sort chevron | Repost/Liked) */}
+              <div
+                className={`border-b grid grid-cols-3 h-[44px] relative z-20 ${
+                  isDark ? 'border-zinc-800' : 'border-zinc-200'
+                }`}
+              >
                 <button
                   type="button"
-                  onClick={() => setProfileSubTab('sounds')}
+                  onClick={() => {
+                    setShowVideoSortMenu(false);
+                    setProfileSubTab('sounds');
+                  }}
                   className={`flex items-center justify-center border-b-2 transition-colors ${
                     profileSubTab === 'sounds'
-                      ? 'border-[#161823] text-[#161823]'
+                      ? isDark
+                        ? 'border-white text-white'
+                        : 'border-[#161823] text-[#161823]'
+                      : isDark
+                      ? 'border-transparent text-zinc-500'
                       : 'border-transparent text-zinc-400'
                   }`}
                   aria-label="Music Sounds"
                 >
-                  <Music size={19} />
+                  <Music size={20} strokeWidth={2.2} />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setProfileSubTab('videos')}
-                  className={`flex items-center justify-center border-b-2 transition-colors ${
+                  onClick={() => {
+                    if (profileSubTab === 'videos') {
+                      setShowVideoSortMenu((open) => !open);
+                    } else {
+                      setProfileSubTab('videos');
+                      setShowVideoSortMenu(false);
+                    }
+                  }}
+                  className={`flex items-center justify-center gap-0.5 border-b-2 transition-colors ${
                     profileSubTab === 'videos'
-                      ? 'border-[#161823] text-[#161823]'
+                      ? isDark
+                        ? 'border-white text-white'
+                        : 'border-[#161823] text-[#161823]'
+                      : isDark
+                      ? 'border-transparent text-zinc-500'
                       : 'border-transparent text-zinc-400'
                   }`}
                   aria-label="Videos Grid"
                 >
-                  <SlidersHorizontal size={19} className="rotate-90" />
+                  <LayoutGrid size={19} strokeWidth={2.1} />
+                  {profileSubTab === 'videos' && (
+                    showVideoSortMenu ? (
+                      <ChevronUp size={13} strokeWidth={2.5} />
+                    ) : (
+                      <ChevronDown size={13} strokeWidth={2.5} />
+                    )
+                  )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setProfileSubTab('liked')}
+                  onClick={() => {
+                    setShowVideoSortMenu(false);
+                    setProfileSubTab('liked');
+                  }}
                   className={`flex items-center justify-center border-b-2 transition-colors ${
                     profileSubTab === 'liked'
-                      ? 'border-[#161823] text-[#161823]'
+                      ? isDark
+                        ? 'border-white text-white'
+                        : 'border-[#161823] text-[#161823]'
+                      : isDark
+                      ? 'border-transparent text-zinc-500'
                       : 'border-transparent text-zinc-400'
                   }`}
-                  aria-label="Liked Videos"
+                  aria-label="Reposts & Liked Videos"
                 >
-                  <Heart size={19} />
+                  <Repeat2 size={21} strokeWidth={2.1} />
                 </button>
               </div>
 
-              {/* SUB-TAB 1: OFFICIAL MUSIC SOUNDS (Exact Screenshots 2 & 4!) */}
+              {/* SUB-TAB 1: OFFICIAL MUSIC SOUNDS (Exact KATSEYE Sounds Screenshot) */}
               {profileSubTab === 'sounds' && (
                 <div>
-                  {showArtistAccountBanner && (
-                    <div className="px-4 py-2.5 flex items-center justify-between gap-2.5 border-b border-zinc-100">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded bg-[#FE2C55]/15 text-[#FE2C55] flex items-center justify-center shrink-0">
-                          <Sparkles size={14} />
-                        </span>
-                        <p className="text-[12.5px] font-medium text-[#161823] leading-tight">
-                          {viewedArtistData.isSelf
-                            ? 'Artist account active · Highlight & pin your tracks on your profile.'
-                            : 'Get an Artist account to feature your music on your profile.'}{' '}
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('Analytics')}
-                            className="text-[#FE2C55] font-semibold"
-                          >
-                            Learn more
-                          </button>
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowArtistAccountBanner(false)}
-                        className="text-zinc-400 hover:text-zinc-700 p-1"
-                        aria-label="Dismiss"
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
-                  )}
-
                   {viewedArtistData.sounds.length === 0 ? (
                     <div className="py-14 px-6 text-center space-y-2">
-                      <Music size={30} className="mx-auto text-zinc-300" />
-                      <p className="text-[14px] font-bold text-[#161823]">
-                        No Official Sounds Yet
-                      </p>
-                      <p className="text-[12.5px] text-zinc-500">
+                      <Music
+                        size={30}
+                        className={`mx-auto ${isDark ? 'text-zinc-600' : 'text-zinc-300'}`}
+                      />
+                      <p className="text-[14px] font-bold">No Official Sounds Yet</p>
+                      <p className={`text-[12.5px] ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
                         Release a song to unlock your Official TikTok Artist Sound catalog.
                       </p>
                     </div>
                   ) : (
                     <div>
-                      {viewedArtistData.sounds.map((snd, idx) => {
-                        const isHighlighted = idx === 0;
+                      {viewedArtistData.sounds.map((snd) => {
                         const isSimilarOpen = expandedSimilarIds.has(snd.id);
                         return (
                           <div
                             key={snd.id}
-                            className={
-                              isHighlighted
-                                ? 'bg-[#F1FAF4] px-4 py-3 border-b border-zinc-100'
-                                : 'px-4 py-3 border-b border-zinc-100'
-                            }
+                            className={`px-4 py-3.5 border-b ${
+                              isDark ? 'border-zinc-900' : 'border-zinc-100'
+                            }`}
                           >
-                            {isHighlighted && (
-                              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white shadow-xs mb-2.5">
-                                <img
-                                  src={viewedArtistData.avatar}
-                                  alt={viewedArtistData.name}
-                                  referrerPolicy="no-referrer"
-                                  className="w-4 h-4 rounded-full object-cover"
-                                />
-                                <span className="text-[11.5px] font-bold text-[#161823]">
-                                  Highlighted by {viewedArtistData.name}
-                                </span>
-                              </div>
-                            )}
-
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-3.5">
                               <button
                                 type="button"
                                 onClick={() => setSelectedSoundPage(snd)}
-                                className="w-[62px] h-[62px] rounded-[4px] overflow-hidden relative shrink-0 bg-zinc-200 border border-black/5"
+                                className="w-[70px] h-[70px] rounded-[6px] overflow-hidden relative shrink-0 bg-zinc-200 border border-black/5"
                               >
                                 <img
                                   src={snd.coverArt}
@@ -2555,7 +2771,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                                   className="w-full h-full object-cover"
                                 />
                                 <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
-                                  <Play size={22} className="text-white fill-white ml-0.5" />
+                                  <Play size={22} className="text-white fill-white ml-0.5 drop-shadow" />
                                 </div>
                               </button>
 
@@ -2563,30 +2779,54 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                                 onClick={() => setSelectedSoundPage(snd)}
                                 className="min-w-0 flex-1 cursor-pointer space-y-1"
                               >
-                                <p className="text-[15.5px] font-bold text-[#161823] truncate">
+                                <p
+                                  className={`text-[15.5px] font-bold truncate ${
+                                    isDark ? 'text-white' : 'text-[#161823]'
+                                  }`}
+                                >
                                   {snd.title}
                                 </p>
-                                <p className="text-[13px] text-zinc-500 tabular-nums">
+                                <p
+                                  className={`text-[13.5px] tabular-nums ${
+                                    isDark ? 'text-zinc-400' : 'text-zinc-500'
+                                  }`}
+                                >
                                   Used by {formatNumber(snd.creations)} videos
                                 </p>
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-[12px] text-zinc-500 tabular-nums">
+                                  <span
+                                    className={`text-[12.5px] tabular-nums ${
+                                      isDark ? 'text-zinc-400' : 'text-zinc-500'
+                                    }`}
+                                  >
                                     {snd.duration}
                                   </span>
                                   {snd.isPinned && (
-                                    <span className="px-1.5 py-[1px] rounded-[3px] border border-[#FE2C55]/30 text-[#FE2C55] text-[10.5px] font-semibold leading-tight">
+                                    <span
+                                      className={`px-1.5 py-[1px] rounded-[4px] text-[10.5px] font-semibold leading-tight ${
+                                        isDark
+                                          ? 'bg-[#FE2C55]/20 text-[#ff5a7a]'
+                                          : 'bg-[#FFF0F3] text-[#FE2C55]'
+                                      }`}
+                                    >
                                       Pinned
                                     </span>
                                   )}
-                                  {snd.isNew && (
-                                    <span className="px-1.5 py-[1px] rounded-[3px] border border-[#FE2C55]/30 text-[#FE2C55] text-[10.5px] font-semibold leading-tight">
+                                  {!snd.isPinned && snd.isNew && (
+                                    <span
+                                      className={`px-1.5 py-[1px] rounded-[4px] text-[10.5px] font-semibold leading-tight ${
+                                        isDark
+                                          ? 'bg-[#FE2C55]/20 text-[#ff5a7a]'
+                                          : 'bg-[#FFF0F3] text-[#FE2C55]'
+                                      }`}
+                                    >
                                       New
                                     </span>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2.5 text-[#161823] shrink-0">
+                              <div className="flex items-center gap-3 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSaveSound(snd.id)}
@@ -2596,7 +2836,11 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                                     size={19}
                                     className={
                                       savedSounds.has(snd.id)
-                                        ? 'fill-[#161823]'
+                                        ? isDark
+                                          ? 'fill-white text-white'
+                                          : 'fill-[#161823] text-[#161823]'
+                                        : isDark
+                                        ? 'text-zinc-300'
                                         : 'text-zinc-700'
                                     }
                                   />
@@ -2608,7 +2852,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                                     title="Pin sound to top"
                                     aria-label="Pin sound"
                                   >
-                                    <List size={19} className="text-zinc-700" />
+                                    <List
+                                      size={19}
+                                      className={isDark ? 'text-zinc-300' : 'text-zinc-700'}
+                                    />
                                   </button>
                                 ) : (
                                   <button
@@ -2616,7 +2863,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                                     onClick={() => setSelectedSoundPage(snd)}
                                     aria-label="Sound details"
                                   >
-                                    <List size={19} className="text-zinc-700" />
+                                    <List
+                                      size={19}
+                                      className={isDark ? 'text-zinc-300' : 'text-zinc-700'}
+                                    />
                                   </button>
                                 )}
                               </div>
@@ -2633,7 +2883,11 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                                   return next;
                                 })
                               }
-                              className="mt-2.5 flex items-center gap-1 text-[12.5px] font-semibold text-zinc-500 hover:text-[#161823]"
+                              className={`mt-2.5 flex items-center gap-1 text-[12.5px] font-semibold ${
+                                isDark
+                                  ? 'text-zinc-400 hover:text-white'
+                                  : 'text-zinc-500 hover:text-[#161823]'
+                              }`}
                             >
                               <span>{snd.similarCount} similar sounds</span>
                               {isSimilarOpen ? (
@@ -2644,7 +2898,11 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                             </button>
 
                             {isSimilarOpen && (
-                              <div className="mt-2 pl-2 border-l-2 border-zinc-200 space-y-2">
+                              <div
+                                className={`mt-2 pl-2 border-l-2 space-y-2 ${
+                                  isDark ? 'border-zinc-800' : 'border-zinc-200'
+                                }`}
+                              >
                                 {['Sped Up', 'Slowed + Reverb', 'Live Tour Clip'].map(
                                   (variant, vIdx) => (
                                     <div
@@ -2652,7 +2910,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                                       onClick={() => setSelectedSoundPage(snd)}
                                       className="flex items-center justify-between text-[12.5px] cursor-pointer py-0.5"
                                     >
-                                      <span className="font-medium text-[#161823]">
+                                      <span className="font-medium">
                                         {snd.title} ({variant})
                                       </span>
                                       <span className="text-zinc-400 tabular-nums">
@@ -2671,34 +2929,69 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 </div>
               )}
 
-              {/* SUB-TAB 2: VIDEOS 3-COLUMN GRID (Exact Screenshot 6!) */}
+              {/* SUB-TAB 2: VIDEOS 3-COLUMN GRID + Latest / Popular Sort Popover */}
               {profileSubTab === 'videos' && (
-                <div>
-                  {viewedArtistData.videos.length === 0 ? (
+                <div className="relative">
+                  {showVideoSortMenu && (
+                    <div
+                      className="absolute top-1 left-1/2 -translate-x-1/2 z-30 w-[160px] rounded-xl bg-[#202022]/92 backdrop-blur-md text-white shadow-2xl overflow-hidden border border-white/10 animate-in fade-in zoom-in-95 duration-150"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVideoSortMode('latest');
+                          setShowVideoSortMenu(false);
+                        }}
+                        className="w-full px-4 py-3 flex items-center justify-between text-[14px] font-bold hover:bg-white/10 transition-colors"
+                      >
+                        <span>Latest</span>
+                        {videoSortMode === 'latest' && <Check size={16} strokeWidth={2.6} />}
+                      </button>
+                      <div className="h-[1px] bg-white/10" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVideoSortMode('popular');
+                          setShowVideoSortMenu(false);
+                        }}
+                        className="w-full px-4 py-3 flex items-center justify-between text-[14px] font-bold hover:bg-white/10 transition-colors"
+                      >
+                        <span>Popular</span>
+                        {videoSortMode === 'popular' && <Check size={16} strokeWidth={2.6} />}
+                      </button>
+                    </div>
+                  )}
+
+                  {sortedProfileVideos.length === 0 ? (
                     <div className="py-14 px-6 text-center space-y-2.5">
-                      <Film size={32} className="mx-auto text-zinc-300" />
-                      <p className="text-[14.5px] font-bold text-[#161823]">
-                        No Videos Posted Yet
-                      </p>
-                      <p className="text-[12.5px] text-zinc-500">
+                      <Film
+                        size={32}
+                        className={`mx-auto ${isDark ? 'text-zinc-600' : 'text-zinc-300'}`}
+                      />
+                      <p className="text-[14.5px] font-bold">No Videos Posted Yet</p>
+                      <p className={`text-[12.5px] ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
                         Upload a real video or thumbnail photo to promote your sound and hit TikTok Charts.
                       </p>
                       {viewedArtistData.isSelf && (
                         <button
                           type="button"
                           onClick={() => setActiveTab('Upload')}
-                          className="mt-1 px-5 py-2 rounded-md bg-[#FE2C55] text-white text-[13px] font-bold"
+                          className="mt-1 px-5 py-2 rounded-full bg-[#FE2C55] text-white text-[13px] font-bold"
                         >
                           Post first video
                         </button>
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-3 gap-[1.5px]">
-                      {viewedArtistData.videos.map((vid, idx) => (
+                    <div
+                      className="grid grid-cols-3 gap-[1.5px]"
+                      onClick={() => showVideoSortMenu && setShowVideoSortMenu(false)}
+                    >
+                      {sortedProfileVideos.map((vid, idx) => (
                         <div
                           key={vid.id}
-                          onClick={() => openVideoPlayer(viewedArtistData.videos, idx)}
+                          onClick={() => openVideoPlayer(sortedProfileVideos, idx)}
                           className={`aspect-[3/4] relative overflow-hidden cursor-pointer bg-gradient-to-br ${
                             vid.backdropGradient || 'from-zinc-800 to-black'
                           }`}
@@ -2719,14 +3012,14 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                               className="w-full h-full object-cover"
                             />
                           )}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
                           {vid.isPinned && (
-                            <span className="absolute top-1.5 left-1.5 bg-[#FE2C55] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-[3px]">
+                            <span className="absolute top-1.5 left-1.5 bg-[#FE2C55] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-[4px] shadow">
                               Pinned
                             </span>
                           )}
                           <div className="absolute bottom-1.5 left-2 flex items-center gap-1 text-white text-[12px] font-bold tabular-nums drop-shadow">
-                            <Play size={11} className="stroke-[2.4]" />
+                            <Play size={11} className="stroke-[2.5]" />
                             <span>{formatNumber(vid.views)}</span>
                           </div>
                         </div>
@@ -2736,16 +3029,17 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 </div>
               )}
 
-              {/* SUB-TAB 3: LIKED VIDEOS GRID */}
+              {/* SUB-TAB 3: REPOSTED / LIKED VIDEOS GRID */}
               {profileSubTab === 'liked' && (
                 <div>
                   {likedFeedVideos.length === 0 ? (
                     <div className="py-14 px-6 text-center space-y-2">
-                      <Heart size={30} className="mx-auto text-zinc-300" />
-                      <p className="text-[14px] font-bold text-[#161823]">
-                        No Liked Videos Yet
-                      </p>
-                      <p className="text-[12.5px] text-zinc-500">
+                      <Repeat2
+                        size={30}
+                        className={`mx-auto ${isDark ? 'text-zinc-600' : 'text-zinc-300'}`}
+                      />
+                      <p className="text-[14px] font-bold">No Liked Videos Yet</p>
+                      <p className={`text-[12.5px] ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
                         Tap the heart on any TikTok video to save it here.
                       </p>
                     </div>
@@ -2763,9 +3057,9 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
                           <div className="absolute bottom-1.5 left-2 flex items-center gap-1 text-white text-[12px] font-bold tabular-nums">
-                            <Play size={11} className="stroke-[2.4]" />
+                            <Play size={11} className="stroke-[2.5]" />
                             <span>{formatNumber(vid.views)}</span>
                           </div>
                         </div>
@@ -2924,7 +3218,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 />
               )}
 
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/35 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40 pointer-events-none" />
 
               {isPlayerPaused && (
                 <div className="w-16 h-16 rounded-full bg-black/45 backdrop-blur-sm flex items-center justify-center pointer-events-none">
@@ -2938,10 +3232,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 </div>
               )}
 
-              {/* Top Player Controls */}
+              {/* Top Player Search Bar (Exact Video Screenshot) */}
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-3 left-3.5 right-3.5 flex items-center justify-between z-20"
+                className="absolute top-3 left-3 right-3 flex items-center gap-2 z-20"
               >
                 <button
                   type="button"
@@ -2949,49 +3243,24 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     setActiveVideoIndex(null);
                     setShowCommentsDrawer(false);
                   }}
-                  className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md flex items-center justify-center"
+                  className="w-8 h-8 flex items-center justify-center text-white drop-shadow"
                   aria-label="Close Video"
                 >
-                  <ChevronLeft size={22} />
+                  <ChevronLeft size={26} strokeWidth={2.2} />
                 </button>
 
-                <div className="flex items-center gap-2">
-                  {activeVideoList.length > 1 && (
-                    <div className="flex items-center gap-1 bg-black/45 backdrop-blur-md rounded-full px-2 py-1 text-[11px] font-bold">
-                      <button
-                        type="button"
-                        disabled={activeVideoIndex === 0}
-                        onClick={() =>
-                          setActiveVideoIndex((i) => (i !== null && i > 0 ? i - 1 : i))
-                        }
-                        className="disabled:opacity-30 px-1"
-                      >
-                        ▲
-                      </button>
-                      <span>
-                        {(activeVideoIndex ?? 0) + 1}/{activeVideoList.length}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={activeVideoIndex === activeVideoList.length - 1}
-                        onClick={() =>
-                          setActiveVideoIndex((i) =>
-                            i !== null && i < activeVideoList.length - 1 ? i + 1 : i
-                          )
-                        }
-                        className="disabled:opacity-30 px-1"
-                      >
-                        ▼
-                      </button>
-                    </div>
-                  )}
+                <div className="flex-1 h-[36px] rounded-[8px] border border-white/40 bg-black/28 backdrop-blur-sm px-2.5 flex items-center gap-2">
+                  <Search size={15} className="text-white/90 shrink-0" />
+                  <span className="text-[13px] font-medium text-white/90 truncate flex-1">
+                    {activeVideo.soundTitle} {activeVideo.authorName}
+                  </span>
+                  <span className="h-4 w-[1px] bg-white/30" />
                   <button
                     type="button"
                     onClick={() => setIsPlayerMuted(!isPlayerMuted)}
-                    className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md flex items-center justify-center"
-                    aria-label="Toggle Mute"
+                    className="text-[12.5px] font-bold text-white pl-1 shrink-0"
                   >
-                    {isPlayerMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                    {isPlayerMuted ? 'Unmute' : 'Search'}
                   </button>
                 </div>
               </div>
@@ -2999,7 +3268,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
               {/* Right Action Rail (Avatar, Like, Comments, Bookmark, Share, Sound Disc) */}
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-3 bottom-5 flex flex-col items-center gap-4 z-20"
+                className="absolute right-3 bottom-4 flex flex-col items-center gap-4 z-20"
               >
                 <button
                   type="button"
@@ -3014,8 +3283,13 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     src={activeVideo.authorAvatar}
                     alt={activeVideo.authorName}
                     referrerPolicy="no-referrer"
-                    className="w-11 h-11 rounded-full object-cover border-2 border-white"
+                    className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-md"
                   />
+                  {!activeVideo.isPlayerPost && (
+                    <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-[18px] h-[18px] rounded-full bg-[#FE2C55] text-white flex items-center justify-center shadow">
+                      <Plus size={12} strokeWidth={3} />
+                    </span>
+                  )}
                 </button>
 
                 {/* Active Like Button */}
@@ -3029,10 +3303,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     className={
                       Boolean(activeVideo.isLiked || localVideoLikesMap[activeVideo.id])
                         ? 'text-[#FE2C55] fill-[#FE2C55]'
-                        : 'text-white fill-white/15'
+                        : 'text-white fill-white'
                     }
                   />
-                  <span className="text-[11.5px] font-bold tabular-nums">
+                  <span className="text-[11.5px] font-bold tabular-nums drop-shadow">
                     {formatNumber(activeVideo.likes)}
                   </span>
                 </button>
@@ -3043,8 +3317,8 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   onClick={() => setShowCommentsDrawer(true)}
                   className="flex flex-col items-center gap-0.5"
                 >
-                  <MessageCircle size={29} className="text-white fill-white/15" />
-                  <span className="text-[11.5px] font-bold tabular-nums">
+                  <MessageCircle size={29} className="text-white fill-white" />
+                  <span className="text-[11.5px] font-bold tabular-nums drop-shadow">
                     {formatNumber(activeVideo.commentsCount)}
                   </span>
                 </button>
@@ -3060,10 +3334,12 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                     className={
                       savedSounds.has(activeVideo.soundId)
                         ? 'text-[#FACE15] fill-[#FACE15]'
-                        : 'text-white fill-white/15'
+                        : 'text-white fill-white'
                     }
                   />
-                  <span className="text-[11px] font-semibold">Save</span>
+                  <span className="text-[11px] font-bold tabular-nums drop-shadow">
+                    {formatNumber(Math.max(12, Math.floor(activeVideo.likes * 0.095)))}
+                  </span>
                 </button>
 
                 {/* Share */}
@@ -3072,8 +3348,10 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                   onClick={() => showToast('Link copied!')}
                   className="flex flex-col items-center gap-0.5"
                 >
-                  <Share2 size={25} />
-                  <span className="text-[11px] font-semibold">Share</span>
+                  <Share2 size={25} className="text-white drop-shadow" />
+                  <span className="text-[11px] font-bold tabular-nums drop-shadow">
+                    {formatNumber(Math.max(8, Math.floor(activeVideo.likes * 0.072)))}
+                  </span>
                 </button>
 
                 {/* Spinning Sound Disc -> Opens Sound Page */}
@@ -3089,7 +3367,7 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       setSelectedSoundPage(match);
                     }
                   }}
-                  className="w-10 h-10 rounded-full border-[6px] border-zinc-800 overflow-hidden animate-spin"
+                  className="w-10 h-10 rounded-full border-[5px] border-zinc-900 overflow-hidden animate-spin shadow-md"
                   style={{ animationDuration: '5s' }}
                   aria-label="Open Sound Page"
                 >
@@ -3102,12 +3380,12 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                 </button>
               </div>
 
-              {/* Bottom Left Author + Caption + Sound Bar */}
+              {/* Bottom Left Author + Date + Caption + Sound Bar */}
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute left-3.5 right-16 bottom-5 space-y-1.5 z-20"
+                className="absolute left-3.5 right-16 bottom-4 space-y-1.5 z-20"
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     type="button"
                     onClick={() => {
@@ -3115,19 +3393,17 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       setViewingArtistName(activeVideo.authorName);
                       setActiveTab('Profile');
                     }}
-                    className="text-[15.5px] font-bold hover:underline"
+                    className="text-[15.5px] font-extrabold hover:underline drop-shadow"
                   >
-                    @{activeVideo.authorHandle}
+                    {activeVideo.authorName}
                   </button>
                   {activeVideo.isAuthorVerified && <VerifiedBadge size={14} />}
-                  {activeVideo.location && (
-                    <span className="text-[11px] text-white/75 ml-1">
-                      · 📍 {activeVideo.location}
-                    </span>
-                  )}
+                  <span className="text-[12.5px] text-white/80 font-medium">
+                    · {artist.currentYear}-{artist.currentMonth + 1}-{artist.currentDay}
+                  </span>
                 </div>
 
-                <p className="text-[13.5px] text-white/95 leading-snug line-clamp-3">
+                <p className="text-[13.5px] text-white/95 leading-snug line-clamp-2 drop-shadow">
                   {activeVideo.caption}
                 </p>
 
@@ -3143,35 +3419,87 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                       setSelectedSoundPage(match);
                     }
                   }}
-                  className="flex items-center gap-1.5 text-[13px] font-semibold text-white/95 hover:underline"
+                  className="flex items-center gap-1.5 text-[13px] font-semibold text-white/95 hover:underline drop-shadow"
                 >
                   <Music size={14} />
                   <span className="truncate">
-                    {activeVideo.soundTitle} — {activeVideo.soundArtist}
+                    {activeVideo.soundTitle} - @{activeVideo.authorHandle}
                   </span>
                 </button>
               </div>
             </div>
 
-            {/* Slide-Up Interactive Comment Section Drawer */}
-            {showCommentsDrawer && (
-              <div className="absolute inset-x-0 bottom-0 h-[68%] bg-white text-[#161823] rounded-t-2xl z-40 flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-200">
-                <div className="px-4 py-3 border-b border-zinc-200 flex items-center justify-between shrink-0">
-                  <div className="w-6" />
-                  <span className="text-[13.5px] font-bold tabular-nums">
-                    {formatNumber(activeVideo.commentsCount)} comments
+            {/* Bottom Search Strip + Comment Bar matching Screenshot */}
+            {!showCommentsDrawer && (
+              <div className="bg-black shrink-0 border-t border-white/10">
+                <div className="px-3.5 py-2 flex items-center justify-between text-[12.5px] text-white/90 bg-zinc-950">
+                  <span className="flex items-center gap-2 truncate">
+                    <Search size={13} className="text-white/75 shrink-0" />
+                    <span className="truncate">
+                      <span className="text-white/70">Search • </span>
+                      <span className="font-semibold">
+                        {activeVideo.soundTitle.toLowerCase()} {activeVideo.authorName.toLowerCase()}
+                      </span>
+                    </span>
                   </span>
+                  <ChevronRight size={15} className="text-white/60 shrink-0" />
+                </div>
+
+                <div className="px-3 py-2.5 flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCommentsDrawer(true)}
+                    className="flex-1 h-[38px] px-3.5 rounded-full bg-[#1C1C1E] flex items-center justify-between text-left"
+                  >
+                    <span className="text-[13.5px] text-zinc-400">Add comment...</span>
+                    <span className="flex items-center gap-2.5 text-zinc-400">
+                      <ImageIcon size={17} />
+                      <Smile size={17} />
+                      <AtSign size={17} />
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Slide-Up Interactive Comment Section Drawer (Exact Comments Screenshot) */}
+            {showCommentsDrawer && (
+              <div
+                className={`absolute inset-x-0 bottom-0 h-[72%] rounded-t-[18px] z-40 flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-200 ${
+                  isDark ? 'bg-[#121212] text-white' : 'bg-white text-[#161823]'
+                }`}
+              >
+                {/* Top Search Link + Close */}
+                <div className="px-4 pt-2.5 pb-1.5 flex items-center justify-between shrink-0">
+                  <div className="flex items-center gap-1.5 min-w-0 text-[13px]">
+                    <span className={isDark ? 'text-zinc-400 font-semibold' : 'text-zinc-600 font-semibold'}>
+                      Search:
+                    </span>
+                    <span className="text-[#1D63B8] font-bold truncate">
+                      {activeVideo.soundTitle.toLowerCase()} {activeVideo.authorName.toLowerCase()}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowCommentsDrawer(false)}
-                    className="p-1 text-[#161823]"
+                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                      isDark ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-100 text-zinc-600'
+                    }`}
                     aria-label="Close comments"
                   >
-                    <X size={18} />
+                    <X size={15} strokeWidth={2.5} />
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {/* Centered Comments Count + Sort Icon */}
+                <div className="px-4 pb-2.5 flex items-center justify-center gap-1.5 shrink-0">
+                  <span className="text-[14px] font-bold tabular-nums">
+                    {formatNumber(activeVideo.commentsCount)} comments
+                  </span>
+                  <SlidersHorizontal size={13} className={isDark ? 'text-zinc-400' : 'text-zinc-500'} />
+                </div>
+
+                <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-4">
                   {(localCommentsMap[activeVideo.id]
                     ? [
                         ...localCommentsMap[activeVideo.id].filter(
@@ -3180,12 +3508,17 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
                         ...activeVideo.comments,
                       ]
                     : activeVideo.comments
-                  ).map((comment) => {
+                  ).map((comment, cIdx) => {
                     const cKey = `${activeVideo.id}::${comment.id}`;
                     const cLiked = Boolean(localCommentLikesMap[cKey] ?? comment.isLiked);
+                    const replyCount = Math.max(2, ((comment.likes || 7) % 140) + cIdx * 3);
                     return (
                       <div key={comment.id} className="flex items-start gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-zinc-200 overflow-hidden shrink-0 flex items-center justify-center text-[11px] font-bold text-zinc-600">
+                        <div
+                          className={`w-9 h-9 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-[11px] font-bold ${
+                            isDark ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-200 text-zinc-600'
+                          }`}
+                        >
                           {comment.avatar ? (
                             <img
                               src={comment.avatar}
@@ -3199,75 +3532,132 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
 
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[12px] font-semibold text-zinc-500">
-                              {comment.handle}
+                            <span
+                              className={`text-[12.5px] font-semibold ${
+                                isDark ? 'text-zinc-400' : 'text-zinc-500'
+                              }`}
+                            >
+                              {comment.author || comment.handle}
                             </span>
                             {comment.handle === playerHandle && (
-                              <span className="px-1.5 py-[1px] rounded bg-[#FE2C55]/10 text-[#FE2C55] text-[10px] font-bold">
+                              <span className="px-1.5 py-[1px] rounded bg-[#FE2C55]/15 text-[#FE2C55] text-[10px] font-bold">
                                 Creator
                               </span>
                             )}
                           </div>
-                          <p className="text-[13.5px] text-[#161823] leading-snug">
+                          <p
+                            className={`text-[14px] font-bold leading-snug ${
+                              isDark ? 'text-white' : 'text-[#161823]'
+                            }`}
+                          >
                             {comment.text}
                           </p>
-                          <div className="flex items-center gap-3 text-[11.5px] text-zinc-400 pt-0.5">
+                          <div
+                            className={`flex items-center gap-3 text-[12px] pt-0.5 ${
+                              isDark ? 'text-zinc-500' : 'text-zinc-400'
+                            }`}
+                          >
                             <span>{comment.timeAgo}</span>
+                            <button
+                              type="button"
+                              onClick={() => setNewCommentText(`@${comment.handle} `)}
+                              className={`font-semibold ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}
+                            >
+                              Reply
+                            </button>
                             {comment.isCreatorLiked && (
-                              <span className="px-1.5 py-[1px] rounded bg-zinc-100 text-zinc-600 font-semibold text-[10px]">
+                              <span
+                                className={`px-1.5 py-[1px] rounded font-semibold text-[10px] ${
+                                  isDark ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-100 text-zinc-600'
+                                }`}
+                              >
                                 Liked by creator
                               </span>
                             )}
                           </div>
+
+                          <div
+                            className={`flex items-center gap-1.5 text-[11.5px] font-semibold pt-1.5 ${
+                              isDark ? 'text-zinc-500' : 'text-zinc-500'
+                            }`}
+                          >
+                            <span className={`w-5 h-[1px] ${isDark ? 'bg-zinc-700' : 'bg-zinc-300'}`} />
+                            <span>View {replyCount} replies</span>
+                            <ChevronDown size={13} />
+                          </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCommentLike(activeVideo, comment)}
-                          className="flex flex-col items-center gap-0.5 pt-1 text-zinc-400 shrink-0"
-                        >
-                          <Heart
-                            size={15}
-                            className={
-                              cLiked ? 'text-[#FE2C55] fill-[#FE2C55]' : 'text-zinc-400'
-                            }
-                          />
-                          <span className="text-[11px] tabular-nums">
-                            {formatNumber(comment.likes)}
-                          </span>
-                        </button>
+                        <div className="flex items-center gap-2.5 pt-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCommentLike(activeVideo, comment)}
+                            className="flex items-center gap-1 text-zinc-400"
+                          >
+                            <Heart
+                              size={15}
+                              className={
+                                cLiked ? 'text-[#FE2C55] fill-[#FE2C55]' : 'text-zinc-400'
+                              }
+                            />
+                            <span className="text-[11.5px] font-medium tabular-nums">
+                              {formatNumber(comment.likes)}
+                            </span>
+                          </button>
+                          <ThumbsDown size={14} className="text-zinc-400" />
+                        </div>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Comment Input Bar */}
-                <div className="p-3 border-t border-zinc-200 bg-white flex items-center gap-2 shrink-0">
+                {/* Sticky Bottom Comment Input Bar */}
+                <div
+                  className={`p-3 border-t flex items-center gap-2 shrink-0 ${
+                    isDark ? 'border-zinc-800 bg-[#121212]' : 'border-zinc-200 bg-white'
+                  }`}
+                >
                   <img
-                    src={artist.profilePic || POP_BASE_AVATAR}
-                    alt={artist.name}
+                    src={playerAvatar}
+                    alt={playerDisplayName}
                     referrerPolicy="no-referrer"
                     className="w-8 h-8 rounded-full object-cover shrink-0"
                   />
-                  <input
-                    type="text"
-                    value={newCommentText}
-                    onChange={(e) => setNewCommentText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAddComment(activeVideo);
-                    }}
-                    placeholder="Add comment..."
-                    className="flex-1 h-[38px] px-3.5 rounded-full bg-[#F1F1F2] text-[13.5px] text-[#161823] placeholder:text-zinc-500 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleAddComment(activeVideo)}
-                    disabled={!newCommentText.trim()}
-                    className="w-9 h-9 rounded-full bg-[#FE2C55] disabled:opacity-35 text-white flex items-center justify-center shrink-0"
-                    aria-label="Send comment"
+                  <div
+                    className={`flex-1 h-[38px] px-3.5 rounded-full flex items-center gap-2 ${
+                      isDark ? 'bg-[#252527]' : 'bg-[#F1F1F2]'
+                    }`}
                   >
-                    <Send size={15} />
-                  </button>
+                    <input
+                      type="text"
+                      value={newCommentText}
+                      onChange={(e) => setNewCommentText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleAddComment(activeVideo);
+                      }}
+                      placeholder="Add comment..."
+                      className={`flex-1 bg-transparent text-[13.5px] outline-none ${
+                        isDark
+                          ? 'text-white placeholder:text-zinc-500'
+                          : 'text-[#161823] placeholder:text-zinc-500'
+                      }`}
+                    />
+                    {!newCommentText.trim() ? (
+                      <div className={`flex items-center gap-2.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                        <ImageIcon size={17} />
+                        <Smile size={17} />
+                        <AtSign size={17} />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleAddComment(activeVideo)}
+                        className="w-7 h-7 rounded-full bg-[#FE2C55] text-white flex items-center justify-center shrink-0"
+                        aria-label="Send comment"
+                      >
+                        <Send size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -3360,41 +3750,264 @@ const TikTokApp: React.FC<TikTokAppProps> = ({ artist, onUpdateArtist, onBack })
         )}
 
         {/* ==============================================================
-            MODAL: EDIT ARTIST BIO
+            FULL-SCREEN REALISTIC EDIT PROFILE VIEW
+            (Header, Profile Pic, Name, Handle, Bio + Persistent Light/Dark Mode)
            ============================================================== */}
         {showEditBioModal && (
-          <div className="absolute inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="w-full max-w-[340px] bg-white text-[#161823] rounded-2xl p-4 space-y-3 shadow-2xl">
-              <h3 className="text-[16px] font-bold">Edit TikTok Artist Bio</h3>
-              <textarea
-                rows={3}
-                value={bioDraft}
-                onChange={(e) => setBioDraft(e.target.value)}
-                className="w-full p-3 rounded-lg bg-[#F1F1F2] text-[13.5px] outline-none resize-none"
-                placeholder="Write your TikTok artist bio..."
-              />
-              <div className="flex gap-2">
+          <div
+            className={`absolute inset-0 z-[80] flex flex-col overflow-hidden animate-in slide-in-from-right duration-200 ${
+              isDark ? 'bg-[#000000] text-white' : 'bg-white text-[#161823]'
+            }`}
+          >
+            {/* Hidden file pickers */}
+            <input
+              ref={profilePicInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                handleProfileImagePick(e.target.files?.[0], (url) => setPfpDraft(url));
+                e.target.value = '';
+              }}
+            />
+            <input
+              ref={headerPicInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                handleProfileImagePick(e.target.files?.[0], (url) => setHeaderDraft(url));
+                e.target.value = '';
+              }}
+            />
+
+            {/* Top Bar */}
+            <header
+              className={`px-3.5 h-[52px] border-b flex items-center justify-between shrink-0 ${
+                isDark ? 'border-zinc-800' : 'border-zinc-200'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setShowEditBioModal(false)}
+                className="flex items-center gap-0.5 text-[14.5px] font-medium"
+              >
+                <ChevronLeft size={22} />
+                <span>Cancel</span>
+              </button>
+              <h3 className="text-[16px] font-bold">Edit profile</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanHandle = handleDraft
+                    .trim()
+                    .replace(/^@/, '')
+                    .replace(/[^a-zA-Z0-9_.]/g, '')
+                    .toLowerCase();
+                  onUpdateArtist({
+                    ...artist,
+                    tiktokDisplayName: displayNameDraft.trim() || artist.name,
+                    tiktokHandle: cleanHandle || playerHandle,
+                    tiktokBio: bioDraft.trim() || `Official ${artist.name} TikTok`,
+                    tiktokProfilePic: pfpDraft,
+                    tiktokHeaderPic: headerDraft,
+                  });
+                  setShowEditBioModal(false);
+                  showToast('TikTok profile saved!');
+                }}
+                className="text-[14.5px] font-bold text-[#FE2C55] px-1"
+              >
+                Save
+              </button>
+            </header>
+
+            <div className="flex-1 overflow-y-auto pb-10">
+              {/* Header Banner Preview & Picker */}
+              <div className="relative h-[146px] w-full overflow-hidden bg-zinc-900">
+                {headerDraft ? (
+                  <img
+                    src={headerDraft}
+                    alt="Header preview"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div
+                    className={`w-full h-full ${
+                      isDark
+                        ? 'bg-gradient-to-br from-zinc-800 to-zinc-950'
+                        : 'bg-gradient-to-br from-zinc-200 to-zinc-100'
+                    }`}
+                  />
+                )}
+                <div className="absolute inset-0 bg-black/35 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => headerPicInputRef.current?.click()}
+                    className="px-3.5 py-2 rounded-full bg-black/60 backdrop-blur-md text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 border border-white/15 active:scale-95 transition-transform"
+                  >
+                    <Camera size={14} />
+                    <span>{headerDraft ? 'Change header' : 'Add header'}</span>
+                  </button>
+                  {headerDraft && (
+                    <button
+                      type="button"
+                      onClick={() => setHeaderDraft(null)}
+                      className="px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white/90 text-[12px] font-semibold border border-white/15"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Centered Profile Photo Picker */}
+              <div className="flex flex-col items-center -mt-11 pb-5 relative z-10">
                 <button
                   type="button"
-                  onClick={() => setShowEditBioModal(false)}
-                  className="flex-1 py-2.5 rounded-lg bg-[#F1F1F2] text-[13.5px] font-bold"
+                  onClick={() => profilePicInputRef.current?.click()}
+                  className={`relative w-[92px] h-[92px] rounded-full overflow-hidden ring-4 group ${
+                    isDark ? 'ring-[#000000] bg-zinc-800' : 'ring-white bg-zinc-200'
+                  }`}
                 >
-                  Cancel
+                  <img
+                    src={pfpDraft || artist.profilePic || POP_BASE_AVATAR}
+                    alt="Profile preview"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-white">
+                    <Camera size={22} />
+                  </div>
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    onUpdateArtist({
-                      ...artist,
-                      tiktokBio: bioDraft.trim() || `Official ${artist.name} TikTok`,
-                    });
-                    setShowEditBioModal(false);
-                    showToast('TikTok bio updated!');
-                  }}
-                  className="flex-1 py-2.5 rounded-lg bg-[#FE2C55] text-white text-[13.5px] font-bold"
+                  onClick={() => profilePicInputRef.current?.click()}
+                  className="mt-2 text-[13px] font-semibold text-[#FE2C55]"
                 >
-                  Save
+                  Change photo
                 </button>
+              </div>
+
+              {/* Real TikTok About You Rows */}
+              <div className={`border-t px-4 ${isDark ? 'border-zinc-800' : 'border-zinc-100'}`}>
+                <p
+                  className={`text-[12px] font-semibold pt-4 pb-2 ${
+                    isDark ? 'text-zinc-400' : 'text-zinc-500'
+                  }`}
+                >
+                  About you
+                </p>
+
+                <div
+                  className={`py-3 border-b flex items-center gap-3 ${
+                    isDark ? 'border-zinc-900' : 'border-zinc-100'
+                  }`}
+                >
+                  <label className="w-[88px] text-[14px] font-semibold shrink-0">Name</label>
+                  <input
+                    type="text"
+                    value={displayNameDraft}
+                    onChange={(e) => setDisplayNameDraft(e.target.value)}
+                    placeholder="Display name"
+                    className={`flex-1 bg-transparent text-[14px] text-right outline-none ${
+                      isDark ? 'text-white placeholder:text-zinc-600' : 'text-[#161823] placeholder:text-zinc-400'
+                    }`}
+                  />
+                </div>
+
+                <div
+                  className={`py-3 border-b flex items-center gap-3 ${
+                    isDark ? 'border-zinc-900' : 'border-zinc-100'
+                  }`}
+                >
+                  <label className="w-[88px] text-[14px] font-semibold shrink-0">Username</label>
+                  <div className="flex-1 flex items-center justify-end gap-0.5">
+                    <span className={isDark ? 'text-zinc-500 text-[14px]' : 'text-zinc-400 text-[14px]'}>@</span>
+                    <input
+                      type="text"
+                      value={handleDraft}
+                      onChange={(e) => setHandleDraft(e.target.value)}
+                      placeholder="username"
+                      className={`w-full max-w-[200px] bg-transparent text-[14px] text-right outline-none ${
+                        isDark ? 'text-white placeholder:text-zinc-600' : 'text-[#161823] placeholder:text-zinc-400'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  className={`py-3 border-b space-y-2 ${
+                    isDark ? 'border-zinc-900' : 'border-zinc-100'
+                  }`}
+                >
+                  <label className="text-[14px] font-semibold block">Bio</label>
+                  <textarea
+                    rows={3}
+                    value={bioDraft}
+                    onChange={(e) => setBioDraft(e.target.value)}
+                    placeholder="Add a bio to your profile..."
+                    className={`w-full p-3 rounded-xl text-[13.5px] outline-none resize-none ${
+                      isDark
+                        ? 'bg-zinc-900 text-white placeholder:text-zinc-600'
+                        : 'bg-[#F1F1F2] text-[#161823] placeholder:text-zinc-400'
+                    }`}
+                  />
+                </div>
+
+                {/* Persistent Appearance (Light / Dark Mode) */}
+                <div className="pt-5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p
+                      className={`text-[12px] font-semibold ${
+                        isDark ? 'text-zinc-400' : 'text-zinc-500'
+                      }`}
+                    >
+                      Display
+                    </p>
+                    <span
+                      className={`text-[11px] font-medium ${
+                        isDark ? 'text-zinc-500' : 'text-zinc-400'
+                      }`}
+                    >
+                      Saved automatically
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSetThemeMode('light')}
+                      className={`p-3 rounded-xl border-2 flex items-center justify-between transition-all ${
+                        !isDark
+                          ? 'border-[#FE2C55] bg-[#FFF5F7] text-[#161823]'
+                          : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 text-[13.5px] font-bold">
+                        <Sun size={16} />
+                        White mode
+                      </span>
+                      {!isDark && <Check size={16} className="text-[#FE2C55]" strokeWidth={2.6} />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSetThemeMode('dark')}
+                      className={`p-3 rounded-xl border-2 flex items-center justify-between transition-all ${
+                        isDark
+                          ? 'border-[#FE2C55] bg-[#1F1216] text-white'
+                          : 'border-zinc-200 bg-zinc-50 text-[#161823] hover:border-zinc-300'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 text-[13.5px] font-bold">
+                        <Moon size={16} />
+                        Dark mode
+                      </span>
+                      {isDark && <Check size={16} className="text-[#FE2C55]" strokeWidth={2.6} />}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

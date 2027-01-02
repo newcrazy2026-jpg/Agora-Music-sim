@@ -1355,6 +1355,10 @@ export interface ArtistProfile {
   tiktokVideos: TikTokVideo[];
   tiktokSounds: TikTokSound[];
   tiktokBio?: string;
+  tiktokProfilePic?: string | null;
+  tiktokHeaderPic?: string | null;
+  tiktokDisplayName?: string;
+  tiktokHandle?: string;
   tiktokPinnedSongId?: string;
   tiktokLikedVideoIds?: string[];
   tiktokSavedSoundIds?: string[];
