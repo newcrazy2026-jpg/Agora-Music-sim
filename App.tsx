@@ -46,6 +46,8 @@ import {
   isAlbumReleaseType,
   isCanadaRadioStation,
   isCountryGenre,
+  isIsraelRadioStation,
+  isPalestineRadioStation,
   isUkRadioStation,
   isUsRadioStation,
   sumSlice,
@@ -624,10 +626,14 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
         dailyUsaSalesGains: toSafeNumArray(s.dailyUsaSalesGains),
         dailyUkSalesGains: toSafeNumArray(s.dailyUkSalesGains),
         dailyCanadaSalesGains: toSafeNumArray(s.dailyCanadaSalesGains),
+        dailyIsraelSalesGains: toSafeNumArray(s.dailyIsraelSalesGains),
+        dailyPalestineSalesGains: toSafeNumArray(s.dailyPalestineSalesGains),
         dailyUsaStreamGains: toSafeNumArray(s.dailyUsaStreamGains),
         dailyUkStreamGains: toSafeNumArray(s.dailyUkStreamGains),
         dailyCanadaStreamGains: toSafeNumArray(s.dailyCanadaStreamGains),
         dailyKoreaStreamGains: toSafeNumArray(s.dailyKoreaStreamGains),
+        dailyIsraelStreamGains: toSafeNumArray(s.dailyIsraelStreamGains),
+        dailyPalestineStreamGains: toSafeNumArray(s.dailyPalestineStreamGains),
         dailyYoutubeVideoViewGains: toSafeNumArray(s.dailyYoutubeVideoViewGains),
         dailyBulkFilteredSales: toSafeNumArray(s.dailyBulkFilteredSales),
         dailyRadioSpins: toSafeNumArray(s.dailyRadioSpins),
@@ -1328,6 +1334,8 @@ export function ensureValidArtist(rawInput: any): ArtistProfile | null {
     ukSinglesHistory: safeNormalizeChartHistory(raw.ukSinglesHistory, false, UK_CHART_AI_COVER),
     ukAlbumsHistory: safeNormalizeChartHistory(raw.ukAlbumsHistory, true, UK_CHART_AI_COVER),
     billboardKoreaHistory: safeNormalizeChartHistory(raw.billboardKoreaHistory, false, BILLBOARD_CHART_AI_COVER),
+    billboardIsraelHistory: safeNormalizeChartHistory(raw.billboardIsraelHistory, false, BILLBOARD_CHART_AI_COVER),
+    billboardPalestineHistory: safeNormalizeChartHistory(raw.billboardPalestineHistory, false, BILLBOARD_CHART_AI_COVER),
     canadianHot100History: safeNormalizeChartHistory(raw.canadianHot100History, false, BILLBOARD_CHART_AI_COVER),
     canadianAlbumsHistory: safeNormalizeChartHistory(raw.canadianAlbumsHistory, true, BILLBOARD_CHART_AI_COVER),
     circleDigitalHistory: safeNormalizeChartHistory(raw.circleDigitalHistory, false, CIRCLE_CHART_LOGO),
@@ -1884,12 +1892,12 @@ const App: React.FC = () => {
     } catch {}
   }, [activeFestivalId]);
 
-  // Debounced Local Storage sync (650ms) to avoid overlapping chunked saves during rapid clicks on large careers
+  // Debounced Local Storage sync (1200ms) to avoid overlapping chunked saves during rapid clicks on large careers
   useEffect(() => {
     if (!isStorageReady) return;
     const timer = setTimeout(() => {
       saveLocalSlotsImmediate(slots);
-    }, 650);
+    }, 1200);
     return () => clearTimeout(timer);
   }, [slots, isStorageReady]);
 
@@ -2161,27 +2169,41 @@ const App: React.FC = () => {
     }, 5000);
   };
 
-  const generateBillboardChart = (artist: ArtistProfile, dayCount: number, currentYear: number, currentMonth: number, currentDay: number, genreFilter?: Genre, isGlobal?: boolean, isUk?: boolean, isGlobalExclUs?: boolean, isKorea?: boolean, isCanada?: boolean): BillboardHistory => {
+  const generateBillboardChart = (artist: ArtistProfile, dayCount: number, currentYear: number, currentMonth: number, currentDay: number, genreFilter?: Genre, isGlobal?: boolean, isUk?: boolean, isGlobalExclUs?: boolean, isKorea?: boolean, isCanada?: boolean, isIsrael?: boolean, isPalestine?: boolean): BillboardHistory => {
     ensureCompetitorReleases(dayCount);
     const weekDate = `${MONTHS[currentMonth] || 'Jan'} ${currentDay}, ${currentYear}`;
     const billboardHistory = isUk
       ? (artist.ukSinglesHistory || [])
       : isCanada
         ? (artist.canadianHot100History || [])
-        : isGlobalExclUs
-          ? (artist.billboardGlobalExclUsHistory || [])
-          : isGlobal
-            ? (artist.billboardGlobalHistory || [])
-            : isKorea
-              ? (artist.billboardKoreaHistory || [])
-              : genreFilter === Genre.ALTERNATIVE 
-                ? (artist.billboardAlternativeHistory || []) 
-                : genreFilter === Genre.RAP 
-                  ? (artist.billboardRapHistory || []) 
-                  : genreFilter === Genre.COUNTRY
-                    ? (artist.billboardCountryHistory || [])
-                    : (artist.billboardHistory || []);
+        : isIsrael
+          ? (artist.billboardIsraelHistory || [])
+          : isPalestine
+            ? (artist.billboardPalestineHistory || [])
+            : isGlobalExclUs
+              ? (artist.billboardGlobalExclUsHistory || [])
+              : isGlobal
+                ? (artist.billboardGlobalHistory || [])
+                : isKorea
+                  ? (artist.billboardKoreaHistory || [])
+                  : genreFilter === Genre.ALTERNATIVE 
+                    ? (artist.billboardAlternativeHistory || []) 
+                    : genreFilter === Genre.RAP 
+                      ? (artist.billboardRapHistory || []) 
+                      : genreFilter === Genre.COUNTRY
+                        ? (artist.billboardCountryHistory || [])
+                        : (artist.billboardHistory || []);
     const prevChart = billboardHistory.length > 0 ? billboardHistory[billboardHistory.length - 1] : null;
+
+    // Pre-index radio stations & active airplay by songId once for O(1) lookups (major speedup on large saves)
+    const stationById = new Map(RADIO_STATIONS.map(r => [r.id, r]));
+    const airplayBySong = new Map<string, ActiveAirplay[]>();
+    (artist.activeAirplay || []).forEach(a => {
+      if (!a || !a.songId) return;
+      const list = airplayBySong.get(a.songId);
+      if (list) list.push(a);
+      else airplayBySong.set(a.songId, [a]);
+    });
 
     const prevEntryMap = new Map<string, BillboardEntry>();
     if (prevChart && Array.isArray(prevChart.entries)) {
@@ -2231,9 +2253,13 @@ const App: React.FC = () => {
               ? 'UK'
               : isCanada
                 ? 'Canada'
-                : isKorea
-                  ? 'Korea'
-                  : 'USA';
+                : isIsrael
+                  ? 'Israel'
+                  : isPalestine
+                    ? 'Palestine'
+                    : isKorea
+                      ? 'Korea'
+                      : 'USA';
 
         // Remix / Multi-version combination rollup (tiered identically to main track)
         let remixWeeklyStreams = 0;
@@ -2296,13 +2322,23 @@ const App: React.FC = () => {
           const canadaSalesList = (s.dailyCanadaSalesGains && s.dailyCanadaSalesGains.length > 0)
             ? s.dailyCanadaSalesGains
             : (s.dailySalesGains || []).map(g => Math.round(g * regionMult));
+          const israelSalesList = (s.dailyIsraelSalesGains && s.dailyIsraelSalesGains.length > 0)
+            ? s.dailyIsraelSalesGains
+            : (s.dailySalesGains || []).map(g => Math.round(g * getRegionalItunesShare(s, 'Israel', artist)));
+          const palestineSalesList = (s.dailyPalestineSalesGains && s.dailyPalestineSalesGains.length > 0)
+            ? s.dailyPalestineSalesGains
+            : (s.dailySalesGains || []).map(g => Math.round(g * getRegionalItunesShare(s, 'Palestine', artist)));
           const salesGainsList = isGlobal
             ? (s.dailySalesGains || [])
             : isUk
               ? (s.dailyUkSalesGains || [])
               : isCanada
                 ? canadaSalesList
-                : (s.dailyUsaSalesGains || []);
+                : isIsrael
+                  ? israelSalesList
+                  : isPalestine
+                    ? palestineSalesList
+                    : (s.dailyUsaSalesGains || []);
           const listWin = getCompletedTrackingWindow(salesGainsList.length, daysOut, isDebutWeek);
           baseWeeklySales = sumSlice(salesGainsList, listWin.start, listWin.end);
           weeklyItunesForRegion = Math.round(globalItunesInWindow * itunesShare);
@@ -2335,17 +2371,19 @@ const App: React.FC = () => {
         const luminateAuditApplied = totalFilteredBulkSales > 0;
 
         // Radio Audience Impressions — strictly scoped by station country & weighted by real station audienceReach
-        const matchingAirplay = (artist.activeAirplay || []).filter(a => a.songId === s.id);
-        const ukStations = matchingAirplay.filter(a => isUkRadioStation(RADIO_STATIONS.find(r => r.id === a.stationId)));
-        const usStations = matchingAirplay.filter(a => isUsRadioStation(RADIO_STATIONS.find(r => r.id === a.stationId)));
-        const canadaStations = matchingAirplay.filter(a => isCanadaRadioStation(RADIO_STATIONS.find(r => r.id === a.stationId)));
+        const matchingAirplay = airplayBySong.get(s.id) || [];
+        const ukStations = matchingAirplay.filter(a => isUkRadioStation(stationById.get(a.stationId)));
+        const usStations = matchingAirplay.filter(a => isUsRadioStation(stationById.get(a.stationId)));
+        const canadaStations = matchingAirplay.filter(a => isCanadaRadioStation(stationById.get(a.stationId)));
+        const israelStations = matchingAirplay.filter(a => isIsraelRadioStation(stationById.get(a.stationId)));
+        const palestineStations = matchingAirplay.filter(a => isPalestineRadioStation(stationById.get(a.stationId)));
 
         const computeStationWeightedImpressions = (stations: ActiveAirplay[], scaleFactor: number): { spins: number; impressions: number } => {
           if (stations.length === 0) return { spins: 0, impressions: 0 };
           let spinsSum = 0;
           let impSum = 0;
           stations.forEach(a => {
-            const st = RADIO_STATIONS.find(r => r.id === a.stationId);
+            const st = stationById.get(a.stationId);
             const avgDailySpins = a.totalSpins > 0 ? Math.min(80, Math.floor(a.totalSpins / Math.max(1, a.consecutiveDays))) : 12;
             const weeklyStSpins = avgDailySpins * 7;
             const reach = st ? st.audienceReach : 500000;
@@ -2370,6 +2408,16 @@ const App: React.FC = () => {
           const caRadio = computeStationWeightedImpressions(canadaStations, 0.005);
           weeklyRadioSpins = caRadio.spins;
           weeklyRadioImpressions = caRadio.impressions;
+        } else if (isIsrael) {
+          // Billboard Israel Songs counts ONLY Israeli radio stations
+          const ilRadio = computeStationWeightedImpressions(israelStations, 0.045);
+          weeklyRadioSpins = ilRadio.spins;
+          weeklyRadioImpressions = ilRadio.impressions;
+        } else if (isPalestine) {
+          // Billboard Palestine Songs counts ONLY Palestinian radio stations
+          const psRadio = computeStationWeightedImpressions(palestineStations, 0.055);
+          weeklyRadioSpins = psRadio.spins;
+          weeklyRadioImpressions = psRadio.impressions;
         } else if (!isGlobal && !isGlobalExclUs && !isKorea) {
           // US Billboard Hot 100 / US Genre Charts: ONLY US stations (+ SiriusXM) contribute, weighted by audience reach
           if (usStations.length > 0) {
@@ -2401,15 +2449,23 @@ const App: React.FC = () => {
             ? (weeklyRadioImpressions / 300000)
             : isCanada
               ? (weeklyRadioImpressions / 1200000)
-              : (weeklyRadioImpressions / 450000);
+              : isIsrael
+                ? (weeklyRadioImpressions / 350000)
+                : isPalestine
+                  ? (weeklyRadioImpressions / 250000)
+                  : (weeklyRadioImpressions / 450000);
 
         const salePoints = isKorea
           ? (weeklySalesForChart / 250)
-          : isUk
-            ? (weeklySalesForChart / 350)
-            : isCanada
-              ? (weeklySalesForChart / 350)
-              : (weeklySalesForChart / 450);
+          : isIsrael
+            ? (weeklySalesForChart / 120)
+            : isPalestine
+              ? (weeklySalesForChart / 90)
+              : isUk
+                ? (weeklySalesForChart / 350)
+                : isCanada
+                  ? (weeklySalesForChart / 350)
+                  : (weeklySalesForChart / 450);
 
         let points = streamPoints + salePoints + radioPoints;
         const totalPointsCalc = Math.max(0.1, points);
@@ -2443,10 +2499,10 @@ const App: React.FC = () => {
         const weeksOnChart = historical ? historical.weeksOnChart + 1 : 1;
 
         // Realistic market-entry filters based on raw points and weekly streams to avoid charting unreleased or tiny songs
-        // In real life, Hot 100 #100 requires competitive streams (~3.5M+ US streams or strong radio/sales)
         if (!isGenreChart && !isGlobal && !isGlobalExclUs) {
-          const minWeeklyStreams = isUk ? 150000 : isCanada ? 80000 : 3500000;
-          if (weeklyStreamsForChart < minWeeklyStreams && points < (isUk ? 18 : isCanada ? 3.5 : 34)) {
+          const minWeeklyStreams = isUk ? 150000 : isCanada ? 80000 : isIsrael ? 18000 : isPalestine ? 10000 : 3500000;
+          const minPts = isUk ? 18 : isCanada ? 3.5 : isIsrael ? 0.5 : isPalestine ? 0.3 : 34;
+          if (weeklyStreamsForChart < minWeeklyStreams && points < minPts) {
             return null;
           }
         } else if (isGlobal) {
@@ -2460,13 +2516,11 @@ const App: React.FC = () => {
         }
 
         // PLAYER CHARTING THRESHOLD: Must be competitive with the bottom of the chart
-        if (!isGenreChart && !isGlobal && !isGlobalExclUs && points < (isKorea ? 2.0 : isCanada ? 3.5 : isUk ? 18 : 34)) return null;
+        if (!isGenreChart && !isGlobal && !isGlobalExclUs && points < (isKorea ? 2.0 : isIsrael ? 0.5 : isPalestine ? 0.3 : isCanada ? 3.5 : isUk ? 18 : 34)) return null;
         if (isGlobal && points < 95) return null;
         if (isGlobalExclUs && points < 60) return null;
 
-        // Realistic Billboard recurrent rule thresholds (applies to Hot 100, Global, Canada, AND Genre charts!)
-        // 20-week rule (recurrent if below #50 on main / below #25 equivalent on genre charts)
-        // 52-week rule (recurrent if below #25 on main / below #10 equivalent on genre charts)
+        // Realistic Billboard recurrent rule thresholds (applies to Hot 100, Global, Canada, Israel, Palestine, AND Genre charts!)
         const recurrentThreshold =
           genreFilter === Genre.ALTERNATIVE
             ? 2.5
@@ -2480,7 +2534,11 @@ const App: React.FC = () => {
                     ? 140
                     : isCanada
                       ? 10.0
-                      : 75;
+                      : isIsrael
+                        ? 1.5
+                        : isPalestine
+                          ? 0.9
+                          : 75;
         const recurrentThresholdYear =
           genreFilter === Genre.ALTERNATIVE
             ? 4.0
@@ -2494,22 +2552,26 @@ const App: React.FC = () => {
                     ? 245
                     : isCanada
                       ? 18.0
-                      : 135;
+                      : isIsrael
+                        ? 2.8
+                        : isPalestine
+                          ? 1.6
+                          : 135;
 
         // STRICT RECURRENT FILTERING (including Country, Rap, and Alternative genre charts)
         if (weeksOnChart >= 20 && points < recurrentThreshold) return null;
         if (weeksOnChart >= 52 && points < recurrentThresholdYear) return null;
 
         const isAlbumTrack = s.releaseType !== ReleaseType.SINGLE && !s.wasSingle;
-        let albumTrackFilter = genreFilter === Genre.ALTERNATIVE ? 0.5 : isGlobal ? 85 : isGlobalExclUs ? 55 : isCanada ? 3.0 : 25;
+        let albumTrackFilter = genreFilter === Genre.ALTERNATIVE ? 0.5 : isGlobal ? 85 : isGlobalExclUs ? 55 : isCanada ? 3.0 : isIsrael ? 0.45 : isPalestine ? 0.25 : 25;
         
         // ALBUM TRACK SPECIAL DECAY
         if (isAlbumTrack && weeksOnChart > 26 && weeksOnChart < 52) {
-          albumTrackFilter = isGlobal ? 70 : isGlobalExclUs ? 45 : isCanada ? 2.5 : 20; 
+          albumTrackFilter = isGlobal ? 70 : isGlobalExclUs ? 45 : isCanada ? 2.5 : isIsrael ? 0.35 : isPalestine ? 0.2 : 20; 
         }
 
         // STRICTOR DEBUT FILTER: Album tracks need slightly more points than singles to debut
-        if (isAlbumTrack && weeksOnChart === 1 && points < (isGlobal ? 105 : isGlobalExclUs ? 68 : isCanada ? 4.5 : 32) && !isGenreChart) {
+        if (isAlbumTrack && weeksOnChart === 1 && points < (isGlobal ? 105 : isGlobalExclUs ? 68 : isCanada ? 4.5 : isIsrael ? 0.7 : isPalestine ? 0.4 : 32) && !isGenreChart) {
            return null;
         }
         
@@ -2518,7 +2580,7 @@ const App: React.FC = () => {
         return {
           rank: 0,
           lastWeek: prevEntry ? prevEntry.rank : null,
-          peak: historical ? historical.peak : ((isGlobal || isGlobalExclUs) ? 200 : 100),
+          peak: historical ? historical.peak : ((isGlobal || isGlobalExclUs) ? 200 : (isKorea || isIsrael || isPalestine) ? 25 : 100),
           weeksOnChart,
           songId: s.id,
           title: s.title,
@@ -2533,28 +2595,34 @@ const App: React.FC = () => {
           breakdown
         };
       })
-      .filter((e): e is BillboardEntry => Boolean(e && e.points > (isKorea ? 2.0 : isGenreChart ? 4.5 : isGlobal ? 95 : isGlobalExclUs ? 60 : isCanada ? 3.5 : isUk ? 18 : 28)));
+      .filter((e): e is BillboardEntry => Boolean(e && e.points > (isKorea ? 2.0 : isIsrael ? 0.5 : isPalestine ? 0.3 : isGenreChart ? 4.5 : isGlobal ? 95 : isGlobalExclUs ? 60 : isCanada ? 3.5 : isUk ? 18 : 28)));
 
     const aiEntries: BillboardEntry[] = [];
     const weekNumber = Math.floor(dayCount / 7);
     const genreOffset = genreFilter ? genreFilter.length * 13 : 0;
     const ukOffset = isUk ? 79 : 0;
     const canadaOffset = isCanada ? 173 : 0;
+    const israelOffset = isIsrael ? 251 : 0;
+    const palestineOffset = isPalestine ? 313 : 0;
     const isGlobalChart = isGlobal || isGlobalExclUs;
-    const limit = isKorea ? 25 : isGlobalChart ? 200 : 100;
+    const limit = (isKorea || isIsrael || isPalestine) ? 25 : isGlobalChart ? 200 : 100;
     const chartKey = isKorea
       ? 'korea'
-      : isCanada
-        ? 'canada'
-        : genreFilter
-          ? `genre-${String(genreFilter).toLowerCase().replace(/[^a-z0-9]/g, '')}`
-          : isGlobal
-            ? 'global'
-            : isGlobalExclUs
-              ? 'globalexclus'
-              : isUk
-                ? 'uk'
-                : 'hot100';
+      : isIsrael
+        ? 'israel'
+        : isPalestine
+          ? 'palestine'
+          : isCanada
+            ? 'canada'
+            : genreFilter
+              ? `genre-${String(genreFilter).toLowerCase().replace(/[^a-z0-9]/g, '')}`
+              : isGlobal
+                ? 'global'
+                : isGlobalExclUs
+                  ? 'globalexclus'
+                  : isUk
+                    ? 'uk'
+                    : 'hot100';
 
     const prevByArtistTitle = new Map<string, BillboardEntry>();
     const excludedKeys = new Set<string>();
@@ -2571,7 +2639,7 @@ const App: React.FC = () => {
     });
 
     const sourceSongPool = isKorea ? getDeduplicatedKoreanSongs() : getDeduplicatedRealSongs();
-    const aiPoolSize = isKorea ? 30 : isGenreChart ? 110 : isGlobalChart ? 225 : 120;
+    const aiPoolSize = (isKorea || isIsrael || isPalestine) ? 30 : isGenreChart ? 110 : isGlobalChart ? 225 : 120;
     const rankedCandidates = rankCatalogForWeek(sourceSongPool, {
       chartKey,
       weekNumber,
@@ -2581,6 +2649,8 @@ const App: React.FC = () => {
       isCanada,
       isGlobal: isGlobalChart,
       isKorea,
+      isIsrael,
+      isPalestine,
       excludedKeys,
     });
 
@@ -2595,12 +2665,16 @@ const App: React.FC = () => {
       const prevEntry = prevEntryMap.get(songId) || prevByArtistTitle.get(itemKey);
       if (prevEntry && (prevEntry.weeksOnChart || 0) >= 50) return;
 
-      const poolLimit = isKorea ? 25 : isGenreChart ? 100 : isGlobalChart ? 200 : 100;
+      const poolLimit = (isKorea || isIsrael || isPalestine) ? 25 : isGenreChart ? 100 : isGlobalChart ? 200 : 100;
       const rankFactor = Math.max(0, 1 - (pointsRank / Math.max(1, poolLimit)));
 
       let targetPoints = 0;
       if (isKorea) {
         targetPoints = 6.0 + (140 - 6.0) * Math.pow(rankFactor, 3.0);
+      } else if (isIsrael) {
+        targetPoints = 0.7 + (11.5 - 0.7) * Math.pow(rankFactor, 2.8);
+      } else if (isPalestine) {
+        targetPoints = 0.4 + (7.0 - 0.4) * Math.pow(rankFactor, 2.8);
       } else if (isGenreChart) {
         targetPoints = 4.5 + (110 - 4.5) * Math.pow(rankFactor, 3.0);
       } else if (isGlobal) {
@@ -2615,7 +2689,7 @@ const App: React.FC = () => {
         targetPoints = minP + (maxPoints - minP) * Math.pow(rankFactor, 3.2);
       }
 
-      if (!isGenreChart && !isKorea && !isCanada && pointsRank < 50) {
+      if (!isGenreChart && !isKorea && !isCanada && !isIsrael && !isPalestine && pointsRank < 50) {
         targetPoints += (50 - pointsRank) * (isGlobal ? 4.5 : isGlobalExclUs ? 3.0 : 1.5);
       }
 
@@ -2623,18 +2697,19 @@ const App: React.FC = () => {
         targetPoints *= 1.08;
       }
 
+      const marketOff = genreOffset + ukOffset + canadaOffset + israelOffset + palestineOffset;
       const fluctuation =
-        Math.sin((weekNumber * 0.5) + (pointsRank * 0.7) + genreOffset + ukOffset + canadaOffset) *
-        (isKorea ? 2.0 : isCanada ? 1.4 : isGenreChart ? 1.5 : isGlobal ? 12.0 : isGlobalExclUs ? 8.0 : isUk ? 4.5 : 6.0);
+        Math.sin((weekNumber * 0.5) + (pointsRank * 0.7) + marketOff) *
+        (isKorea ? 2.0 : isIsrael ? 0.35 : isPalestine ? 0.22 : isCanada ? 1.4 : isGenreChart ? 1.5 : isGlobal ? 12.0 : isGlobalExclUs ? 8.0 : isUk ? 4.5 : 6.0);
       const randomness =
-        ((dayCount + pointsRank * 23 + genreOffset + ukOffset + canadaOffset) % 1000) *
-        (isKorea ? 0.008 : isCanada ? 0.005 : isGenreChart ? 0.005 : isGlobal ? 0.03 : isGlobalExclUs ? 0.02 : isUk ? 0.012 : 0.015);
-      const floorPoints = isKorea ? 5.0 : isCanada ? 3.0 : isGenreChart ? 4.0 : isGlobal ? 90.0 : isGlobalExclUs ? 58.0 : isUk ? 18.0 : 25.0;
+        ((dayCount + pointsRank * 23 + marketOff) % 1000) *
+        (isKorea ? 0.008 : isIsrael ? 0.0012 : isPalestine ? 0.0008 : isCanada ? 0.005 : isGenreChart ? 0.005 : isGlobal ? 0.03 : isGlobalExclUs ? 0.02 : isUk ? 0.012 : 0.015);
+      const floorPoints = isKorea ? 5.0 : isIsrael ? 0.55 : isPalestine ? 0.32 : isCanada ? 3.0 : isGenreChart ? 4.0 : isGlobal ? 90.0 : isGlobalExclUs ? 58.0 : isUk ? 18.0 : 25.0;
       const points = Math.max(floorPoints, targetPoints + fluctuation + randomness);
 
-      const sFactor = isKorea ? 0.85 : isCanada ? 0.90 : isGenreChart ? 0.92 : isGlobalChart ? 0.98 : 0.68;
-      const rFactor = (isKorea || isGlobalChart || isCanada) ? 0.0 : isGenreChart ? 0.05 : 0.27;
-      const saFactor = isKorea ? 0.15 : isCanada ? 0.10 : isGenreChart ? 0.03 : isGlobalChart ? 0.02 : 0.05;
+      const sFactor = (isKorea || isIsrael || isPalestine) ? 0.85 : isCanada ? 0.90 : isGenreChart ? 0.92 : isGlobalChart ? 0.98 : 0.68;
+      const rFactor = (isKorea || isGlobalChart || isCanada) ? 0.0 : (isIsrael || isPalestine) ? 0.09 : isGenreChart ? 0.05 : 0.27;
+      const saFactor = isKorea ? 0.15 : (isIsrael || isPalestine) ? 0.06 : isCanada ? 0.10 : isGenreChart ? 0.03 : isGlobalChart ? 0.02 : 0.05;
 
       const streamPoints = points * sFactor;
       const radioPoints = points * rFactor;
@@ -2642,12 +2717,12 @@ const App: React.FC = () => {
       const totalPoints = streamPoints + radioPoints + salesPoints;
 
       const simWeeklyStreams = Math.round(
-        isGlobalChart ? (streamPoints * 650000) : isUk ? (streamPoints * 51428) : isCanada ? (streamPoints * 25000) : isKorea ? (streamPoints * 45000) : (streamPoints * 195000)
+        isGlobalChart ? (streamPoints * 650000) : isUk ? (streamPoints * 51428) : isCanada ? (streamPoints * 25000) : isIsrael ? (streamPoints * 16000) : isPalestine ? (streamPoints * 12000) : isKorea ? (streamPoints * 45000) : (streamPoints * 195000)
       );
       const simPaidStreams = Math.round(simWeeklyStreams * 0.62);
       const simAdStreams = Math.round(simWeeklyStreams * 0.28);
       const simVideoStreams = Math.round(simWeeklyStreams * 0.10);
-      const simRadioImpressions = (isGlobalChart || isKorea || isCanada) ? 0 : Math.round(radioPoints * 365000);
+      const simRadioImpressions = (isGlobalChart || isKorea || isCanada) ? 0 : Math.round(radioPoints * (isIsrael ? 210000 : isPalestine ? 150000 : 365000));
       const simSales = Math.round(isUk ? (salesPoints * 350) : isCanada ? (salesPoints * 350) : isKorea ? (salesPoints * 250) : (salesPoints * 450));
 
       const aiBreakdown: BillboardChartBreakdown = {
@@ -3660,6 +3735,14 @@ const App: React.FC = () => {
           updatedArtist.billboardKoreaHistory = safeChartList(() => generateBillboardChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, false, false, true));
           needsUpdate = true;
         }
+        if (!artist.billboardIsraelHistory || artist.billboardIsraelHistory.length === 0) {
+          updatedArtist.billboardIsraelHistory = safeChartList(() => generateBillboardChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, false, false, false, false, true));
+          needsUpdate = true;
+        }
+        if (!artist.billboardPalestineHistory || artist.billboardPalestineHistory.length === 0) {
+          updatedArtist.billboardPalestineHistory = safeChartList(() => generateBillboardChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay, undefined, false, false, false, false, false, false, true));
+          needsUpdate = true;
+        }
         if (!artist.circleDigitalHistory || artist.circleDigitalHistory.length === 0) {
           updatedArtist.circleDigitalHistory = safeChartList(() => generateCircleDigitalChart(artist, totalDays, artist.currentYear, artist.currentMonth, artist.currentDay));
           needsUpdate = true;
@@ -3812,6 +3895,12 @@ const App: React.FC = () => {
       const historyKorea = (profile.billboardKoreaHistory && profile.billboardKoreaHistory.length > 0)
         ? profile.billboardKoreaHistory
         : safeChartList(() => generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, true));
+      const historyIsrael = (profile.billboardIsraelHistory && profile.billboardIsraelHistory.length > 0)
+        ? profile.billboardIsraelHistory
+        : safeChartList(() => generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, false, true));
+      const historyPalestine = (profile.billboardPalestineHistory && profile.billboardPalestineHistory.length > 0)
+        ? profile.billboardPalestineHistory
+        : safeChartList(() => generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, false, false, true));
       const historyCircleDigital = (profile.circleDigitalHistory && profile.circleDigitalHistory.length > 0)
         ? profile.circleDigitalHistory
         : safeChartList(() => generateCircleDigitalChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay));
@@ -3868,6 +3957,8 @@ const App: React.FC = () => {
         ukSinglesHistory: historyUk,
         ukAlbumsHistory: historyUkAlbums,
         billboardKoreaHistory: historyKorea,
+        billboardIsraelHistory: historyIsrael,
+        billboardPalestineHistory: historyPalestine,
         circleDigitalHistory: historyCircleDigital,
         circleAlbumHistory: historyCircleAlbum,
         canadianHot100History: historyCanadianHot100,
@@ -3960,6 +4051,8 @@ const App: React.FC = () => {
     const initialUkChart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, true);
     const initialUkAlbumChart = generateBillboard200Chart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, true);
     const initialKoreaChart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, true);
+    const initialIsraelChart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, false, true);
+    const initialPalestineChart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, false, false, true);
     const initialCircleDigitalChart = generateCircleDigitalChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay);
     const initialCircleAlbumChart = generateCircleAlbumChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay);
     const initialCanadianHot100Chart = generateBillboardChart(profile, totalDays, profile.currentYear, profile.currentMonth, profile.currentDay, undefined, false, false, false, false, true);
@@ -4054,6 +4147,8 @@ const App: React.FC = () => {
       ukSinglesHistory: [initialUkChart],
       ukAlbumsHistory: [initialUkAlbumChart],
       billboardKoreaHistory: [initialKoreaChart],
+      billboardIsraelHistory: [initialIsraelChart],
+      billboardPalestineHistory: [initialPalestineChart],
       circleDigitalHistory: [initialCircleDigitalChart],
       circleAlbumHistory: [initialCircleAlbumChart],
       canadianHot100History: [initialCanadianHot100Chart],
@@ -4948,11 +5043,17 @@ const App: React.FC = () => {
         const updatedDailyUsaSales = [...(song.dailyUsaSalesGains || []), validUsaMerchSales];
         const updatedDailyUkSales = [...(song.dailyUkSalesGains || []), validUkMerchSales];
         const validCanadaMerchSales = Math.floor(validMerchSales * getRegionalItunesShare(song, 'Canada', artist));
+        const validIsraelMerchSales = Math.floor(validMerchSales * getRegionalItunesShare(song, 'Israel', artist));
+        const validPalestineMerchSales = Math.floor(validMerchSales * getRegionalItunesShare(song, 'Palestine', artist));
         const updatedDailyCanadaSales = [...(song.dailyCanadaSalesGains || []), validCanadaMerchSales];
+        const updatedDailyIsraelSales = [...(song.dailyIsraelSalesGains || []), validIsraelMerchSales];
+        const updatedDailyPalestineSales = [...(song.dailyPalestineSalesGains || []), validPalestineMerchSales];
         const updatedDailyUsaStreams = [...(song.dailyUsaStreamGains || []), 0];
         const updatedDailyUkStreams = [...(song.dailyUkStreamGains || []), 0];
         const updatedDailyCanadaStreams = [...(song.dailyCanadaStreamGains || []), 0];
         const updatedDailyKoreaStreams = [...(song.dailyKoreaStreamGains || []), 0];
+        const updatedDailyIsraelStreams = [...(song.dailyIsraelStreamGains || []), 0];
+        const updatedDailyPalestineStreams = [...(song.dailyPalestineStreamGains || []), 0];
         const updatedDailyItunesSalesGains = [...(song.dailyItunesSalesGains || []), 0];
         const updatedDailyRadioSpins = [...(song.dailyRadioSpins || []), 0];
         return { 
@@ -4968,16 +5069,22 @@ const App: React.FC = () => {
           dailyUsaSalesGains: updatedDailyUsaSales,
           dailyUkSalesGains: updatedDailyUkSales,
           dailyCanadaSalesGains: updatedDailyCanadaSales,
+          dailyIsraelSalesGains: updatedDailyIsraelSales,
+          dailyPalestineSalesGains: updatedDailyPalestineSales,
           dailyUsaStreamGains: updatedDailyUsaStreams,
           dailyUkStreamGains: updatedDailyUkStreams,
           dailyCanadaStreamGains: updatedDailyCanadaStreams,
           dailyKoreaStreamGains: updatedDailyKoreaStreams,
+          dailyIsraelStreamGains: updatedDailyIsraelStreams,
+          dailyPalestineStreamGains: updatedDailyPalestineStreams,
           dailyItunesSalesGains: updatedDailyItunesSalesGains,
           dailyRadioSpins: updatedDailyRadioSpins, 
           sales: song.sales + validMerchSales,
           usaSales: (song.usaSales || 0) + validUsaMerchSales,
           ukSales: (song.ukSales || 0) + validUkMerchSales,
           canadaSales: (song.canadaSales || 0) + validCanadaMerchSales,
+          israelSales: (song.israelSales || 0) + validIsraelMerchSales,
+          palestineSales: (song.palestineSales || 0) + validPalestineMerchSales,
           preSaves: (song.preSaves || 0) + addedPreSaves,
           dailyPreSaveGains: updatedDailyPreSaveGains,
           monthlyListeners: Math.floor(updatedDailyGains.slice(-28).reduce((a, b) => a + b, 0) / (5.2 + Math.min(3.5, ((song.streams || 0) / 150000000) * 2.0) + (Math.min(1.0, (artist.stats.loyalty || 50) / 100) * 1.5))) 
@@ -5575,17 +5682,25 @@ const App: React.FC = () => {
       const canadaItunesShareToday = getRegionalItunesShare(song, 'Canada', artist);
       const dailyAddedCanadaSales = Math.floor(dailyAddedSales * canadaItunesShareToday);
       const updatedDailyCanadaSales = [...(song.dailyCanadaSalesGains || []), dailyAddedCanadaSales];
+      const dailyAddedIsraelSales = Math.floor(dailyAddedSales * getRegionalItunesShare(song, 'Israel', artist));
+      const dailyAddedPalestineSales = Math.floor(dailyAddedSales * getRegionalItunesShare(song, 'Palestine', artist));
+      const updatedDailyIsraelSales = [...(song.dailyIsraelSalesGains || []), dailyAddedIsraelSales];
+      const updatedDailyPalestineSales = [...(song.dailyPalestineSalesGains || []), dailyAddedPalestineSales];
 
-      // Real daily regional stream tracking per song (USA, UK, Canada, Korea)
+      // Real daily regional stream tracking per song (USA, UK, Canada, Korea, Israel, Palestine)
       const globalDayTotalStreams = finalAddedStreams + finalAddedAppleMusic + finalAddedAmazon + finalAddedYoutube + finalAddedSoundCloud;
       const dailyUsaStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'USA', artist));
       const dailyUkStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'UK', artist));
       const dailyCanadaStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'Canada', artist));
       const dailyKoreaStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'Korea', artist));
+      const dailyIsraelStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'Israel', artist));
+      const dailyPalestineStreams = Math.round(globalDayTotalStreams * getRegionalStreamShare(song, 'Palestine', artist));
       const updatedDailyUsaStreams = [...(song.dailyUsaStreamGains || []), dailyUsaStreams];
       const updatedDailyUkStreams = [...(song.dailyUkStreamGains || []), dailyUkStreams];
       const updatedDailyCanadaStreams = [...(song.dailyCanadaStreamGains || []), dailyCanadaStreams];
       const updatedDailyKoreaStreams = [...(song.dailyKoreaStreamGains || []), dailyKoreaStreams];
+      const updatedDailyIsraelStreams = [...(song.dailyIsraelStreamGains || []), dailyIsraelStreams];
+      const updatedDailyPalestineStreams = [...(song.dailyPalestineStreamGains || []), dailyPalestineStreams];
       const updatedDailyRadioSpins = [...(song.dailyRadioSpins || []), radioGains.spins];
       const streamSum = updatedDailyGains.slice(-28).reduce((a, b) => a + b, 0);
       const songRepeatFactor = 5.2 + Math.min(3.5, ((song.streams + finalAddedStreams) / 150000000) * 2.0) + (Math.min(1.0, (artist.stats.loyalty || 50) / 100) * 1.5);
@@ -5651,6 +5766,8 @@ const App: React.FC = () => {
         usaSales: (song.usaSales || 0) + dailyAddedUsaSales,
         ukSales: (song.ukSales || 0) + dailyAddedUkSales,
         canadaSales: (song.canadaSales || 0) + dailyAddedCanadaSales,
+        israelSales: (song.israelSales || 0) + dailyAddedIsraelSales,
+        palestineSales: (song.palestineSales || 0) + dailyAddedPalestineSales,
         radioSpins: song.radioSpins + radioGains.spins, 
         dailyStreamGains: updatedDailyGains, 
         dailyFilteredStreamGains: updatedDailyFilteredGains,
@@ -5664,10 +5781,14 @@ const App: React.FC = () => {
         dailyUsaSalesGains: updatedDailyUsaSales,
         dailyUkSalesGains: updatedDailyUkSales,
         dailyCanadaSalesGains: updatedDailyCanadaSales,
+        dailyIsraelSalesGains: updatedDailyIsraelSales,
+        dailyPalestineSalesGains: updatedDailyPalestineSales,
         dailyUsaStreamGains: updatedDailyUsaStreams,
         dailyUkStreamGains: updatedDailyUkStreams,
         dailyCanadaStreamGains: updatedDailyCanadaStreams,
         dailyKoreaStreamGains: updatedDailyKoreaStreams,
+        dailyIsraelStreamGains: updatedDailyIsraelStreams,
+        dailyPalestineStreamGains: updatedDailyPalestineStreams,
         dailyRadioSpins: updatedDailyRadioSpins,
         monthlyListeners: songMonthlyListeners,
         firstDayStreams,
@@ -10188,6 +10309,8 @@ const App: React.FC = () => {
     let updatedUkSinglesHistory = [...(artist.ukSinglesHistory || [])];
     let updatedUkAlbumsHistory = [...(artist.ukAlbumsHistory || [])];
     let updatedBillboardKoreaHistory = [...(artist.billboardKoreaHistory || [])];
+    let updatedBillboardIsraelHistory = [...(artist.billboardIsraelHistory || [])];
+    let updatedBillboardPalestineHistory = [...(artist.billboardPalestineHistory || [])];
     let updatedCircleDigitalHistory = [...(artist.circleDigitalHistory || [])];
     let updatedCircleAlbumHistory = [...(artist.circleAlbumHistory || [])];
     let updatedCanadianHot100History = [...(artist.canadianHot100History || [])];
@@ -10208,6 +10331,8 @@ const App: React.FC = () => {
       const newUkChart = generateBillboardChart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay, undefined, false, true);
       const newUkAlbumChart = generateBillboard200Chart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay, undefined, true);
       const newKoreaChart = generateBillboardChart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay, undefined, false, false, false, true);
+      const newIsraelChart = generateBillboardChart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay, undefined, false, false, false, false, false, true);
+      const newPalestineChart = generateBillboardChart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay, undefined, false, false, false, false, false, false, true);
       const newCircleDigitalChart = generateCircleDigitalChart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay);
       const newCircleAlbumChart = generateCircleAlbumChart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay);
       const newCanadianHot100Chart = generateBillboardChart({ ...artist, songs: processedSongs }, totalDaysElapsed, nextYear, nextMonth, nextDay, undefined, false, false, false, false, true);
@@ -10967,6 +11092,67 @@ const App: React.FC = () => {
         }
       });
 
+      // Official @chartdata posts for Billboard Israel Songs & Billboard Palestine Songs
+      newIsraelChart.entries.forEach(entry => {
+        if (entry.isPlayer) {
+          let movementText = '';
+          if (entry.weeksOnChart === 1) movementText = `debuts at #${entry.rank}`;
+          else if (entry.lastWeek) {
+            const diff = Math.abs(entry.lastWeek - entry.rank);
+            if (entry.rank < entry.lastWeek) movementText = `rises ${diff} spots to #${entry.rank}`;
+            else if (entry.rank > entry.lastWeek) movementText = `falls ${diff} spots to #${entry.rank}`;
+            else movementText = `is stable at #${entry.rank}`;
+          } else movementText = `re-enters the chart at #${entry.rank}`;
+          const cdLikes = Math.floor(entry.points * 280 + 450);
+          updatedTweets.unshift({
+            id: `cd-bbisrael-status-${entry.songId}-${totalDaysElapsed}`,
+            authorHandle: 'chartdata',
+            authorName: 'chart data',
+            authorAvatar: CHART_DATA_AVATAR,
+            content: `"${entry.title}" by ${getArtistLabelForSong(entry.title)} ${movementText} on this week's Billboard Israel Songs chart. (Peak: #${entry.peak}, Weeks: ${entry.weeksOnChart})`,
+            timestamp: 'Just now',
+            likes: cdLikes,
+            retweets: Math.floor(cdLikes / 8),
+            replies: Math.floor(cdLikes / 30),
+            views: cdLikes * 20,
+            isVerified: true,
+            media: entry.coverArt,
+            headerMedia: getHeaderMediaForSong(entry.title),
+            memberId: getMemberIdForSong(entry.title)
+          });
+        }
+      });
+
+      newPalestineChart.entries.forEach(entry => {
+        if (entry.isPlayer) {
+          let movementText = '';
+          if (entry.weeksOnChart === 1) movementText = `debuts at #${entry.rank}`;
+          else if (entry.lastWeek) {
+            const diff = Math.abs(entry.lastWeek - entry.rank);
+            if (entry.rank < entry.lastWeek) movementText = `rises ${diff} spots to #${entry.rank}`;
+            else if (entry.rank > entry.lastWeek) movementText = `falls ${diff} spots to #${entry.rank}`;
+            else movementText = `is stable at #${entry.rank}`;
+          } else movementText = `re-enters the chart at #${entry.rank}`;
+          const cdLikes = Math.floor(entry.points * 320 + 400);
+          updatedTweets.unshift({
+            id: `cd-bbpalestine-status-${entry.songId}-${totalDaysElapsed}`,
+            authorHandle: 'chartdata',
+            authorName: 'chart data',
+            authorAvatar: CHART_DATA_AVATAR,
+            content: `"${entry.title}" by ${getArtistLabelForSong(entry.title)} ${movementText} on this week's Billboard Palestine Songs chart. (Peak: #${entry.peak}, Weeks: ${entry.weeksOnChart})`,
+            timestamp: 'Just now',
+            likes: cdLikes,
+            retweets: Math.floor(cdLikes / 8),
+            replies: Math.floor(cdLikes / 30),
+            views: cdLikes * 20,
+            isVerified: true,
+            media: entry.coverArt,
+            headerMedia: getHeaderMediaForSong(entry.title),
+            memberId: getMemberIdForSong(entry.title)
+          });
+        }
+      });
+
       // Career Peak Chart Data Tweets (Triggers when a climbing song achieves a new career peak beating previous catalog records)
       const triggerCareerPeakTweet = (
         chart: { entries: any[] },
@@ -11067,6 +11253,8 @@ const App: React.FC = () => {
       triggerCareerPeakTweet(newGlobalExclUsChart, artist.billboardGlobalExclUsHistory || [], 'Billboard Global Excl. U.S.', 'globalexclus');
       triggerCareerPeakTweet(newRapChart, artist.billboardRapHistory || [], 'Hot Rap Songs', 'rap100');
       triggerCareerPeakTweet(newCanadianHot100Chart, artist.canadianHot100History || [], 'Billboard Canadian Hot 100', 'canadianhot100');
+      triggerCareerPeakTweet(newIsraelChart, artist.billboardIsraelHistory || [], 'Billboard Israel Songs', 'israel');
+      triggerCareerPeakTweet(newPalestineChart, artist.billboardPalestineHistory || [], 'Billboard Palestine Songs', 'palestine');
 
       // 4. The "Four-Crown All-Kill" Simultaneous #1 Domination
       const isHot100No1 = newChart.entries[0]?.isPlayer;
@@ -11168,6 +11356,8 @@ const App: React.FC = () => {
       updatedUkSinglesHistory.push(newUkChart);
       updatedUkAlbumsHistory.push(newUkAlbumChart);
       updatedBillboardKoreaHistory.push(newKoreaChart);
+      updatedBillboardIsraelHistory.push(newIsraelChart);
+      updatedBillboardPalestineHistory.push(newPalestineChart);
       updatedCircleDigitalHistory.push(newCircleDigitalChart);
       updatedCircleAlbumHistory.push(newCircleAlbumChart);
       updatedCanadianHot100History.push(newCanadianHot100Chart);
@@ -13106,6 +13296,8 @@ const App: React.FC = () => {
       ukSinglesHistory: updatedUkSinglesHistory,
       ukAlbumsHistory: updatedUkAlbumsHistory,
       billboardKoreaHistory: updatedBillboardKoreaHistory,
+      billboardIsraelHistory: updatedBillboardIsraelHistory,
+      billboardPalestineHistory: updatedBillboardPalestineHistory,
       circleDigitalHistory: updatedCircleDigitalHistory,
       circleAlbumHistory: updatedCircleAlbumHistory,
       canadianHot100History: updatedCanadianHot100History,

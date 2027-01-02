@@ -2,7 +2,7 @@ import { ArtistProfile, Billboard200Entry, Genre, RadioStation, ReleaseType, Son
 import { getAdjustedPlayerFactor, normalizeCountryName } from '../../constants';
 import { matchesGenreFilter } from './chartFilterUtils';
 
-export type ChartRegion = 'USA' | 'UK' | 'Canada' | 'Korea' | 'Global' | 'GlobalExclUS';
+export type ChartRegion = 'USA' | 'UK' | 'Canada' | 'Korea' | 'Israel' | 'Palestine' | 'Global' | 'GlobalExclUS';
 
 export interface TieredStreams {
   paidAudio: number;
@@ -97,6 +97,12 @@ export const getRegionalStreamShare = (
     share = isCountry ? 0.05 : isKpop ? 0.06 : 0.12;
   } else if (region === 'Korea') {
     share = isCountry ? 0.02 : isKpop ? 0.38 : 0.08;
+  } else if (region === 'Israel') {
+    const baseIsrael = getAdjustedPlayerFactor(song as any, 'Israel', 0.022, artist);
+    return Math.max(0.002, Math.min(0.45, baseIsrael));
+  } else if (region === 'Palestine') {
+    const basePalestine = getAdjustedPlayerFactor(song as any, 'Palestine', 0.015, artist);
+    return Math.max(0.002, Math.min(0.45, basePalestine));
   }
 
   if (region !== 'GlobalExclUS' && artist?.activeBoosts?.length) {
@@ -140,6 +146,8 @@ export const getRegionalItunesShare = (
   if (region === 'GlobalExclUS') return isCountry ? 0.15 : isKpop ? 0.78 : 0.73;
   if (region === 'UK') return isCountry ? 0.04 : isKpop ? 0.08 : 0.14;
   if (region === 'Korea') return isCountry ? 0.02 : isKpop ? 0.42 : 0.08;
+  if (region === 'Israel') return Math.min(0.35, getAdjustedPlayerFactor(song as any, 'Israel', 0.018, artist));
+  if (region === 'Palestine') return Math.min(0.35, getAdjustedPlayerFactor(song as any, 'Palestine', 0.012, artist));
   return Math.min(0.45, getAdjustedPlayerFactor(song as any, 'Canada', 0.12, artist));
 };
 
@@ -216,7 +224,11 @@ export const getSongRegionalTieredStreams = (
           ? song.dailyCanadaStreamGains
           : region === 'Korea'
             ? song.dailyKoreaStreamGains
-            : undefined;
+            : region === 'Israel'
+              ? song.dailyIsraelStreamGains
+              : region === 'Palestine'
+                ? song.dailyPalestineStreamGains
+                : undefined;
 
   if (region === 'GlobalExclUS' && Array.isArray(song.dailyUsaStreamGains) && song.dailyUsaStreamGains.length > 0 && globalTiered.total > 0) {
     const usaSlice = song.dailyUsaStreamGains.slice(start, end);
@@ -378,6 +390,18 @@ export const isCanadaRadioStation = (st?: RadioStation | null): boolean => {
   // SiriusXM satellite radio also reaches Canada (~11% North American listener share)
   if (String(st.name || '').toLowerCase().includes('siriusxm')) return true;
   return false;
+};
+
+export const isIsraelRadioStation = (st?: RadioStation | null): boolean => {
+  if (!st) return false;
+  const c = String(st.country || '').trim().toLowerCase();
+  return c === 'israel' || c === 'il';
+};
+
+export const isPalestineRadioStation = (st?: RadioStation | null): boolean => {
+  if (!st) return false;
+  const c = String(st.country || '').trim().toLowerCase();
+  return c === 'palestine' || c === 'ps';
 };
 
 /**

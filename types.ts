@@ -740,11 +740,17 @@ export interface Song {
   dailyUsaSalesGains?: number[];
   dailyUkSalesGains?: number[];
   dailyCanadaSalesGains?: number[];
+  dailyIsraelSalesGains?: number[];
+  dailyPalestineSalesGains?: number[];
   canadaSales?: number;
+  israelSales?: number;
+  palestineSales?: number;
   dailyUsaStreamGains?: number[];
   dailyUkStreamGains?: number[];
   dailyCanadaStreamGains?: number[];
   dailyKoreaStreamGains?: number[];
+  dailyIsraelStreamGains?: number[];
+  dailyPalestineStreamGains?: number[];
   dailyYoutubeVideoViewGains?: number[];
   dailyRadioSpins?: number[];
   monthlyListeners: number;
@@ -1383,6 +1389,8 @@ export interface ArtistProfile {
   circleDigitalHistory?: BillboardHistory[];
   circleAlbumHistory?: Billboard200History[];
   billboardKoreaHistory?: BillboardHistory[];
+  billboardIsraelHistory?: BillboardHistory[];
+  billboardPalestineHistory?: BillboardHistory[];
   canadianHot100History?: BillboardHistory[];
   canadianAlbumsHistory?: Billboard200History[];
   lastBillboardUpdateDay: number;

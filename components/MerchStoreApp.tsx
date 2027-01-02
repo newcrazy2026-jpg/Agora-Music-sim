@@ -377,32 +377,32 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
   const categories = ['All', 'Music', 'Apparel', 'Accessories', 'Limited', 'Bundles'];
 
   return (
-    <div className="h-full w-full bg-[#09090b] text-zinc-100 flex flex-col overflow-hidden font-sans select-none">
-      <div className="flex-1 w-full max-w-[430px] mx-auto bg-[#0b0b0e] border-x border-white/[0.06] flex flex-col overflow-hidden">
+    <div className="h-full w-full bg-black text-white flex flex-col overflow-hidden font-sans select-none">
+      <div className="flex-1 w-full max-w-[430px] mx-auto bg-black border-x border-white/10 flex flex-col overflow-hidden">
 
         {/* TOP HEADER */}
-        <header className="px-4 py-3.5 bg-[#0a0a0c]/95 backdrop-blur-xl z-40 flex items-center justify-between gap-3 shrink-0">
+        <header className="px-4 py-3.5 bg-black/95 backdrop-blur-xl z-40 flex items-center justify-between gap-3 shrink-0 border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={onBack}
               aria-label="Back"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors shrink-0"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-white/70 hover:text-black hover:bg-white transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-[15px] font-semibold tracking-tight text-white truncate leading-tight">
-                Merch
+              <h1 className="text-[15px] font-bold tracking-[0.08em] uppercase text-white truncate leading-tight">
+                Store
               </h1>
-              <p className="text-[11px] text-zinc-500 leading-tight truncate tabular-nums">
-                ${(artist.stats.money || 0).toLocaleString()} available
+              <p className="text-[11px] text-white/50 leading-tight truncate tabular-nums">
+                ${(artist.stats.money || 0).toLocaleString()}
               </p>
             </div>
           </div>
 
           <button
             onClick={() => setIsCartOpen(true)}
-            className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-black hover:bg-zinc-200 transition-colors text-[12px] font-medium shrink-0"
+            className="relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-black hover:bg-neutral-200 transition-colors text-[12px] font-bold shrink-0"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span className="tabular-nums">{cart.reduce((a, b) => a + b.quantity, 0)}</span>
@@ -410,7 +410,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
         </header>
 
         {/* SIMPLE TAB NAVIGATION */}
-        <nav className="flex border-b border-white/[0.06] bg-[#0a0a0c] px-4 gap-6 shrink-0">
+        <nav className="flex border-b border-white/10 bg-black px-4 gap-6 shrink-0">
           {([
             { id: 'Shop', label: 'Shop' },
             { id: 'Studio', label: 'Create' },
@@ -421,20 +421,20 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative py-2.5 text-[12.5px] font-medium transition-colors ${
-                  active ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                className={`relative py-2.5 text-[12px] uppercase tracking-[0.12em] font-semibold transition-colors ${
+                  active ? 'text-white' : 'text-white/40 hover:text-white/80'
                 }`}
               >
                 {tab.label}
                 {tab.id === 'Inventory' && totalPending > 0 && (
-                  <span className="ml-1.5 text-[11px] tabular-nums text-zinc-400">
+                  <span className="ml-1.5 text-[10px] tabular-nums text-white/60">
                     {totalPending.toLocaleString()}
                   </span>
                 )}
                 {active && (
                   <motion.div
                     layoutId="merch-tab-indicator"
-                    className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-white"
+                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-white"
                   />
                 )}
               </button>
@@ -447,22 +447,24 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
           {/* ======================= STOREFRONT ======================= */}
           {activeTab === 'Shop' && (
-            <div className="pb-16">
+            <div className="pb-16 bg-black">
 
-              {/* Clean Hero Banner */}
+              {/* Minimal Black & White Hero Banner */}
               <div className="px-4 pt-4">
-                <div className="relative w-full h-[176px] rounded-2xl bg-zinc-950 overflow-hidden">
+                <div className="relative w-full h-[182px] rounded-2xl bg-white overflow-hidden border border-white/15">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={artist.storeBanner || currentProject?.coverArt || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&q=80&w=1600'}
                     alt="Collection Banner"
-                    className="w-full h-full object-cover opacity-55"
+                    className="w-full h-full object-cover grayscale contrast-125 opacity-80"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
 
                   <button
                     type="button"
                     onClick={() => bannerInputRef.current?.click()}
-                    className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/50 hover:bg-black/70 text-[11px] font-medium text-zinc-200 backdrop-blur-md transition-colors"
+                    className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white text-black hover:bg-neutral-200 text-[10px] font-bold uppercase tracking-wider transition-colors"
                   >
                     Edit cover
                   </button>
@@ -476,16 +478,16 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
                   <div className="absolute inset-x-0 bottom-0 p-4 flex items-end justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[11px] text-zinc-300/85 truncate">
+                      <p className="text-[10px] uppercase tracking-[0.18em] text-white/75 truncate">
                         {currentProject?.projectTitle || currentProject?.title || artist.name}
                       </p>
-                      <h2 className="text-[20px] font-semibold tracking-tight text-white leading-tight truncate">
-                        Official Store
+                      <h2 className="text-[22px] font-black tracking-tight uppercase text-white leading-tight truncate">
+                        {artist.name} Merch
                       </h2>
                     </div>
                     <button
                       onClick={() => setActiveTab('Studio')}
-                      className="px-3.5 py-1.5 rounded-full bg-white text-black text-[12px] font-medium hover:bg-zinc-200 transition-colors shrink-0"
+                      className="px-4 py-1.5 rounded-full bg-white text-black text-[11px] font-bold uppercase tracking-wider hover:bg-neutral-200 transition-colors shrink-0"
                     >
                       New drop
                     </button>
@@ -495,15 +497,15 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
               {displayItems.length === 0 ? (
                 <div className="px-4 pt-6">
-                  <div className="text-center py-14 px-6 bg-white/[0.02] rounded-2xl border border-white/[0.06] space-y-3">
-                    <ShoppingBag className="w-7 h-7 text-zinc-600 mx-auto" />
+                  <div className="text-center py-14 px-6 bg-white text-black rounded-2xl space-y-3">
+                    <ShoppingBag className="w-7 h-7 text-black/40 mx-auto" />
                     <div className="space-y-1">
-                      <p className="text-[14px] font-medium text-white">No merch yet</p>
-                      <p className="text-[12px] text-zinc-500">Create your first vinyl, CD, or apparel drop.</p>
+                      <p className="text-[14px] font-bold uppercase tracking-wide text-black">No merch yet</p>
+                      <p className="text-[12px] text-black/60">Create your first vinyl, CD, or apparel drop.</p>
                     </div>
                     <button
                       onClick={() => setActiveTab('Studio')}
-                      className="px-4 py-2 rounded-full bg-white text-black font-medium text-[12px] hover:bg-zinc-200 transition-colors"
+                      className="px-5 py-2 rounded-full bg-black text-white font-bold text-[11px] uppercase tracking-wider hover:bg-neutral-800 transition-colors"
                     >
                       Create merch
                     </button>
@@ -513,17 +515,17 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                 <>
                   {/* Category Filter Row */}
                   <div id="merch-grid" className="px-4 pt-5 pb-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-4 overflow-x-auto scrollbar-none">
+                    <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
                       {categories.map((cat) => {
                         const active = selectedCategory === cat;
                         return (
                           <button
                             key={cat}
                             onClick={() => setSelectedCategory(cat)}
-                            className={`text-[12.5px] whitespace-nowrap pb-1 transition-colors border-b ${
+                            className={`text-[11px] uppercase tracking-wider font-bold whitespace-nowrap px-3 py-1 rounded-full transition-colors border ${
                               active
-                                ? 'text-white font-medium border-white'
-                                : 'text-zinc-500 hover:text-zinc-300 border-transparent'
+                                ? 'bg-white text-black border-white'
+                                : 'bg-transparent text-white/60 border-white/15 hover:text-white hover:border-white/40'
                             }`}
                           >
                             {cat}
@@ -536,21 +538,21 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                         if (isVipUnlocked) setSelectedCategory('Limited');
                         else setIsVipModalOpen(true);
                       }}
-                      className="flex items-center gap-1 pb-1 text-[11.5px] text-zinc-400 hover:text-white transition-colors shrink-0"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/20 text-[10px] font-bold uppercase tracking-wider text-white/80 hover:bg-white hover:text-black transition-colors shrink-0"
                     >
                       {isVipUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
                       <span>VIP</span>
                     </button>
                   </div>
 
-                  {/* 2-Column Product Grid */}
-                  <div className="px-4 pt-1 grid grid-cols-2 gap-x-3.5 gap-y-6">
+                  {/* 2-Column Crisp White Card Grid on Black */}
+                  <div className="px-4 pt-1 grid grid-cols-2 gap-x-3 gap-y-4">
                     {filteredItems.map((item) => {
                       const isLocked = item.isVipLocked && !isVipUnlocked;
                       const daysLeft = item.manufacturingDaysLeft || 0;
                       const isPreorder = daysLeft > 0;
                       const subLabel = isPreorder
-                        ? `Ships in ${formatLeadTime(daysLeft)}`
+                        ? `Ships ${formatLeadTime(daysLeft)}`
                         : item.stock <= 0
                         ? 'Sold out'
                         : item.type;
@@ -563,25 +565,25 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                             if (isLocked) setIsVipModalOpen(true);
                             else setSelectedProduct(item);
                           }}
-                          className="group cursor-pointer flex flex-col"
+                          className="group cursor-pointer flex flex-col bg-white text-black rounded-2xl overflow-hidden border border-white/15"
                         >
-                          <div className="relative w-full aspect-square rounded-2xl bg-[#141417] overflow-hidden flex items-center justify-center p-3">
+                          <div className="relative w-full aspect-square bg-neutral-100 overflow-hidden flex items-center justify-center p-3">
                             <MerchMockup
                               item={item}
                               size="md"
-                              className="w-full h-full group-hover:scale-[1.03] transition-transform duration-300"
+                              className="w-full h-full group-hover:scale-[1.04] transition-transform duration-300"
                             />
 
                             {(isPreorder || item.targetRegion === 'UK') && !isLocked && (
-                              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-sm text-[10px] font-medium text-zinc-100">
-                                {isPreorder ? 'Pre-order' : 'UK only'}
+                              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black text-white text-[9.5px] font-bold uppercase tracking-wider">
+                                {isPreorder ? 'Pre-order' : 'UK'}
                               </span>
                             )}
 
                             {isLocked && (
-                              <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-1 text-center">
-                                <Lock className="w-4 h-4 text-zinc-300" />
-                                <span className="text-[11px] font-medium text-white">VIP Vault</span>
+                              <div className="absolute inset-0 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center gap-1 text-center">
+                                <Lock className="w-4 h-4 text-white" />
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-white">VIP Vault</span>
                               </div>
                             )}
 
@@ -593,22 +595,22 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                                   handleAddToCart(item, 1, item.type.includes('Tee') || item.type.includes('Hoodie') ? 'L' : undefined);
                                 }}
                                 aria-label={`Add ${item.name} to bag`}
-                                className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-white text-black shadow-md flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
+                                className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-black text-white shadow-md flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
                               >
                                 <Plus className="w-4 h-4" />
                               </button>
                             )}
                           </div>
 
-                          <div className="pt-2.5 space-y-0.5">
-                            <h3 className="text-[13px] font-medium text-zinc-100 line-clamp-1 leading-snug">
+                          <div className="p-2.5 space-y-0.5 bg-white">
+                            <h3 className="text-[12.5px] font-bold text-black line-clamp-1 leading-snug tracking-tight">
                               {item.name}
                             </h3>
-                            <div className="flex items-center justify-between gap-2 text-[12px]">
-                              <span className="font-medium tabular-nums text-white">
+                            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                              <span className="font-bold tabular-nums text-black">
                                 ${item.price.toFixed(2)}
                               </span>
-                              <span className="text-[11px] text-zinc-500 truncate">
+                              <span className="text-[10px] uppercase tracking-wider font-semibold text-black/50 truncate">
                                 {subLabel}
                               </span>
                             </div>
@@ -620,7 +622,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
 
                   {filteredItems.length === 0 && (
                     <div className="px-4 py-12 text-center">
-                      <p className="text-[12.5px] text-zinc-500">No items in {selectedCategory}.</p>
+                      <p className="text-[12px] uppercase tracking-wider text-white/40">No items in {selectedCategory}.</p>
                     </div>
                   )}
                 </>

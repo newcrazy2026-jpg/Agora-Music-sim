@@ -12,7 +12,7 @@ interface BillboardAppProps {
   artist: ArtistProfile;
   genreFilter?: Genre;
   onBack: () => void;
-  defaultView?: 'hot100' | 'alt100' | 'rap100' | 'country100' | 'global200' | 'globalExclUs' | 'ukSingles' | 'ukAlbums' | 'ukChartHistory' | 'koreaSongs' | 'canadianHot100' | 'boxscore';
+  defaultView?: 'hot100' | 'alt100' | 'rap100' | 'country100' | 'global200' | 'globalExclUs' | 'ukSingles' | 'ukAlbums' | 'ukChartHistory' | 'koreaSongs' | 'israelSongs' | 'palestineSongs' | 'canadianHot100' | 'boxscore';
   onUpdateArtist?: (updated: ArtistProfile) => void;
 }
 
@@ -23,7 +23,7 @@ const MONTHS_FULL = [
 
 const BillboardApp: React.FC<BillboardAppProps> = ({ artist, genreFilter, onBack, defaultView, onUpdateArtist }) => {
   const [selectedBreakdownEntry, setSelectedBreakdownEntry] = useState<BillboardEntry | null>(null);
-  const [view, setView] = useState<'hot100' | 'alt100' | 'rap100' | 'country100' | 'global200' | 'globalExclUs' | 'ukSingles' | 'ukAlbums' | 'ukChartHistory' | 'koreaSongs' | 'canadianHot100' | 'boxscore'>(
+  const [view, setView] = useState<'hot100' | 'alt100' | 'rap100' | 'country100' | 'global200' | 'globalExclUs' | 'ukSingles' | 'ukAlbums' | 'ukChartHistory' | 'koreaSongs' | 'israelSongs' | 'palestineSongs' | 'canadianHot100' | 'boxscore'>(
     defaultView || (genreFilter === Genre.RAP ? 'rap100' : genreFilter === Genre.COUNTRY ? 'country100' : 'hot100')
   );
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number | null>(null);
@@ -57,6 +57,8 @@ const BillboardApp: React.FC<BillboardAppProps> = ({ artist, genreFilter, onBack
                            view === 'global200' ? (artist.billboardGlobalHistory || []) :
                            view === 'globalExclUs' ? (artist.billboardGlobalExclUsHistory || []) :
                            view === 'koreaSongs' ? (artist.billboardKoreaHistory || []) :
+                           view === 'israelSongs' ? (artist.billboardIsraelHistory || []) :
+                           view === 'palestineSongs' ? (artist.billboardPalestineHistory || []) :
                            view === 'ukSingles' ? (artist.ukSinglesHistory || []) :
                            view === 'ukAlbums' ? (artist.ukAlbumsHistory || []) :
                            (artist.billboardAlternativeHistory || []);
@@ -160,6 +162,10 @@ const BillboardApp: React.FC<BillboardAppProps> = ({ artist, genreFilter, onBack
       ? 'Billboard Global Excl. U.S.'
       : view === 'koreaSongs'
       ? 'South Korea Songs'
+      : view === 'israelSongs'
+      ? 'Billboard Israel Songs'
+      : view === 'palestineSongs'
+      ? 'Billboard Palestine Songs'
       : 'Alternative Songs';
 
   // RENDER STANDARD BILLBOARD CHART (MOBILE DESIGN)
@@ -190,6 +196,8 @@ const BillboardApp: React.FC<BillboardAppProps> = ({ artist, genreFilter, onBack
           { key: 'global200', label: 'Billboard Global 200' },
           { key: 'globalExclUs', label: 'Billboard Global Excl. U.S.' },
           { key: 'koreaSongs', label: 'South Korea Songs', badge: 'KOREA' },
+          { key: 'israelSongs', label: 'Billboard Israel Songs', badge: 'ISRAEL' },
+          { key: 'palestineSongs', label: 'Billboard Palestine Songs', badge: 'PALESTINE' },
           { key: 'alt100', label: 'Alternative Songs' },
           { key: 'country100', label: 'Hot Country Songs' },
           { key: 'boxscore', label: 'Billboard Boxscore' },

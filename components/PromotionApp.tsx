@@ -55,6 +55,7 @@ interface TalkShow {
   country: string;
   flag: string;
   onlyPerformance?: boolean;
+  maxPerformancesPerSong?: number;
 }
 
 const LISTENING_VENUES: ListeningVenue[] = [
@@ -439,6 +440,32 @@ const TALK_SHOWS: TalkShow[] = [
     country: 'South Korea',
     flag: '🇰🇷',
     onlyPerformance: true
+  },
+  {
+    id: 'club_israel',
+    name: 'Club Israel',
+    logo: 'https://tse4.mm.bing.net/th/id/OIP.H5875rIq0BWztZjJrkFdhgHaE7?r=0&rs=1&pid=ImgDetMain&o=7&rm=3',
+    host: 'Club Israel Live',
+    requirement: 2000,
+    prestige: 62,
+    baseViews: 48000,
+    country: 'Israel',
+    flag: '🇮🇱',
+    onlyPerformance: true,
+    maxPerformancesPerSong: 3
+  },
+  {
+    id: 'club_palestine',
+    name: 'Club Palestine',
+    logo: 'https://tse4.mm.bing.net/th/id/OIP.H5875rIq0BWztZjJrkFdhgHaE7?r=0&rs=1&pid=ImgDetMain&o=7&rm=3',
+    host: 'Club Palestine Live',
+    requirement: 2000,
+    prestige: 62,
+    baseViews: 45000,
+    country: 'Palestine',
+    flag: '🇵🇸',
+    onlyPerformance: true,
+    maxPerformancesPerSong: 3
   }
 ];
 
@@ -634,6 +661,12 @@ const getCountryFromLocation = (loc: string): { name: string; code: string; flag
   }
   if (l.includes('manila') || l.includes('philippines') || l.includes('ph')) {
     return { name: 'Philippines', code: 'PH', flag: '🇵🇭' };
+  }
+  if (l.includes('israel') || l.includes('tel aviv') || l.includes('jerusalem') || l.includes('haifa') || /\bil\b/.test(l)) {
+    return { name: 'Israel', code: 'IL', flag: '🇮🇱' };
+  }
+  if (l.includes('palestine') || l.includes('ramallah') || l.includes('gaza') || l.includes('bethlehem') || l.includes('nablus') || /\bps\b/.test(l)) {
+    return { name: 'Palestine', code: 'PS', flag: '🇵🇸' };
   }
   return { name: 'United States', code: 'US', flag: '🇺🇸' };
 };
@@ -1608,7 +1641,10 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
     return count;
   };
 
-  const mediaSegmentLimit = appearanceType === 'Performance' ? 1 : 2;
+  const mediaSegmentLimit =
+    appearanceType === 'Performance'
+      ? (selectedShow?.maxPerformancesPerSong ?? 1)
+      : 2;
 
   const selectedMediaCapBlocked = useMemo(() => {
     if (!selectedShow) return false;
@@ -1643,7 +1679,7 @@ const PromotionApp: React.FC<PromotionAppProps> = ({ artist, onUpdateArtist, onB
         success: false,
         message:
           appearanceType === 'Performance'
-            ? `${selectedShow.name} only allows performing each song 1x per show (you can still perform it once on other shows).`
+            ? `${selectedShow.name} only allows performing each song ${mediaSegmentLimit}x max at this venue.`
             : `${selectedShow.name} won't let you back on to promote this again — you've already reached the 2x limit at this network.`
       });
       return;

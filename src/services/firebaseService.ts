@@ -200,6 +200,8 @@ function pruneArtistProfile(artist: any) {
   pruned.ukSinglesHistory = pruneChartHistory(pruned.ukSinglesHistory);
   pruned.ukAlbumsHistory = pruneChartHistory(pruned.ukAlbumsHistory);
   pruned.billboardKoreaHistory = pruneChartHistory(pruned.billboardKoreaHistory);
+  pruned.billboardIsraelHistory = pruneChartHistory(pruned.billboardIsraelHistory);
+  pruned.billboardPalestineHistory = pruneChartHistory(pruned.billboardPalestineHistory);
   pruned.canadianHot100History = pruneChartHistory(pruned.canadianHot100History);
   pruned.canadianAlbumsHistory = pruneChartHistory(pruned.canadianAlbumsHistory);
   pruned.circleDigitalHistory = pruneChartHistory(pruned.circleDigitalHistory);
@@ -229,6 +231,15 @@ function pruneArtistProfile(artist: any) {
         dailySalesGains: (song.dailySalesGains || []).slice(-90),
         dailyUsaSalesGains: (song.dailyUsaSalesGains || []).slice(-90),
         dailyUkSalesGains: (song.dailyUkSalesGains || []).slice(-90),
+        dailyCanadaSalesGains: (song.dailyCanadaSalesGains || []).slice(-90),
+        dailyIsraelSalesGains: (song.dailyIsraelSalesGains || []).slice(-90),
+        dailyPalestineSalesGains: (song.dailyPalestineSalesGains || []).slice(-90),
+        dailyUsaStreamGains: (song.dailyUsaStreamGains || []).slice(-90),
+        dailyUkStreamGains: (song.dailyUkStreamGains || []).slice(-90),
+        dailyCanadaStreamGains: (song.dailyCanadaStreamGains || []).slice(-90),
+        dailyKoreaStreamGains: (song.dailyKoreaStreamGains || []).slice(-90),
+        dailyIsraelStreamGains: (song.dailyIsraelStreamGains || []).slice(-90),
+        dailyPalestineStreamGains: (song.dailyPalestineStreamGains || []).slice(-90),
         dailyRadioSpins: (song.dailyRadioSpins || []).slice(-90),
         dailyPreSaveGains: (song.dailyPreSaveGains || []).slice(-90)
       };
@@ -317,6 +328,8 @@ function pruneArtistProfile(artist: any) {
       pruned.ukSinglesHistory = stripCompetitors(pruned.ukSinglesHistory);
       pruned.ukAlbumsHistory = stripCompetitors(pruned.ukAlbumsHistory);
       pruned.billboardKoreaHistory = stripCompetitors(pruned.billboardKoreaHistory);
+      pruned.billboardIsraelHistory = stripCompetitors(pruned.billboardIsraelHistory);
+      pruned.billboardPalestineHistory = stripCompetitors(pruned.billboardPalestineHistory);
       pruned.circleDigitalHistory = stripCompetitors(pruned.circleDigitalHistory);
       pruned.circleAlbumHistory = stripCompetitors(pruned.circleAlbumHistory);
       pruned.canadianHot100History = stripCompetitors(pruned.canadianHot100History);

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Calendar, Download, Check, Sparkles } from 'lucide-react';
+import React, { useMemo, useState, useEffect } from 'react';
+import { Calendar, Download, Check, Sparkles, X, Share2 } from 'lucide-react';
 import { ArtistProfile, Song } from '../types';
 import { MONTHS } from '../constants';
 
@@ -131,6 +131,17 @@ function formatPctLabel(pct: number): string {
 export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
   const [downloading, setDownloading] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+  const [previewFileName, setPreviewFileName] = useState<string>('top-20.png');
+  const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewDataUrl && previewDataUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(previewDataUrl);
+      }
+    };
+  }, [previewDataUrl]);
 
   const handleSlug = useMemo(() => {
     const cleaned = (artist.name || 'artist').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -238,11 +249,28 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
       ctx.fillStyle = mintGlow;
       ctx.fillRect(540, 0, 540, 420);
 
-      // Load images
-      const [portraitImg, squareImg] = await Promise.all([
+      // Load images safely (skip any remote image that could taint the canvas)
+      const [rawPortraitImg, rawSquareImg] = await Promise.all([
         loadImageForCanvas(portraitUrl),
         loadImageForCanvas(squareCoverUrl),
       ]);
+      const testCanvasSafe = (img: HTMLImageElement | null): HTMLImageElement | null => {
+        if (!img) return null;
+        try {
+          const probe = document.createElement('canvas');
+          probe.width = 2;
+          probe.height = 2;
+          const pCtx = probe.getContext('2d');
+          if (!pCtx) return null;
+          pCtx.drawImage(img, 0, 0, 2, 2);
+          probe.toDataURL('image/png');
+          return img;
+        } catch {
+          return null;
+        }
+      };
+      const portraitImg = testCanvasSafe(rawPortraitImg);
+      const squareImg = testCanvasSafe(rawSquareImg);
 
       // Portrait card left
       const pX = 36;
@@ -256,6 +284,13 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
       ctx.fillRect(pX, pY, pW, pH);
       if (portraitImg) {
         drawCoverImage(ctx, portraitImg, pX, pY, pW, pH, true);
+      } else {
+        ctx.fillStyle = '#9D4B7A';
+        ctx.font = '800 84px Inter, system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText((artist.name || 'A')[0].toUpperCase(), pX + pW / 2, pY + pH / 2 - 14);
+        ctx.textAlign = 'left';
       }
       const pGrad = ctx.createLinearGradient(0, pY + pH - 110, 0, pY + pH);
       pGrad.addColorStop(0, 'rgba(0,0,0,0)');
@@ -479,15 +514,99 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
       ctx.font = '600 17px Inter, system-ui, -apple-system, sans-serif';
       ctx.fillText('Source: Kworb + Spotify', W - 40, curY + 12);
 
-      const url = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.download = `${(artist.name || 'artist').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-top-20.png`;
-      link.href = url;
-      link.click();
-      setDownloaded(true);
-      setTimeout(() => setDownloaded(false), 2000);
+      const fileName = `${(artist.name || 'artist').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-top-20.png`;
+      setPreviewFileName(fileName);
+
+      const blob: Blob | null = await new Promise((resolve) => {
+        try {
+          canvas.toBlob((b) => resolve(b), 'image/png', 1.0);
+        } catch {
+          resolve(null);
+        }
+      });
+
+      if (blob) {
+        setPreviewBlob(blob);
+        const objUrl = URL.createObjectURL(blob);
+        setPreviewDataUrl((prev) => {
+          if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+          return objUrl;
+        });
+
+        // Try native Save to Photos / Camera Roll share sheet on mobile
+        const isTouchMobile =
+          typeof navigator !== 'undefined' &&
+          (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints || 0) > 1);
+        if (isTouchMobile && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+          try {
+            const file = new File([blob], fileName, { type: 'image/png' });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({
+                files: [file],
+                title: `${artist.name} Top 20`,
+              });
+              setDownloaded(true);
+              setTimeout(() => setDownloaded(false), 2200);
+              return;
+            }
+          } catch (err: any) {
+            // User cancelled share or browser blocked inside iframe — fall through to preview modal + anchor download
+            if (err?.name === 'AbortError') return;
+          }
+        }
+
+        // Standard direct download + open preview modal for long-press Save to Camera Roll
+        try {
+          const link = document.createElement('a');
+          link.download = fileName;
+          link.href = objUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        } catch {
+          // Preview modal still allows manual saving
+        }
+        setDownloaded(true);
+        setTimeout(() => setDownloaded(false), 2200);
+      } else {
+        const dataUrl = canvas.toDataURL('image/png');
+        setPreviewBlob(null);
+        setPreviewDataUrl(dataUrl);
+        const link = document.createElement('a');
+        link.download = fileName;
+        link.href = dataUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setDownloaded(true);
+        setTimeout(() => setDownloaded(false), 2200);
+      }
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handleModalDownload = () => {
+    if (!previewDataUrl) return;
+    const link = document.createElement('a');
+    link.download = previewFileName;
+    link.href = previewDataUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setDownloaded(true);
+    setTimeout(() => setDownloaded(false), 2000);
+  };
+
+  const handleModalShare = async () => {
+    if (!previewBlob || typeof File === 'undefined' || !navigator.share) return;
+    try {
+      const file = new File([previewBlob], previewFileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: `${artist.name} Top 20` });
+      }
+    } catch {
+      // Ignored (cancelled or unsupported)
     }
   };
 
@@ -726,6 +845,61 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
           </span>
         </div>
       </div>
+
+      {/* Save / Camera Roll Preview Modal (lets mobile users long-press -> Save to Photos reliably even inside iframes) */}
+      {previewDataUrl && (
+        <div
+          className="fixed inset-0 z-[200] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4"
+          onClick={() => setPreviewDataUrl(null)}
+        >
+          <div
+            className="w-full max-w-[380px] bg-zinc-950 border border-white/15 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-sm font-bold text-white">Save Top 20 Card</h3>
+                <p className="text-[11px] text-zinc-400">Hold the image to save to Camera Roll, or tap Download.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewDataUrl(null)}
+                aria-label="Close preview"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-3 overflow-y-auto flex-1 bg-black/60">
+              <img
+                src={previewDataUrl}
+                alt={`${artist.name} Top 20`}
+                className="w-full h-auto rounded-2xl shadow-lg select-auto"
+              />
+            </div>
+            <div className="px-4 py-3 border-t border-white/10 flex items-center gap-2 shrink-0">
+              {previewBlob && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                <button
+                  type="button"
+                  onClick={handleModalShare}
+                  className="flex-1 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Share2 size={14} />
+                  Save to Photos
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleModalDownload}
+                className="flex-1 py-2.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Download size={14} />
+                Download PNG
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

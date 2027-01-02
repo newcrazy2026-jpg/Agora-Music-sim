@@ -134,6 +134,20 @@ export const RADIO_STATIONS: RadioStation[] = [
   { id: 'st-uk-11', name: 'Solar Radio UK (Classic R&B)', tier: 'Independent', audienceReach: 14000, genreFocus: [Genre.RB], minStreamsRequired: 10000, country: 'UK', format: 'Urban' },
   { id: 'st-uk-12', name: 'BBC Radio 1 Pop Anthems', tier: 'Global', audienceReach: 8200000, genreFocus: [Genre.POP, Genre.RB], minStreamsRequired: 16000000, country: 'UK', format: 'CHR/Pop' },
   { id: 'st-uk-13', name: 'Capital UK R&B Hype Network', tier: 'Global', audienceReach: 7400000, genreFocus: [Genre.RB, Genre.POP], minStreamsRequired: 14000000, country: 'UK', format: 'Rhythmic' },
+
+  // Israel Radio Stations
+  { id: 'st-il-01', name: 'Eco 99 FM (Tel Aviv)', tier: 'Independent', audienceReach: 24000, genreFocus: [Genre.POP, Genre.ALTERNATIVE, Genre.ELECTRONIC, Genre.INDIE], minStreamsRequired: 3000, country: 'Israel', format: 'Alternative' },
+  { id: 'st-il-02', name: 'Radio Tel Aviv 102FM', tier: 'Regional', audienceReach: 140000, genreFocus: [Genre.POP, Genre.RAP, Genre.RB, Genre.ELECTRONIC], minStreamsRequired: 15000, country: 'Israel', format: 'Rhythmic' },
+  { id: 'st-il-03', name: 'Kan Gimel (Israel)', tier: 'National', audienceReach: 420000, genreFocus: [Genre.POP, Genre.ROCK, Genre.INDIE, Genre.ALTERNATIVE], minStreamsRequired: 40000, country: 'Israel', format: 'CHR/Pop' },
+  { id: 'st-il-04', name: '100FM Radius (Israel)', tier: 'National', audienceReach: 680000, genreFocus: [Genre.POP, Genre.RB, Genre.ELECTRONIC, Genre.RAP], minStreamsRequired: 65000, country: 'Israel', format: 'CHR/Pop' },
+  { id: 'st-il-05', name: 'Galgalatz 91.8 FM (Israel)', tier: 'National', audienceReach: 1250000, genreFocus: [Genre.POP, Genre.ROCK, Genre.RAP, Genre.RB, Genre.ALTERNATIVE, Genre.ELECTRONIC], minStreamsRequired: 100000, country: 'Israel', format: 'CHR/Pop' },
+
+  // Palestine Radio Stations
+  { id: 'st-ps-01', name: 'Radio Bethlehem 2000', tier: 'Independent', audienceReach: 18000, genreFocus: [Genre.POP, Genre.INDIE, Genre.ROCK, Genre.ALTERNATIVE], minStreamsRequired: 2500, country: 'Palestine', format: 'Alternative' },
+  { id: 'st-ps-02', name: 'Nisa FM (Ramallah)', tier: 'Regional', audienceReach: 85000, genreFocus: [Genre.POP, Genre.RB, Genre.ALTERNATIVE, Genre.INDIE], minStreamsRequired: 12000, country: 'Palestine', format: 'CHR/Pop' },
+  { id: 'st-ps-03', name: 'Angham 92.3 FM (Palestine)', tier: 'National', audienceReach: 240000, genreFocus: [Genre.POP, Genre.RB, Genre.ELECTRONIC, Genre.RAP], minStreamsRequired: 30000, country: 'Palestine', format: 'CHR/Pop' },
+  { id: 'st-ps-04', name: 'Ajyal Radio (Palestine)', tier: 'National', audienceReach: 380000, genreFocus: [Genre.POP, Genre.RAP, Genre.RB, Genre.ROCK], minStreamsRequired: 50000, country: 'Palestine', format: 'Rhythmic' },
+  { id: 'st-ps-05', name: 'Raya FM (Ramallah)', tier: 'National', audienceReach: 520000, genreFocus: [Genre.POP, Genre.RAP, Genre.RB, Genre.ALTERNATIVE, Genre.ELECTRONIC], minStreamsRequired: 75000, country: 'Palestine', format: 'CHR/Pop' },
 ];
 
 export const TOUR_VENUES: Record<TourType, TourVenue[]> = {

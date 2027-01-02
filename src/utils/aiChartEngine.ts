@@ -314,6 +314,8 @@ export interface RankCatalogOptions {
   isCanada?: boolean;
   isGlobal?: boolean;
   isKorea?: boolean;
+  isIsrael?: boolean;
+  isPalestine?: boolean;
   excludedKeys?: Set<string>;
 }
 
@@ -329,7 +331,7 @@ export function rankCatalogForWeek<T extends { artistName: string; title: string
   pool: T[],
   options: RankCatalogOptions
 ): RankedChartCandidate<T>[] {
-  const { chartKey, weekNumber, limit, genreFilter, isUk, isCanada, isGlobal, isKorea, excludedKeys } = options;
+  const { chartKey, weekNumber, limit, genreFilter, isUk, isCanada, isGlobal, isKorea, isIsrael, isPalestine, excludedKeys } = options;
   const chartSalt = stableHash(chartKey) % 1009;
 
   // Give each item a deterministic release cycle so every week features fresh drops & smooth climbers/decliners.
@@ -376,6 +378,14 @@ export function rankCatalogForWeek<T extends { artistName: string; title: string
     }
     if (isKorea && item.isKorean) {
       regionalBoost += 65;
+    }
+    if (isIsrael || isPalestine) {
+      const popPop = (item.genreTag || '').toLowerCase();
+      if (popPop.includes('pop') || popPop.includes('electronic') || popPop.includes('r&b') || popPop.includes('rap')) {
+        regionalBoost += 8;
+      }
+      if (isIsrael && (coreHash % 5 === 0)) regionalBoost += 10;
+      if (isPalestine && ((coreHash >>> 3) % 5 === 0)) regionalBoost += 10;
     }
 
     // Weekly organic fluctuation so songs move up/down cleanly every Friday
