@@ -4,6 +4,7 @@ import { ArtistProfile, Song, Genre, ReleaseType, VideoType, Tweet, GrammyNomina
 import { Icons, GENRES, MONTHS, COLLAB_ARTISTS, POP_BASE_AVATAR, MORGAN_WALLEN_TOUR_POSTER, DEMI_LOVATO_TOUR_POSTER, GRAMMY_LOGO, VMA_LOGO, BBMA_LOGO, BRIT_LOGO, AMA_LOGO, MAMA_LOGO, GOLDEN_DISC_LOGO } from '../constants';
 import { compressImageFile } from '../src/utils/imageUtils';
 const SpotifyApp = React.lazy(() => import('./SpotifyApp'));
+const SpotifyForArtistsApp = React.lazy(() => import('./SpotifyForArtistsApp'));
 const YouTubeApp = React.lazy(() => import('./YouTubeApp'));
 const TikTokApp = React.lazy(() => import('./TikTokApp'));
 const RadioApp = React.lazy(() => import('./RadioApp'));
@@ -265,7 +266,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'studio' | 'release' | 'distribution' | 'radio' | 'charts' | 'apple_music_charts' | 'billboard' | 'billboard200' | 'billboard_rap' | 'billboard200_rap' | 'canadian_hot100' | 'canadian_albums' | 'promotion' | 'riaa' | 'history' | 'merch' | 'sales_graph' | 'grammys' | 'vmas' | 'bbmas' | 'brit' | 'amas' | 'stationhead' | 'touring' | 'touring_history' | 'concert_films' | 'festivals' | 'uk_singles_chart' | 'uk_albums_chart' | 'uk_chart_history' | 'email' | 'mama' | 'golden_disc'>('dashboard');
-  const [openApp, setOpenApp] = useState<'spotify' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | 'era_vs_era' | 'managers' | 'management' | null>(null);
+  const [openApp, setOpenApp] = useState<'spotify' | 'spotify_for_artists' | 'applemusic' | 'youtubemusic' | 'youtube' | 'tiktok' | 'radio' | 'twitter' | 'twitter_2' | 'instagram' | 'pitchfork' | 'aoty' | 'discography' | 'wikipedia' | 'itunes' | 'email' | 'country_popularity' | 'spotify_charts' | 'apple_music_charts' | 'stats' | 'server_news' | 'era_vs_era' | 'managers' | 'management' | null>(null);
   const [hasUnreadServerNews, setHasUnreadServerNews] = useState<boolean>(false);
   const [showBlindNewsAlert, setShowBlindNewsAlert] = useState<boolean>(false);
   const lastSeenNewsMsRef = useRef<number | null>(null);
@@ -1870,6 +1871,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   }
 
   if (openApp === 'spotify') return <LazySubApp label="Spotify" onBack={() => setOpenApp(null)}><SpotifyApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
+  if (openApp === 'spotify_for_artists') return <LazySubApp label="Spotify for Artists" onBack={() => setOpenApp(null)}><SpotifyForArtistsApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'applemusic') return <LazySubApp label="Apple Music" onBack={() => setOpenApp(null)}><AppleMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'youtubemusic') return <LazySubApp label="YouTube Music" onBack={() => setOpenApp(null)}><YouTubeMusicApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
   if (openApp === 'youtube') return <LazySubApp label="YouTube" onBack={() => setOpenApp(null)}><YouTubeApp artist={effectiveArtist} onUpdateArtist={handleUpdateArtistEffective} onBack={() => setOpenApp(null)} /></LazySubApp>;
@@ -3592,6 +3594,21 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
                 </div>
               ),
               onClick: () => setOpenApp('spotify'),
+            },
+            {
+              id: 'spotify_for_artists',
+              name: 'Spotify for Artists',
+              description: 'Canvas, countdowns, bio, pick & analytics',
+              section: 'Platforms',
+              category: 'streaming',
+              icon: (
+                <div className="w-9 h-9 rounded-[10px] bg-gradient-to-br from-[#2f5bea] to-[#6d28d9] border border-white/15 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+                    <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.58 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.34-1.77-8.84-.97a.62.62 0 1 1-.27-1.22c3.83-.87 7.12-.5 9.77 1.12.29.18.38.57.2.86zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.02-1.17a.78.78 0 0 1-.45-1.5c3.65-1.1 8.19-.57 11.29 1.34.37.22.48.7.25 1.07zm.1-2.83C14.66 8.95 9.32 8.77 6.23 9.71a.94.94 0 0 1-.55-1.8c3.55-1.07 9.45-.87 13.19 1.35a.94.94 0 0 1-.97 1.61z" fill="#ffffff" />
+                  </svg>
+                </div>
+              ),
+              onClick: () => setOpenApp('spotify_for_artists'),
             },
             {
               id: 'applemusic',

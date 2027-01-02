@@ -1517,6 +1517,8 @@ export interface ArtistProfile {
   myspaceData?: MySpaceData;
   albumItunesPrices?: Record<string, { price: number; originalPrice?: number; isDiscounted?: boolean; updatedDay?: number }>;
   lastItunesChartRanks?: Record<string, number>;
+  spotifyProfilePic?: string | null;
+  spotifyBio?: string;
   spotifyArtistPick?: {
     targetType: 'song' | 'album' | 'playlist' | 'tour';
     targetId: string;
@@ -1525,12 +1527,23 @@ export interface ArtistProfile {
     comment: string;
     coverArt?: string | null;
     bgImage?: string | null;
+    expiresLabel?: string;
   };
   spotifyCountdownMedia?: Record<string, {
     heroUrl?: string | null;
     heroIsVideo?: boolean;
     clips?: Array<{ id: string; url: string; isVideo?: boolean }>;
   }>;
+  spotifySongCanvases?: Record<string, {
+    url: string;
+    isVideo?: boolean;
+  }>;
+  spotifyRevealedTracklists?: Record<string, {
+    revealed: boolean;
+    tracklistPic?: string | null;
+    revealedDay?: number;
+  }>;
+  spotifyFeaturedPlaylists?: string[];
   spotifyPreSavedProjectTitles?: string[];
   appleMusicFavorite?: boolean;
   appleMusicReleaseStyles?: Record<string, {

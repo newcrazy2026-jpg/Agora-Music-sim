@@ -709,8 +709,9 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     return { songs, projects };
   }, [searchQuery, releasedSongs, projectGroups]);
 
-  // Hero image uses artist's profile pic (matching real Spotify artist headers)
-  const heroImage = artist.profilePic || artist.headerPic || '';
+  // Hero image uses Spotify for Artists custom profile pic if set, otherwise main artist photo
+  const spotifyAvatar = artist.spotifyProfilePic || artist.profilePic || artist.headerPic || '';
+  const heroImage = spotifyAvatar;
 
   const getDaysUntilRelease = (date: { day: number; month: number; year: number } | null) => {
     if (!date) return 7;
@@ -1459,8 +1460,8 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   onClick={() => setShowAboutModal(true)}
                   className="w-9 h-9 rounded-md overflow-hidden border border-white/20 bg-zinc-800 shrink-0 cursor-pointer active:scale-95 transition-transform"
                 >
-                  {artist.profilePic || heroImage ? (
-                    <img src={artist.profilePic || heroImage} alt={artist.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                  {heroImage ? (
+                    <img src={heroImage} alt={artist.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-xs font-black text-zinc-400">{artist.name.charAt(0)}</div>
                   )}
@@ -2064,9 +2065,9 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   >
                     {/* Top Hero Photo */}
                     <div className="relative h-64 sm:h-72 w-full overflow-hidden bg-zinc-800">
-                      {artist.profilePic || heroImage ? (
+                      {heroImage ? (
                         <img 
-                          src={artist.profilePic || heroImage} 
+                          src={heroImage} 
                           alt={artist.name} 
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover object-top" 
@@ -2126,7 +2127,10 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                       </div>
 
                       <p className="text-xs text-zinc-300 leading-relaxed font-medium line-clamp-3">
-                        {artist.name} remains one of the defining voices in modern music. With millions of streams across the globe, a fiercely loyal fanbase, and acclaimed chart-topping releases, their creative impact continues to expand worldwide... <span className="font-bold text-white underline">see more</span>
+                        {artist.spotifyBio?.trim()
+                          ? artist.spotifyBio
+                          : `${artist.name} remains one of the defining voices in modern music. With millions of streams across the globe, a fiercely loyal fanbase, and acclaimed chart-topping releases, their creative impact continues to expand worldwide...`}{' '}
+                        <span className="font-bold text-white underline">see more</span>
                       </p>
                     </div>
                   </div>
@@ -2371,10 +2375,36 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
       {/* ======================================================== */}
       {/* FULL-SCREEN NOW PLAYING MODAL (Mobile Player Overlay) */}
       {/* ======================================================== */}
-      {showFullPlayer && currentSong && (
-        <div className="fixed inset-0 z-50 bg-gradient-to-b from-[#2a2a2a] via-[#121212] to-[#000000] flex flex-col p-6 max-w-[430px] mx-auto animate-in slide-in-from-bottom duration-300">
+      {showFullPlayer && currentSong && (() => {
+        const activeCanvas = artist.spotifySongCanvases?.[currentSong.id];
+        const hasRealCanvas = Boolean(activeCanvas?.url);
+        return (
+        <div className="fixed inset-0 z-50 bg-gradient-to-b from-[#2a2a2a] via-[#121212] to-[#000000] flex flex-col p-6 max-w-[430px] mx-auto animate-in slide-in-from-bottom duration-300 overflow-hidden">
+          {/* Real Spotify Full-Bleed Looping Canvas Background */}
+          {hasRealCanvas && showCanvasInPlayer && activeCanvas && (
+            <div className="absolute inset-0 z-0 pointer-events-none">
+              {activeCanvas.isVideo ? (
+                <video
+                  src={activeCanvas.url}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <img
+                  src={activeCanvas.url}
+                  alt=""
+                  className="w-full h-full object-cover"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-black/85" />
+            </div>
+          )}
+
           {/* Top Bar */}
-          <div className="flex items-center justify-between pb-6">
+          <div className="relative z-10 flex items-center justify-between pb-6">
             <button 
               onClick={() => setShowFullPlayer(false)}
               className="p-1 text-white hover:opacity-80 active:scale-90 transition-transform"
@@ -2382,7 +2412,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               <ChevronLeft size={28} className="rotate-[-90deg]" />
             </button>
             <div className="text-center">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[#b3b3b3]">Playing From Artist</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-white/75">Playing From Artist</span>
               <p className="text-xs font-bold text-white truncate max-w-[200px]">{artist.name}</p>
             </div>
             <div className="flex items-center gap-1">
@@ -2391,7 +2421,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   e.stopPropagation();
                   handleDismissPlayer();
                 }}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#b3b3b3] hover:text-white hover:bg-white/10 active:scale-90 transition-all"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all"
                 title="Close player"
               >
                 <X size={20} />
@@ -2406,32 +2436,43 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           </div>
 
           {/* Large Artwork Square / Canvas Visual */}
-          <div className="flex-1 flex flex-col items-center justify-center py-4 gap-3">
-            <div className="w-72 h-72 sm:w-80 sm:h-80 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.8)] bg-zinc-900 border border-white/10 relative">
-              <img 
-                src={currentSong.coverArt || currentSong.originalCoverArt || artist.profilePic || ''} 
-                alt={currentSong.title} 
-                referrerPolicy="no-referrer"
-                className={`w-full h-full object-cover transition-transform duration-1000 ${isPlaying && showCanvasInPlayer ? 'scale-105' : 'scale-100'}`} 
-              />
-              {showCanvasInPlayer && (
-                <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded bg-black/70 backdrop-blur-md text-[10px] font-bold text-[#1ed760] flex items-center gap-1">
+          <div className="relative z-10 flex-1 flex flex-col items-center justify-center py-4 gap-3">
+            {hasRealCanvas && showCanvasInPlayer ? (
+              <div className="flex-1 flex items-end justify-center w-full pb-2">
+                <div className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md text-[10px] font-bold text-[#1ed760] flex items-center gap-1 border border-white/10">
                   <Film size={11} />
                   <span>Canvas</span>
                 </div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowCanvasInPlayer(!showCanvasInPlayer)}
-              className="text-[11px] font-semibold text-[#b3b3b3] hover:text-white transition-colors"
-            >
-              {showCanvasInPlayer ? 'Hide Canvas visual' : 'Show Canvas visual'}
-            </button>
+              </div>
+            ) : (
+              <div className="w-72 h-72 sm:w-80 sm:h-80 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.8)] bg-zinc-900 border border-white/10 relative">
+                <img 
+                  src={currentSong.coverArt || currentSong.originalCoverArt || heroImage || ''} 
+                  alt={currentSong.title} 
+                  referrerPolicy="no-referrer"
+                  className={`w-full h-full object-cover transition-transform duration-1000 ${isPlaying && showCanvasInPlayer ? 'scale-105' : 'scale-100'}`} 
+                />
+                {showCanvasInPlayer && hasRealCanvas && (
+                  <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded bg-black/70 backdrop-blur-md text-[10px] font-bold text-[#1ed760] flex items-center gap-1">
+                    <Film size={11} />
+                    <span>Canvas</span>
+                  </div>
+                )}
+              </div>
+            )}
+            {hasRealCanvas && (
+              <button
+                type="button"
+                onClick={() => setShowCanvasInPlayer(!showCanvasInPlayer)}
+                className="text-[11px] font-semibold text-white/80 hover:text-white transition-colors drop-shadow"
+              >
+                {showCanvasInPlayer ? 'Hide Canvas' : 'Show Canvas'}
+              </button>
+            )}
           </div>
 
           {/* Song Info Row */}
-          <div className="flex items-center justify-between py-4">
+          <div className="relative z-10 flex items-center justify-between py-4">
             <div className="min-w-0 flex-1 pr-3">
               <div className="flex items-center gap-1.5">
                 {currentSong.isExplicit && (
@@ -2456,7 +2497,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           </div>
 
           {/* Progress Bar & Scrubber */}
-          <div className="space-y-1.5 py-2">
+          <div className="relative z-10 space-y-1.5 py-2">
             <div 
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -2479,7 +2520,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           </div>
 
           {/* Full Player Control Buttons */}
-          <div className="flex items-center justify-between py-6">
+          <div className="relative z-10 flex items-center justify-between py-6">
             <button 
               onClick={cycleShuffleMode}
               className={`relative p-2 transition-colors ${isShuffle ? 'text-[#1ed760]' : 'text-[#b3b3b3] hover:text-white'}`}
@@ -2529,7 +2570,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           </div>
 
           {/* Bottom device & share row */}
-          <div className="flex items-center justify-between pt-2 text-[#b3b3b3]">
+          <div className="relative z-10 flex items-center justify-between pt-2 text-white/80">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <Laptop size={16} />
               <span>Mobile Audio Stream</span>
@@ -2542,7 +2583,8 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
             </button>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ======================================================== */}
       {/* ABOUT ARTIST MODAL (Screenshot 7 Expanded) */}
@@ -2552,7 +2594,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
           <div className="w-full max-w-[430px] max-h-[85vh] bg-[#242424] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl border border-white/10 text-white">
             {/* Header image in modal */}
             <div className="relative h-60 w-full overflow-hidden bg-zinc-900 shrink-0">
-              <img src={artist.profilePic || heroImage} alt="" className="w-full h-full object-cover" />
+              <img src={heroImage} alt="" className="w-full h-full object-cover" />
               <button 
                 onClick={() => setShowAboutModal(false)}
                 className="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/60 flex items-center justify-center text-white active:scale-90"
@@ -2596,12 +2638,20 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
               <div className="space-y-2">
                 <h4 className="text-sm font-bold text-white uppercase tracking-wider">Biography</h4>
-                <p className="text-xs text-zinc-300 leading-relaxed font-medium">
-                  {artist.name} is a groundbreaking modern powerhouse in the global music industry. Since their emergence in {artist.startYear || 2024}, they have redefined {artist.mainGenre} music with iconic phrasing, conceptual vision, and monumental streaming velocity.
-                </p>
-                <p className="text-xs text-zinc-300 leading-relaxed font-medium">
-                  With headlining stadium runs, record-breaking Spotify chart peaks, and multi-platinum certifications, {artist.name} continues to pioneer contemporary sound for tens of millions of fans around the world.
-                </p>
+                {artist.spotifyBio?.trim() ? (
+                  <p className="text-xs text-zinc-300 leading-relaxed font-medium whitespace-pre-line">
+                    {artist.spotifyBio}
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-xs text-zinc-300 leading-relaxed font-medium">
+                      {artist.name} is a groundbreaking modern powerhouse in the global music industry. Since their emergence in {artist.startYear || 2024}, they have redefined {artist.mainGenre} music with iconic phrasing, conceptual vision, and monumental streaming velocity.
+                    </p>
+                    <p className="text-xs text-zinc-300 leading-relaxed font-medium">
+                      With headlining stadium runs, record-breaking Spotify chart peaks, and multi-platinum certifications, {artist.name} continues to pioneer contemporary sound for tens of millions of fans around the world.
+                    </p>
+                  </>
+                )}
               </div>
 
               {/* Top Cities */}
@@ -3192,6 +3242,8 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                   <div className="space-y-4">
                     {countdownModalProject.songs.map((track, idx) => {
                       const isReleased = track.status === 'Released';
+                      const isTracklistRevealed = Boolean(artist.spotifyRevealedTracklists?.[countdownModalProject.title]?.revealed);
+                      const showRealTitle = isReleased || isTracklistRevealed;
                       return (
                         <div
                           key={track.id}
@@ -3203,18 +3255,18 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                           <div className="min-w-0 flex-1">
                             <p
                               className={`font-bold leading-snug whitespace-nowrap truncate ${
-                                isReleased ? 'text-white' : 'text-[#6a6a6a]'
+                                showRealTitle ? 'text-white' : 'text-[#6a6a6a]'
                               } ${
-                                (isReleased ? track.title : `Track ${idx + 1}`).length > 26
+                                (showRealTitle ? track.title : `Track ${idx + 1}`).length > 26
                                   ? 'text-[13.5px]'
                                   : 'text-[15.5px]'
                               }`}
                             >
-                              {isReleased ? track.title : `Track ${idx + 1}`}
+                              {showRealTitle ? track.title : `Track ${idx + 1}`}
                             </p>
                             <p
                               className={`text-[13px] font-medium truncate mt-0.5 ${
-                                isReleased ? 'text-[#b3b3b3]' : 'text-[#555555]'
+                                showRealTitle ? 'text-[#b3b3b3]' : 'text-[#555555]'
                               }`}
                             >
                               {track.artistName || artist.name}
