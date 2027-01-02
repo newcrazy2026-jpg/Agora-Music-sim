@@ -165,7 +165,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
   }, [allItems, selectedCategory, searchQuery]);
 
   const totalInStock = useMemo(() => allItems.reduce((sum, i) => sum + Math.max(0, i.stock || 0), 0), [allItems]);
-  const totalSold = useMemo(() => allItems.reduce((sum, i) => sum + (i.shippedUnits ?? i.unitsSold ?? 0), 0), [allItems]);
+  const totalSold = useMemo(() => allItems.reduce((sum, i) => sum + (i.unitsSold || 0), 0), [allItems]);
 
   // Cart operations
   const handleAddToCart = (item: MerchItem, quantity: number, size?: string, variant?: string) => {
@@ -614,7 +614,7 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                 <div className="px-3.5 pt-3 grid grid-cols-2 gap-3">
                   {displayItems.map(item => {
                     const isLocked = item.isVipLocked && !isVipUnlocked;
-                    const soldCount = item.shippedUnits ?? item.unitsSold ?? 0;
+                    const soldCount = item.unitsSold || 0;
                     const isSoldOut = (item.stock || 0) <= 0;
                     const isVinylOrCd = item.type === 'Vinyl' || item.type === 'CD';
                     const isPreorder = (item.manufacturingDaysLeft || 0) > 0;
