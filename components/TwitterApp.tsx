@@ -7,6 +7,7 @@ import { XPremiumHub } from './XPremiumHub';
 import { TwitterSpaces } from './TwitterSpaces';
 import { MerchMockup } from './merch/MerchMockup';
 import { FestivalPoster } from './FestivalPoster';
+import { normalizeTweetEngagement } from '../src/utils/tweetEngagement';
 
 interface TwitterAppProps {
   artist: ArtistProfile;
@@ -1808,9 +1809,10 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
     const calcLikes = Math.floor(followers * (0.015 + Math.random() * 0.02) * extraLikesMultiplier * premiumVisibilityModifier * performanceMultiplier) + Math.round(Math.random() * 8 + 3);
     const calcRetweets = Math.floor(followers * (0.003 + Math.random() * 0.004) * extraViewsMultiplier * premiumVisibilityModifier * performanceMultiplier) + Math.round(Math.random() * 4 + 1);
     const calcReplies = Math.floor(followers * (0.001 + Math.random() * 0.002) * premiumVisibilityModifier * performanceMultiplier) + Math.round(Math.random() * 3 + 1);
-    const calcViews = isMassiveHit 
+    const rawCalcViews = isMassiveHit 
       ? Math.floor(followers * (15.0 + Math.random() * 30.0) * extraViewsMultiplier * premiumVisibilityModifier * performanceMultiplier) + Math.round(Math.random() * 5000 + 10000)
       : Math.min(followers * 35, Math.floor(followers * (0.4 + Math.random() * 0.6) * extraViewsMultiplier * premiumVisibilityModifier * performanceMultiplier) + Math.round(Math.random() * 40 + 80));
+    const calcViews = Math.max(rawCalcViews, Math.round(calcLikes * (6 + Math.random() * 10)));
 
     const resolvedAuthorId = composerAuthorId === 'group' ? null : (composerAuthorId ?? currentPerspectiveId);
     const authorMember = resolvedAuthorId ? artist.groupMembers?.find(m => m.id === resolvedAuthorId) : undefined;
@@ -2009,28 +2011,28 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
   };
 
   const analyticsData = useMemo(() => {
-    const playerTweetsCountVal = deduplicateTweets((artist.tweets || []).filter(isPlayerTweet));
+    const playerTweetsCountVal = deduplicateTweets((artist.tweets || []).filter(isPlayerTweet)).map(t => normalizeTweetEngagement(t, artist.stats));
     const totalEngagement = playerTweetsCountVal.reduce((acc, t) => acc + t.likes + t.retweets + t.replies, 0);
     const avgEngagement = playerTweetsCountVal.length > 0 ? Math.floor(totalEngagement / playerTweetsCountVal.length) : 0;
     const reach = (activeAccount.followers || 1000) * 2.5;
     
     return { totalEngagement, avgEngagement, reach, playerTweetsCount: playerTweetsCountVal.length };
-  }, [artist.tweets, activeAccount.followers, isPlayerTweet]);
+  }, [artist.tweets, artist.stats, activeAccount.followers, isPlayerTweet]);
 
   const playerTweets = useMemo(() => {
-    const raw = deduplicateTweets((artist.tweets || []).filter(isPlayerTweet));
+    const raw = deduplicateTweets((artist.tweets || []).filter(isPlayerTweet)).map(t => normalizeTweetEngagement(t, artist.stats));
     return activePerspectiveMember ? raw.map(t => formatTweetForSoloPerspective(t, activePerspectiveMember)) : raw;
-  }, [artist.tweets, isPlayerTweet, activePerspectiveMember]);
+  }, [artist.tweets, artist.stats, isPlayerTweet, activePerspectiveMember]);
 
   const playerReplies = useMemo(() => {
-    const raw = deduplicateTweets((artist.tweets || []).filter(t => isPlayerTweet(t) && (t.quotedTweet != null || t.content.includes('@'))));
+    const raw = deduplicateTweets((artist.tweets || []).filter(t => isPlayerTweet(t) && (t.quotedTweet != null || t.content.includes('@')))).map(t => normalizeTweetEngagement(t, artist.stats));
     return activePerspectiveMember ? raw.map(t => formatTweetForSoloPerspective(t, activePerspectiveMember)) : raw;
-  }, [artist.tweets, isPlayerTweet, activePerspectiveMember]);
+  }, [artist.tweets, artist.stats, isPlayerTweet, activePerspectiveMember]);
 
   const playerMedia = useMemo(() => {
-    const raw = deduplicateTweets((artist.tweets || []).filter(t => isPlayerTweet(t) && (t.media != null || t.headerMedia != null)));
+    const raw = deduplicateTweets((artist.tweets || []).filter(t => isPlayerTweet(t) && (t.media != null || t.headerMedia != null))).map(t => normalizeTweetEngagement(t, artist.stats));
     return activePerspectiveMember ? raw.map(t => formatTweetForSoloPerspective(t, activePerspectiveMember)) : raw;
-  }, [artist.tweets, isPlayerTweet, activePerspectiveMember]);
+  }, [artist.tweets, artist.stats, isPlayerTweet, activePerspectiveMember]);
   
   const homeFeedTweets = useMemo(() => {
     const soloSongs = (artist.songs || []).filter(s => s.memberId || (s.artistName && s.artistName !== artist.name));
@@ -2096,9 +2098,9 @@ const TwitterApp: React.FC<TwitterAppProps> = ({ artist, onUpdateArtist, onBack 
 
       return true;
     });
-    const result = deduplicateTweets(filtered);
+    const result = deduplicateTweets(filtered).map(t => normalizeTweetEngagement(t, artist.stats));
     return activePerspectiveMember ? result.map(t => formatTweetForSoloPerspective(t, activePerspectiveMember)) : result;
-  }, [artist.tweets, artist.currentYear, artist.currentMonth, artist.currentDay, isPlayerTweet, activePerspectiveMember, artist.groupMembers, artist.name, artist.songs]);
+  }, [artist.tweets, artist.stats, artist.currentYear, artist.currentMonth, artist.currentDay, isPlayerTweet, activePerspectiveMember, artist.groupMembers, artist.name, artist.songs]);
 
   return (
     <TweetContext.Provider value={{
