@@ -1,4 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, Download, Check, Sparkles, X, Share2 } from 'lucide-react';
 import { ArtistProfile, Song } from '../types';
 import { MONTHS } from '../constants';
@@ -18,41 +19,67 @@ interface Top20Row {
 
 const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
-function loadImageForCanvas(src?: string | null): Promise<HTMLImageElement | null> {
+function loadImageForCanvas(src?: string | null, timeoutMs = 3500): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (img: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    const timer = window.setTimeout(() => finish(null), timeoutMs);
+
     const img = new Image();
     const isRemoteHttp = /^https?:\/\//i.test(src) && !src.startsWith(window.location.origin);
     if (isRemoteHttp) {
       img.crossOrigin = 'anonymous';
     }
-    img.onload = () => resolve(img);
+    img.onload = () => finish(img);
     img.onerror = async () => {
       if (isRemoteHttp) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const fetchTimer = controller ? window.setTimeout(() => controller.abort(), Math.min(2500, timeoutMs)) : null;
         try {
-          const resp = await fetch(src, { mode: 'cors' });
+          const resp = await fetch(src, { mode: 'cors', signal: controller?.signal });
+          if (fetchTimer) window.clearTimeout(fetchTimer);
           if (resp.ok) {
             const blob = await resp.blob();
             const objUrl = URL.createObjectURL(blob);
             const fallbackImg = new Image();
             fallbackImg.onload = () => {
               URL.revokeObjectURL(objUrl);
-              resolve(fallbackImg);
+              finish(fallbackImg);
             };
             fallbackImg.onerror = () => {
               URL.revokeObjectURL(objUrl);
-              resolve(null);
+              finish(null);
             };
             fallbackImg.src = objUrl;
             return;
           }
         } catch {
-          // Ignore CORS fetch failure
+          if (fetchTimer) window.clearTimeout(fetchTimer);
+          // Ignore CORS fetch failure or abort
         }
       }
-      resolve(null);
+      finish(null);
     };
     img.src = src;
+  });
+}
+
+function blobToDataUrl(blob: Blob): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    } catch {
+      resolve(null);
+    }
   });
 }
 
@@ -131,16 +158,33 @@ function formatPctLabel(pct: number): string {
 export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
   const [downloading, setDownloading] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
   const [previewFileName, setPreviewFileName] = useState<string>('top-20.png');
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
+  const [previewFile, setPreviewFile] = useState<File | null>(null);
+  const [modalNotice, setModalNotice] = useState<string | null>(null);
+  const downloadBlobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
-      if (previewDataUrl && previewDataUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(previewDataUrl);
+      if (downloadBlobUrlRef.current) {
+        URL.revokeObjectURL(downloadBlobUrlRef.current);
+        downloadBlobUrlRef.current = null;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    if (!previewDataUrl) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewDataUrl(null);
+        setModalNotice(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [previewDataUrl]);
 
   const handleSlug = useMemo(() => {
@@ -516,8 +560,11 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
 
       const fileName = `${(artist.name || 'artist').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-top-20.png`;
       setPreviewFileName(fileName);
+      setSaveError(null);
+      setModalNotice(null);
 
-      const blob: Blob | null = await new Promise((resolve) => {
+      // Build both a Blob (reliable download/share) and a base64 data URL (reliable iOS long-press Save to Photos inside iframes)
+      let blob: Blob | null = await new Promise((resolve) => {
         try {
           canvas.toBlob((b) => resolve(b), 'image/png', 1.0);
         } catch {
@@ -525,88 +572,150 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
         }
       });
 
-      if (blob) {
-        setPreviewBlob(blob);
-        const objUrl = URL.createObjectURL(blob);
-        setPreviewDataUrl((prev) => {
-          if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
-          return objUrl;
-        });
+      let dataUrl: string | null = null;
+      try {
+        dataUrl = canvas.toDataURL('image/png');
+      } catch {
+        dataUrl = null;
+      }
 
-        // Try native Save to Photos / Camera Roll share sheet on mobile
-        const isTouchMobile =
-          typeof navigator !== 'undefined' &&
-          (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints || 0) > 1);
-        if (isTouchMobile && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
-          try {
-            const file = new File([blob], fileName, { type: 'image/png' });
-            if (navigator.canShare({ files: [file] })) {
-              await navigator.share({
-                files: [file],
-                title: `${artist.name} Top 20`,
-              });
-              setDownloaded(true);
-              setTimeout(() => setDownloaded(false), 2200);
-              return;
-            }
-          } catch (err: any) {
-            // User cancelled share or browser blocked inside iframe — fall through to preview modal + anchor download
-            if (err?.name === 'AbortError') return;
-          }
+      if (!dataUrl && blob) {
+        dataUrl = await blobToDataUrl(blob);
+      }
+      if (!blob && dataUrl) {
+        try {
+          const resp = await fetch(dataUrl);
+          blob = await resp.blob();
+        } catch {
+          blob = null;
         }
+      }
 
-        // Standard direct download + open preview modal for long-press Save to Camera Roll
+      if (!dataUrl && !blob) {
+        setSaveError('Could not generate the image. Please try again.');
+        return;
+      }
+
+      setPreviewBlob(blob);
+      const preparedFile =
+        blob && typeof File !== 'undefined'
+          ? new File([blob], fileName, { type: 'image/png' })
+          : null;
+      setPreviewFile(preparedFile);
+
+      if (downloadBlobUrlRef.current) {
+        URL.revokeObjectURL(downloadBlobUrlRef.current);
+        downloadBlobUrlRef.current = null;
+      }
+      if (blob) {
+        downloadBlobUrlRef.current = URL.createObjectURL(blob);
+      }
+
+      setPreviewDataUrl(dataUrl || downloadBlobUrlRef.current);
+
+      // Trigger direct PNG download immediately; keep modal open so mobile users can also tap Save to Photos or press & hold the image
+      const href = downloadBlobUrlRef.current || dataUrl;
+      if (href) {
         try {
           const link = document.createElement('a');
           link.download = fileName;
-          link.href = objUrl;
+          link.href = href;
+          link.rel = 'noopener';
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
         } catch {
-          // Preview modal still allows manual saving
+          // Modal still lets user save manually
         }
-        setDownloaded(true);
-        setTimeout(() => setDownloaded(false), 2200);
-      } else {
-        const dataUrl = canvas.toDataURL('image/png');
-        setPreviewBlob(null);
-        setPreviewDataUrl(dataUrl);
-        const link = document.createElement('a');
-        link.download = fileName;
-        link.href = dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setDownloaded(true);
-        setTimeout(() => setDownloaded(false), 2200);
       }
+      setDownloaded(true);
+      setTimeout(() => setDownloaded(false), 2200);
+    } catch {
+      setSaveError('Could not save the Top 20 card. Please try again.');
     } finally {
       setDownloading(false);
     }
   };
 
-  const handleModalDownload = () => {
-    if (!previewDataUrl) return;
-    const link = document.createElement('a');
-    link.download = previewFileName;
-    link.href = previewDataUrl;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setDownloaded(true);
-    setTimeout(() => setDownloaded(false), 2000);
+  const triggerPngDownload = () => {
+    const href = downloadBlobUrlRef.current || previewDataUrl;
+    if (!href) return false;
+    try {
+      const link = document.createElement('a');
+      link.download = previewFileName;
+      link.href = href;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
-  const handleModalShare = async () => {
-    if (!previewBlob || typeof File === 'undefined' || !navigator.share) return;
+  const handleModalDownload = () => {
+    const ok = triggerPngDownload();
+    if (ok) {
+      setDownloaded(true);
+      setModalNotice('Download started — check your Downloads/Files app, or hold the image above to save to Camera Roll.');
+      setTimeout(() => setDownloaded(false), 2200);
+    } else {
+      setModalNotice('Hold the image above and choose "Save to Photos" / "Add to Photos".');
+    }
+  };
+
+  const handleModalShare = () => {
+    // Keep navigator.share 100% synchronous inside the click handler (required by iOS Safari user gesture rules)
+    const fileToShare =
+      previewFile ||
+      (previewBlob && typeof File !== 'undefined'
+        ? new File([previewBlob], previewFileName, { type: 'image/png' })
+        : null);
+
+    if (!fileToShare || typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      triggerPngDownload();
+      setModalNotice('Hold the image above and tap "Save to Photos", or use Download PNG.');
+      return;
+    }
+
+    let canShareFiles = true;
     try {
-      const file = new File([previewBlob], previewFileName, { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: `${artist.name} Top 20` });
+      if (typeof navigator.canShare === 'function') {
+        canShareFiles = navigator.canShare({ files: [fileToShare] });
       }
     } catch {
-      // Ignored (cancelled or unsupported)
+      canShareFiles = false;
+    }
+
+    if (!canShareFiles) {
+      triggerPngDownload();
+      setModalNotice('Share sheet isn\'t available here — hold the image above and tap "Save to Photos".');
+      return;
+    }
+
+    try {
+      const sharePromise = navigator.share({
+        files: [fileToShare],
+        title: `${artist.name} Top 20`,
+      });
+      if (sharePromise && typeof sharePromise.then === 'function') {
+        sharePromise
+          .then(() => {
+            setDownloaded(true);
+            setModalNotice('Saved via share sheet.');
+            setTimeout(() => setDownloaded(false), 2200);
+          })
+          .catch((err: any) => {
+            if (err?.name === 'AbortError') return;
+            triggerPngDownload();
+            setModalNotice('Save to Photos was blocked in this browser view — press & hold the image above and tap "Save to Photos".');
+          });
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      triggerPngDownload();
+      setModalNotice('Save to Photos was blocked in this browser view — press & hold the image above and tap "Save to Photos".');
     }
   };
 
@@ -624,19 +733,24 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
   return (
     <div className="space-y-3 pb-10">
       {/* Subtle Save Card Action */}
-      <div className="flex items-center justify-between px-1">
-        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-          Updates every day
-        </span>
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading}
-          className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          {downloaded ? <Check size={12} className="text-emerald-400" /> : <Download size={12} />}
-          {downloaded ? 'Saved' : downloading ? 'Saving...' : 'Save Image'}
-        </button>
+      <div className="space-y-1.5 px-1">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+            Updates every day
+          </span>
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 [touch-action:manipulation]"
+          >
+            {downloaded ? <Check size={12} className="text-emerald-400" /> : <Download size={12} />}
+            {downloaded ? 'Saved' : downloading ? 'Saving...' : 'Save Image'}
+          </button>
+        </div>
+        {saveError && (
+          <p className="text-[11px] text-rose-400 text-right">{saveError}</p>
+        )}
       </div>
 
       {/* Exact visual card matching the reference screenshot */}
@@ -846,26 +960,32 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
         </div>
       </div>
 
-      {/* Save / Camera Roll Preview Modal (lets mobile users long-press -> Save to Photos reliably even inside iframes) */}
-      {previewDataUrl && (
+      {/* Save / Camera Roll Preview Modal (rendered in a portal so parent overflow/animations never block taps or long-press Save to Photos) */}
+      {previewDataUrl && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[200] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4"
-          onClick={() => setPreviewDataUrl(null)}
+          className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4"
+          onClick={() => {
+            setPreviewDataUrl(null);
+            setModalNotice(null);
+          }}
         >
           <div
-            className="w-full max-w-[380px] bg-zinc-950 border border-white/15 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]"
+            className="w-full max-w-[390px] bg-zinc-950 border border-white/15 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between shrink-0">
-              <div>
+              <div className="pr-2">
                 <h3 className="text-sm font-bold text-white">Save Top 20 Card</h3>
-                <p className="text-[11px] text-zinc-400">Hold the image to save to Camera Roll, or tap Download.</p>
+                <p className="text-[11px] text-zinc-400">Hold the image to save to Camera Roll, or use the buttons below.</p>
               </div>
               <button
                 type="button"
-                onClick={() => setPreviewDataUrl(null)}
+                onClick={() => {
+                  setPreviewDataUrl(null);
+                  setModalNotice(null);
+                }}
                 aria-label="Close preview"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer [touch-action:manipulation]"
               >
                 <X size={16} />
               </button>
@@ -874,31 +994,36 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
               <img
                 src={previewDataUrl}
                 alt={`${artist.name} Top 20`}
-                className="w-full h-auto rounded-2xl shadow-lg select-auto"
+                draggable={true}
+                className="w-full h-auto rounded-2xl shadow-lg select-auto pointer-events-auto [-webkit-touch-callout:default] [-webkit-user-drag:element]"
               />
             </div>
+            {modalNotice && (
+              <div className="px-4 py-2 bg-white/5 border-t border-white/10 text-[11px] text-amber-200 text-center shrink-0">
+                {modalNotice}
+              </div>
+            )}
             <div className="px-4 py-3 border-t border-white/10 flex items-center gap-2 shrink-0">
-              {previewBlob && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
-                <button
-                  type="button"
-                  onClick={handleModalShare}
-                  className="flex-1 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Share2 size={14} />
-                  Save to Photos
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleModalShare}
+                className="flex-1 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer [touch-action:manipulation]"
+              >
+                <Share2 size={14} />
+                Save to Photos
+              </button>
               <button
                 type="button"
                 onClick={handleModalDownload}
-                className="flex-1 py-2.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 py-2.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer [touch-action:manipulation]"
               >
                 <Download size={14} />
                 Download PNG
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
