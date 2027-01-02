@@ -567,38 +567,42 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
     });
   }, [releasedSongs]);
 
-  // Tour / Events list (matching screenshot 2: Auckland, Perth, Melbourne, Brisbane...)
+  // Real upcoming tour concerts only (exact dates and locations, no fake placeholder events)
   const tourEvents = useMemo((): TourEventItem[] => {
-    if (artist.tours && artist.tours.length > 0) {
-      const stops: TourEventItem[] = [];
-      artist.tours.forEach(t => {
-        (t.shows || []).forEach((show: any, idx: number) => {
-          const m = MONTHS[show.date?.month || 10]?.substring(0, 3) || 'Nov';
-          stops.push({
-            id: show.id || `show-${idx}`,
-            month: m,
-            day: show.date?.day || (18 + idx * 3),
-            city: show.city || 'Auckland',
-            venue: `${show.venueName || 'Arena'}`,
-            dateStr: `${m} ${show.date?.day || 18} • ${show.venueName || 'Spark Arena'}`
-          });
+    if (!artist.tours || artist.tours.length === 0) return [];
+    const stops: Array<TourEventItem & { sortKey: number }> = [];
+
+    artist.tours.forEach(t => {
+      if (!t || t.status === 'Completed' || !Array.isArray(t.shows)) return;
+      t.shows.forEach((show, idx) => {
+        if (!show || show.status !== 'Upcoming' || !show.date) return;
+        const monthIdx =
+          typeof show.date.month === 'number' && show.date.month >= 0 && show.date.month < 12
+            ? show.date.month
+            : -1;
+        const day = typeof show.date.day === 'number' && show.date.day > 0 ? show.date.day : -1;
+        const year = typeof show.date.year === 'number' && show.date.year > 0 ? show.date.year : (artist.currentYear || 2026);
+        const city = (show.city || '').trim();
+        const venueName = (show.venueName || '').trim();
+        if (monthIdx < 0 || day < 0 || (!city && !venueName)) return;
+
+        const m = MONTHS[monthIdx]?.substring(0, 3) || '';
+        stops.push({
+          id: show.id || `${t.id}-show-${idx}`,
+          month: m,
+          day,
+          city: city || venueName,
+          venue: venueName || city,
+          dateStr: `${m} ${day}, ${year}${venueName ? ` • ${venueName}` : ''}`,
+          sortKey: year * 10000 + monthIdx * 100 + day,
         });
       });
-      if (stops.length > 0) return stops.slice(0, 8);
-    }
+    });
 
-    // Default authentic tour dates matching Doja Cat / Taylor Swift screenshot 2
-    return [
-      { id: 'ev-1', month: 'Nov', day: 18, city: 'Auckland', venue: 'Tue 7:00 PM • Spark Arena', dateStr: 'Nov 18 • Spark Arena' },
-      { id: 'ev-2', month: 'Nov', day: 22, city: 'Perth', venue: 'Sat 8:00 PM • RAC Arena', dateStr: 'Nov 22 • RAC Arena' },
-      { id: 'ev-3', month: 'Nov', day: 25, city: 'Melbourne', venue: 'Tue 7:00 PM • Rod Laver Arena', dateStr: 'Nov 25 • Rod Laver Arena' },
-      { id: 'ev-4', month: 'Nov', day: 29, city: 'Brisbane', venue: 'Sat 8:00 PM • Brisbane Entertainment Centre', dateStr: 'Nov 29 • Brisbane Entertainment Centre' },
-      { id: 'ev-5', month: 'Dec', day: 3, city: 'Sydney', venue: 'Wed 7:30 PM • Qudos Bank Arena', dateStr: 'Dec 3 • Qudos Bank Arena' },
-      { id: 'ev-6', month: 'Dec', day: 12, city: 'Tokyo', venue: 'Fri 6:30 PM • Tokyo Dome', dateStr: 'Dec 12 • Tokyo Dome' },
-      { id: 'ev-7', month: 'Jan', day: 15, city: 'London', venue: 'Thu 7:00 PM • The O2 Arena', dateStr: 'Jan 15 • The O2 Arena' },
-      { id: 'ev-8', month: 'Jan', day: 24, city: 'New York', venue: 'Sat 8:00 PM • Madison Square Garden', dateStr: 'Jan 24 • Madison Square Garden' }
-    ];
-  }, [artist.tours]);
+    return stops
+      .sort((a, b) => a.sortKey - b.sortKey)
+      .map(({ sortKey: _sortKey, ...ev }) => ev);
+  }, [artist.tours, artist.currentYear]);
 
   // Merchandise items — only show real merch created by the player
   const merchItems = useMemo(() => {
@@ -2377,9 +2381,15 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
               <div className="px-4 py-4 space-y-4">
                 <div className="space-y-1">
                   <h2 className="text-xl font-black text-white tracking-tight">Live Events</h2>
-                  <p className="text-xs text-[#b3b3b3]">Upcoming tour dates, festival appearances, and arena shows</p>
+                  <p className="text-xs text-[#b3b3b3]">Upcoming tour dates</p>
                 </div>
 
+                {tourEvents.length === 0 ? (
+                  <div className="py-10 text-center space-y-1.5">
+                    <p className="text-sm font-bold text-white">No upcoming tour dates</p>
+                    <p className="text-xs text-[#b3b3b3]">Book a tour to see your real concert dates here.</p>
+                  </div>
+                ) : (
                 <div className="space-y-3 divide-y divide-white/5">
                   {tourEvents.map(event => {
                     const isTracked = trackedEvents[event.id];
@@ -2428,6 +2438,7 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
 
