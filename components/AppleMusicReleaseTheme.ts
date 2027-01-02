@@ -16,8 +16,26 @@ export interface AppleMusicReleaseStyle {
   titleColor?: string;
   bgTint?: string;
   titleScale?: number;
+  titleOffsetY?: number;
+  letterSpacing?: number;
+  logoScale?: number;
+  textShadow?: boolean;
   logoUrl?: string | null;
   artistSubtitleStyle?: ArtistSubtitleStyleId;
+  motionEnabled?: boolean;
+  motionMediaUrl?: string | null;
+  motionMediaType?: 'image' | 'video' | null;
+}
+
+export function isVideoMotionMedia(
+  url?: string | null,
+  explicitType?: 'image' | 'video' | null
+): boolean {
+  if (!url) return false;
+  if (explicitType === 'video') return true;
+  if (explicitType === 'image') return false;
+  if (url.startsWith('data:video/')) return true;
+  return /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url);
 }
 
 export interface CoverTheme {

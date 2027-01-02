@@ -22,6 +22,7 @@ import {
   extractCoverTheme,
   formatClock,
   getFallbackTheme,
+  isVideoMotionMedia,
   parseDurationSeconds,
 } from './AppleMusicReleaseTheme';
 
@@ -39,6 +40,9 @@ interface AppleMusicNowPlayingProps {
   onClose: () => void;
   onOpenNotes: () => void;
   onOpenMore: () => void;
+  motionEnabled?: boolean;
+  motionMediaUrl?: string | null;
+  motionMediaType?: 'image' | 'video' | null;
 }
 
 const AppleMusicNowPlaying: React.FC<AppleMusicNowPlayingProps> = ({
@@ -55,6 +59,9 @@ const AppleMusicNowPlaying: React.FC<AppleMusicNowPlayingProps> = ({
   onClose,
   onOpenNotes,
   onOpenMore,
+  motionEnabled,
+  motionMediaUrl,
+  motionMediaType,
 }) => {
   const totalSeconds = parseDurationSeconds(song.duration);
   const [elapsed, setElapsed] = useState<number>(Math.floor(totalSeconds * 0.32));
@@ -88,7 +95,8 @@ const AppleMusicNowPlaying: React.FC<AppleMusicNowPlayingProps> = ({
   }, [isPlaying, totalSeconds, isRepeat]);
 
   const progressPct = totalSeconds > 0 ? Math.min(100, (elapsed / totalSeconds) * 100) : 0;
-  const coverUrl = song.coverArt || song.originalCoverArt || POP_BASE_AVATAR;
+  const coverUrl = motionMediaUrl || song.coverArt || song.originalCoverArt || POP_BASE_AVATAR;
+  const isVideo = isVideoMotionMedia(motionMediaUrl, motionMediaType);
 
   return (
     <div
@@ -99,13 +107,24 @@ const AppleMusicNowPlaying: React.FC<AppleMusicNowPlayingProps> = ({
     >
       <div className="relative w-full max-w-[430px] h-full flex flex-col justify-between overflow-hidden shadow-2xl">
         {/* Full-Bleed Top Artwork Bleeding into Gradient */}
-        <div className="absolute inset-x-0 top-0 h-[62%] pointer-events-none">
-          <img
-            src={coverUrl}
-            alt={song.title}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-top"
-          />
+        <div className="absolute inset-x-0 top-0 h-[62%] pointer-events-none overflow-hidden">
+          {isVideo && motionMediaUrl ? (
+            <video
+              src={motionMediaUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="w-full h-full object-cover object-top"
+            />
+          ) : (
+            <img
+              src={coverUrl}
+              alt={song.title}
+              referrerPolicy="no-referrer"
+              className={`w-full h-full object-cover object-top ${motionEnabled ? 'am-motion-zoom' : ''}`}
+            />
+          )}
           {/* Smooth Multi-Stop Fade into Dominant Color */}
           <div
             className="absolute inset-0"
