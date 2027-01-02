@@ -435,25 +435,29 @@ export const BillboardMobileChartView: React.FC<BillboardMobileChartViewProps> =
                     {/* Top White Title & Artist */}
                     <div className="flex-1 px-2.5 py-2 flex flex-col justify-center bg-white min-w-0">
                       <h3 className={`${
-                        entry.title.length > 34
-                          ? 'text-[10.5px]'
-                          : entry.title.length > 24
-                          ? 'text-[12px]'
-                          : entry.title.length > 16
+                        entry.title.length > 38
+                          ? 'text-[9.5px]'
+                          : entry.title.length > 28
+                          ? 'text-[11px]'
+                          : entry.title.length > 20
+                          ? 'text-[12.5px]'
+                          : entry.title.length > 14
                           ? 'text-[13.5px]'
                           : 'text-[15px]'
-                      } font-extrabold text-black leading-[1.18] break-words line-clamp-2`}>
+                      } font-extrabold text-black leading-[1.18] whitespace-nowrap truncate`}>
                         {entry.title}
                       </h3>
                       <p className={`${
-                        entry.artistName.length > 34
+                        entry.artistName.length > 38
+                          ? 'text-[8.5px]'
+                          : entry.artistName.length > 28
                           ? 'text-[9.5px]'
-                          : entry.artistName.length > 24
+                          : entry.artistName.length > 20
                           ? 'text-[10.5px]'
-                          : entry.artistName.length > 16
+                          : entry.artistName.length > 14
                           ? 'text-[11.5px]'
                           : 'text-[13px]'
-                      } font-normal text-[#262626] leading-[1.18] break-words line-clamp-2 mt-0.5`}>
+                      } font-normal text-[#262626] leading-[1.18] whitespace-nowrap truncate mt-0.5`}>
                         {entry.artistName}
                       </p>
                     </div>

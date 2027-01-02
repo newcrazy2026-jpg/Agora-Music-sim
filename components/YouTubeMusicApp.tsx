@@ -969,7 +969,15 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                             className="w-full h-full object-cover"
                           />
                         </div>
-                        <h4 className="text-[15px] font-bold text-white leading-tight line-clamp-2 mt-2">
+                        <h4
+                          className={`font-bold text-white leading-tight whitespace-nowrap truncate mt-2 ${
+                            item.title.length > 24
+                              ? 'text-[11px]'
+                              : item.title.length > 16
+                              ? 'text-[13px]'
+                              : 'text-[15px]'
+                          }`}
+                        >
                           {item.title}
                         </h4>
                         <p className="text-[13.5px] text-[#aaaaaa] flex items-center gap-1.5 mt-1">
@@ -1577,7 +1585,15 @@ export const YouTubeMusicApp: React.FC<YouTubeMusicAppProps> = ({ artist, onBack
                             )}
                           </div>
                           <div>
-                            <h4 className="text-[14px] font-bold text-white line-clamp-2 leading-tight">
+                            <h4
+                              className={`font-bold text-white whitespace-nowrap truncate leading-tight ${
+                                item.name.length > 24
+                                  ? 'text-[10.5px]'
+                                  : item.name.length > 16
+                                  ? 'text-[12px]'
+                                  : 'text-[14px]'
+                              }`}
+                            >
                               {item.name}
                             </h4>
                             <p className="text-[13px] text-[#aaaaaa] mt-0.5 tabular-nums">

@@ -1570,7 +1570,15 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                             <p className="text-[11px] font-semibold text-[#fa233b] uppercase tracking-[0.04em]">
                               Coming {formatReleaseDateShort(pre.releaseDate)}
                             </p>
-                            <h3 className="text-[16px] font-bold text-white leading-tight line-clamp-2">
+                            <h3
+                              className={`font-bold text-white leading-tight whitespace-nowrap truncate ${
+                                displayTitle.length > 30
+                                  ? 'text-[12px]'
+                                  : displayTitle.length > 22
+                                  ? 'text-[13.5px]'
+                                  : 'text-[16px]'
+                              }`}
+                            >
                               {displayTitle}
                               {preExplicit && (
                                 <Icons.Explicit size={12} className="inline-block ml-1.5 -mt-0.5 text-[#8e8e93] align-middle" />
@@ -1641,7 +1649,15 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         <p className="text-[11px] font-semibold text-[#8e8e93] uppercase tracking-[0.04em]">
                           {formatReleaseDateShort(latestRelease.releaseDate)}
                         </p>
-                        <h3 className="text-[16px] font-bold text-white leading-[1.2] tracking-[-0.015em] mt-0.5 line-clamp-2">
+                        <h3
+                          className={`font-bold text-white leading-[1.2] tracking-[-0.015em] mt-0.5 whitespace-nowrap truncate ${
+                            latestDisplayTitle.length > 30
+                              ? 'text-[12px]'
+                              : latestDisplayTitle.length > 22
+                              ? 'text-[13.5px]'
+                              : 'text-[16px]'
+                          }`}
+                        >
                           {latestDisplayTitle}
                           {latestExplicit && (
                             <Icons.Explicit size={12} className="inline-block ml-1.5 -mt-0.5 text-[#8e8e93] align-middle" />
@@ -2321,7 +2337,15 @@ const AppleMusicApp: React.FC<AppleMusicAppProps> = ({ artist, onUpdateArtist, o
                         <div className="w-[96px] h-[96px] rounded-full overflow-hidden bg-zinc-900">
                           <img src={sim.photo} alt={sim.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                         </div>
-                        <p className="text-[13px] font-medium text-white text-center leading-tight line-clamp-2 w-full">
+                        <p
+                          className={`font-medium text-white text-center leading-tight whitespace-nowrap truncate w-full ${
+                            sim.name.length > 18
+                              ? 'text-[10px]'
+                              : sim.name.length > 13
+                              ? 'text-[11.5px]'
+                              : 'text-[13px]'
+                          }`}
+                        >
                           {sim.name}
                         </p>
                       </div>

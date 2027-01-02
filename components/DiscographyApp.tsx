@@ -918,7 +918,17 @@ const DiscographyApp: React.FC<DiscographyAppProps> = ({ artist, onBack, onUpdat
                         
                         <div className="flex-1 min-w-0 space-y-1.5">
                           <p className="text-[9px] text-zinc-500 font-black uppercase tracking-[0.2em]">{item.releaseDate}</p>
-                          <h3 className="text-lg font-medium tracking-tight leading-snug text-white line-clamp-2">{item.title}</h3>
+                          <h3
+                            className={`font-medium tracking-tight leading-snug text-white whitespace-nowrap truncate ${
+                              item.title.length > 30
+                                ? 'text-[12.5px]'
+                                : item.title.length > 20
+                                ? 'text-[14.5px]'
+                                : 'text-lg'
+                            }`}
+                          >
+                            {item.title}
+                          </h3>
                           <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-widest">{item.type}</p>
 
                           <div className="flex flex-wrap gap-1.5 pt-1">

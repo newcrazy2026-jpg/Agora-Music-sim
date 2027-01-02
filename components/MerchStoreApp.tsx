@@ -603,7 +603,15 @@ export const MerchStoreApp: React.FC<MerchStoreAppProps> = ({
                           </div>
 
                           <div className="p-2.5 space-y-0.5 bg-white">
-                            <h3 className="text-[12.5px] font-bold text-black line-clamp-1 leading-snug tracking-tight">
+                            <h3
+                              className={`font-bold text-black whitespace-nowrap truncate leading-snug tracking-tight ${
+                                item.name.length > 26
+                                  ? 'text-[9.5px]'
+                                  : item.name.length > 18
+                                  ? 'text-[11px]'
+                                  : 'text-[12.5px]'
+                              }`}
+                            >
                               {item.name}
                             </h3>
                             <div className="flex items-center justify-between gap-2 text-[11.5px]">

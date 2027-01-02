@@ -342,9 +342,15 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
       ctx.fillStyle = pGrad;
       ctx.fillRect(pX, pY + pH - 110, pW, 110);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 24px Inter, system-ui, -apple-system, sans-serif';
+      const upperArtist = (artist.name || 'ARTIST').toUpperCase();
+      let portraitFontSize = 24;
+      ctx.font = `800 ${portraitFontSize}px Inter, system-ui, -apple-system, sans-serif`;
+      while (portraitFontSize > 13 && ctx.measureText(upperArtist).width > pW - 36) {
+        portraitFontSize -= 1;
+        ctx.font = `800 ${portraitFontSize}px Inter, system-ui, -apple-system, sans-serif`;
+      }
       ctx.textBaseline = 'bottom';
-      ctx.fillText((artist.name || 'ARTIST').toUpperCase(), pX + 18, pY + pH - 16, pW - 36);
+      ctx.fillText(upperArtist, pX + 18, pY + pH - 16, pW - 36);
       ctx.restore();
 
       // Right header area
@@ -352,10 +358,16 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
       const rW = W - rX - 36;
 
       // Title line
+      const topTitleText = `${upperArtist} / TOP 20`;
       ctx.fillStyle = '#2B1430';
-      ctx.font = '800 44px Inter, system-ui, -apple-system, sans-serif';
+      let headerFontSize = 44;
+      ctx.font = `800 ${headerFontSize}px Inter, system-ui, -apple-system, sans-serif`;
+      while (headerFontSize > 22 && ctx.measureText(topTitleText).width > rW - 58) {
+        headerFontSize -= 2;
+        ctx.font = `800 ${headerFontSize}px Inter, system-ui, -apple-system, sans-serif`;
+      }
       ctx.textBaseline = 'top';
-      ctx.fillText(`${(artist.name || 'ARTIST').toUpperCase()} / TOP 20`, rX, 42, rW - 58);
+      ctx.fillText(topTitleText, rX, 42 + Math.round((44 - headerFontSize) * 0.35), rW - 58);
 
       // Spotify badge top right
       const spX = W - 62;
@@ -483,8 +495,13 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
         ctx.fillText(`${String(idx + 1).padStart(2, '0')}/`, colRankX, midY);
 
         ctx.fillStyle = '#2B1430';
-        ctx.font = 'italic 700 20px Inter, system-ui, -apple-system, sans-serif';
-        ctx.fillText(row.title, colTrackX, midY, 340);
+        let trackFontSize = 20;
+        ctx.font = `italic 700 ${trackFontSize}px Inter, system-ui, -apple-system, sans-serif`;
+        while (trackFontSize > 13 && ctx.measureText(row.title).width > 348) {
+          trackFontSize -= 1;
+          ctx.font = `italic 700 ${trackFontSize}px Inter, system-ui, -apple-system, sans-serif`;
+        }
+        ctx.fillText(row.title, colTrackX, midY + Math.round((20 - trackFontSize) * 0.35), 348);
 
         ctx.textAlign = 'right';
         ctx.fillStyle = '#2B1430';
@@ -777,7 +794,15 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
               </div>
             )}
             <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
-            <span className="absolute bottom-1.5 left-1.5 right-1.5 text-[8px] font-extrabold uppercase tracking-tight text-white leading-tight truncate">
+            <span
+              className={`absolute bottom-1.5 left-1.5 right-1.5 font-extrabold uppercase tracking-tight text-white leading-tight whitespace-nowrap truncate ${
+                (artist.name || '').length > 18
+                  ? 'text-[6px]'
+                  : (artist.name || '').length > 12
+                  ? 'text-[7px]'
+                  : 'text-[8px]'
+              }`}
+            >
               {artist.name}
             </span>
           </div>
@@ -787,7 +812,17 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
             {/* Title + Spotify icon */}
             <div className="flex items-start justify-between gap-1.5">
               <div className="min-w-0">
-                <h2 className="text-[14px] font-black uppercase tracking-tight text-[#2B1430] leading-none truncate">
+                <h2
+                  className={`font-black uppercase tracking-tight text-[#2B1430] leading-none whitespace-nowrap truncate ${
+                    (artist.name || '').length > 22
+                      ? 'text-[9.5px]'
+                      : (artist.name || '').length > 16
+                      ? 'text-[11px]'
+                      : (artist.name || '').length > 11
+                      ? 'text-[12.5px]'
+                      : 'text-[14px]'
+                  }`}
+                >
                   {artist.name} / TOP 20
                 </h2>
                 <div className="flex items-center gap-1 mt-1 text-[#b84a8b]">
@@ -883,7 +918,15 @@ export const DailyTop20Card: React.FC<DailyTop20CardProps> = ({ artist }) => {
                   <span className="text-[8px] font-bold text-[#C969A4] tabular-nums">
                     {String(idx + 1).padStart(2, '0')}/
                   </span>
-                  <span className="text-[8.5px] font-bold italic text-[#2B1430] truncate pr-1">
+                  <span
+                    className={`font-bold italic text-[#2B1430] whitespace-nowrap truncate pr-1 ${
+                      row.title.length > 32
+                        ? 'text-[6.5px]'
+                        : row.title.length > 22
+                        ? 'text-[7.5px]'
+                        : 'text-[8.5px]'
+                    }`}
+                  >
                     {row.title}
                   </span>
                   <span className="text-[8.5px] font-bold text-[#2B1430] text-right tabular-nums">

@@ -2052,7 +2052,15 @@ export const SpotifyApp: React.FC<SpotifyAppProps> = ({ artist, onBack, onUpdate
 
                       {/* Product Name & Variant */}
                       <div>
-                        <h3 className="font-bold text-sm text-white line-clamp-2 leading-tight">
+                        <h3
+                          className={`font-bold text-white whitespace-nowrap truncate leading-tight ${
+                            item.name.length > 26
+                              ? 'text-[10px]'
+                              : item.name.length > 18
+                              ? 'text-[12px]'
+                              : 'text-sm'
+                          }`}
+                        >
                           {item.name}
                         </h3>
                         <p className="text-xs text-[#b3b3b3] mt-0.5 font-semibold">
