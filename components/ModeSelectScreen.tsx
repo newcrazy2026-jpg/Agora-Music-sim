@@ -49,7 +49,7 @@ const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
 
   const handleUnlockChallenge = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (passcodeInput.trim().toLowerCase() === 'little mix forever') {
+    if (passcodeInput.trim().replace(/\s+/g, ' ').toLowerCase() === 'agora hills is iconic asf and katseye and little mix is the best girl group') {
       setChallengeUnlocked(true);
       setShowPasscodePrompt(false);
       setPasscodeError(null);

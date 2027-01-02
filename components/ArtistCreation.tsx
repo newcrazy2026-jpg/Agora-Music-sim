@@ -998,7 +998,7 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
-                    if (labelCodeInput.trim().toUpperCase() === 'COKERANTS') {
+                    if (labelCodeInput.trim().replace(/\s+/g, ' ').toLowerCase() === 'agora hills is iconic asf and katseye and little mix is the best girl group') {
                       setLabelUnlocked(true);
                       if (pendingLabelId) setSelectedLabel(pendingLabelId);
                       setShowLabelLockModal(false);
@@ -1010,7 +1010,7 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
                 }}
                 placeholder="Enter unlock code"
                 autoFocus
-                className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 focus:border-amber-400 focus:outline-none text-sm font-bold tracking-widest uppercase text-white placeholder:text-zinc-500 placeholder:normal-case placeholder:tracking-normal"
+                className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 focus:border-amber-400 focus:outline-none text-sm font-medium text-white placeholder:text-zinc-500"
               />
               {labelCodeError && (
                 <p className="text-[11px] font-semibold text-red-400">{labelCodeError}</p>
@@ -1028,7 +1028,7 @@ const ArtistCreation: React.FC<ArtistCreationProps> = ({ onBack, onSave }) => {
               <button
                 type="button"
                 onClick={() => {
-                  if (labelCodeInput.trim().toUpperCase() === 'COKERANTS') {
+                  if (labelCodeInput.trim().replace(/\s+/g, ' ').toLowerCase() === 'agora hills is iconic asf and katseye and little mix is the best girl group') {
                     setLabelUnlocked(true);
                     if (pendingLabelId) setSelectedLabel(pendingLabelId);
                     setShowLabelLockModal(false);

@@ -25,12 +25,11 @@ export const VipVaultModal: React.FC<VipVaultModalProps> = ({
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = passcode.trim().toUpperCase();
+    const cleanCode = passcode.trim().replace(/\s+/g, ' ').toLowerCase();
     
-    // Accept "VIP", "VAULT", "FANCLUB", or "2025" or if the player has active Patreon members
     const isPatreonSupporter = (artist.patreonData?.tiers || []).some(t => (t.subscribersCount || 0) > 0);
     
-    if (cleanCode === 'VIP' || cleanCode === 'VAULT' || cleanCode === 'FANCLUB' || cleanCode === '2025' || isPatreonSupporter) {
+    if (cleanCode === 'agora hills is iconic asf and katseye and little mix is the best girl group' || isPatreonSupporter) {
       onUnlock();
       if (addNotification) {
         addNotification('VIP Vault Unlocked! 🔑', 'You now have access to 1-of-500 tour exclusive drops and signed memorabilia.', 'Success');
@@ -89,16 +88,16 @@ export const VipVaultModal: React.FC<VipVaultModalProps> = ({
               <Key className="w-4 h-4 text-white/40 absolute left-3 top-3" />
               <input
                 type="text"
-                placeholder="Enter VIP Passcode (e.g. VIP2025)"
+                placeholder="Enter passcode"
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
-                className="w-full bg-neutral-900 border border-white/15 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white placeholder:text-white/30 focus:border-amber-400 focus:outline-none text-center font-mono tracking-widest uppercase"
+                className="w-full bg-neutral-900 border border-white/15 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white placeholder:text-white/30 focus:border-amber-400 focus:outline-none text-center"
               />
             </div>
             {error && (
               <p className="text-[11px] text-red-400 mt-1.5 flex items-center justify-center gap-1">
                 <ShieldAlert className="w-3.5 h-3.5" />
-                <span>Invalid passcode. Try passcode: VIP or VAULT</span>
+                <span>Incorrect passcode. Please try again.</span>
               </p>
             )}
           </div>

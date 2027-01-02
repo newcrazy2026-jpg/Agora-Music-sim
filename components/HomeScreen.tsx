@@ -360,8 +360,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ artist, onUpdateArtist, onExit,
   const handleConfirmUnlock = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!lockPrompt) return;
-    const entered = lockInput.trim().toUpperCase();
-    const expected = lockPrompt.target === 'team' ? 'KATSEYE IS 6 AGORA HILLS ATE' : 'LITTLE MIX';
+    const entered = lockInput.trim().replace(/\s+/g, ' ').toLowerCase();
+    const expected = 'agora hills is iconic asf and katseye and little mix is the best girl group';
     if (entered === expected) {
       if (lockPrompt.target === 'team') setTeamUnlocked(true);
       else setStationheadUnlocked(true);
